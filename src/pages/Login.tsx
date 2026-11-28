@@ -57,8 +57,8 @@ export default function Login() {
       } else {
         console.log('Redirecting: Complete -> checking role')
         if (intent === 'caregiver') {
-          console.log('Redirecting: Caregiver -> /matches')
-          navigate('/matches')
+          console.log('Redirecting: Caregiver -> /village')
+          navigate('/village')
         } else {
           console.log('Redirecting: Family/Other -> /village')
           navigate('/village')
