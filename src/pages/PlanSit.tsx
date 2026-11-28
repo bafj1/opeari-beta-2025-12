@@ -37,6 +37,8 @@ const inputStyle: CSSProperties = {
     color: '#2d3a35',
     background: '#fff',
     fontFamily: 'Inter, sans-serif',
+    accentColor: '#1E6B4E',
+    outlineColor: '#1E6B4E',
 };
 
 export default function PlanSit() {
@@ -177,7 +179,7 @@ export default function PlanSit() {
                                     <label
                                         key={kid.id}
                                         style={{
-                                            display: 'flex', alignItems: 'center', gap: 10,
+                                            display: 'flex', alignItems: 'center', gap: 10, position: 'relative',
                                             fontSize: 14, color: '#2d3a35',
                                             fontFamily: 'Inter, sans-serif', cursor: 'pointer',
                                         }}
@@ -186,7 +188,24 @@ export default function PlanSit() {
                                             type="checkbox"
                                             checked={selectedKids.includes(kid.id)}
                                             onChange={() => toggleKid(kid.id)}
+                                            style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
                                         />
+                                        <span
+                                            aria-hidden="true"
+                                            style={{
+                                                width: 20, height: 20, flexShrink: 0,
+                                                borderRadius: 5,
+                                                border: selectedKids.includes(kid.id) ? '1px solid #1E6B4E' : '1px solid #8BD7C7',
+                                                background: selectedKids.includes(kid.id) ? '#1E6B4E' : '#fff',
+                                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                            }}
+                                        >
+                                            {selectedKids.includes(kid.id) && (
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                                                    <path d="M5 13l4 4L19 7" />
+                                                </svg>
+                                            )}
+                                        </span>
                                         {kid.name}
                                     </label>
                                 ))}
