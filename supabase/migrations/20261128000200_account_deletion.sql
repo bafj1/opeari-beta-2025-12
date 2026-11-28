@@ -16,6 +16,12 @@
 --      and a deleted care need.
 --   3. public.purge_deleted_accounts() — the purge itself. SECURITY DEFINER,
 --      execute revoked from app roles; run by an admin / service role only.
+--   4. public.storage_purge_queue — Supabase forbids deleting storage
+--      objects from SQL (protect_delete trigger: "Use the Storage API
+--      instead"), so the purge QUEUES the departing member's objects here
+--      and a documented admin step deletes them through the Storage API.
+--      The departed login is gone immediately, so queued objects are
+--      reachable only by the surviving sit participant until that step runs.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -57,7 +63,25 @@ ALTER TABLE public.sits ADD CONSTRAINT sits_care_need_id_fkey
   FOREIGN KEY (care_need_id) REFERENCES public.care_needs(id) ON DELETE SET NULL;
 
 -- ----------------------------------------------------------------------------
--- 3. The purge
+-- 3. Storage purge queue (objects themselves are deleted via the Storage
+--    API by an admin step that then stamps done_at)
+-- ----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.storage_purge_queue (
+  id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+  bucket_id text NOT NULL,
+  object_name text NOT NULL,
+  member_id uuid,
+  requested_at timestamp with time zone DEFAULT now() NOT NULL,
+  done_at timestamp with time zone
+);
+
+ALTER TABLE public.storage_purge_queue ENABLE ROW LEVEL SECURITY;
+-- No app policies: only the purge function (definer) writes here, and only
+-- admins / the service role read it.
+
+-- ----------------------------------------------------------------------------
+-- 4. The purge
 -- ----------------------------------------------------------------------------
 -- For every account past its purge_after date:
 --   * shared sits are anonymized on the departing side ('Former member')
@@ -66,7 +90,8 @@ ALTER TABLE public.sits ADD CONSTRAINT sits_care_need_id_fkey
 --     notifications, connections, care needs, endorsements, invites,
 --     posts, schedule, referrals, saved matches, preferences, public
 --     profile, caregiver profile, and the sit updates they authored;
---   * storage objects they uploaded (sit-photos + avatars) are deleted;
+--   * storage objects they uploaded (sit-photos + avatars) are queued in
+--     storage_purge_queue for deletion through the Storage API;
 --   * the members row and finally the auth.users login are deleted.
 -- Conversations the member took part in are removed for both sides: the
 -- schema cascades conversations from their participants, and a private
@@ -95,12 +120,14 @@ BEGIN
     UPDATE public.sits SET caregiver_display_name = 'Former member'
       WHERE caregiver_member_id = target.id;
 
-    -- Storage: photos they uploaded (sit photos + avatar files)
-    DELETE FROM storage.objects
-      WHERE bucket_id = 'sit-photos' AND owner = target.id;
-    DELETE FROM storage.objects
-      WHERE bucket_id = 'avatars'
-        AND (owner = target.id OR name LIKE target.id::text || '/%');
+    -- Storage: SQL deletion from storage.objects is blocked by Supabase
+    -- (protect_delete), so queue the objects they uploaded for removal
+    -- through the Storage API (see storage_purge_queue).
+    INSERT INTO public.storage_purge_queue (bucket_id, object_name, member_id)
+    SELECT bucket_id, name, target.id FROM storage.objects
+    WHERE (bucket_id = 'sit-photos' AND owner = target.id)
+       OR (bucket_id = 'avatars'
+           AND (owner = target.id OR name LIKE target.id::text || '/%'));
 
     -- Their own content and records (explicit where FKs do not cascade)
     DELETE FROM public.sit_updates WHERE author_member_id = target.id;
