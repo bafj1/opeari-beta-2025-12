@@ -55,7 +55,7 @@ const VerificationGate = lazy(() => import('./pages/VerificationGate'));
 
 // Legacy / Future Features (Hidden for V1)
 const Dashboard = lazy(() => import('./pages/Dashboard.tsx'));
-const Matches = lazy(() => import('./pages/Matches')); // Replaces legacy Village
+const DiscoverComingSoon = lazy(() => import('./pages/DiscoverComingSoon')); // v1: Discover/Matches parked until there are more people (Matches.tsx kept, unrouted)
 const Profile = lazy(() => import('./pages/Profile'));
 const Settings = lazy(() => import('./pages/Settings'));
 const MemberProfile = lazy(() => import('./pages/MemberProfile'));
@@ -147,7 +147,8 @@ function App() {
                     <Route path="/village" element={<Dashboard />} />
 
                     {/* Core V1 Features */}
-                    <Route path="/matches" element={<Matches />} /> {/* New Role-Based Matches */}
+                    <Route path="/matches" element={<DiscoverComingSoon />} /> {/* Discover is coming soon in v1 */}
+                    <Route path="/discover" element={<DiscoverComingSoon />} />
                     <Route path="/connections" element={<Connections />} />
                     <Route path="/care-needs" element={<CareNeeds />} />
                     <Route path="/plan" element={<PlanSit />} />

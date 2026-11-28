@@ -5,7 +5,7 @@ import { useState } from 'react';
 interface CareNeedCardProps {
     careNeed: CareNeed;
     onEdit: (careNeed: CareNeed) => void;
-    onDelete?: (id: string) => void;
+    onDelete?: (id: string) => void | Promise<void>;
 }
 
 const formatCareType = (type: string) => {
@@ -38,6 +38,36 @@ const formatDays = (days: string[] | undefined) => {
 
 export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) {
     const [showMenu, setShowMenu] = useState(false);
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [deleteError, setDeleteError] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    const handleDelete = async () => {
+        if (!onDelete) return;
+        setDeleting(true);
+        setDeleteError(false);
+        try {
+            await onDelete(careNeed.id);
+            setShowMenu(false);
+            setConfirmingDelete(false);
+        } catch (err) {
+            console.error('Error deleting care need:', err);
+            setDeleteError(true);
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    // Expired: the need's dates are entirely in the past (its end date, or its
+    // single/start date when there is no end). Ongoing needs with no past end
+    // date get no badge.
+    const todayLocal = (() => {
+        const d = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    })();
+    const lastDate = careNeed.end_date || careNeed.start_date;
+    const isExpired = !!lastDate && lastDate < todayLocal;
 
     const getStatusColor = (status: string) => {
         switch (status) {
@@ -59,8 +89,8 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     const getDurationBadgeColor = (type: string) => {
         switch (type) {
             case 'one-time': return 'bg-amber-100 text-amber-700';
-            case 'temporary': return 'bg-blue-100 text-blue-700';
-            case 'backup': return 'bg-purple-100 text-purple-700';
+            case 'temporary': return 'bg-[#F8C3B3]/60 text-[#1e6b4e]';
+            case 'backup': return 'bg-[#8bd7c7]/40 text-[#1e6b4e]';
             default: return 'bg-[#d8f5e5] text-[#1e6b4e]'; // Regular/Ongoing
         }
     };
@@ -95,6 +125,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getDurationBadgeColor(durationType)}`}>
                                 {getDurationLabel(durationType)}
                             </span>
+                            {/* Expired Badge (deep red on pale red, per Breada's request) */}
+                            {isExpired && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}>
+                                    Expired
+                                </span>
+                            )}
                         </div>
 
                         <div className="flex flex-col gap-1 text-sm text-gray-600">
@@ -162,19 +198,53 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                 <>
                                     <div
                                         className="fixed inset-0 z-10"
-                                        onClick={() => setShowMenu(false)}
+                                        onClick={() => {
+                                            setShowMenu(false);
+                                            setConfirmingDelete(false);
+                                            setDeleteError(false);
+                                        }}
                                     />
-                                    <div className="absolute right-0 top-full mt-1 w-32 bg-white rounded-lg shadow-lg border border-gray-100 z-20 py-1">
-                                        <button
-                                            onClick={() => {
-                                                onDelete(careNeed.id);
-                                                setShowMenu(false);
-                                            }}
-                                            className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                            Delete
-                                        </button>
+                                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-lg shadow-lg border border-gray-100 z-20 p-3">
+                                        {confirmingDelete ? (
+                                            <div>
+                                                <p className="text-sm text-[#2F3E34] mb-1 font-semibold">Delete this care need?</p>
+                                                <p className="text-xs text-[#546E5C] mb-3">This removes it for good.</p>
+                                                {deleteError && (
+                                                    <p className="text-xs mb-3" style={{ color: '#B3261E' }}>
+                                                        It could not be deleted. Please try again.
+                                                    </p>
+                                                )}
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={handleDelete}
+                                                        disabled={deleting}
+                                                        className="px-3 py-1.5 rounded-full text-xs font-semibold text-white disabled:opacity-50"
+                                                        style={{ backgroundColor: '#B3261E' }}
+                                                    >
+                                                        {deleting ? 'Deleting...' : 'Delete'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setConfirmingDelete(false);
+                                                            setDeleteError(false);
+                                                        }}
+                                                        disabled={deleting}
+                                                        className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#8bd7c7] text-[#1e6b4e] disabled:opacity-50"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                onClick={() => setConfirmingDelete(true)}
+                                                className="w-full text-left px-2 py-1.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2"
+                                                style={{ color: '#B3261E' }}
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                                Delete
+                                            </button>
+                                        )}
                                     </div>
                                 </>
                             )}

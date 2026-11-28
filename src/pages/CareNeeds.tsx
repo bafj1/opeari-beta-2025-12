@@ -12,6 +12,7 @@ export default function CareNeedsPage() {
     const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed } = useCareNeeds();
     const [showForm, setShowForm] = useState(false);
     const [editingNeed, setEditingNeed] = useState<CareNeed | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const effectiveUserId = viewer?.member?.id;
 
@@ -51,6 +52,18 @@ export default function CareNeedsPage() {
         }
     };
 
+    // Real delete of the owner's care_needs row (owner-delete is permitted by
+    // the care_needs RLS policies). Failures surface here instead of vanishing.
+    const handleDelete = async (id: string) => {
+        setDeleteError(null);
+        try {
+            await deleteCareNeed(id);
+        } catch (error) {
+            console.error('Error deleting care need:', error);
+            setDeleteError('That care need could not be deleted. Please try again.');
+        }
+    };
+
     return (
         <>
             <div className="min-h-screen bg-[#f0faf4]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
@@ -77,6 +90,16 @@ export default function CareNeedsPage() {
                         </button>
                     </div>
 
+                    {deleteError && (
+                        <p
+                            role="alert"
+                            className="mb-4 text-sm rounded-xl px-4 py-3"
+                            style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}
+                        >
+                            {deleteError}
+                        </p>
+                    )}
+
                     {/* Care Needs List */}
                     {isLoading ? (
                         <div className="space-y-4">
@@ -94,7 +117,7 @@ export default function CareNeedsPage() {
                                         setEditingNeed(need);
                                         setShowForm(true);
                                     }}
-                                    onDelete={deleteCareNeed}
+                                    onDelete={handleDelete}
                                 />
                             ))}
                         </div>
