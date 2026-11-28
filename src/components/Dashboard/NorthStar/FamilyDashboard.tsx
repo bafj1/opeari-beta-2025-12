@@ -295,7 +295,7 @@ export default function FamilyDashboard() {
     return (
         <div className="min-h-screen" style={{ background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
             {/* ========== HEADER ========== */}
-            <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+            <header className="bg-white border-b border-[#8bd7c7]/60 sticky top-0 z-50">
                 <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
                     <div className="flex items-center gap-3 sm:gap-8">
                         <h1 className="text-xl sm:text-2xl font-bold text-[#1e6b4e]">Opeari</h1>
@@ -314,7 +314,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Search"
                             onClick={() => setShowSearch(true)}
-                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Search className="w-5 h-5 text-[#1E6B4E]" />
                         </button>
@@ -324,11 +324,11 @@ export default function FamilyDashboard() {
                                 type="button"
                                 aria-label={`Notifications (${unreadNotificationsCount + pendingConnectionsCount} new)`}
                                 onClick={handleOpenNotifications}
-                                className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                                className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                             >
                                 <Bell className="w-5 h-5 text-[#1E6B4E]" />
                                 {(unreadNotificationsCount + pendingConnectionsCount) > 0 && (
-                                    <span className="absolute top-0 right-0 min-w-[10px] h-[10px] bg-[#E07A5F] rounded-full border border-white flex items-center justify-center text-[8px] text-white p-0.5" />
+                                    <span className="absolute top-0 right-0 min-w-[10px] h-[10px] bg-[#F8C3B3] rounded-full border border-white flex items-center justify-center text-[8px] text-white p-0.5" />
                                 )}
                             </button>
 
@@ -339,28 +339,28 @@ export default function FamilyDashboard() {
                                         className="fixed inset-0 z-40"
                                         onClick={() => setShowNotifications(false)}
                                     />
-                                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[15px] shadow-lg border border-gray-100 z-50 overflow-hidden">
-                                        <div className="px-4 py-3 border-b border-gray-100">
+                                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
+                                        <div className="px-4 py-3 border-b border-[#8bd7c7]/40">
                                             <h3 className="font-semibold text-[#1e6b4e]">Notifications</h3>
                                         </div>
                                         <div className="max-h-80 overflow-y-auto">
                                             {notifications.length === 0 ? (
-                                                <div className="p-4 text-center text-gray-500 text-sm">
+                                                <div className="p-4 text-center text-[#546E5C] text-sm">
                                                     No notifications yet
                                                 </div>
                                             ) : (
                                                 notifications.map(notification => (
-                                                    <div key={notification.id} className={`p-4 hover:bg-gray-50 border-b border-gray-50 ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
+                                                    <div key={notification.id} className={`p-4 hover:bg-[#fffaf5] border-b border-[#e8f5f0] ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
                                                         <p className="text-sm text-[#1e6b4e] font-medium">{notification.title}</p>
                                                         <p className="text-xs text-[#546E5C]">{notification.body}</p>
-                                                        <p className="text-xs text-gray-400 mt-1">
+                                                        <p className="text-xs text-[#546E5C]/70 mt-1">
                                                             {new Date(notification.created_at).toLocaleDateString()}
                                                         </p>
                                                     </div>
                                                 ))
                                             )}
                                         </div>
-                                        <div className="px-4 py-3 border-t border-gray-100 text-center">
+                                        <div className="px-4 py-3 border-t border-[#8bd7c7]/40 text-center">
                                             <button
                                                 onClick={() => {
                                                     setShowNotifications(false);
@@ -378,12 +378,12 @@ export default function FamilyDashboard() {
 
                         <Link
                             to="/messages"
-                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
                             {unreadMsgCount > 0 && (
                                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
-                                    style={{ backgroundColor: '#E07A5F', color: 'white', padding: '0 4px', border: '1.5px solid white' }}>
+                                    style={{ backgroundColor: '#F8C3B3', color: '#1E6B4E', padding: '0 4px', border: '1.5px solid white' }}>
                                     {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
                                 </span>
                             )}
@@ -392,7 +392,7 @@ export default function FamilyDashboard() {
                         {/* Connections icon */}
                         <Link
                             to="/connections"
-                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                             aria-label="My connections"
                         >
                             <Users className="w-5 h-5 text-[#1E6B4E]" />
@@ -402,7 +402,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Settings"
                             onClick={() => navigate('/settings')}
-                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors hidden sm:block focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors hidden sm:block focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Settings className="w-5 h-5 text-[#1E6B4E]" />
                         </button>
@@ -425,11 +425,12 @@ export default function FamilyDashboard() {
                 {/* ── HERO (greeting only) ── */}
                 <section
                     style={{
-                        background: 'linear-gradient(135deg, #1E6B4E 0%, #2a8a64 100%)',
-                        borderRadius: 18,
+                        background: 'linear-gradient(135deg, #1E6B4E 0%, #3CA370 100%)',
+                        borderRadius: 20,
                         padding: '28px 28px',
                         color: '#fff',
                         marginBottom: 24,
+                        boxShadow: '0 8px 24px rgba(30, 107, 78, 0.18)',
                     }}
                 >
                     <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
@@ -441,13 +442,14 @@ export default function FamilyDashboard() {
                 <section
                     style={{
                         background: '#fff',
-                        borderRadius: 14,
-                        boxShadow: '0 2px 12px rgba(30,107,78,0.08)',
-                        padding: 20,
+                        borderRadius: 20,
+                        border: '1px solid #8BD7C7',
+                        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                        padding: 24,
                     }}
                 >
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#2d3a35', margin: '0 0 10px' }}>Upcoming sit</h2>
-                    <p style={{ fontSize: 13, color: '#6b7f76', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>Upcoming sit</h2>
+                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
                         When a sit is confirmed, everything for it lives here — the packet, the updates, the summary.
                     </p>
                     <Link
@@ -456,7 +458,8 @@ export default function FamilyDashboard() {
                             display: 'inline-block',
                             background: '#1E6B4E', color: '#fff',
                             fontSize: 13, fontWeight: 700,
-                            padding: '10px 20px', borderRadius: 20,
+                            padding: '12px 24px', borderRadius: 50,
+                            boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
                             textDecoration: 'none',
                             fontFamily: 'Comfortaa, sans-serif',
                         }}
