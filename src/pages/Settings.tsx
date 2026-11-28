@@ -3,6 +3,7 @@ import { useSearchParams, useLocation } from 'react-router-dom';
 import { useViewer } from '../hooks/useViewer';
 import { supabase } from '../lib/supabase';
 
+import { Helmet } from 'react-helmet-async';
 import SettingsLayout from '../components/Settings/SettingsLayout';
 import ProfilePanel from '../components/Settings/ProfilePanel';
 
@@ -12,7 +13,7 @@ import SafetyVerificationPanel from '../components/Settings/SafetyVerificationPa
 import KidsPanel from '../components/Settings/KidsPanel';
 import HomeDetailsPanel from '../components/Settings/HomeDetailsPanel';
 import NotificationsPanel from '../components/Settings/NotificationsPanel';
-import MatchingPreferencesPanel from '../components/Settings/MatchingPreferencesPanel';
+// MatchingPreferencesPanel is parked with the Discover feed (hidden in v1) — file kept in the codebase.
 import SchedulePanel from '../components/Settings/SchedulePanel';
 // VillageNetworkPanel removed from sidebar — kept in codebase for future use
 import PrivacyPanel from '../components/Settings/PrivacyPanel';
@@ -34,7 +35,6 @@ export default function Settings() {
         'schedule': 'schedule',
         'notifications': 'notifications',
         'account': 'account',
-        'matching': 'preferences', // Map #matching to preferences tab
 
         'reviews': 'reviews',
         'safety': 'safety',
@@ -315,11 +315,6 @@ export default function Settings() {
       case 'history':
         return <PastSits role={viewer?.member?.role === 'caregiver' ? 'caregiver' : 'family'} />;
 
-      case 'preferences':
-        return <MatchingPreferencesPanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
-
-
-
       case 'reviews':
         return <ReviewsPanel />;
 
@@ -348,13 +343,18 @@ export default function Settings() {
   if (!viewer) return null;
 
   return (
-    <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange}>
+    <>
+      <Helmet>
+        <title>Settings | Opeari</title>
+      </Helmet>
+      <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange}>
       {message && (
         <div className={`mb-6 p-4 rounded-[20px] flex items-center gap-3 animate-fade-in ${message.type === 'success' ? 'bg-green-50 text-green-800 border border-green-100' : 'bg-red-50 text-red-800 border border-red-100'}`}>
           <span className="font-semibold text-sm">{message.text}</span>
         </div>
       )}
       {renderPanel()}
-    </SettingsLayout>
+      </SettingsLayout>
+    </>
   );
 }

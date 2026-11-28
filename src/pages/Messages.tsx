@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Helmet } from 'react-helmet-async';
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -361,6 +362,9 @@ export default function Messages() {
 
   return (
     <>
+      <Helmet>
+        <title>Messages | Opeari</title>
+      </Helmet>
       <div className="min-h-screen bg-[#fffaf5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
         <div className="max-w-5xl mx-auto">
           <div className="flex h-[calc(100vh-60px)]">

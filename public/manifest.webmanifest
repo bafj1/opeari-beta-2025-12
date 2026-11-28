@@ -1,8 +1,8 @@
 {
     "name": "Opeari",
     "short_name": "Opeari",
-    "description": "Find your childcare village",
-    "start_url": "/",
+    "description": "Coordinate sits with sitters you already know and trust",
+    "start_url": "/village",
     "display": "standalone",
     "background_color": "#fffaf5",
     "theme_color": "#1E6B4E",

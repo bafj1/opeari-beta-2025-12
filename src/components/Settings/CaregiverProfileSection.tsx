@@ -23,8 +23,7 @@ export default function CaregiverProfileSection() {
 
     // Fields
     const [yearsExperience, setYearsExperience] = useState<string>('');
-    const [hourlyRateMin, setHourlyRateMin] = useState<string>('');
-    const [hourlyRateMax, setHourlyRateMax] = useState<string>('');
+    const [hourlyRate, setHourlyRate] = useState<string>('');
     const [certifications, setCertifications] = useState<string[]>([]);
     const [education, setEducation] = useState<string>('');
     const [canLift, setCanLift] = useState(false);
@@ -39,15 +38,14 @@ export default function CaregiverProfileSection() {
                 const { data, error } = await supabase
                     .from('caregiver_profiles')
                     .select('*')
-                    .eq('id', userId)
+                    .eq('user_id', userId)
                     .maybeSingle();
 
                 if (error) {
                     console.warn('Caregiver profile load:', error.message);
                 } else if (data) {
                     setYearsExperience(data.years_experience?.toString() || '');
-                    setHourlyRateMin(data.hourly_rate_min?.toString() || data.hourly_rate?.toString() || '');
-                    setHourlyRateMax(data.hourly_rate_max?.toString() || '');
+                    setHourlyRate(data.hourly_rate?.toString() || '');
                     setCertifications(data.certifications || []);
                     setEducation(data.education || '');
                 }
@@ -71,22 +69,22 @@ export default function CaregiverProfileSection() {
         setSaving(true);
         setSaved(false);
 
-        // Build payload — only include fields that exist in the table
+        // Build payload — hourly_rate is the single source of truth for a
+        // caregiver's rate (the old hourly_rate_min/max columns do not exist
+        // in the live table, so the range editor could never save).
         const payload: Record<string, any> = {
-            id: userId,
+            user_id: userId,
             years_experience: yearsExperience ? parseInt(yearsExperience) : null,
             certifications,
+            hourly_rate: hourlyRate ? parseFloat(hourlyRate) : null,
         };
 
         // Try to include education — column may not exist yet
         payload.education = education || null;
 
-        if (hourlyRateMin) payload.hourly_rate_min = parseFloat(hourlyRateMin);
-        if (hourlyRateMax) payload.hourly_rate_max = parseFloat(hourlyRateMax);
-
         const { error } = await supabase
             .from('caregiver_profiles')
-            .upsert(payload, { onConflict: 'id' });
+            .upsert(payload, { onConflict: 'user_id' });
 
         if (error) {
             // If education column doesn't exist yet, retry without it
@@ -95,7 +93,7 @@ export default function CaregiverProfileSection() {
                 delete payload.education;
                 const { error: retryError } = await supabase
                     .from('caregiver_profiles')
-                    .upsert(payload, { onConflict: 'id' });
+                    .upsert(payload, { onConflict: 'user_id' });
                 if (retryError) {
                     console.error('Failed to save caregiver profile:', retryError);
                 } else {
@@ -164,10 +162,10 @@ export default function CaregiverProfileSection() {
                 </select>
             </div>
 
-            {/* Hourly Rate Range */}
+            {/* Hourly Rate — caregiver_profiles.hourly_rate is the one source of truth */}
             <div className="mb-6">
                 <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
-                    Hourly Rate Range
+                    Hourly Rate
                 </label>
                 <p className="text-xs text-[#546E5C] mb-2">
                     This helps families understand your expectations. You can always negotiate.
@@ -177,25 +175,11 @@ export default function CaregiverProfileSection() {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm">$</span>
                         <input
                             type="number"
-                            value={hourlyRateMin}
-                            onChange={(e) => setHourlyRateMin(e.target.value)}
-                            placeholder="20"
+                            value={hourlyRate}
+                            onChange={(e) => setHourlyRate(e.target.value)}
+                            placeholder="25"
                             className="w-24 pl-7 pr-3 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
-                            aria-label="Minimum hourly rate"
-                            min="0"
-                            max="200"
-                        />
-                    </div>
-                    <span className="text-sm text-[#546E5C]">to</span>
-                    <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm">$</span>
-                        <input
-                            type="number"
-                            value={hourlyRateMax}
-                            onChange={(e) => setHourlyRateMax(e.target.value)}
-                            placeholder="40"
-                            className="w-24 pl-7 pr-3 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
-                            aria-label="Maximum hourly rate"
+                            aria-label="Hourly rate"
                             min="0"
                             max="200"
                         />

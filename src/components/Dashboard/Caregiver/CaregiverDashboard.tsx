@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
@@ -418,6 +419,9 @@ export default function CaregiverDashboard() {
 
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+            <Helmet>
+                <title>Home | Opeari</title>
+            </Helmet>
 
             {/* ========== HEADER ========== */}
             {/* The shared Header (AppLayout) intentionally renders nothing on

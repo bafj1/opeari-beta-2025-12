@@ -5,7 +5,6 @@ import {
     User,
     Calendar,
     Bell,
-    Target,
     Shield,
     Star,
     Lock,
@@ -57,7 +56,6 @@ const navSections: NavSection[] = [
     {
         title: 'MATCHING',
         items: [
-            { id: 'preferences', label: 'Matching Preferences', icon: Target },
             { id: 'reviews', label: 'Reviews & Reputation', icon: Star },
         ],
     },

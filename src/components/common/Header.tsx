@@ -117,7 +117,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
           /* Waitlist Page Header (Minimal) */
           user ? (
             <div className="flex items-center gap-4">
-              <Link to="/village" className="text-sm font-medium text-[#1E6B4E] hover:underline">Village</Link>
+              <Link to="/village" className="text-sm font-medium text-[#1E6B4E] hover:underline">Home</Link>
             </div>
           ) : (
             <Link

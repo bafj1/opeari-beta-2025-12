@@ -26,6 +26,7 @@ export default function AccountPanel({
     const [passwordError, setPasswordError] = useState('');
     const [passwordSuccess, setPasswordSuccess] = useState(false);
     const [forgotPasswordSent, setForgotPasswordSent] = useState(false);
+    const [forgotPasswordError, setForgotPasswordError] = useState('');
 
     // Delete account state
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -287,9 +288,13 @@ export default function AccountPanel({
                         <button
                             type="button"
                             onClick={async () => {
+                                setForgotPasswordError('');
                                 try {
                                     const { data: { user } } = await supabase.auth.getUser();
-                                    if (!user?.email) return;
+                                    if (!user?.email) {
+                                        setForgotPasswordError("We couldn't find an email address for your account.");
+                                        return;
+                                    }
                                     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
                                         redirectTo: `${window.location.origin}/update-password`,
                                     });
@@ -298,6 +303,7 @@ export default function AccountPanel({
                                     setTimeout(() => setForgotPasswordSent(false), 10000);
                                 } catch (err) {
                                     console.error('Error sending reset email:', err);
+                                    setForgotPasswordError("We couldn't send the reset email just now. Please wait a few minutes and try again.");
                                 }
                             }}
                             style={{
@@ -317,6 +323,20 @@ export default function AccountPanel({
                         >
                             Forgot your password?
                         </button>
+                        {forgotPasswordError && (
+                            <div style={{
+                                marginTop: '8px',
+                                padding: '10px 14px',
+                                backgroundColor: 'rgba(224,122,95,0.1)',
+                                border: '1px solid rgba(224,122,95,0.4)',
+                                borderRadius: '12px',
+                                fontSize: '13px',
+                                color: '#B3261E',
+                                fontWeight: 500,
+                            }} role="alert">
+                                {forgotPasswordError}
+                            </div>
+                        )}
                         {forgotPasswordSent && (
                             <div style={{
                                 marginTop: '8px',
@@ -423,34 +443,8 @@ export default function AccountPanel({
             {/* === DATA & PRIVACY === */}
             <SettingsCard title="Data & Privacy" icon={Download}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    {/* Download Data — Coming Soon */}
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '16px',
-                        border: '2px solid rgba(139,215,199,0.3)',
-                        borderRadius: '16px',
-                        opacity: 0.6,
-                    }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <Download size={20} color="#1E6B4E" />
-                            <span style={{ fontWeight: 600, color: '#1E6B4E', fontSize: '14px' }}>Download My Data</span>
-                        </div>
-                        <span style={{
-                            padding: '4px 12px',
-                            borderRadius: '12px',
-                            backgroundColor: 'rgba(139,215,199,0.2)',
-                            color: '#1E6B4E',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                        }}>
-                            Coming soon
-                        </span>
-                    </div>
-
                     {/* Delete Account */}
-                    <div style={{ paddingTop: '16px', borderTop: '1px solid rgba(139,215,199,0.2)' }}>
+                    <div>
                         {!showDeleteConfirm ? (
                             <>
                                 <div style={{

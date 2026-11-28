@@ -13,6 +13,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
@@ -336,6 +337,9 @@ export default function FamilyDashboard() {
 
     return (
         <div className="min-h-screen" style={{ background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+            <Helmet>
+                <title>Home | Opeari</title>
+            </Helmet>
             {/* ========== HEADER ========== */}
             <header className="bg-white border-b border-[#8bd7c7]/60 sticky top-0 z-50">
                 <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">

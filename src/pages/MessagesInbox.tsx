@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
@@ -165,6 +166,9 @@ export default function MessagesInbox() {
 
     return (
         <div className="min-h-screen pb-20" style={{ background: '#fffaf5' }}>
+            <Helmet>
+                <title>Messages | Opeari</title>
+            </Helmet>
             <div className="max-w-4xl mx-auto px-4 py-8">
                 <div className="mb-8">
                     <h1 className="text-3xl font-serif text-[#1e6b4e] mb-2">Messages</h1>

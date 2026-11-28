@@ -1,4 +1,5 @@
 import { useState, useEffect, type CSSProperties, type FormEvent } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
@@ -259,6 +260,9 @@ export default function PlanSit() {
 
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+            <Helmet>
+                <title>Add a Childcare Need | Opeari</title>
+            </Helmet>
             <div style={{ maxWidth: 560, margin: '0 auto', padding: '28px 20px 60px', boxSizing: 'border-box' }}>
                 <Link
                     to="/village"

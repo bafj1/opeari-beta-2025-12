@@ -11,17 +11,22 @@
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://opeari.com/about</loc>
+    <loc>https://opeari.com/why-opeari</loc>
     <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://opeari.com/faq</loc>
+    <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://opeari.com/contact</loc>
+    <priority>0.6</priority>
     <changefreq>monthly</changefreq>
   </url>
   <url>
     <loc>https://opeari.com/how-it-works</loc>
-    <priority>0.8</priority>
-    <changefreq>monthly</changefreq>
-  </url>
-  <url>
-    <loc>https://opeari.com/nanny-share</loc>
     <priority>0.8</priority>
     <changefreq>monthly</changefreq>
   </url>
