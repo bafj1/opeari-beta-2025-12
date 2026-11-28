@@ -344,11 +344,12 @@ export default function PlanSit() {
                     >
                         <div>
                             <span style={labelStyle}>How often</span>
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <div role="group" aria-label="How often" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                 {frequencyOptions.map(opt => (
                                     <button
                                         key={opt.value}
                                         type="button"
+                                        aria-pressed={frequency === opt.value}
                                         onClick={() => setFrequency(opt.value)}
                                         style={{
                                             padding: '9px 16px', borderRadius: 50,
@@ -399,11 +400,13 @@ export default function PlanSit() {
                         {frequency === 'recurring' && (
                             <div>
                                 <span style={labelStyle}>Which days</span>
-                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                <div role="group" aria-label="Which days" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                     {WEEKDAYS.map(day => (
                                         <button
                                             key={day.value}
                                             type="button"
+                                            aria-pressed={recurDays.includes(day.value)}
+                                            aria-label={day.plural}
                                             onClick={() => toggleDay(day.value)}
                                             style={{
                                                 width: 42, height: 42, borderRadius: '50%',
@@ -447,13 +450,13 @@ export default function PlanSit() {
                         </div>
 
                         <div>
-                            <span style={labelStyle}>Which children</span>
+                            <span style={labelStyle} id="plan-children-label">Which children</span>
                             {kids.length === 0 ? (
                                 <p style={{ fontSize: 13, color: '#546E5C', margin: 0, fontFamily: 'Inter, sans-serif' }}>
                                     No children on your profile yet — add them in Settings.
                                 </p>
                             ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div role="group" aria-labelledby="plan-children-label" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                     {kids.map((kid) => (
                                         <label
                                             key={kid.id}
@@ -468,12 +471,14 @@ export default function PlanSit() {
                                         >
                                             <input
                                                 type="checkbox"
+                                                className="peer"
                                                 checked={selectedKids.includes(kid.id)}
                                                 onChange={() => toggleKid(kid.id)}
                                                 style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
                                             />
                                             <span
                                                 aria-hidden="true"
+                                                className="peer-focus-visible:outline-2 peer-focus-visible:outline-[#1E6B4E] peer-focus-visible:outline-offset-2"
                                                 style={{
                                                     width: 20, height: 20, flexShrink: 0,
                                                     borderRadius: 5,

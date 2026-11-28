@@ -126,7 +126,7 @@ export default function CareNeedsPage() {
                             <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
                                 <Calendar className="w-8 h-8 text-[#1e6b4e]" />
                             </div>
-                            <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h3>
+                            <h2 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h2>
                             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
                                 Add your first care need to help us match you with the right families and caregivers.
                             </p>

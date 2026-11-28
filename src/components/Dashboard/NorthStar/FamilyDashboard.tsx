@@ -355,7 +355,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Search"
                             onClick={() => setShowSearch(true)}
-                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Search className="w-5 h-5 text-[#1E6B4E]" />
                         </button>
@@ -365,7 +365,7 @@ export default function FamilyDashboard() {
                                 type="button"
                                 aria-label={`Notifications (${unreadNotificationsCount + pendingConnectionsCount} new)`}
                                 onClick={handleOpenNotifications}
-                                className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                                className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                             >
                                 <Bell className="w-5 h-5 text-[#1E6B4E]" />
                                 {(unreadNotificationsCount + pendingConnectionsCount) > 0 && (
@@ -382,7 +382,7 @@ export default function FamilyDashboard() {
                                     />
                                     <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
                                         <div className="px-4 py-3 border-b border-[#8bd7c7]/40">
-                                            <h3 className="font-semibold text-[#1e6b4e]">Notifications</h3>
+                                            <h2 className="font-semibold text-[#1e6b4e]">Notifications</h2>
                                         </div>
                                         <div className="max-h-80 overflow-y-auto">
                                             {notifications.length === 0 ? (
@@ -394,7 +394,7 @@ export default function FamilyDashboard() {
                                                     <div key={notification.id} className={`p-4 hover:bg-[#fffaf5] border-b border-[#e8f5f0] ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
                                                         <p className="text-sm text-[#1e6b4e] font-medium">{notification.title}</p>
                                                         <p className="text-xs text-[#546E5C]">{notification.body}</p>
-                                                        <p className="text-xs text-[#546E5C]/70 mt-1">
+                                                        <p className="text-xs text-[#546E5C] mt-1">
                                                             {new Date(notification.created_at).toLocaleDateString()}
                                                         </p>
                                                     </div>
@@ -419,12 +419,13 @@ export default function FamilyDashboard() {
 
                         <Link
                             to="/messages"
-                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            aria-label={unreadMsgCount > 0 ? `Messages (${unreadMsgCount} unread)` : 'Messages'}
+                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
                             {unreadMsgCount > 0 && (
                                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
-                                    style={{ backgroundColor: '#F8C3B3', color: '#1E6B4E', padding: '0 4px', border: '1.5px solid white' }}>
+                                    style={{ backgroundColor: '#F8C3B3', color: '#17573F', padding: '0 4px', border: '1.5px solid white' }}>
                                     {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
                                 </span>
                             )}
@@ -433,7 +434,7 @@ export default function FamilyDashboard() {
                         {/* Connections icon */}
                         <Link
                             to="/connections"
-                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                             aria-label="My connections"
                         >
                             <Users className="w-5 h-5 text-[#1E6B4E]" />
@@ -443,7 +444,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Settings"
                             onClick={() => navigate('/settings')}
-                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Settings className="w-5 h-5 text-[#1E6B4E]" />
                         </button>
@@ -451,7 +452,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Profile"
                             onClick={() => navigate('/settings')}
-                            className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#1e6b4e] text-white font-bold flex items-center justify-center hover:bg-[#155a3e] transition-colors text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="w-10 h-10 rounded-full bg-[#1e6b4e] text-white font-bold flex items-center justify-center hover:bg-[#155a3e] transition-colors text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             {viewer?.member?.first_name?.[0] || 'U'}
                         </button>

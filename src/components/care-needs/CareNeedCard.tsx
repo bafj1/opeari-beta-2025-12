@@ -118,9 +118,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                 <div className="flex gap-3">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-bold text-[#1e6b4e] text-base">
+                            <h2 className="font-bold text-[#1e6b4e] text-base">
                                 {formatCareType(careNeed.care_type)}
-                            </h3>
+                            </h2>
                             {/* Need Type Badge */}
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getDurationBadgeColor(durationType)}`}>
                                 {getDurationLabel(durationType)}
@@ -179,7 +179,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                 <div className="flex items-center gap-2">
                     <button
                         onClick={() => onEdit(careNeed)}
-                        className="p-1.5 text-gray-400 hover:text-[#1e6b4e] hover:bg-[#d8f5e5] rounded-lg transition-colors"
+                        className="p-3 text-gray-400 hover:text-[#1e6b4e] hover:bg-[#d8f5e5] rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                         aria-label="Edit care need"
                     >
                         <Edit2 className="w-4 h-4" />
@@ -189,7 +189,10 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                         <div className="relative">
                             <button
                                 onClick={() => setShowMenu(!showMenu)}
-                                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                className="p-3 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                aria-label="More actions"
+                                aria-haspopup="true"
+                                aria-expanded={showMenu}
                             >
                                 <MoreHorizontal className="w-4 h-4" />
                             </button>
@@ -218,7 +221,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                                     <button
                                                         onClick={handleDelete}
                                                         disabled={deleting}
-                                                        className="px-3 py-1.5 rounded-full text-xs font-semibold text-white disabled:opacity-50"
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                                                         style={{ backgroundColor: '#B3261E' }}
                                                     >
                                                         {deleting ? 'Deleting...' : 'Delete'}
@@ -229,7 +232,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                                             setDeleteError(false);
                                                         }}
                                                         disabled={deleting}
-                                                        className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#8bd7c7] text-[#1e6b4e] disabled:opacity-50"
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold border border-[#8bd7c7] text-[#1e6b4e] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                                                     >
                                                         Cancel
                                                     </button>
@@ -238,7 +241,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                         ) : (
                                             <button
                                                 onClick={() => setConfirmingDelete(true)}
-                                                className="w-full text-left px-2 py-1.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2"
+                                                className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
                                                 style={{ color: '#B3261E' }}
                                             >
                                                 <Trash2 className="w-3.5 h-3.5" />

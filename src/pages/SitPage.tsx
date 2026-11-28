@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -103,6 +103,13 @@ export default function SitPage() {
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
+    // Photo updates: the chosen file, signed URLs for feed photos, and a
+    // note shown under the composer when a photo could not be uploaded.
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+    const [composerNote, setComposerNote] = useState<string | null>(null);
+    const photoInputRef = useRef<HTMLInputElement | null>(null);
+
     useEffect(() => {
         let active = true;
         (async () => {
@@ -148,7 +155,29 @@ export default function SitPage() {
             .select('*')
             .eq('sit_id', id)
             .order('created_at', { ascending: true });
-        if (updateRows) setUpdates(updateRows);
+        if (updateRows) {
+            setUpdates(updateRows);
+            // photo_url holds a storage path in the private sit-photos
+            // bucket — resolve short-lived signed URLs for display. Both
+            // participants can create them under the bucket's policies.
+            const paths = updateRows
+                .map(u => u.photo_url)
+                .filter((p): p is string => !!p && !p.startsWith('http'));
+            if (paths.length > 0) {
+                const { data: signed } = await supabase.storage
+                    .from('sit-photos')
+                    .createSignedUrls(paths, 3600);
+                if (signed) {
+                    const map: Record<string, string> = {};
+                    for (const s of signed) {
+                        if (s.path && s.signedUrl) map[s.path] = s.signedUrl;
+                    }
+                    setPhotoUrls(map);
+                }
+            } else {
+                setPhotoUrls({});
+            }
+        }
 
         setLoading(false);
     }, [id]);
@@ -207,21 +236,60 @@ export default function SitPage() {
     };
 
     const postUpdate = async () => {
-        if (!sit || posting || !draftText.trim()) return;
+        if (!sit || posting) return;
+        const text = draftText.trim();
+        const wantsPhoto = draftKind === 'photo' && !!photoFile;
+        if (!text && !wantsPhoto) return;
         setPosting(true);
         setActionError(null);
+        setComposerNote(null);
+
+        // A photo goes to the private sit-photos bucket first, under
+        // {sit_id}/{filename}; the update row then stores the path.
+        let photoPath: string | null = null;
+        let uploadFailed = false;
+        if (wantsPhoto && photoFile) {
+            const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+            const path = `${sit.id}/${Date.now()}-${safeName}`;
+            const { error: uploadError } = await supabase.storage
+                .from('sit-photos')
+                .upload(path, photoFile, { contentType: photoFile.type || undefined, upsert: false });
+            if (uploadError) {
+                console.error('Error uploading sit photo:', uploadError);
+                uploadFailed = true;
+            } else {
+                photoPath = path;
+            }
+        }
+
+        if (uploadFailed && !text) {
+            setComposerNote('That photo could not be uploaded. Please check your connection and try again.');
+            setPosting(false);
+            return;
+        }
+
         const { error } = await supabase.from('sit_updates').insert({
             sit_id: sit.id,
             author_member_id: myId,
             kind: draftKind,
-            body: draftText.trim(),
+            body: text || null,
+            photo_url: photoPath,
         });
         if (error) {
             console.error('Error posting update:', error);
+            if (photoPath) {
+                // Do not leave an uploaded photo with no update pointing at it.
+                await supabase.storage.from('sit-photos').remove([photoPath]);
+            }
             setActionError('That update could not be posted. Please try again.');
         } else {
             setDraftText('');
             setDraftKind('note');
+            setPhotoFile(null);
+            if (photoInputRef.current) photoInputRef.current.value = '';
+            if (uploadFailed) {
+                setComposerNote('Your note was posted, but the photo itself could not be uploaded. Please try the photo again.');
+            }
         }
         setPosting(false);
         loadAll();
@@ -436,7 +504,7 @@ export default function SitPage() {
                                 <div key={u.id} style={{ fontFamily: 'Inter, sans-serif' }}>
                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3 }}>
                                         <span style={{
-                                            background: '#F8C3B3', color: '#1E6B4E',
+                                            background: '#F8C3B3', color: '#17573F',
                                             fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
                                             fontFamily: 'Comfortaa, sans-serif',
                                         }}>
@@ -444,8 +512,12 @@ export default function SitPage() {
                                         </span>
                                         <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(u.created_at)}</span>
                                     </div>
-                                    {u.photo_url && (
-                                        <img src={u.photo_url} alt="Sit update" style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }} />
+                                    {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
+                                        <img
+                                            src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
+                                            alt="Photo shared by the sitter during the sit"
+                                            style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }}
+                                        />
                                     )}
                                     {u.body && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{u.body}</p>
@@ -462,12 +534,16 @@ export default function SitPage() {
                                     <button
                                         key={k.value}
                                         type="button"
-                                        onClick={() => setDraftKind(k.value)}
+                                        aria-pressed={draftKind === k.value}
+                                        onClick={() => {
+                                            setDraftKind(k.value);
+                                            if (k.value !== 'photo') setPhotoFile(null);
+                                        }}
                                         style={{
                                             background: draftKind === k.value ? '#1E6B4E' : '#fff',
                                             color: draftKind === k.value ? '#fff' : '#1E6B4E',
                                             border: '2px solid #8BD7C7',
-                                            fontSize: 12, fontWeight: 700, padding: '7px 16px', borderRadius: 50,
+                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
                                             cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                         }}
                                     >
@@ -479,7 +555,8 @@ export default function SitPage() {
                                 value={draftText}
                                 onChange={e => setDraftText(e.target.value)}
                                 rows={3}
-                                placeholder={draftKind === 'photo' ? 'Describe the moment…' : 'Write an update for the family…'}
+                                aria-label="Write an update for the family"
+                                placeholder={draftKind === 'photo' ? 'Add a note to go with the photo (optional)…' : 'Write an update for the family…'}
                                 style={{
                                     width: '100%', boxSizing: 'border-box',
                                     border: '2px solid #8BD7C7', borderRadius: 12,
@@ -489,22 +566,57 @@ export default function SitPage() {
                                 }}
                             />
                             {draftKind === 'photo' && (
-                                <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '6px 0 0' }}>
-                                    Photo uploads are coming soon — for now, describe the moment and it posts as the update.
-                                </p>
+                                <div style={{ marginTop: 10 }}>
+                                    <label
+                                        htmlFor="sit-photo-file"
+                                        style={{
+                                            display: 'inline-block',
+                                            background: '#fff', color: '#1E6B4E',
+                                            border: '2px solid #8BD7C7',
+                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {photoFile ? 'Choose a different photo' : 'Choose a photo'}
+                                    </label>
+                                    <input
+                                        id="sit-photo-file"
+                                        ref={photoInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={e => {
+                                            setPhotoFile(e.target.files?.[0] ?? null);
+                                            setComposerNote(null);
+                                        }}
+                                        style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
+                                    />
+                                    {photoFile && (
+                                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '8px 0 0' }}>
+                                            {photoFile.name} — shared with the family when you post.
+                                        </p>
+                                    )}
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '6px 0 0' }}>
+                                        Photos are private to this sit — only you and the family can see them.
+                                    </p>
+                                </div>
                             )}
                             <button
                                 type="button"
                                 onClick={postUpdate}
-                                disabled={posting || !draftText.trim()}
+                                disabled={posting || (!draftText.trim() && !(draftKind === 'photo' && photoFile))}
                                 style={{
                                     ...pillButton, marginTop: 12,
-                                    opacity: posting || !draftText.trim() ? 0.55 : 1,
+                                    opacity: posting || (!draftText.trim() && !(draftKind === 'photo' && photoFile)) ? 0.55 : 1,
                                     cursor: posting ? 'wait' : 'pointer',
                                 }}
                             >
                                 Post update
                             </button>
+                            {composerNote && (
+                                <p role="alert" style={{ fontSize: 12, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '10px 0 0' }}>
+                                    {composerNote}
+                                </p>
+                            )}
                         </div>
                     )}
                 </section>
@@ -542,17 +654,18 @@ export default function SitPage() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
                             <div>
                                 <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>How did it go?</p>
-                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <div role="group" aria-label="How did it go?" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     {MOODS.map(m => (
                                         <button
                                             key={m}
                                             type="button"
+                                            aria-pressed={sumMood === m}
                                             onClick={() => setSumMood(m)}
                                             style={{
                                                 background: sumMood === m ? '#1E6B4E' : '#fff',
                                                 color: sumMood === m ? '#fff' : '#1E6B4E',
                                                 border: '2px solid #8BD7C7',
-                                                fontSize: 12, fontWeight: 700, padding: '7px 16px', borderRadius: 50,
+                                                fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
                                                 cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
@@ -562,13 +675,14 @@ export default function SitPage() {
                                 </div>
                             </div>
                             {([
-                                { label: 'What we did', value: sumDid, set: setSumDid, placeholder: 'Played, read, went outside…' },
-                                { label: 'Food', value: sumFood, set: setSumFood, placeholder: 'Lunch, snacks, drinks…' },
-                                { label: 'Nap', value: sumNap, set: setSumNap, placeholder: 'Slept 12:30 – 2:00…' },
+                                { id: 'sum-did', label: 'What we did', value: sumDid, set: setSumDid, placeholder: 'Played, read, went outside…' },
+                                { id: 'sum-food', label: 'Food', value: sumFood, set: setSumFood, placeholder: 'Lunch, snacks, drinks…' },
+                                { id: 'sum-nap', label: 'Nap', value: sumNap, set: setSumNap, placeholder: 'Slept 12:30 – 2:00…' },
                             ] as const).map(f => (
                                 <div key={f.label}>
-                                    <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{f.label}</p>
+                                    <label htmlFor={f.id} style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{f.label}</label>
                                     <textarea
+                                        id={f.id}
                                         value={f.value}
                                         onChange={e => f.set(e.target.value)}
                                         rows={2}
