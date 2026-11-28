@@ -20,7 +20,7 @@ function toISODate(d: Date): string {
 
 const labelStyle: CSSProperties = {
     display: 'block',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: 700,
     color: '#1E6B4E',
     marginBottom: 6,
@@ -30,11 +30,11 @@ const labelStyle: CSSProperties = {
 const inputStyle: CSSProperties = {
     width: '100%',
     boxSizing: 'border-box',
-    padding: '10px 12px',
-    borderRadius: 10,
-    border: '1px solid #d8f5e5',
+    padding: '12px 14px',
+    borderRadius: 12,
+    border: '2px solid #8BD7C7',
     fontSize: 14,
-    color: '#2d3a35',
+    color: '#2F3E34',
     background: '#fff',
     fontFamily: 'Inter, sans-serif',
     accentColor: '#1E6B4E',
@@ -115,7 +115,7 @@ export default function PlanSit() {
                 <h1 style={{ fontSize: 24, fontWeight: 700, color: '#1E6B4E', margin: '16px 0 8px' }}>
                     Plan an upcoming sit
                 </h1>
-                <p style={{ fontSize: 13, color: '#6b7f76', lineHeight: 1.6, margin: '0 0 24px', fontFamily: 'Inter, sans-serif' }}>
+                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 24px', fontFamily: 'Inter, sans-serif' }}>
                     Pick a date within the next 60 days, the times, who it is for, and which sitter you have in mind.
                 </p>
 
@@ -123,9 +123,10 @@ export default function PlanSit() {
                     onSubmit={(e) => e.preventDefault()}
                     style={{
                         background: '#fff',
-                        borderRadius: 14,
-                        boxShadow: '0 2px 12px rgba(30,107,78,0.08)',
-                        padding: 20,
+                        borderRadius: 20,
+                        border: '1px solid #8BD7C7',
+                        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                        padding: 24,
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 18,
@@ -170,7 +171,7 @@ export default function PlanSit() {
                     <div>
                         <span style={labelStyle}>Which children</span>
                         {kids.length === 0 ? (
-                            <p style={{ fontSize: 13, color: '#6b7f76', margin: 0, fontFamily: 'Inter, sans-serif' }}>
+                            <p style={{ fontSize: 13, color: '#546E5C', margin: 0, fontFamily: 'Inter, sans-serif' }}>
                                 No children on your profile yet — add them in Settings.
                             </p>
                         ) : (
@@ -180,8 +181,11 @@ export default function PlanSit() {
                                         key={kid.id}
                                         style={{
                                             display: 'flex', alignItems: 'center', gap: 10, position: 'relative',
-                                            fontSize: 14, color: '#2d3a35',
+                                            fontSize: 14, color: '#2F3E34',
                                             fontFamily: 'Inter, sans-serif', cursor: 'pointer',
+                                            padding: '10px 12px', borderRadius: 12,
+                                            border: selectedKids.includes(kid.id) ? '1px solid #1E6B4E' : '1px solid #8BD7C7',
+                                            background: selectedKids.includes(kid.id) ? '#e8f5f0' : '#fff',
                                         }}
                                     >
                                         <input
@@ -227,7 +231,7 @@ export default function PlanSit() {
                             ))}
                         </select>
                         {sitters.length === 0 && (
-                            <p style={{ fontSize: 12, color: '#6b7f76', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                            <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
                                 Sitters you are connected with will appear here.
                             </p>
                         )}
@@ -241,14 +245,15 @@ export default function PlanSit() {
                                 width: '100%',
                                 background: '#1E6B4E', color: '#fff',
                                 fontSize: 14, fontWeight: 700,
-                                padding: '12px 20px', borderRadius: 20,
+                                padding: '14px 28px', borderRadius: 50,
+                                boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
                                 border: 'none', opacity: 0.55, cursor: 'not-allowed',
                                 fontFamily: 'Comfortaa, sans-serif',
                             }}
                         >
                             Send invite
                         </button>
-                        <p style={{ fontSize: 12, color: '#6b7f76', textAlign: 'center', margin: '10px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                        <p style={{ fontSize: 12, color: '#546E5C', textAlign: 'center', margin: '10px 0 0', fontFamily: 'Inter, sans-serif' }}>
                             Invites turn on with the next build step.
                         </p>
                     </div>
