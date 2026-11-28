@@ -1,10 +1,15 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from '../NorthStar/SearchModal';
+import {
+    Search, Settings, Users, Bell, Home, MessageCircle
+} from 'lucide-react';
 
 export default function CaregiverDashboard() {
+    const navigate = useNavigate();
     const { viewer } = useViewer();
 
     // UI State
@@ -18,10 +23,6 @@ export default function CaregiverDashboard() {
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const userId = viewer?.member?.id;
     const effectiveUserId = userId ?? authUserId;
-
-    // Suppress TS6133 — header badge state, populated by side-effects / subscriptions
-    void showNotifications; void setShowNotifications;
-    void unreadNotificationsCount; void unreadMsgCount; void notifications;
 
     // 1. Fetch Auth User directly
     useEffect(() => {
@@ -140,13 +141,145 @@ export default function CaregiverDashboard() {
         setNotifications(prev => prev.map(n => ({ ...n, read: true })));
     };
 
-    // Suppress TS6133 — handler preserved for the header notification UI
-    void handleMarkNotificationsRead;
+    const handleOpenNotifications = () => {
+        setShowNotifications(!showNotifications);
+        if (!showNotifications && unreadNotificationsCount > 0) {
+            handleMarkNotificationsRead();
+        }
+    };
 
     const firstName = viewer?.member?.first_name || 'Caregiver';
 
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, cursive' }}>
+
+            {/* ========== HEADER ========== */}
+            {/* The shared Header (AppLayout) intentionally renders nothing on
+                /village (see hideHeader in components/common/Header.tsx), so each
+                village dashboard renders its own header — same pattern as
+                FamilyDashboard. */}
+            <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3 sm:gap-8">
+                        <h1 className="text-xl sm:text-2xl font-bold text-[#1e6b4e]">Opeari</h1>
+                        <Link
+                            to="/connections"
+                            aria-label="My Village"
+                            className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-[50px] bg-[#d8f5e5] hover:bg-[#8bd7c7]/30 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                        >
+                            <Home className="w-4 h-4 sm:w-5 sm:h-5 text-[#1e6b4e]" />
+                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">My Village</span>
+                        </Link>
+                    </div>
+
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <button
+                            type="button"
+                            aria-label="Search"
+                            onClick={() => setShowSearch(true)}
+                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                        >
+                            <Search className="w-5 h-5 text-[#1E6B4E]" />
+                        </button>
+
+                        <div className="relative flex items-center">
+                            <button
+                                type="button"
+                                aria-label={`Notifications (${unreadNotificationsCount} new)`}
+                                onClick={handleOpenNotifications}
+                                className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            >
+                                <Bell className="w-5 h-5 text-[#1E6B4E]" />
+                                {unreadNotificationsCount > 0 && (
+                                    <span className="absolute top-0 right-0 min-w-[10px] h-[10px] bg-[#E07A5F] rounded-full border border-white flex items-center justify-center text-[8px] text-white p-0.5" />
+                                )}
+                            </button>
+
+                            {/* Notifications Dropdown */}
+                            {showNotifications && (
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-40"
+                                        onClick={() => setShowNotifications(false)}
+                                    />
+                                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[15px] shadow-lg border border-gray-100 z-50 overflow-hidden">
+                                        <div className="px-4 py-3 border-b border-gray-100">
+                                            <h3 className="font-semibold text-[#1e6b4e]">Notifications</h3>
+                                        </div>
+                                        <div className="max-h-80 overflow-y-auto">
+                                            {notifications.length === 0 ? (
+                                                <div className="p-4 text-center text-gray-500 text-sm">
+                                                    No notifications yet
+                                                </div>
+                                            ) : (
+                                                notifications.map(notification => (
+                                                    <div key={notification.id} className={`p-4 hover:bg-gray-50 border-b border-gray-50 ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
+                                                        <p className="text-sm text-[#1e6b4e] font-medium">{notification.title}</p>
+                                                        <p className="text-xs text-[#546E5C]">{notification.body}</p>
+                                                        <p className="text-xs text-gray-400 mt-1">
+                                                            {new Date(notification.created_at).toLocaleDateString()}
+                                                        </p>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                        <div className="px-4 py-3 border-t border-gray-100 text-center">
+                                            <button
+                                                onClick={() => {
+                                                    setShowNotifications(false);
+                                                    navigate('/notifications');
+                                                }}
+                                                className="text-sm text-[#1e6b4e] font-semibold hover:underline"
+                                            >
+                                                View All Notifications
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        <Link
+                            to="/messages"
+                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                        >
+                            <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
+                            {unreadMsgCount > 0 && (
+                                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
+                                    style={{ backgroundColor: '#E07A5F', color: 'white', padding: '0 4px', border: '1.5px solid white' }}>
+                                    {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
+                                </span>
+                            )}
+                        </Link>
+
+                        {/* Connections icon */}
+                        <Link
+                            to="/connections"
+                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            aria-label="My connections"
+                        >
+                            <Users className="w-5 h-5 text-[#1E6B4E]" />
+                        </Link>
+
+                        <button
+                            type="button"
+                            aria-label="Settings"
+                            onClick={() => navigate('/settings')}
+                            className="relative p-2 hover:bg-gray-100 rounded-full transition-colors hidden sm:block focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                        >
+                            <Settings className="w-5 h-5 text-[#1E6B4E]" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Profile"
+                            onClick={() => navigate('/settings')}
+                            className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#1e6b4e] text-white font-bold flex items-center justify-center hover:bg-[#155a3e] transition-colors text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                        >
+                            {viewer?.member?.first_name?.[0] || 'C'}
+                        </button>
+                    </div>
+                </div>
+            </header>
 
             {/* ── V1 CONTENT ────────────────────────────────────────────── */}
             <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24 }}>
