@@ -17,6 +17,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from './SearchModal';
+import { describeSitWhen } from '../../../lib/sitHelpers';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
 } from 'lucide-react';
@@ -137,6 +138,46 @@ export default function FamilyDashboard() {
         })();
         return () => { active = false; };
     }, []);
+
+    // ── My sit ──────────────────────────────────────────────────────────
+    // Once a sitter accepts, the sit lives in the sits table — the single
+    // source of truth the sitter's home and the sit page read too. This
+    // card renders that same row: sitter, date, times, children, status.
+    const [mySit, setMySit] = useState<any | null>(null);
+    const [mySitSitterName, setMySitSitterName] = useState('');
+
+    const fetchMySit = useCallback(async () => {
+        if (!effectiveUserId) return;
+        const { data } = await supabase
+            .from('sits')
+            .select('*')
+            .eq('family_member_id', effectiveUserId)
+            .neq('status', 'cancelled')
+            .order('created_at', { ascending: false })
+            .limit(1);
+        const row = data && data.length > 0 ? data[0] : null;
+        setMySit(row);
+        if (row) {
+            const { data: sitter } = await supabase
+                .from('members')
+                .select('first_name, last_name')
+                .eq('id', row.caregiver_member_id)
+                .single();
+            if (sitter) {
+                const first = (sitter.first_name || '').trim();
+                const initial = (sitter.last_name || '').trim().charAt(0);
+                setMySitSitterName(first && initial ? `${first} ${initial}.` : first || 'Your sitter');
+            }
+        }
+    }, [effectiveUserId]);
+
+    useEffect(() => {
+        if (!effectiveUserId) return;
+        fetchMySit();
+        const onFocus = () => fetchMySit();
+        window.addEventListener('focus', onFocus);
+        return () => window.removeEventListener('focus', onFocus);
+    }, [effectiveUserId, fetchMySit]);
 
     // Connections
     const fetchConnections = useCallback(async () => {
@@ -448,24 +489,69 @@ export default function FamilyDashboard() {
                         padding: 24,
                     }}
                 >
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>Upcoming sit</h2>
-                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
-                        When a sit is confirmed, everything for it lives here — the packet, the updates, the summary.
-                    </p>
-                    <Link
-                        to="/plan"
-                        style={{
-                            display: 'inline-block',
-                            background: '#1E6B4E', color: '#fff',
-                            fontSize: 13, fontWeight: 700,
-                            padding: '12px 24px', borderRadius: 50,
-                            boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
-                            textDecoration: 'none',
-                            fontFamily: 'Comfortaa, sans-serif',
-                        }}
-                    >
-                        Add a childcare need
-                    </Link>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>
+                        {mySit && mySit.status === 'completed' ? 'Most recent sit' : 'Upcoming sit'}
+                    </h2>
+                    {mySit ? (
+                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
+                                <strong>{mySitSitterName || 'Your sitter'}</strong>
+                                {mySit.children_names ? ` for ${mySit.children_names}` : ''}
+                            </p>
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                                {describeSitWhen(mySit)}
+                            </p>
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
+                                {mySit.status === 'completed'
+                                    ? 'Completed — the summary is on the sit page.'
+                                    : mySit.status === 'in_progress'
+                                        ? 'Happening now — updates are on the sit page.'
+                                        : 'Confirmed — the packet, the updates and the summary live on the sit page.'}
+                            </p>
+                            <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <Link
+                                    to={`/sits/${mySit.id}`}
+                                    style={{
+                                        display: 'inline-block',
+                                        background: '#1E6B4E', color: '#fff',
+                                        fontSize: 13, fontWeight: 700,
+                                        padding: '12px 24px', borderRadius: 50,
+                                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                        textDecoration: 'none',
+                                        fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    {mySit.status === 'completed' ? 'Read the summary' : 'View sit'}
+                                </Link>
+                                <Link
+                                    to="/plan"
+                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    Add a childcare need
+                                </Link>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
+                                When a sit is confirmed, everything for it lives here — the packet, the updates, the summary.
+                            </p>
+                            <Link
+                                to="/plan"
+                                style={{
+                                    display: 'inline-block',
+                                    background: '#1E6B4E', color: '#fff',
+                                    fontSize: 13, fontWeight: 700,
+                                    padding: '12px 24px', borderRadius: 50,
+                                    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                    textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Add a childcare need
+                            </Link>
+                        </>
+                    )}
                 </section>
             </div>
 

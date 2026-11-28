@@ -67,6 +67,7 @@ const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
 const CareNeeds = lazy(() => import('./pages/CareNeeds'));
 const PlanSit = lazy(() => import('./pages/PlanSit'));
+const SitPage = lazy(() => import('./pages/SitPage'));
 const InviteFriends = lazy(() => import('./pages/InviteFriends'));
 // const NannyShare = lazy(() => import('./pages/NannyShare'));
 
@@ -152,6 +153,7 @@ function App() {
                     <Route path="/connections" element={<Connections />} />
                     <Route path="/care-needs" element={<CareNeeds />} />
                     <Route path="/plan" element={<PlanSit />} />
+                    <Route path="/sits/:id" element={<SitPage />} />
                     <Route path="/calendar" element={<CalendarPage />} />
                     <Route path="/posts" element={<PostsPage />} />
                     <Route path="/notifications" element={<NotificationsPage />} />
@@ -185,3 +187,4 @@ function App() {
 }
 
 export default App;
+
