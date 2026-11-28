@@ -32,7 +32,7 @@ export default function SafetyVerificationPanel() {
                     Verification Status
                 </h3>
                 <p style={{ color: '#5f7c6b', fontSize: '13px', marginBottom: '20px' }}>
-                    Build trust with your village through verification.
+                    Opeari does not perform background checks or ID verification. Members are here through an invitation or a referral from someone who knows them — the items below simply show what is and is not in place today.
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -117,7 +117,7 @@ export default function SafetyVerificationPanel() {
                             </div>
                             <div>
                                 <p style={{ fontSize: '14px', fontWeight: 600, color: '#374151' }}>Background Check</p>
-                                <p style={{ fontSize: '12px', color: '#9ca3af' }}>Professional verification via Checkr</p>
+                                <p style={{ fontSize: '12px', color: '#9ca3af' }}>Not performed by Opeari</p>
                             </div>
                         </div>
                         {comingBadge}
@@ -162,7 +162,7 @@ export default function SafetyVerificationPanel() {
                     How Trust Works on Opeari
                 </h3>
                 <p style={{ color: '#5f7c6b', fontSize: '13px', marginBottom: '20px' }}>
-                    We're building a trust system so you can feel confident about your village connections.
+                    Trust on Opeari today comes from your real-world connections — who invited you, and who you know in common. The levels below are a picture of where things stand, not checks Opeari has run.
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

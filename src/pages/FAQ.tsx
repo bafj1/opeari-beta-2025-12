@@ -30,11 +30,11 @@ const faqCategories = [
             },
             {
                 q: "Are background checks required?",
-                a: "Background checks are optional but encouraged. During beta, we're prioritizing families and caregivers referred by existing members. We're building tools to let you request and view verified background checks directly in the platform."
+                a: "Opeari does not perform background checks. Members join through an invitation or a referral from someone who knows them, and families and caregivers here coordinate with people from their own trusted circles. If you would like a background check on someone you connect with, you can arrange one yourself."
             },
             {
                 q: "What safety tools exist today vs what’s coming later?",
-                a: "Today, safety relies on the transparency of your network—seeing who vouched for whom. We are actively building formal verification features, including identity checks and certification badges. We will always clearly label which profiles have completed these additional verification steps so you never have to guess."
+                a: "Today, safety on Opeari is the transparency of your network—seeing who knows whom, and how. Opeari does not run background checks or identity verification, and no profile badge means a check has been completed. If that ever changes, we will say exactly what a check covers before anyone relies on it."
             }
         ]
     },

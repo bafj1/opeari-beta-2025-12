@@ -223,7 +223,7 @@ export default function Home() {
             <FeatureCard
               icon={<Shield className="w-6 h-6 text-[#1E6B4E]" />}
               title="Trusted Network"
-              description="Every family is verified and vouched for. Safety is our foundation."
+              description="Every family joins through someone who knows them. Trust starts with your own circle."
             />
             <FeatureCard
               icon={<Lock className="w-6 h-6 text-[#1E6B4E]" />}

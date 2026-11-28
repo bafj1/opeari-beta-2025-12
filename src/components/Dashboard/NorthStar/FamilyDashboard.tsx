@@ -17,6 +17,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from './SearchModal';
+import PastSits from '../../sits/PastSits';
 import { describeSitWhen } from '../../../lib/sitHelpers';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
@@ -554,6 +555,11 @@ export default function FamilyDashboard() {
                         </>
                     )}
                 </section>
+
+                {/* ── PAST SITS (history — appears once a sit is completed or cancelled) ── */}
+                <div style={{ marginTop: 24 }}>
+                    <PastSits role="family" hideWhenEmpty />
+                </div>
             </div>
 
             {/* ========== MODALS ========== */}

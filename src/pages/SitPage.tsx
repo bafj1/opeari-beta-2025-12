@@ -209,6 +209,11 @@ export default function SitPage() {
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? 'Family' : 'Sitter';
+    // If the other party has deleted their account, their member row is
+    // gone and the purge left a name snapshot on the sit ('Former member').
+    const otherDisplayName = otherParty
+        ? memberLabel(otherParty)
+        : ((isCaregiver ? sit?.family_display_name : sit?.caregiver_display_name) || 'Former member');
 
     const confirmArrival = async () => {
         if (!sit || arriving) return;
@@ -417,7 +422,7 @@ export default function SitPage() {
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
-                            {otherLabel}: {memberLabel(otherParty)}
+                            {otherLabel}: {otherDisplayName}
                         </p>
                         {sit.arrived_at && (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>

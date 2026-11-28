@@ -31,6 +31,7 @@ export default function AccountPanel({
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
     const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     // Sign out state
     const [signingOut, setSigningOut] = useState(false);
@@ -130,23 +131,32 @@ export default function AccountPanel({
         if (deleteConfirmText !== 'DELETE') return;
 
         setDeleting(true);
+        setDeleteError('');
         try {
-            // Note: Full account deletion requires a serverless function
-            // For now, we sign the user out and flag the account
-            // A proper implementation would call a Netlify function that:
-            // 1. Deletes user data from members table
-            // 2. Deletes auth user via Supabase admin API
+            // Standard deletion flow: the request schedules permanent
+            // removal 30 days out and signs the member out. Signing back
+            // in during the grace period offers a one-tap cancel (handled
+            // at sign-in). After the grace period, the
+            // purge_deleted_accounts() database function removes the
+            // member's own data and login, and anonymizes their side of
+            // shared sit records.
             const { data: { user } } = await supabase.auth.getUser();
-            if (user) {
-                await supabase
-                    .from('members')
-                    .update({ role: 'deleted', bio: null, phone: null })
-                    .eq('id', user.id);
-            }
+            if (!user) throw new Error('No user found');
+            const requestedAt = new Date();
+            const purgeAfter = new Date(requestedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+            const { error } = await supabase
+                .from('members')
+                .update({
+                    deletion_requested_at: requestedAt.toISOString(),
+                    purge_after: purgeAfter.toISOString(),
+                })
+                .eq('id', user.id);
+            if (error) throw error;
             await supabase.auth.signOut();
             window.location.href = '/';
-        } catch (err) {
+        } catch (err: any) {
             console.error('Delete account error:', err);
+            setDeleteError(err.message || 'Something went wrong. Please try again.');
             setDeleting(false);
         }
     };
@@ -450,9 +460,15 @@ export default function AccountPanel({
                                     borderRadius: '12px',
                                     marginBottom: '12px',
                                 }}>
-                                    <p style={{ fontSize: '13px', color: '#92400E', lineHeight: 1.5, margin: 0 }}>
-                                        <strong>Warning:</strong> Deleting your account is permanent and cannot be undone. All your data, matches, and messages will be permanently removed.
+                                    <p style={{ fontSize: '13px', color: '#92400E', lineHeight: 1.6, margin: '0 0 8px' }}>
+                                        <strong>How deletion works:</strong>
                                     </p>
+                                    <ul style={{ fontSize: '13px', color: '#92400E', lineHeight: 1.6, margin: 0, paddingLeft: '18px' }}>
+                                        <li>Your deletion is scheduled for <strong>30 days</strong> from today, and you will be signed out now.</li>
+                                        <li>Changed your mind? Sign back in during those 30 days and you can cancel — nothing is removed yet.</li>
+                                        <li>After the 30 days, we permanently remove your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded.</li>
+                                        <li>Sits you shared with another member stay in their history — the dates and the summary — with your name shown as &ldquo;Former member.&rdquo;</li>
+                                    </ul>
                                 </div>
                                 <button
                                     onClick={() => setShowDeleteConfirm(true)}
@@ -486,11 +502,16 @@ export default function AccountPanel({
                                 backgroundColor: 'rgba(224,122,95,0.03)',
                             }}>
                                 <p style={{ fontSize: '14px', color: '#1E6B4E', fontWeight: 600, margin: '0 0 8px' }}>
-                                    Are you sure? This cannot be undone.
+                                    Schedule your account deletion?
                                 </p>
                                 <p style={{ fontSize: '13px', color: '#6B7280', margin: '0 0 16px', lineHeight: 1.5 }}>
-                                    Type <strong>DELETE</strong> below to confirm account deletion.
+                                    Type <strong>DELETE</strong> below to schedule it. You will be signed out, and your account will be permanently deleted 30 days from today unless you sign back in and cancel.
                                 </p>
+                                {deleteError && (
+                                    <p role="alert" style={{ fontSize: '13px', color: '#B3261E', margin: '0 0 12px', lineHeight: 1.5 }}>
+                                        {deleteError}
+                                    </p>
+                                )}
                                 <input
                                     type="text"
                                     value={deleteConfirmText}
@@ -529,7 +550,7 @@ export default function AccountPanel({
                                             transition: 'all 0.2s',
                                         }}
                                     >
-                                        {deleting ? 'Deleting...' : 'Permanently Delete'}
+                                        {deleting ? 'Scheduling...' : 'Schedule Deletion'}
                                     </button>
                                 </div>
                             </div>

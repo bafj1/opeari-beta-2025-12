@@ -64,7 +64,7 @@ export default function VerificationGate() {
                         You're on the list!
                     </h1>
                     <div className="space-y-4 text-gray-600 mb-8">
-                        <p>Verification is coming soon. We'll email you when it's ready.</p>
+                        <p>If verification is ever added, we'll email you. Opeari does not run background checks today.</p>
                     </div>
                     <button
                         onClick={() => navigate('/dashboard')}
@@ -102,15 +102,15 @@ export default function VerificationGate() {
                         <div className="max-w-xl mx-auto space-y-8">
 
                             <div>
-                                <h1 className="text-3xl font-bold text-opeari-heading mb-3">Verify to Host</h1>
-                                <p className="text-gray-500 text-lg">Since other families will trust you with their children, we ask all hosts to complete a one-time verification.</p>
+                                <h1 className="text-3xl font-bold text-opeari-heading mb-3">A note on verification</h1>
+                                <p className="text-gray-500 text-lg">Opeari does not run background checks or verify identities. Families and caregivers here connect with people they already know, or who were referred by someone they know.</p>
                             </div>
 
                             <div className="space-y-3">
                                 {[
-                                    "Unlock hosting and care swaps",
-                                    "Earn the 'Verified Host' badge",
-                                    "Build trust with local families"
+                                    "Hosting and care swaps stay within your own circle",
+                                    "Trust starts with people who know you",
+                                    "Be first to hear if optional verification is ever added"
                                 ].map((benefit, i) => (
                                     <div key={i} className="flex items-center gap-3">
                                         <div className="w-6 h-6 rounded-full bg-[#e8f5f0] flex items-center justify-center text-[#1e6b4e]">
@@ -126,20 +126,20 @@ export default function VerificationGate() {
                                 <div className="space-y-1 mb-2">
                                     <div className="p-2 text-center text-gray-400 text-sm">Your inner circle - <span className="font-medium">Friends & family</span></div>
                                     <div className="p-3 bg-[#8bd7c7]/20 text-[#1e6b4e] font-bold text-center rounded-lg border border-[#8bd7c7]">
-                                        Verified Opeari hosts - Background checked
+                                        Opeari members - here through someone who knows them
                                     </div>
                                     <div className="p-2 text-center text-gray-400 text-sm">Strangers - <span className="font-medium">Unknown</span></div>
                                 </div>
                                 <p className="text-xs text-center text-gray-400 uppercase tracking-wider font-bold">We're building the trusted layer in between</p>
                             </div>
 
-                            {/* Fee Card */}
+                            {/* Interest Card */}
                             <div className="p-5 bg-[#fffaf5] rounded-xl border border-[#F8C3B3] flex flex-col gap-2">
                                 <div className="flex justify-between items-center">
-                                    <span className="font-bold text-opeari-heading">One-time verification fee</span>
-                                    <span className="text-xs font-bold text-[#F8C3B3] uppercase tracking-wide">Background checks help keep our community safe</span>
+                                    <span className="font-bold text-opeari-heading">No checks, no fees today</span>
+                                    <span className="text-xs font-bold text-[#17573F] uppercase tracking-wide">Optional, someday - not required</span>
                                 </div>
-                                <p className="text-xs text-gray-500">We're finalizing our verification process and will notify you when it's ready.</p>
+                                <p className="text-xs text-gray-500">If we ever add optional verification, we will explain exactly what it covers before anyone pays for it or relies on it. Join the list below to hear about it.</p>
                             </div>
 
                             <div className="flex flex-col gap-3 pt-2">
@@ -148,7 +148,7 @@ export default function VerificationGate() {
                                     disabled={loading}
                                     className="w-full bg-[#F8C3B3] text-[#1e6b4e] py-4 rounded-xl font-bold hover:bg-[#f5b2a1] transition-all hover:-translate-y-0.5 shadow-button hover:shadow-button-hover disabled:opacity-70"
                                 >
-                                    {loading ? 'Processing...' : 'Join the Verification Waitlist →'}
+                                    {loading ? 'Processing...' : 'Join the interest list →'}
                                 </button>
                                 <button
                                     onClick={handleMaybeLater}
@@ -158,7 +158,7 @@ export default function VerificationGate() {
                                     Maybe Later
                                 </button>
                                 <p className="text-xs text-gray-300 text-center">
-                                    We don't sell your data. Verification is for community trust.
+                                    We don't sell your data.
                                 </p>
                             </div>
 

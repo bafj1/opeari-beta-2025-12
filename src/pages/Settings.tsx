@@ -7,6 +7,7 @@ import SettingsLayout from '../components/Settings/SettingsLayout';
 import ProfilePanel from '../components/Settings/ProfilePanel';
 
 import AccountPanel from '../components/Settings/AccountPanel';
+import PastSits from '../components/sits/PastSits';
 import SafetyVerificationPanel from '../components/Settings/SafetyVerificationPanel';
 import KidsPanel from '../components/Settings/KidsPanel';
 import HomeDetailsPanel from '../components/Settings/HomeDetailsPanel';
@@ -310,6 +311,9 @@ export default function Settings() {
             {/* Placeholder for future Security components */}
           </div>
         );
+
+      case 'history':
+        return <PastSits role={viewer?.member?.role === 'caregiver' ? 'caregiver' : 'family'} />;
 
       case 'preferences':
         return <MatchingPreferencesPanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;

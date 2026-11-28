@@ -2,9 +2,6 @@ import { Helmet } from 'react-helmet-async';
 
 
 const Terms = () => {
-    const today = new Date();
-    const formattedDate = today.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-
     return (
         <>
             <Helmet>
@@ -20,7 +17,7 @@ const Terms = () => {
                 <div className="max-w-4xl mx-auto">
                     <h1 className="text-3xl md:text-5xl font-bold text-[#1e6b4e] mb-6">Terms of Use</h1>
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto">
-                        Effective Date: {formattedDate}
+                        Effective Date: November 28, 2026
                     </p>
                 </div>
             </section>
@@ -73,7 +70,7 @@ const Terms = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Background Checks & Verification</h2>
                         <p>
-                            Any background checks or verification tools offered by Opeari are optional and provided for convenience only. Opeari does not guarantee the accuracy or completeness of third-party checks.
+                            Opeari does not perform background checks, identity verification, or vetting of any member. Opeari is a coordination tool for people who already know each other — members join through an invitation or a referral from someone who knows them. If you would like a background check on someone you connect with here, you are responsible for arranging it yourself.
                         </p>
                     </section>
 
@@ -106,7 +103,7 @@ const Terms = () => {
                             We may suspend or terminate access if these terms are violated or if use harms the community.
                         </p>
                         <p className="mt-4">
-                            You may delete your account at any time by contacting us.
+                            You can delete your account at any time in Settings, under Account &amp; Security. Deletion is scheduled for 30 days after you ask, and signing back in during those 30 days cancels it. Once the 30 days pass, your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded are permanently removed. Sit records you shared with another member stay in that member&apos;s history with your name shown as &ldquo;Former member.&rdquo;
                         </p>
                     </section>
 

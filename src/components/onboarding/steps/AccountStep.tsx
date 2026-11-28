@@ -54,6 +54,13 @@ export default function AccountStep({ data, updateData, passwordConfirm, setPass
             <div className="bg-[#e8f5f0] text-[#1e6b4e] border-l-4 border-opeari-mint p-4 rounded-lg text-sm">
                 <p>You'll use your email and this password to sign in and access your village.</p>
             </div>
+
+            <p className="text-center text-[0.8rem] text-[#527a6a]">
+                By creating your account, you agree to our{' '}
+                <a href="/terms" target="_blank" rel="noreferrer" className="font-bold text-[#1e6b4e] underline">Terms</a>
+                {' '}and{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-bold text-[#1e6b4e] underline">Privacy Policy</a>.
+            </p>
         </div>
     );
 }

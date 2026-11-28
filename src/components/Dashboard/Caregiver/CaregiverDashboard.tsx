@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from '../NorthStar/SearchModal';
+import PastSits from '../../sits/PastSits';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
 } from 'lucide-react';
@@ -662,6 +663,9 @@ export default function CaregiverDashboard() {
                         </p>
                     )}
                 </section>
+
+                {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
+                <PastSits role="caregiver" hideWhenEmpty />
             </main>
 
             {/* ── MODALS ─────────────────────────────────────────────────── */}
