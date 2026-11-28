@@ -1,8 +1,10 @@
 -- ============================================================================
 -- Opeari v1 rebuild — PORT FROM CONCEPT + ToS CONSENT COLUMNS
 -- ============================================================================
--- TO BE APPLIED to the main project (opeari-beta-2025-12,
--- ref ycrxnejxvdghseygrnve) during the rebuild. NOT yet run anywhere.
+-- APPLIED to the main project (opeari-beta-2025-12,
+-- ref ycrxnejxvdghseygrnve) on 2026-11-28 and verified by read-back:
+-- 5 consent columns on members, member_schedule table + its policy,
+-- and increment_referral_count all present live.
 --
 -- Contents:
 --   1. public.member_schedule — exists only in the concept project
