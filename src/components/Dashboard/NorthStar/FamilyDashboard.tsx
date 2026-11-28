@@ -402,7 +402,7 @@ export default function FamilyDashboard() {
                             type="button"
                             aria-label="Settings"
                             onClick={() => navigate('/settings')}
-                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors hidden sm:block focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                            className="relative p-2 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Settings className="w-5 h-5 text-[#1E6B4E]" />
                         </button>
@@ -464,7 +464,7 @@ export default function FamilyDashboard() {
                             fontFamily: 'Comfortaa, sans-serif',
                         }}
                     >
-                        Plan a sit
+                        Add a childcare need
                     </Link>
                 </section>
             </div>
