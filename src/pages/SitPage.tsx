@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    formatTime12, formatDateLong, memberLabel, sitStatusLabel, describeSitWhen,
+    formatDateLong, memberLabel, sitStatusLabel, describeSitWhen,
 } from '../lib/sitHelpers';
 
 // ── The sit page ─────────────────────────────────────────────────────────
