@@ -842,20 +842,46 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             {/* ── Find sitters / your people for this event ── */}
             {canSend && isOpen && !isExpired && (
                 <div className="mt-3">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const next = !showPeople;
-                            setShowPeople(next);
-                            if (next && people === null) loadPeople();
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
-                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
-                        aria-expanded={showPeople}
-                    >
-                        <Users className="w-4 h-4" />
-                        Find sitters
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const next = !showPeople;
+                                setShowPeople(next);
+                                if (next && people === null) loadPeople();
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                            aria-expanded={showPeople}
+                        >
+                            <Users className="w-4 h-4" />
+                            Find sitters
+                        </button>
+
+                        {/* Second entry point to the same invite flow that
+                            lives at the bottom of the people list (build
+                            #36): the two ways to fill a need — someone in
+                            your village, someone new — read as peers at the
+                            top of the card. It opens the people section if
+                            needed, then sets the same inviteOpen state the
+                            bottom dashed button sets; the invite form
+                            itself is not duplicated. */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!showPeople) {
+                                    setShowPeople(true);
+                                    if (people === null) loadPeople();
+                                }
+                                setInviteOpen(true);
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-dashed border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                        >
+                            <UserPlus className="w-4 h-4" />
+                            Invite someone new
+                        </button>
+                    </div>
 
                     {showPeople && (
                         <div className="mt-3 pt-3 border-t border-[#E8F5F0]">
