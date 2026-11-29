@@ -1,0 +1,157 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+
+/**
+ * "Still good?" confirmations (round 3, P1.11). True push scheduling
+ * isn't available, so this is check-on-open: when either side opens a
+ * surface showing a confirmed booking inside the 48h window before its
+ * start, a reminder notification is generated for the OTHER side (once
+ * per side, deduped by an existing reminder for this booking), and the
+ * bar lets each side confirm ("I'm still good"). Status reads
+ * "Confirmed by both" or "Waiting on [first name]".
+ *
+ * Confirmations write through the confirm_care RPC because sits UPDATE
+ * RLS is caregiver-only — the family side cannot update the row
+ * directly.
+ */
+export interface ConfirmableSit {
+    id: string;
+    status: string;
+    scheduled_date: string;
+    start_time?: string | null;
+    arrived_at?: string | null;
+    family_member_id: string;
+    caregiver_member_id: string;
+    co_parent_member_id?: string | null;
+    family_confirmed_at?: string | null;
+    caregiver_confirmed_at?: string | null;
+}
+
+export function careStartDate(sit: { scheduled_date: string; start_time?: string | null }): Date {
+    return new Date(`${sit.scheduled_date}T${(sit.start_time || '09:00').slice(0, 5)}:00`);
+}
+
+interface SitConfirmBarProps {
+    sit: ConfirmableSit;
+    myId: string;
+    otherFirstName?: string;
+    onChanged?: () => void;
+}
+
+const WINDOW_START_MS = 48 * 60 * 60 * 1000;
+const WINDOW_END_MS = 60 * 60 * 1000;
+
+const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName, onChanged }) => {
+    const [optimisticMine, setOptimisticMine] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const remindedRef = useRef(false);
+
+    const startAt = careStartDate(sit);
+    const now = Date.now();
+    const inWindow = startAt.getTime() - now <= WINDOW_START_MS && startAt.getTime() + WINDOW_END_MS >= now;
+    const eligible = (sit.status === 'confirmed' || sit.status === 'in_progress') && !sit.arrived_at;
+
+    const iAmFamily = sit.family_member_id === myId || sit.co_parent_member_id === myId;
+    const myConfirmedAt = (iAmFamily ? sit.family_confirmed_at : sit.caregiver_confirmed_at) || (optimisticMine ? 'optimistic' : null);
+    const otherConfirmedAt = iAmFamily ? sit.caregiver_confirmed_at : sit.family_confirmed_at;
+    const otherId = iAmFamily ? sit.caregiver_member_id : sit.family_member_id;
+    const otherName = (otherFirstName || 'them').split(/\s+/)[0];
+
+    // Generate the other side's reminder once, when this side opens the
+    // booking inside the window and hasn't confirmed yet.
+    useEffect(() => {
+        if (!eligible || !inWindow || myConfirmedAt || remindedRef.current) return;
+        remindedRef.current = true;
+        (async () => {
+            const { data: existing } = await supabase
+                .from('notifications')
+                .select('id')
+                .eq('user_id', otherId)
+                .eq('link', `/sits/${sit.id}`)
+                .ilike('title', 'Still good%')
+                .limit(1);
+            if (existing && existing.length > 0) return;
+            const when = startAt.getTime() - Date.now() <= 24 * 60 * 60 * 1000 ? 'tomorrow' : 'in two days';
+            await supabase.from('notifications').insert({
+                user_id: otherId,
+                type: 'care_update',
+                title: `Still good for ${when}?`,
+                body: `Your care ${when} is coming up — open it to confirm you're still good.`,
+                from_user_id: myId,
+                link: `/sits/${sit.id}`,
+            });
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [eligible, inWindow, myConfirmedAt, sit.id, otherId]);
+
+    if (!eligible || !inWindow) return null;
+
+    const confirm = async () => {
+        setBusy(true);
+        const { error } = await supabase.rpc('confirm_care', { p_sit_id: sit.id });
+        if (!error) {
+            setOptimisticMine(true);
+            onChanged?.();
+        }
+        setBusy(false);
+    };
+
+    const barStyle: React.CSSProperties = {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        flexWrap: 'wrap',
+        background: '#FFF7EC',
+        border: '1px solid #F3DFC2',
+        borderRadius: 14,
+        padding: '12px 14px',
+        margin: '14px 0',
+    };
+
+    if (myConfirmedAt && otherConfirmedAt) {
+        return (
+            <div style={barStyle} role="status">
+                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>Confirmed by both</span>
+                <span style={{ fontSize: 13, color: '#5b6f63' }}>You are both still good for this booking.</span>
+            </div>
+        );
+    }
+
+    if (myConfirmedAt) {
+        return (
+            <div style={barStyle} role="status">
+                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>You confirmed</span>
+                <span style={{ fontSize: 13, color: '#5b6f63' }}>Waiting on {otherName}.</span>
+            </div>
+        );
+    }
+
+    return (
+        <div style={barStyle}>
+            <span style={{ fontSize: 14.5, color: '#234434' }}>
+                <strong>Still good for this booking?</strong>
+                {otherConfirmedAt ? ` ${otherName} has confirmed.` : ''}
+            </span>
+            <button
+                type="button"
+                onClick={confirm}
+                disabled={busy}
+                style={{
+                    background: '#1E6B4E',
+                    color: '#FFFAF5',
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '9px 18px',
+                    fontWeight: 700,
+                    fontSize: 14,
+                    cursor: busy ? 'wait' : 'pointer',
+                }}
+            >
+                {busy ? 'Confirming…' : "I'm still good"}
+            </button>
+        </div>
+    );
+};
+
+export default SitConfirmBar;

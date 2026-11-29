@@ -104,20 +104,30 @@ export const handler = async (event) => {
                 break;
 
             case 'sit_confirmed':
-                subject = `${senderName || 'Your sitter'} confirmed your sit on Opeari`;
-                heading = 'Sit Confirmed';
+                subject = `${senderName || 'Your sitter'} confirmed your care on Opeari`;
+                heading = 'Care Confirmed';
                 body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} accepted your childcare request.`}</p>
-                <p style="color: #333; font-size: 16px; line-height: 1.6;">The care details, live updates on the day, and the end-of-sit summary will all live on the sit page.</p>`;
-                ctaText = 'View the Sit';
+                <p style="color: #333; font-size: 16px; line-height: 1.6;">The care details, live updates on the day, and the care summary will all live on the care page.</p>`;
+                ctaText = 'View Care Details';
                 ctaUrl = sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/village`;
                 break;
 
             case 'sit_summary':
-                subject = 'Your end-of-sit summary is ready on Opeari';
-                heading = 'Sit Summary Ready';
-                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} shared the end-of-sit summary.`}</p>`;
+                subject = 'Your care summary is ready on Opeari';
+                heading = 'Care Summary Ready';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} shared the care summary.`}</p>`;
                 ctaText = 'Read the Summary';
                 ctaUrl = sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/village`;
+                break;
+
+            case 'endorsement_request':
+                subject = `${senderName || 'Someone'} asked for your endorsement on Opeari`;
+                heading = 'Endorsement Request';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${senderName || 'Someone in your village'} is building their Opeari profile and asked you to endorse them.</p>
+                <p style="color: #333; font-size: 16px; line-height: 1.6;">Endorsements come from someone who has seen you care for children, or whose children you've cared for — a few honest sentences mean a lot to families deciding who to trust.</p>`;
+                ctaText = 'Write an Endorsement';
+                // The sender's member id rides in the sitId param.
+                ctaUrl = sitId ? `${siteUrl}/member/${sitId}?endorse=1` : `${siteUrl}/village`;
                 break;
 
             default:

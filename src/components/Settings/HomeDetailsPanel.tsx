@@ -38,6 +38,7 @@ interface HomeDetails {
     pet_notes: string;
     home_allergies: string[];
     home_allergy_notes: string;
+    home_terrain: string;
     home_notes: string;
     budget_min: number;
     budget_max: number;
@@ -59,6 +60,7 @@ export default function HomeDetailsPanel() {
         pet_notes: '',
         home_allergies: [],
         home_allergy_notes: '',
+        home_terrain: '',
         home_notes: '',
         budget_min: 0,
         budget_max: 0,
@@ -69,7 +71,7 @@ export default function HomeDetailsPanel() {
             if (!viewer?.member?.id) return;
             const { data, error } = await supabase
                 .from('members')
-                .select('has_parking, has_stairs, home_type, num_floors, has_yard, has_pool, has_pets, pet_types, pet_notes, home_allergies, home_allergy_notes, home_notes, budget_min, budget_max')
+                .select('has_parking, has_stairs, home_type, num_floors, has_yard, has_pool, has_pets, pet_types, pet_notes, home_allergies, home_allergy_notes, home_terrain, home_notes, budget_min, budget_max')
                 .eq('id', viewer.member.id)
                 .single();
 
@@ -86,6 +88,7 @@ export default function HomeDetailsPanel() {
                     pet_notes: data.pet_notes || '',
                     home_allergies: data.home_allergies || [],
                     home_allergy_notes: data.home_allergy_notes || '',
+                    home_terrain: data.home_terrain || '',
                     home_notes: data.home_notes || '',
                     budget_min: data.budget_min || 0,
                     budget_max: data.budget_max || 0,
@@ -262,6 +265,21 @@ export default function HomeDetailsPanel() {
                     className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
                     rows={2}
                 />
+            </section>
+
+            {/* Hills and terrain */}
+            <section>
+                <h3 className="text-sm font-bold text-[#1e6b4e] uppercase tracking-wide mb-3">Hills and Terrain</h3>
+                <input
+                    type="text"
+                    value={details.home_terrain}
+                    onChange={e => setDetails(prev => ({ ...prev, home_terrain: e.target.value }))}
+                    placeholder="e.g. Steep hill, two flights of stairs, flat and step-free"
+                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                />
+                <p className="text-xs text-[#546E5C] mt-2">
+                    Helps your sitter know what to expect — shown in the care details.
+                </p>
             </section>
 
             {/* Additional Home Notes */}

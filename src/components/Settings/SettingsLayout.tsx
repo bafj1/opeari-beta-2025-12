@@ -29,6 +29,9 @@ interface NavSection {
 interface SettingsLayoutProps {
     activeTab: string;
     onTabChange: (id: string) => void;
+    /** Round 3: Availability is caregiver-only — parents lose the
+     *  section entirely (a product decision, not a loading state). */
+    hideSchedule?: boolean;
     children: React.ReactNode;
 }
 
@@ -66,7 +69,14 @@ const navSections: NavSection[] = [
     },
 ];
 
-export default function SettingsLayout({ activeTab, onTabChange, children }: SettingsLayoutProps) {
+export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = false, children }: SettingsLayoutProps) {
+    // Round-3 exception to the complete-for-everyone list below:
+    // Availability is a caregiver concept, so parents never see it.
+    // Decided by the parent page from the member's role, not by this
+    // layout's loading state.
+    const sections = hideSchedule
+        ? navSections.map((s) => ({ ...s, items: s.items.filter((i) => i.id !== 'schedule') }))
+        : navSections;
     // The section list is COMPLETE for everyone, on every tab. It used
     // to hide Children / Home Details once the viewer's role resolved
     // to caregiver — which made the SETTINGS group visibly lose pills
@@ -94,7 +104,7 @@ export default function SettingsLayout({ activeTab, onTabChange, children }: Set
                     <aside className="hidden lg:block lg:w-64 flex-shrink-0">
                         <div className="bg-white border-2 border-[#8bd7c7]/30 rounded-[20px] p-4 shadow-sm sticky top-6">
                             <nav className="space-y-6">
-                                {navSections.map((section) => (
+                                {sections.map((section) => (
                                     <div key={section.title}>
                                         <h3 className="text-xs font-bold text-[#546E5C] mb-2 px-3 uppercase tracking-wide">
                                             {section.title}
@@ -128,7 +138,7 @@ export default function SettingsLayout({ activeTab, onTabChange, children }: Set
                     {/* Mobile Navigation — a visible section list, not a
                         dropdown, so every section is discoverable */}
                     <nav className="lg:hidden" aria-label="Settings sections">
-                        {navSections.map((section) => (
+                        {sections.map((section) => (
                             <div key={section.title} className="mb-3">
                                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#546E5C] mb-1.5 px-1">
                                     {section.title}

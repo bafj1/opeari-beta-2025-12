@@ -56,10 +56,10 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
     if (rows === null) return null;
     if (rows.length === 0 && hideWhenEmpty) return null;
 
-    const heading = role === 'caregiver' ? "Sits you've completed" : 'Past sits';
+    const heading = role === 'caregiver' ? "Completed care" : 'Completed care';
     const emptyText = role === 'caregiver'
-        ? 'No completed sits yet. When you finish a sit, it will be saved here — your record of the sits you have done.'
-        : 'No past sits yet. When a sit is finished, it will be saved here with its summary.';
+        ? 'No completed care yet. When you finish a day of care, it will be saved here — your record of the care you have given.'
+        : 'No completed care yet. When a day of care is finished, it will be saved here with its summary.';
 
     return (
         <section
@@ -85,6 +85,17 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                         const otherId = iAmFamily ? sit.caregiver_member_id : sit.family_member_id;
                         const snapshot = iAmFamily ? sit.caregiver_display_name : sit.family_display_name;
                         const otherName = (otherId && names[otherId]) || snapshot || 'Former member';
+                        // "How did it go" reflections render in History
+                        // under the same rule as the care page: your own
+                        // always; theirs once both are in, or 24h after
+                        // the care ended.
+                        const myStars = iAmFamily ? sit.family_stars : sit.caregiver_stars;
+                        const theirStars = iAmFamily ? sit.caregiver_stars : sit.family_stars;
+                        const bothIn = !!sit.family_reflection_at && !!sit.caregiver_reflection_at;
+                        const endedAt = sit.ended_at || sit.updated_at;
+                        const dayLater = endedAt ? Date.now() - new Date(endedAt).getTime() > 24 * 60 * 60 * 1000 : false;
+                        const showTheirs = !!theirStars && (bothIn || dayLater);
+                        const starRow = (n: number) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
                         return (
                             <div
                                 key={sit.id}
@@ -103,12 +114,23 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     <p style={{ fontSize: 13, color: '#546E5C', margin: 0 }}>
                                         {formatDateShort(sit.sit_date)} · {sitStatusLabel(sit.status)}
                                     </p>
+                                    {(myStars || showTheirs) && (
+                                        <p style={{ fontSize: 12.5, color: '#546E5C', margin: '3px 0 0' }}>
+                                            {myStars ? (
+                                                <span>You: <span style={{ color: '#E07A5F', letterSpacing: 1 }}>{starRow(myStars)}</span></span>
+                                            ) : null}
+                                            {myStars && showTheirs ? ' · ' : ''}
+                                            {showTheirs ? (
+                                                <span>{(otherName || 'Them').split(/\s+/)[0]}: <span style={{ color: '#E07A5F', letterSpacing: 1 }}>{starRow(theirStars)}</span></span>
+                                            ) : null}
+                                        </p>
+                                    )}
                                 </div>
                                 <Link
                                     to={`/sits/${sit.id}`}
                                     style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
                                 >
-                                    {sit.status === 'completed' ? 'View summary' : 'View sit'}
+                                    {sit.status === 'completed' ? 'View summary' : 'View care details'}
                                 </Link>
                             </div>
                         );

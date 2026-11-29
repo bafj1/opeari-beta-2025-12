@@ -21,7 +21,8 @@ import SearchModal from './SearchModal';
 import PastSits from '../../sits/PastSits';
 import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
-import { describeSitWhen } from '../../../lib/sitHelpers';
+import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
+import { buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
 } from 'lucide-react';
@@ -500,7 +501,7 @@ export default function FamilyDashboard() {
                     }}
                 >
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>
-                        {mySit && mySit.status === 'completed' ? 'Most recent sit' : 'Upcoming care'}
+                        {mySit && mySit.status === 'completed' ? 'Most recent care' : 'Upcoming care'}
                     </h2>
                     {mySit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -531,10 +532,10 @@ export default function FamilyDashboard() {
                             </p>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
                                 {mySit.status === 'completed'
-                                    ? 'Completed — the summary is on the sit page.'
+                                    ? 'Completed — the summary is on the care page.'
                                     : mySit.status === 'in_progress'
-                                        ? 'Happening now — updates are on the sit page.'
-                                        : 'Confirmed — the care details, the updates and the summary live on the sit page.'}
+                                        ? 'Happening now — updates are on the care page.'
+                                        : 'Confirmed — the care details, the updates and the summary live on the care page.'}
                             </p>
                             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <Link
@@ -549,7 +550,7 @@ export default function FamilyDashboard() {
                                         fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    {mySit.status === 'completed' ? 'Read the summary' : 'View sit'}
+                                    {mySit.status === 'completed' ? 'Read the summary' : 'View care details'}
                                 </Link>
                                 <Link
                                     to="/plan"
@@ -557,12 +558,34 @@ export default function FamilyDashboard() {
                                 >
                                     Add a childcare need
                                 </Link>
+                                {(mySit.status === 'confirmed' || mySit.status === 'in_progress') && mySit.scheduled_date && mySit.start_time && mySit.end_time && (
+                                    <button
+                                        type="button"
+                                        onClick={() => downloadIcs('opeari-care.ics', buildIcs({
+                                            title: `Childcare — ${mySit.children_names || 'care'}`,
+                                            date: mySit.scheduled_date,
+                                            startTime: mySit.start_time,
+                                            endTime: mySit.end_time,
+                                        }))}
+                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer', textDecoration: 'underline' }}
+                                    >
+                                        Add to calendar
+                                    </button>
+                                )}
                             </div>
+                            {effectiveUserId && (mySit.status === 'confirmed' || mySit.status === 'in_progress') && (
+                                <SitConfirmBar
+                                    sit={mySit as ConfirmableSit}
+                                    myId={effectiveUserId}
+                                    otherFirstName={(mySitSitterName || 'your sitter').split(/\s+/)[0]}
+                                    onChanged={() => fetchMySit()}
+                                />
+                            )}
                         </div>
                     ) : (
                         <>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
-                                When a sit is confirmed, everything for it lives here — the care details, the updates, the summary.
+                                When care is confirmed, everything for it lives here — the care details, the updates, the summary.
                             </p>
                             <Link
                                 to="/plan"

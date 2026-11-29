@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Baby, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
+import { LEAVING_HOUSE_OPTIONS } from '../../lib/sitHelpers';
 
 interface Kid {
     id: string;
@@ -20,6 +21,7 @@ interface Kid {
     special_needs?: string | null;
     personality_notes?: string | null;
     nap_schedule?: string | null;
+    leaving_house?: string | null;
     bedtime?: string | null;
     daily_routines?: string | null;
     favorite_foods?: string | null;
@@ -77,6 +79,7 @@ export default function KidsPanel() {
     const [specialNeeds, setSpecialNeeds] = useState('');
     const [personalityNotes, setPersonalityNotes] = useState('');
     const [napSchedule, setNapSchedule] = useState('');
+    const [leavingHouse, setLeavingHouse] = useState('');
     const [bedtime, setBedtime] = useState('');
     const [dailyRoutines, setDailyRoutines] = useState('');
     const [favoriteFoods, setFavoriteFoods] = useState('');
@@ -121,6 +124,7 @@ export default function KidsPanel() {
         setSpecialNeeds('');
         setPersonalityNotes('');
         setNapSchedule('');
+        setLeavingHouse('');
         setBedtime('');
         setDailyRoutines('');
         setFavoriteFoods('');
@@ -150,6 +154,7 @@ export default function KidsPanel() {
                 allergy_notes: allergyNotes || null,
                 special_needs: specialNeeds || null,
                 nap_schedule: napSchedule || null,
+                leaving_house: leavingHouse || null,
                 bedtime: bedtime || null,
                 daily_routines: dailyRoutines || null,
                 favorite_foods: favoriteFoods || null,
@@ -229,6 +234,7 @@ export default function KidsPanel() {
         setSpecialNeeds(kid.special_needs || '');
         setPersonalityNotes(kid.personality_notes || '');
         setNapSchedule(kid.nap_schedule || '');
+        setLeavingHouse(kid.leaving_house || '');
         setBedtime(kid.bedtime || '');
         setDailyRoutines(kid.daily_routines || '');
         setFavoriteFoods(kid.favorite_foods || '');
@@ -553,6 +559,20 @@ export default function KidsPanel() {
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                                         ))}
                                     </select>
+                                </div>
+
+                                {/* Leaving the house */}
+                                <div>
+                                    <label style={labelStyle}>Leaving the house</label>
+                                    <select value={leavingHouse} onChange={e => setLeavingHouse(e.target.value)} style={inputStyle}>
+                                        <option value="">Select...</option>
+                                        {LEAVING_HOUSE_OPTIONS.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                    </select>
+                                    <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0' }}>
+                                        What a sitter may do with your child — shown in the care details.
+                                    </p>
                                 </div>
 
                                 {/* Bedtime */}

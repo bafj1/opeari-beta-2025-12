@@ -40,6 +40,8 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
     const { viewer } = useViewer();
     const [uploading, setUploading] = useState(false);
     const [saved, setSaved] = useState(false);
+    const [relOtherOpen, setRelOtherOpen] = useState(false);
+    const [showAllInterests, setShowAllInterests] = useState(false);
     const prevSaving = useRef(saving);
 
     // Track saving→false transition to show "Saved" feedback
@@ -527,6 +529,19 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                         placeholder="e.g. Noe Valley"
                     />
                 </div>
+                <div className="col-span-1">
+                    <label className={labelClass}>Timezone</label>
+                    <select
+                        value={formData.timezone || 'PT'}
+                        onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
+                        className={inputClass}
+                    >
+                        <option value="ET">Eastern Time (ET)</option>
+                        <option value="CT">Central Time (CT)</option>
+                        <option value="MT">Mountain Time (MT)</option>
+                        <option value="PT">Pacific Time (PT)</option>
+                    </select>
+                </div>
 
                 {/* Row 4: Languages */}
                 <div className="col-span-1 md:col-span-2">
@@ -652,13 +667,47 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                     </div>
                     <div className="col-span-1">
                         <label className={labelClass}>Relationship</label>
-                        <input
-                            type="text"
-                            value={formData.emergency_contact_relationship || ''}
-                            onChange={(e) => setFormData({ ...formData, emergency_contact_relationship: e.target.value })}
-                            className={inputClass}
-                            placeholder="Spouse, etc."
-                        />
+                        {(() => {
+                            const RELATIONSHIPS = ['Spouse/Partner', 'Parent', 'Sibling', 'Friend', 'Neighbor'];
+                            const stored = formData.emergency_contact_relationship || '';
+                            const isOther = relOtherOpen || (!!stored && !RELATIONSHIPS.includes(stored));
+                            return (
+                                <>
+                                    <select
+                                        value={isOther ? 'Other' : stored}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            if (v === 'Other') {
+                                                setRelOtherOpen(true);
+                                                if (RELATIONSHIPS.includes(stored)) {
+                                                    setFormData({ ...formData, emergency_contact_relationship: '' });
+                                                }
+                                            } else {
+                                                setRelOtherOpen(false);
+                                                setFormData({ ...formData, emergency_contact_relationship: v });
+                                            }
+                                        }}
+                                        className={inputClass}
+                                    >
+                                        <option value="">Select...</option>
+                                        {RELATIONSHIPS.map(r => (
+                                            <option key={r} value={r}>{r}</option>
+                                        ))}
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    {isOther && (
+                                        <input
+                                            type="text"
+                                            value={stored}
+                                            onChange={(e) => setFormData({ ...formData, emergency_contact_relationship: e.target.value })}
+                                            className={inputClass}
+                                            placeholder="Their relationship to you"
+                                            style={{ marginTop: 8 }}
+                                        />
+                                    )}
+                                </>
+                            );
+                        })()}
                     </div>
                     <div className="col-span-1 md:col-span-2">
                         <label className={labelClass}>Phone Number</label>
@@ -688,7 +737,13 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                     </p>
 
                     <div className="flex flex-wrap gap-2">
-                        {FAMILY_INTERESTS.map(interest => {
+                        {(showAllInterests
+                            ? FAMILY_INTERESTS
+                            : FAMILY_INTERESTS.filter((interest, idx) => {
+                                const current = formData.interests || formData.support_offered || [];
+                                return idx < 8 || current.includes(interest);
+                            })
+                        ).map(interest => {
                             const current = formData.interests || formData.support_offered || [];
                             const isSelected = current.includes(interest);
                             return (
@@ -711,8 +766,49 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                             );
                         })}
                     </div>
+                    {FAMILY_INTERESTS.length > 8 && (
+                        <button
+                            type="button"
+                            onClick={() => setShowAllInterests(!showAllInterests)}
+                            className="mt-3 text-sm font-bold text-[#1e6b4e] underline focus:outline-none"
+                        >
+                            {showAllInterests ? 'Show fewer' : `Show all ${FAMILY_INTERESTS.length} interests`}
+                        </button>
+                    )}
                 </div>
             )}
+
+            {/* SECTION 5C: PREFERENCES — the member-level toggles
+                (smoke-free, pets, travel, overnight). They live here
+                because the dedicated matching panel is parked. */}
+            <SettingsCard title="Preferences" description="What works for your household — families and sitters see these on your profile." icon={Heart}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-4">
+                    {([
+                        { key: 'smoke_free_required', label: 'Smoke-free environment' },
+                        { key: 'comfortable_with_pets', label: 'Comfortable with pets' },
+                        { key: 'willing_to_travel', label: 'Willing to travel' },
+                        { key: 'available_overnight', label: 'Available for overnight care' },
+                    ] as const).map(item => (
+                        <div key={item.key} className="flex items-center justify-between gap-3">
+                            <span className="text-sm font-medium text-[#2F3E34]">{item.label}</span>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={!!formData[item.key]}
+                                aria-label={item.label}
+                                onClick={() => setFormData({ ...formData, [item.key]: !formData[item.key] })}
+                                className="relative w-11 h-6 rounded-full transition-colors shrink-0"
+                                style={{ backgroundColor: formData[item.key] ? '#1e6b4e' : '#d1d5db' }}
+                            >
+                                <span
+                                    className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-all"
+                                    style={{ left: formData[item.key] ? '22px' : '2px' }}
+                                />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            </SettingsCard>
 
             {/* SECTION 6: TRUST */}
             <div style={{
@@ -748,6 +844,9 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                     }}>
                         Social Connections (Optional)
                     </h3>
+                    <p style={{ fontSize: '13px', color: '#6B7280', margin: 0, fontFamily: 'Inter, sans-serif', lineHeight: 1.6 }}>
+                        Connected accounts help families know it's really you.
+                    </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -178,7 +178,7 @@ export default function CaregiverProfileSection() {
                             value={hourlyRate}
                             onChange={(e) => setHourlyRate(e.target.value)}
                             placeholder="25"
-                            className="w-24 pl-7 pr-3 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                            className="w-28 pl-8 pr-3 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
                             aria-label="Hourly rate"
                             min="0"
                             max="200"
@@ -261,7 +261,7 @@ export default function CaregiverProfileSection() {
 
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="text-sm font-medium text-[#1e6b4e]">Comfortable with stairs</p>
+                            <p className="text-sm font-medium text-[#1e6b4e]">Comfortable with hills and stairs</p>
                             <p className="text-xs text-[#546E5C]">Can navigate stairs, hills, multi-level homes</p>
                         </div>
                         <button

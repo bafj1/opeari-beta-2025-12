@@ -2,15 +2,19 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import {
+    buildIcs,
     childrenDisplay,
     describeNeedSchedule,
     describeSitWhen,
+    downloadIcs,
+    firstChildName,
     memberLabel,
     needTitle,
     rateText,
     sitStatusLabel,
 } from '../../lib/sitHelpers';
 import { respondToCareRequest } from '../../lib/sitActions';
+import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
 
 // ── Incoming sit requests (shared) ─────────────────────────────────────
 // A family's request arrives as a notification (type 'care_need') whose
@@ -281,13 +285,13 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                         )}
                         {children && (
                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                Sit for <strong>{children}</strong>
+                                Care for <strong>{children}</strong>
                                 {rateText(incoming.need.hourly_rate) ? <span style={{ color: '#546E5C' }}> · {rateText(incoming.need.hourly_rate)}</span> : null}
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
                             <strong style={{ color: '#2F3E34' }}>{incoming.familyName}</strong>
-                            {incoming.status === 'pending' ? ' asked you to sit' : ' — your confirmed sit'}
+                            {incoming.status === 'pending' ? ' sent you a childcare request' : ' — your confirmed care'}
                         </p>
                         {incoming.status === 'pending' && (
                             <p style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', margin: '0 0 14px', fontFamily: 'Comfortaa, sans-serif' }}>
@@ -327,23 +331,47 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             </button>
                         </div>
                     ) : (
-                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <span style={{
-                                display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
-                                fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
-                                fontFamily: 'Comfortaa, sans-serif',
-                            }}>
-                                {sit ? sitStatusLabel(sit.status) : 'Confirmed'}
-                            </span>
+                        <>
+                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <span style={{
+                                    display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
+                                    fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif',
+                                }}>
+                                    {sit ? sitStatusLabel(sit.status) : 'Confirmed'}
+                                </span>
+                                {sit && (
+                                    <Link
+                                        to={`/sits/${sit.id}`}
+                                        style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
+                                    >
+                                        View care details
+                                    </Link>
+                                )}
+                                {sit && sit.scheduled_date && sit.start_time && sit.end_time && (
+                                    <button
+                                        type="button"
+                                        onClick={() => downloadIcs('opeari-care.ics', buildIcs({
+                                            title: needTitle(incoming.need) || `Childcare — ${firstChildName(incoming.need) || 'care'}`,
+                                            date: sit.scheduled_date,
+                                            startTime: sit.start_time,
+                                            endTime: sit.end_time,
+                                        }))}
+                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer', textDecoration: 'underline' }}
+                                    >
+                                        Add to calendar
+                                    </button>
+                                )}
+                            </div>
                             {sit && (
-                                <Link
-                                    to={`/sits/${sit.id}`}
-                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
-                                >
-                                    Open sit
-                                </Link>
+                                <SitConfirmBar
+                                    sit={sit as ConfirmableSit}
+                                    myId={userId}
+                                    otherFirstName={(incoming.familyName || 'the family').split(/\s+/)[0]}
+                                    onChanged={() => fetchIncoming()}
+                                />
                             )}
-                        </div>
+                        </>
                     )}
                 </div>
             ) : looseSit ? (
@@ -353,11 +381,11 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     </p>
                     {looseSit.children_names && (
                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                            Sit for <strong>{looseSit.children_names}</strong>
+                            Care for <strong>{looseSit.children_names}</strong>
                         </p>
                     )}
                     <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 14px' }}>
-                        <strong style={{ color: '#2F3E34' }}>{looseFamilyName}</strong> — your sit
+                        <strong style={{ color: '#2F3E34' }}>{looseFamilyName}</strong> — your care
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{
@@ -371,13 +399,13 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             to={`/sits/${looseSit.id}`}
                             style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
                         >
-                            Open sit
+                            View care details
                         </Link>
                     </div>
                 </div>
             ) : (
                 <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
-                    When a family confirms a sit with you, it lives here — the brief, the updates, the summary.
+                    When a family confirms care with you, it lives here — the brief, the updates, the summary.
                 </p>
             )}
         </section>

@@ -1,50 +1,117 @@
+import React from 'react';
 
+/**
+ * Compact 12-hour time picker (round 3): hour select (1–12) + minute
+ * select (00/15/30/45) + an AM/PM segmented toggle, sized to content —
+ * replaces the old selects whose options were full strings like
+ * "12:30 PM" (they stretched the form and read terribly on a phone).
+ * Value in/out is 'HH:MM' 24-hour, matching care_needs.start_time /
+ * end_time storage.
+ */
 interface TimePickerProps {
+    id?: string;
     label?: string;
-    value: string;
-    onChange: (value: string) => void;
     className?: string;
+    value: string; // 'HH:MM' 24h
+    onChange: (value: string) => void;
 }
 
-export function TimePicker({ label, value, onChange, className = '' }: TimePickerProps) {
-    // Generate time options in 15-minute increments from 5:00 AM to 11:45 PM
-    const options: { display: string; value: string }[] = [];
-    for (let h = 5; h <= 23; h++) {
-        for (let m = 0; m < 60; m += 15) {
-            const hour12 = h > 12 ? h - 12 : h === 0 ? 12 : h;
-            const period = h >= 12 ? 'PM' : 'AM';
-            const display = `${hour12}:${m.toString().padStart(2, '0')} ${period}`;
-            const val = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-            options.push({ display, value: val });
-        }
-    }
+const MINUTES = ['00', '15', '30', '45'];
 
-    // Normalize stored value (might have :00 seconds suffix)
-    const normalizedValue = value?.substring(0, 5) || '';
+function parse(value: string): { hour12: number; minute: string; meridiem: 'AM' | 'PM' } {
+    const [hRaw, mRaw] = (value || '09:00').split(':');
+    let h = parseInt(hRaw || '9', 10);
+    if (Number.isNaN(h)) h = 9;
+    const m = parseInt(mRaw || '0', 10);
+    const minute = MINUTES.includes(String(m).padStart(2, '0'))
+        ? String(m).padStart(2, '0')
+        : String(Math.round(m / 15) * 15 % 60).padStart(2, '0');
+    const meridiem: 'AM' | 'PM' = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return { hour12, minute, meridiem };
+}
 
+function to24(hour12: number, minute: string, meridiem: 'AM' | 'PM'): string {
+    let h = hour12 % 12;
+    if (meridiem === 'PM') h += 12;
+    return `${String(h).padStart(2, '0')}:${minute}`;
+}
+
+const selectStyle: React.CSSProperties = {
+    padding: '9px 6px',
+    borderRadius: 10,
+    border: '1px solid #E8DDD3',
+    fontSize: 15,
+    color: '#234434',
+    background: '#fff',
+    width: 'auto',
+};
+
+const TimePicker: React.FC<TimePickerProps> = ({ id, label, className, value, onChange }) => {
+    const { hour12, minute, meridiem } = parse(value);
     return (
-        <div className={`flex-1 ${className}`}>
+        <div className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {label && (
-                <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">{label}</label>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', marginRight: 2 }}>{label}</span>
             )}
             <select
-                value={normalizedValue}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-medium text-[#1e6b4e] appearance-none cursor-pointer
-                    focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-[#1e6b4e]
-                    hover:border-[#8bd7c7] transition-colors"
-                style={{
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
-                    backgroundRepeat: 'no-repeat',
-                    backgroundPosition: 'right 12px center',
-                    paddingRight: '36px',
-                }}
+                id={id}
+                aria-label="Hour"
+                value={hour12}
+                onChange={(e) => onChange(to24(parseInt(e.target.value, 10), minute, meridiem))}
+                style={selectStyle}
             >
-                <option value="">Select time</option>
-                {options.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.display}</option>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                    <option key={h} value={h}>{h}</option>
                 ))}
             </select>
+            <span aria-hidden="true" style={{ color: '#8a9a90', fontWeight: 700 }}>:</span>
+            <select
+                aria-label="Minutes"
+                value={minute}
+                onChange={(e) => onChange(to24(hour12, e.target.value, meridiem))}
+                style={selectStyle}
+            >
+                {MINUTES.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                ))}
+            </select>
+            <div
+                role="group"
+                aria-label="AM or PM"
+                style={{
+                    display: 'inline-flex',
+                    border: '1px solid #E8DDD3',
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                }}
+            >
+                {(['AM', 'PM'] as const).map((ap) => {
+                    const active = meridiem === ap;
+                    return (
+                        <button
+                            key={ap}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onChange(to24(hour12, minute, ap))}
+                            style={{
+                                padding: '9px 12px',
+                                fontSize: 14,
+                                fontWeight: 700,
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: active ? '#1E6B4E' : '#fff',
+                                color: active ? '#FFFAF5' : '#5b6f63',
+                            }}
+                        >
+                            {ap}
+                        </button>
+                    );
+                })}
+            </div>
         </div>
     );
-}
+};
+
+export { TimePicker };
+export default TimePicker;
