@@ -18,6 +18,10 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     const { viewer } = useViewer();
     const [copied, setCopied] = useState(false);
     const [copiedMsg, setCopiedMsg] = useState(false);
+    // The share message is a starting draft, not fixed text — the
+    // member can edit it before copying (build #33). Per-send only;
+    // nothing is saved.
+    const [editedMessage, setEditedMessage] = useState<string | null>(null);
 
     const member = viewer?.member;
     if (!user || !member || member.id !== user.id) return null;
@@ -52,8 +56,10 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
         setTimeout(() => setCopied(false), 2000);
     };
 
+    const messageText = editedMessage ?? `${shareMessage} ${inviteLink}`;
+
     const handleCopyMessage = async () => {
-        await copyText(`${shareMessage} ${inviteLink}`);
+        await copyText(messageText);
         setCopiedMsg(true);
         setTimeout(() => setCopiedMsg(false), 2000);
     };
@@ -70,16 +76,20 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
                 Opeari is invite-only — everyone here was invited by someone who knows them. Your link carries your referral.
             </p>
             <div className="bg-[#f0faf4] border border-[#8bd7c7]/20 rounded-lg px-3 py-2.5 mb-3 flex items-start gap-2">
-                <p className="flex-1 min-w-0 text-[13px] text-[#2F3E34] leading-relaxed m-0">
-                    “{shareMessage}”
-                </p>
+                <textarea
+                    value={messageText}
+                    onChange={(e) => setEditedMessage(e.target.value)}
+                    rows={3}
+                    aria-label="Message to send with your invite link"
+                    className="flex-1 min-w-0 text-[13px] text-[#2F3E34] leading-relaxed bg-transparent border-none resize-none focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded-md p-1"
+                />
                 <button
                     type="button"
                     onClick={handleCopyMessage}
                     className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                     style={{ fontFamily: 'Comfortaa, sans-serif' }}
                 >
-                    {copiedMsg ? (<><Check className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy message + link</>)}
+                    {copiedMsg ? (<><Check className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy message</>)}
                 </button>
             </div>
             <div className="flex items-center gap-2">
