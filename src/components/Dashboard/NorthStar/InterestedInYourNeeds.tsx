@@ -87,22 +87,12 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
         if (busyId) return;
         setBusyId(item.interestId);
         try {
-            // Same rate defaulting as the need card: no rate on the need
-            // yet + a sitter with a profile rate → that rate goes on the
-            // request the sitter sees.
-            let needForSend = item.need;
-            const isSitter = item.role === 'caregiver' || item.role === 'both';
-            if (!item.need.hourly_rate && isSitter && item.hourlyRate) {
-                const rateVal = Number(item.hourlyRate);
-                if (isFinite(rateVal) && rateVal > 0) {
-                    await supabase.from('care_needs').update({ hourly_rate: rateVal }).eq('id', item.need.id);
-                    needForSend = { ...item.need, hourly_rate: rateVal };
-                }
-            }
+            // Rate defaulting lives inside sendCareRequestForNeed now
+            // (build #22) — the need is sent as written.
             const { error } = await sendCareRequestForNeed({
                 familyId: userId,
                 familyName,
-                need: needForSend,
+                need: item.need,
                 recipientId: item.caregiverId,
             });
             if (!error) {

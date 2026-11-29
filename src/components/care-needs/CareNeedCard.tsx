@@ -139,7 +139,10 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     })();
     const lastDate = careNeed.end_date || careNeed.start_date;
-    const isExpired = !!lastDate && lastDate < todayLocal;
+    // Filled is its own end state (build #22): a booking completed for
+    // this need — it is NOT "expired" just because its date passed.
+    const isFilled = (careNeed.status || '') === 'filled';
+    const isExpired = !isFilled && !!lastDate && lastDate < todayLocal;
     const isOpen = (careNeed.status || 'open') === 'open' && careNeed.is_active !== false;
 
     const fetchInterested = useCallback(async () => {
@@ -150,10 +153,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         if (!data || data.length === 0) { setInterests([]); return; }
         const ids = data.map(i => i.caregiver_id);
         const [{ data: members }, { data: profiles }] = await Promise.all([
-            supabase.from('members').select('id, first_name, last_name, role').in('id', ids),
+            supabase.from('members').select('id, first_name, last_name, role, is_test').in('id', ids),
             supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
         ]);
-        const byId = new Map((members || []).map(m => [m.id, m]));
+        // Test accounts never surface to real members (build #22).
+        const visibleMembers = (members || []).filter(m => !m.is_test);
+        const byId = new Map(visibleMembers.map(m => [m.id, m]));
         const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
         setInterests(
             data
@@ -273,26 +278,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         if (!myId || sendingId) return;
         setSendingId(person.id);
         try {
-            // Rate defaulting at send time: if this need has no rate yet
-            // and the person is a sitter with a profile rate, that rate
-            // becomes the rate on the request (the parent set it in the
-            // plan form, or can edit the need) — the sitter sees it
-            // before accepting either way.
-            let needForSend: CareNeed = careNeed;
-            if (!careNeed.hourly_rate && person.isSitter && person.hourlyRate) {
-                const rateVal = Number(person.hourlyRate);
-                if (isFinite(rateVal) && rateVal > 0) {
-                    await supabase
-                        .from('care_needs')
-                        .update({ hourly_rate: rateVal })
-                        .eq('id', careNeed.id);
-                    needForSend = { ...careNeed, hourly_rate: rateVal };
-                }
-            }
+            // Rate defaulting lives inside sendCareRequestForNeed now
+            // (build #22) — the need is sent as written.
             const { error } = await sendCareRequestForNeed({
                 familyId: myId,
                 familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
-                need: needForSend,
+                need: careNeed,
                 recipientId: person.id,
             });
             if (!error) {
@@ -335,6 +326,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     const getStatusColor = (status: string) => {
         switch (status) {
             case 'covered': return '#1E6B4E';
+            case 'filled': return '#1E6B4E';
             case 'open': return '#F8C3B3';
             case 'closed': return '#D1D5DB';
             case 'active': return '#F8C3B3';
@@ -383,6 +375,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
                                 {durationBadgeLabel(durationType, careNeed.start_date, careNeed.end_date)}
                             </span>
+                            {isFilled && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: '#E9F6F0', color: '#1E6B4E' }}>
+                                    Filled
+                                </span>
+                            )}
                             {isExpired && (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}>
                                     Expired

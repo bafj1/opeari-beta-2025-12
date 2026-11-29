@@ -493,7 +493,7 @@ export default function Waitlist() {
                     className={inputClass}
                   />
                   <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
-                    Optional — helps us verify you.
+                    Optional — only used if we need to reach you about your spot.
                   </p>
                 </div>
                 <div>

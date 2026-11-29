@@ -17,8 +17,11 @@ export default function AppLayout() {
     return (
         <div className="min-h-screen flex flex-col">
             <Header />
-            <main id="main-content" className={`flex-grow ${location.pathname.startsWith('/village') ? 'pt-0' : 'pt-24'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1e6b4e]`} tabIndex={-1}>
-                {/* pt-24 to account for fixed header in app mode generally, check global styles if necessary */}
+            <main id="main-content" className={`flex-grow pt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1e6b4e]`} tabIndex={-1}>
+                {/* pt-24 to account for the fixed header — the same on
+                    every app page since build #22 unified the header
+                    (home included; its dashboards no longer carry
+                    their own). */}
                 <Outlet />
             </main>
             <Footer />

@@ -117,7 +117,10 @@ export default function CareNeedsPage() {
                         </p>
                     )}
 
-                    {/* Care Needs List */}
+                    {/* Care Needs List — filled needs (booking made
+                        and completed) part into their own quiet section
+                        below the live ones (build #22): they're done,
+                        not "upcoming", and not expired either. */}
                     {isLoading ? (
                         <div className="space-y-4">
                             {[1, 2].map(i => (
@@ -125,25 +128,51 @@ export default function CareNeedsPage() {
                             ))}
                         </div>
                     ) : careNeeds.length > 0 ? (
-                        <div className="space-y-4">
-                            {careNeeds.map(need => (
-                                <div
-                                    key={need.id}
-                                    id={`need-${need.id}`}
-                                    className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
-                                    style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
-                                >
-                                    <CareNeedCard
-                                        careNeed={need}
-                                        onEdit={(need) => {
-                                            setEditingNeed(need);
-                                            setShowForm(true);
-                                        }}
-                                        onDelete={handleDelete}
-                                    />
-                                </div>
-                            ))}
-                        </div>
+                        <>
+                            <div className="space-y-4">
+                                {careNeeds.filter(n => n.status !== 'filled').map(need => (
+                                    <div
+                                        key={need.id}
+                                        id={`need-${need.id}`}
+                                        className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                        style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
+                                    >
+                                        <CareNeedCard
+                                            careNeed={need}
+                                            onEdit={(need) => {
+                                                setEditingNeed(need);
+                                                setShowForm(true);
+                                            }}
+                                            onDelete={handleDelete}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            {careNeeds.some(n => n.status === 'filled') && (
+                                <>
+                                    <h2 className="text-base font-bold text-[#546E5C] mt-10 mb-4">Filled requests</h2>
+                                    <div className="space-y-4" style={{ opacity: 0.85 }}>
+                                        {careNeeds.filter(n => n.status === 'filled').map(need => (
+                                            <div
+                                                key={need.id}
+                                                id={`need-${need.id}`}
+                                                className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                                style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
+                                            >
+                                                <CareNeedCard
+                                                    careNeed={need}
+                                                    onEdit={(need) => {
+                                                        setEditingNeed(need);
+                                                        setShowForm(true);
+                                                    }}
+                                                    onDelete={handleDelete}
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                        </>
                     ) : (
                         <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
                             <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">

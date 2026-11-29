@@ -53,7 +53,7 @@ export default function Connections() {
         const [{ data: members, error: memErr }, { data: sits }, { data: cgProfiles }] = await Promise.all([
           supabase
             .from('members')
-            .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio')
+            .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio, is_test')
             .in('id', connectedIds),
           supabase
             .from('sits')
@@ -61,8 +61,10 @@ export default function Connections() {
             .or(`family_member_id.eq.${myId},caregiver_member_id.eq.${myId}`),
           supabase
             .from('caregiver_profiles')
-            .select('member_id, hourly_rate')
-            .in('member_id', connectedIds),
+            // Build #22: profiles are keyed by user_id — the old
+            // member_id column doesn't exist, so rates never loaded.
+            .select('user_id, hourly_rate')
+            .in('user_id', connectedIds),
         ]);
 
         if (memErr) throw memErr;
@@ -71,7 +73,7 @@ export default function Connections() {
         // neighborhood · rate, never a looking-for line (round 3).
         const rateById = new Map<string, number>();
         (cgProfiles || []).forEach(p => {
-          if (p.hourly_rate != null) rateById.set(p.member_id, Number(p.hourly_rate));
+          if (p.hourly_rate != null) rateById.set(p.user_id, Number(p.hourly_rate));
         });
 
         // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
@@ -83,7 +85,9 @@ export default function Connections() {
           if (!rank.has(other) || r < (rank.get(other) as number)) rank.set(other, r);
         });
 
-        const withRates = (members || []).map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null }));
+        // Test accounts never surface to real members (build #22).
+        const realMembers = (members || []).filter(m => !m.is_test);
+        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null }));
         const sorted = [...withRates].sort((a, b) => {
           const ra = rank.get(a.id) ?? 2;
           const rb = rank.get(b.id) ?? 2;
@@ -143,8 +147,11 @@ export default function Connections() {
         {connections.length > 0 ? (
           <>
             {[
+              // Build #22: the non-caregiver group is named from the
+              // VIEWER's seat — from a caregiver's chair these people
+              // are "Families", not "Friends".
               { key: 'caregivers', heading: 'Caregivers', members: connections.filter(m => m.role === 'caregiver' || m.role === 'both') },
-              { key: 'friends', heading: 'Friends', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both') },
+              { key: 'friends', heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both') },
             ].filter(g => g.members.length > 0).map(group => (
               <div key={group.key} className="mb-8">
                 <h2 className="text-base font-bold text-[#1e6b4e] mb-3">{group.heading}</h2>

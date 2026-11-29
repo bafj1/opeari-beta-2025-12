@@ -224,7 +224,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
             <div className="space-y-2">
                 <label className="text-sm font-semibold text-gray-700">
                     Certifications <span className="text-gray-400 font-normal">(Optional)</span>
-                    <p className="text-xs text-gray-400 font-normal mt-0.5">You may be asked to provide documentation for verified status.</p>
+                    <p className="text-xs text-gray-400 font-normal mt-0.5">Opeari does not run background checks or verify documents — trust here comes from the people who know you.</p>
                 </label>
                 <div className="flex flex-wrap gap-2">
                     {CERTS.map(c => {

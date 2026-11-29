@@ -40,6 +40,8 @@ export default function SearchModal({ open, onClose }: { open: boolean; onClose:
                 .from('members')
                 .select('id, first_name, last_name, avatar_url, role, neighborhood')
                 .in('id', otherIds)
+                // Test accounts never surface to real members (build #22).
+                .eq('is_test', false)
                 .or(`first_name.ilike.%${query.trim()}%,last_name.ilike.%${query.trim()}%`)
                 .limit(10);
 

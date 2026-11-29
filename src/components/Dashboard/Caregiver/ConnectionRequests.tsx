@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
+import { sendCareEventEmail } from '../../../lib/notifications';
 
 // ── Requests from your connections ─────────────────────────────────────
 // Open care needs posted by families this caregiver is connected to
@@ -115,6 +116,17 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
                 care_need_id: row.need.id,
                 link: `/care-needs#need-${row.need.id}`,
             });
+
+            // And email the parent (build #22) — interest used to be
+            // in-app only, so a parent who didn't open the app never
+            // learned someone raised a hand.
+            sendCareEventEmail({
+                kind: 'care_interest',
+                recipientId: row.need.member_id,
+                senderName: me ? memberLabel(me) : 'A sitter',
+                detailText: describeNeedSchedule(row.need),
+                needId: row.need.id,
+            }).catch(() => { /* best-effort */ });
 
             setRows(prev => (prev || []).map(r => (r.need.id === row.need.id ? { ...r, interest: 'pending' } : r)));
         } catch (err) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { STAR_COLOR } from '../../lib/sitHelpers';
 
 // ── Ratings aggregate ──────────────────────────────────────────────────
 // Per-session reflections stay blind until both sides are in (or 24h
@@ -54,7 +55,7 @@ export default function RatingAggregate({ memberId, role }: RatingAggregateProps
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {lines.map(l => (
                 <p key={l.label} style={{ fontSize: 13, color: '#546E5C', margin: 0, fontFamily: 'Inter, sans-serif', fontWeight: 600 }}>
-                    <span style={{ color: '#E07A5F', fontSize: 14 }}>★</span>{' '}
+                    <span style={{ color: STAR_COLOR, fontSize: 14 }}>★</span>{' '}
                     {l.avg.toFixed(1)} · {l.sessions} sessions{' '}
                     <span style={{ fontWeight: 400 }}>({l.label})</span>
                 </p>

@@ -11,6 +11,8 @@ import CareNeedEditor, {
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
 import { memberLabel } from '../lib/sitHelpers';
+import { sendCareRequestForNeed } from '../lib/careRequests';
+import { ageInMonths } from '../lib/playIdeas';
 
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
@@ -46,7 +48,6 @@ const PlanSit: React.FC = () => {
     const [chosenId, setChosenId] = useState<string | null>(null);
     const [includeFriends, setIncludeFriends] = useState(false);
     const [postToVillage, setPostToVillage] = useState(false);
-    const [rateTouched, setRateTouched] = useState(false);
     const [sending, setSending] = useState(false);
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [posted, setPosted] = useState(false);
@@ -56,34 +57,49 @@ const PlanSit: React.FC = () => {
         if (!user?.id) return;
         let cancelled = false;
         (async () => {
+            // Build #22: all three of these queries pointed at columns
+            // that don't exist (kids.family_id, connections.member_id /
+            // connected_member_id, caregiver_profiles.member_id) — every
+            // one silently errored, so the form ran with no children,
+            // no connections and no rates. The real keys: kids.user_id,
+            // connections.requester_id / recipient_id,
+            // caregiver_profiles.user_id.
             const [kidsRes, connRes] = await Promise.all([
-                supabase.from('kids').select('id, first_name, name').eq('family_id', user.id).order('created_at'),
+                supabase.from('kids').select('id, first_name, name, birthday').eq('user_id', user.id).order('created_at'),
                 supabase
                     .from('connections')
-                    .select('member_id, connected_member_id')
-                    .or(`member_id.eq.${user.id},connected_member_id.eq.${user.id}`)
+                    .select('requester_id, recipient_id')
+                    .or(`requester_id.eq.${user.id},recipient_id.eq.${user.id}`)
                     .eq('status', 'accepted'),
             ]);
             if (cancelled) return;
-            const kidRows = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => ({
-                id: String(k.id),
-                name: String(k.first_name || k.name || 'Child'),
-            }));
+            const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
+                const name = String(k.first_name || k.name || 'Child');
+                const birthday = (k.birthday as string) || null;
+                const months = ageInMonths(birthday);
+                const ageText = months === null ? null : months < 12 ? `${months} mo` : `${Math.floor(months / 12)}`;
+                return {
+                    id: String(k.id),
+                    name,
+                    birthday,
+                    display: ageText ? `${name}, ${ageText}` : name,
+                };
+            });
             setKids(kidRows);
             setDraft((d) => (d.selectedKids.length === 0 ? { ...d, selectedKids: kidRows.map((k) => k.id) } : d));
 
             const otherIds = Array.from(new Set(
                 ((connRes.data as Record<string, unknown>[]) || []).map((r) =>
-                    r.member_id === user.id ? String(r.connected_member_id) : String(r.member_id)),
+                    r.requester_id === user.id ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length === 0) return;
             const [memberRes, cgRes] = await Promise.all([
                 supabase.from('members').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
-                supabase.from('caregiver_profiles').select('member_id, hourly_rate').in('member_id', otherIds),
+                supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
             ]);
             if (cancelled) return;
             const rateById = new Map(
-                ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.member_id), r.hourly_rate as number | null]),
+                ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.user_id), r.hourly_rate as number | null]),
             );
             const memberRows = (memberRes.data as Record<string, unknown>[]) || [];
             setConnections(memberRows.map((m) => ({
@@ -115,20 +131,15 @@ const PlanSit: React.FC = () => {
 
     const chosen = sitters.find((s) => s.id === chosenId) || null;
 
-    // Default the rate from the chosen sitter's profile rate until the
-    // parent edits it (round-2 behavior, kept).
-    useEffect(() => {
-        if (chosen && chosen.rate != null && !rateTouched) {
-            setDraft((d) => ({ ...d, rate: String(chosen.rate) }));
-        }
-    }, [chosen, rateTouched]);
+    // Rate defaulting is NOT done here anymore (build #22): it lives
+    // inside sendCareRequestForNeed, so every send path — this form,
+    // the need card, the interest inbox — defaults the same way.
 
     const handleDraft = (next: CareNeedDraft) => {
-        if (next.rate !== draft.rate) setRateTouched(true);
         setDraft(next);
     };
 
-    const complete = draftIsComplete(draft);
+    const complete = draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0);
     const canSubmit = complete && !sending && (postToVillage || !!chosenId);
 
     const handleSubmit = async () => {
@@ -153,33 +164,35 @@ const PlanSit: React.FC = () => {
                 .maybeSingle();
             const senderName = me ? memberLabel(me as never) : myName;
             const childrenText = String(payload.children_display || 'your children');
-            const body = `${senderName} sent you a childcare request for ${childrenText} — open Opeari to see the details and respond.`;
+
+            // Every request goes out through the ONE shared generator
+            // (build #22) — same facts, same words, job-detail link,
+            // rate defaulting and the sitter email included. This form
+            // used to write its own thinner notifications (no schedule,
+            // no rate, a link to a list page).
+            const { data: fullNeed } = await supabase
+                .from('care_needs')
+                .select('*')
+                .eq('id', need.id)
+                .single();
 
             if (postToVillage) {
                 const caregivers = sitters.filter((s) => s.isCaregiver);
-                if (caregivers.length > 0) {
-                    await supabase.from('notifications').insert(
-                        caregivers.map((c) => ({
-                            user_id: c.id,
-                            type: 'care_need',
-                            title: 'New childcare request',
-                            body: `${senderName} posted a childcare request to their village — ${childrenText}. Open Opeari to see the details and respond.`,
-                            from_user_id: user.id,
-                            care_need_id: need.id,
-                            link: '/care-needs',
-                        })),
-                    );
+                for (const c of caregivers) {
+                    await sendCareRequestForNeed({
+                        familyId: user.id,
+                        familyName: { first_name: me?.first_name, last_name: me?.last_name },
+                        need: fullNeed,
+                        recipientId: c.id,
+                    });
                 }
                 setPosted(true);
             } else if (chosen) {
-                await supabase.from('notifications').insert({
-                    user_id: chosen.id,
-                    type: 'care_need',
-                    title: 'New childcare request',
-                    body,
-                    from_user_id: user.id,
-                    care_need_id: need.id,
-                    link: '/care-needs',
+                await sendCareRequestForNeed({
+                    familyId: user.id,
+                    familyName: { first_name: me?.first_name, last_name: me?.last_name },
+                    need: fullNeed,
+                    recipientId: chosen.id,
                 });
                 // Co-parent heads-up (round 2): the shared-with person
                 // sees the booking from the start.
@@ -191,7 +204,7 @@ const PlanSit: React.FC = () => {
                         body: `${senderName} shared a childcare booking with you — ${childrenText}. It will appear on your home screen.`,
                         from_user_id: user.id,
                         care_need_id: need.id,
-                        link: '/home',
+                        link: '/village',
                     });
                 }
                 setSentTo(chosen.name);
@@ -228,7 +241,7 @@ const PlanSit: React.FC = () => {
                             View my childcare needs
                         </Link>
                         <Link
-                            to="/home"
+                            to="/village"
                             style={{
                                 background: '#fff', color: '#1E6B4E', padding: '12px 22px',
                                 borderRadius: 999, fontWeight: 700, textDecoration: 'none',

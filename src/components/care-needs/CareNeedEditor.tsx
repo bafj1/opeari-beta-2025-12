@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import TimePicker from '../common/TimePicker';
 import type { CareNeed } from '../../types/careNeed';
 import { formatTime12, kindChipStyle } from '../../lib/sitHelpers';
+import { bandsForKids } from '../../lib/playIdeas';
 
 /**
  * The ONE care-need editor (round 3): the create flow and the Edit Care
@@ -17,7 +18,7 @@ import { formatTime12, kindChipStyle } from '../../lib/sitHelpers';
  * out without data loss.
  */
 
-export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper';
+export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper' | 'overnight';
 export type EditorMode = 'once' | 'range' | 'recurring';
 export type EditorCadence = 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
@@ -34,6 +35,7 @@ export interface CareNeedDraft {
     startTime: string; // HH:MM 24h
     endTime: string;
     selectedKids: string[]; // kid ids; [] = no specific children named
+    playIdeas: string[]; // age-band activity ids the parent picked (build #22)
     rate: string;
     shareWithId: string; // '' = nobody
     notes: string;
@@ -42,6 +44,10 @@ export interface CareNeedDraft {
 export interface EditorKid {
     id: string;
     name: string;
+    /** YYYY-MM-DD — drives ages and the play-idea age bands. */
+    birthday?: string | null;
+    /** "Kit, 2" — name + age, captured onto the need at save. */
+    display?: string;
 }
 
 export interface EditorConnection {
@@ -78,6 +84,7 @@ export function emptyDraft(kidIds: string[]): CareNeedDraft {
         startTime: '09:00',
         endTime: '17:00',
         selectedKids: kidIds,
+        playIdeas: [],
         rate: '',
         shareWithId: '',
         notes: '',
@@ -105,9 +112,11 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
     const ct = (need.care_type || '').toLowerCase();
     const kind: EditorKind = need.kind === 'mothers_helper' || ct === 'mothers-helper' || ct === 'mothers_helper'
         ? 'mothers_helper'
-        : need.kind === 'nanny' || ct === 'nanny'
-            ? 'nanny'
-            : 'babysitter';
+        : need.kind === 'overnight' || ct === 'overnight'
+            ? 'overnight'
+            : need.kind === 'nanny' || ct === 'nanny'
+                ? 'nanny'
+                : 'babysitter';
     // The legacy "Children: …" line inside notes is redundant with the
     // structured children selection — strip it for display.
     const notes = (need.notes_for_caregiver || '')
@@ -128,6 +137,7 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         startTime: (need.start_time || '09:00').slice(0, 5),
         endTime: (need.end_time || '17:00').slice(0, 5),
         selectedKids: allKidIds,
+        playIdeas: Array.isArray((need as any).play_ideas) ? ((need as any).play_ideas as string[]) : [],
         rate: need.hourly_rate != null ? String(need.hourly_rate) : '',
         shareWithId: need.co_parent_member_id || '',
         notes,
@@ -160,8 +170,14 @@ export function draftToPayload(
         else endDate = draft.endDate || null;
     }
     const titleText = draft.title.trim() || null;
+    // Names + ages ("Kit, 2") — the display string the loaders built
+    // from the kids rows. Falls back to the bare name when a loader
+    // didn't provide one.
     const childrenDisplay = draft.selectedKids
-        .map((id) => kidsById.get(id)?.name)
+        .map((id) => {
+            const kid = kidsById.get(id);
+            return kid ? (kid.display || kid.name) : null;
+        })
         .filter(Boolean)
         .join(', ');
     const rateNum = draft.rate.trim() === '' ? null : Number(draft.rate);
@@ -186,6 +202,7 @@ export function draftToPayload(
         end_time: draft.endTime,
         hourly_rate: rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
         children_display: childrenDisplay || null,
+        play_ideas: draft.playIdeas,
         co_parent_member_id: draft.shareWithId || null,
         notes_for_caregiver: draft.notes.trim() || null,
     };
@@ -325,6 +342,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         { value: 'babysitter', label: 'Babysitter' },
         { value: 'nanny', label: 'Nanny' },
         { value: 'mothers_helper', label: "Mother's helper" },
+        { value: 'overnight', label: 'Overnight care' },
     ];
 
     const toggleRecurDay = (code: string) => {
@@ -335,6 +353,28 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     const toggleKid = (id: string) => {
         const has = draft.selectedKids.includes(id);
         set({ selectedKids: has ? draft.selectedKids.filter((k) => k !== id) : [...draft.selectedKids, id] });
+    };
+
+    // Play ideas (build #22): age-band suggestions for the SELECTED
+    // children. The parent includes up to 3; they travel with the
+    // request and land on the care page as "Today's play ideas". The
+    // prep line tells the parent what to set out in advance.
+    const selectedKidRows = kids.filter((k) => draft.selectedKids.includes(k.id));
+    const ideaBands = useMemo(() => bandsForKids(selectedKidRows), [selectedKidRows]);
+    const ideaSuggestions = useMemo(() => {
+        const seen = new Set<string>();
+        return ideaBands.flatMap((b) => b.activities).filter((a) => {
+            if (seen.has(a.id)) return false;
+            seen.add(a.id);
+            return true;
+        });
+    }, [ideaBands]);
+    const chosenIdeas = ideaSuggestions.filter((a) => draft.playIdeas.includes(a.id));
+    const prepItems = chosenIdeas.map((a) => a.setOut).filter(Boolean) as string[];
+    const toggleIdea = (id: string) => {
+        const has = draft.playIdeas.includes(id);
+        if (has) set({ playIdeas: draft.playIdeas.filter((i) => i !== id) });
+        else if (draft.playIdeas.length < 3) set({ playIdeas: [...draft.playIdeas, id] });
     };
 
     return (
@@ -547,6 +587,52 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                             );
                         })}
                     </div>
+                    {draft.selectedKids.length === 0 && (
+                        <p role="alert" style={{ ...errorStyle }}>
+                            Pick at least one child — your sitter needs to know who the care is for.
+                        </p>
+                    )}
+                </div>
+            )}
+
+            {ideaSuggestions.length > 0 && (
+                <div>
+                    <span style={labelStyle}>
+                        Play ideas{ideaBands.length === 1 ? ` for ${ideaBands[0].label}` : ''} (optional)
+                    </span>
+                    <p style={{ margin: '0 0 8px', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                        Pick up to 3 — they go on the care page for your sitter, matched to your child's age.
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {ideaSuggestions.map((idea) => {
+                            const active = draft.playIdeas.includes(idea.id);
+                            return (
+                                <button
+                                    key={idea.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => toggleIdea(idea.id)}
+                                    style={{
+                                        padding: '8px 14px',
+                                        borderRadius: 999,
+                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                        background: active ? '#F8C3B3' : '#fff',
+                                        color: '#234434',
+                                        fontSize: 13.5,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    {idea.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    {prepItems.length > 0 && (
+                        <p style={{ margin: '8px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                            You might set out: {prepItems.join('; ')}.
+                        </p>
+                    )}
                 </div>
             )}
 

@@ -326,14 +326,13 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                             </button>
                         </div>
 
-                        {/* Summary */}
+                        {/* Summary — one string, one span (build #22):
+                            the old three-node JSX join dropped the
+                            space and rendered "Fri,9:00 AM". */}
                         {selectedDays.length > 0 && startTime && endTime && (
                             <div className="mt-4 bg-[#d8f5e5]/30 rounded-xl p-3 border border-[#8bd7c7]/20">
                                 <p className="text-sm text-[#1e6b4e]">
-                                    <span className="font-semibold">{formatDaysSummary(selectedDays)}</span>
-                                    {', '}
-                                    <span>{formatTimeDisplay(startTime)} – {formatTimeDisplay(endTime)}</span>
-                                    {flexible && <span className="text-[#546E5C]"> · Flexible</span>}
+                                    {`${formatDaysSummary(selectedDays)}, ${formatTimeDisplay(startTime)} – ${formatTimeDisplay(endTime)}${flexible ? ' · Flexible' : ''}`}
                                 </p>
                             </div>
                         )}

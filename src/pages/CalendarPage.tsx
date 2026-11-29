@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    ArrowLeft,
     ChevronLeft,
     ChevronRight,
     Calendar as CalendarIcon,
@@ -36,6 +35,13 @@ interface CalendarEvent {
     color: string;
     status: string; // 'active' | 'seeking' | 'matched' | 'past'
     careNeedId?: string;
+    sitId?: string;
+    /** The ONE status the whole page reads (build #22): the day dot,
+     * the side-panel chip and the filters all derive from this. The
+     * dot used to come from the sit row while the chip came from the
+     * need row — for a sitter (who doesn't own the need) the chip fell
+     * through to "Looking" under a green "Covered" dot. */
+    displayStatus: 'covered' | 'looking' | 'past';
 }
 
 // ============================================
@@ -112,7 +118,7 @@ export default function CalendarPage() {
 
     // Generate Events from Care Needs
     useEffect(() => {
-        const calendarEvents: CalendarEvent[] = [];
+        let calendarEvents: CalendarEvent[] = [];
         const today = new Date();
         today.setHours(0, 0, 0, 0);
 
@@ -122,18 +128,14 @@ export default function CalendarPage() {
         const threeMonthsAgo = new Date(today);
         threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
 
+        const STATUS_COLORS = { covered: '#1E6B4E', looking: '#F8C3B3', past: '#D1D5DB' } as const;
+
+        // A need is covered when a booking exists for it (any
+        // non-cancelled sit — the sits state already excludes
+        // cancelled) or its own status says so.
+        const bookedNeedIds = new Set(sits.map(s => s.care_need_id).filter(Boolean));
+
         careNeeds.forEach(need => {
-            // Apply Filters
-            const isPast = need.status === 'completed' || (need.end_date && new Date(need.end_date) < today);
-            const isUpcoming = new Date(need.start_date || '') > today;
-            const isActive = !isPast && !isUpcoming;
-
-            if (isPast && !showPast) return;
-            if (isUpcoming && !showUpcoming) return;
-            if (isActive && !showActive) return;
-            // Note: Simplification for filters - ideally we check date ranges per event, 
-            // but hiding the whole need based on toggle is acceptable for now.
-
             const scheduleDays = need.days_needed || [];
             const startDate = need.start_date ? new Date(need.start_date) : today;
             const endDate = need.end_date ? new Date(need.end_date) : threeMonthsLater;
@@ -143,14 +145,34 @@ export default function CalendarPage() {
                 ? threeMonthsLater
                 : endDate;
 
-            // Determine status color
-            let color = '#F8C3B3'; // Default to Looking (Pink)
+            const needCovered = need.status === 'covered' || need.status === 'confirmed' || need.status === 'filled' || bookedNeedIds.has(need.id);
+            const statusFor = (day: Date): CalendarEvent['displayStatus'] => {
+                if (day < today) return 'past';
+                return needCovered ? 'covered' : 'looking';
+            };
+            const pushEvent = (day: Date) => {
+                const ds = statusFor(day);
+                calendarEvents.push({
+                    id: `${need.id}-${day.toISOString().split('T')[0]}`,
+                    title: (need as any).title || kindLabel(need),
+                    date: new Date(day),
+                    startTime: need.start_time || '09:00',
+                    endTime: need.end_time || '17:00',
+                    type: 'care_need',
+                    color: STATUS_COLORS[ds],
+                    status: need.status,
+                    careNeedId: need.id,
+                    displayStatus: ds,
+                });
+            };
 
-            if (need.status === 'covered' || need.status === 'confirmed') color = '#1E6B4E';
-            else if (need.status === 'closed' || need.status === 'past' || need.status === 'completed') color = '#D1D5DB';
-            else color = '#F8C3B3'; // open, seeking, active, matched all map to Looking
-
-            if (isPast) color = '#D1D5DB'; // Override if strictly past by date
+            if (scheduleDays.length === 0) {
+                // One-time needs have no weekday pattern — they belong
+                // on their start date (build #22: they used to never
+                // appear as need events at all).
+                if (need.start_date) pushEvent(new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`));
+                return;
+            }
 
             // Loop through days
             let currentDay = new Date(Math.max(startDate.getTime(), threeMonthsAgo.getTime()));
@@ -169,19 +191,7 @@ export default function CalendarPage() {
                         normalized.startsWith(dayName.substring(0, 3));
                 });
 
-                if (isScheduledDay) {
-                    calendarEvents.push({
-                        id: `${need.id}-${currentDay.toISOString().split('T')[0]}`,
-                        title: (need as any).title || kindLabel(need),
-                        date: new Date(currentDay),
-                        startTime: need.start_time || '09:00',
-                        endTime: need.end_time || '17:00',
-                        type: 'care_need',
-                        color,
-                        status: need.status,
-                        careNeedId: need.id
-                    });
-                }
+                if (isScheduledDay) pushEvent(currentDay);
                 currentDay.setDate(currentDay.getDate() + 1);
             }
         });
@@ -195,6 +205,7 @@ export default function CalendarPage() {
             if (dup) return;
             const d = new Date(`${dateKey}T12:00:00`);
             if (isNaN(d.getTime())) return;
+            const ds: CalendarEvent['displayStatus'] = (sit.status === 'completed' || d < today) ? 'past' : 'covered';
             calendarEvents.push({
                 id: `sit-${sit.id}`,
                 title: sit.children_names ? `Care for ${sit.children_names}` : 'Childcare',
@@ -202,11 +213,22 @@ export default function CalendarPage() {
                 startTime: sit.start_time || '09:00',
                 endTime: sit.end_time || '17:00',
                 type: 'arrangement',
-                color: '#1E6B4E',
+                color: STATUS_COLORS[ds],
                 status: sit.status,
                 careNeedId: sit.care_need_id || undefined,
+                sitId: sit.id,
+                displayStatus: ds,
             });
         });
+
+        // The three toggles filter by the SAME displayStatus the dots
+        // and chips show (they used to filter needs by date ranges
+        // under Covered/Looking labels).
+        calendarEvents = calendarEvents.filter(e =>
+            (e.displayStatus === 'covered' && showActive) ||
+            (e.displayStatus === 'looking' && showUpcoming) ||
+            (e.displayStatus === 'past' && showPast)
+        );
 
         setEvents(calendarEvents);
     }, [careNeeds, sits, showActive, showUpcoming, showPast]);
@@ -397,46 +419,14 @@ END:VCALENDAR`;
 
     return (
         <div className="min-h-screen bg-[#fffaf5]">
-            {/* Header */}
-            <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
-                <div className="max-w-6xl mx-auto px-4 py-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                            <button
-                                onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                                aria-label="Go back"
-                            >
-                                <ArrowLeft className="w-5 h-5 text-gray-600" />
-                            </button>
-                            <h1 className="text-xl font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
-                                My Calendar
-                            </h1>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={exportToAppleCalendar}
-                                className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                                title="Download .ics file for Apple Calendar"
-                            >
-                                <Download className="w-4 h-4" />
-                                <span className="hidden sm:inline">Apple Calendar</span>
-                            </button>
-                            <button
-                                onClick={exportToGoogleCalendar}
-                                className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                                title="Add to Google Calendar"
-                            >
-                                <ExternalLink className="w-4 h-4" />
-                                <span className="hidden sm:inline">Google Calendar</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
+            {/* Build #22: this page used to render its OWN sticky header
+                (back arrow + title + export buttons) under the app
+                header — a third header system. The app header owns
+                navigation now; exports live in the sidebar card. */}
             <main className="max-w-6xl mx-auto px-4 py-6">
+                <h1 className="text-xl font-semibold text-[#1E6B4E] mb-5" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                    My Calendar
+                </h1>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Calendar */}
                     <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 overflow-hidden">
@@ -594,8 +584,6 @@ END:VCALENDAR`;
                             {selectedDateEvents.length > 0 && (
                                 <div className="space-y-3">
                                     {selectedDateEvents.map(event => {
-                                        // Need to find key details
-                                        const originalNeed = careNeeds.find(n => n.id === event.careNeedId);
                                         return (
                                             <div
                                                 key={event.id}
@@ -609,15 +597,32 @@ END:VCALENDAR`;
                                                             <Clock className="w-3.5 h-3.5" />
                                                             <span>{formatTime(event.startTime)} - {formatTime(event.endTime)}</span>
                                                         </div>
+                                                        {/* The chip reads the SAME
+                                                            displayStatus as the day dot
+                                                            (build #22) — it used to look
+                                                            up the need row, which a
+                                                            sitter can't see, and fell
+                                                            through to "Looking". */}
                                                         <div className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide
-                                                            ${(originalNeed?.status === 'covered' || originalNeed?.status === 'confirmed') ? 'bg-[#d8f5e5] text-[#1E6B4E]' :
-                                                                (originalNeed?.status === 'closed' || originalNeed?.status === 'past') ? 'bg-gray-100 text-gray-500' :
-                                                                    'bg-[#fdede8] text-[#E07A5F]' // Looking/Open
+                                                            ${event.displayStatus === 'covered' ? 'bg-[#d8f5e5] text-[#1E6B4E]' :
+                                                                event.displayStatus === 'past' ? 'bg-gray-100 text-gray-500' :
+                                                                    'bg-[#FDEEE6] text-[#9A4A2F]'
                                                             }`}>
-                                                            {(originalNeed?.status === 'covered' || originalNeed?.status === 'confirmed') ? 'Covered' :
-                                                                (originalNeed?.status === 'closed' || originalNeed?.status === 'past') ? 'Past' :
+                                                            {event.displayStatus === 'covered' ? 'Covered' :
+                                                                event.displayStatus === 'past' ? 'Past' :
                                                                     'Looking'}
                                                         </div>
+                                                        {event.sitId && (
+                                                            <div className="mt-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => navigate(`/sits/${event.sitId}`)}
+                                                                    className="text-xs font-bold text-[#1E6B4E] underline"
+                                                                >
+                                                                    View care details
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -661,8 +666,8 @@ END:VCALENDAR`;
                 <div className="mt-8 bg-white rounded-2xl border border-gray-100 overflow-hidden">
                     <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                         <div>
-                            <h2 className="text-xl font-bold text-[#1E6B4E]">Your Care Needs</h2>
-                            <p className="text-sm text-gray-500 mt-1">Manage your active and upcoming care requests</p>
+                            <h2 className="text-xl font-bold text-[#1E6B4E]">{careNeeds.length === 0 && sits.length > 0 ? 'Your Bookings' : 'Your Care Needs'}</h2>
+                            <p className="text-sm text-gray-500 mt-1">{careNeeds.length === 0 && sits.length > 0 ? 'The care you are booked for' : 'Manage your active and upcoming care requests'}</p>
                         </div>
                         <button
                             onClick={() => {
@@ -680,6 +685,33 @@ END:VCALENDAR`;
                             <div className="space-y-4">
                                 {[1, 2].map(i => (
                                     <div key={i} className="animate-pulse bg-gray-100 rounded-xl h-24 w-full" />
+                                ))}
+                            </div>
+                        ) : careNeeds.length === 0 && sits.length > 0 ? (
+                            // Build #22: a caregiver owns no care needs
+                            // but HAS bookings — the section used to say
+                            // "No care needs yet" while the panel above
+                            // listed her bookings. Show the bookings.
+                            <div className="space-y-3">
+                                {sits.map(sit => (
+                                    <button
+                                        key={sit.id}
+                                        type="button"
+                                        onClick={() => navigate(`/sits/${sit.id}`)}
+                                        className="w-full text-left p-4 rounded-xl border border-gray-100 bg-white shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3"
+                                    >
+                                        <span>
+                                            <span className="block font-bold text-[#1e6b4e] text-sm">
+                                                {sit.children_names ? `Care for ${sit.children_names}` : 'Childcare'}
+                                            </span>
+                                            <span className="block text-xs text-gray-500 mt-0.5">
+                                                {String(sit.sit_date).slice(0, 10)} · {formatTime(sit.start_time || '09:00')} – {formatTime(sit.end_time || '17:00')}
+                                            </span>
+                                        </span>
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sit.status === 'completed' ? 'bg-gray-100 text-gray-500' : 'bg-[#d8f5e5] text-[#1E6B4E]'}`}>
+                                            {sit.status === 'completed' ? 'Past' : 'Covered'}
+                                        </span>
+                                    </button>
                                 ))}
                             </div>
                         ) : careNeeds.length === 0 ? (

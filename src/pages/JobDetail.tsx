@@ -15,6 +15,7 @@ import {
     rateText,
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
+import { sendCareEventEmail } from '../lib/notifications';
 
 // ── Job detail (the opportunity view) ──────────────────────────────────
 // What a caregiver sees when they tap a request: the whole opportunity
@@ -151,6 +152,14 @@ export default function JobDetail() {
                 care_need_id: need.id,
                 link: `/care-needs#need-${need.id}`,
             });
+            // And email the parent (build #22).
+            sendCareEventEmail({
+                kind: 'care_interest',
+                recipientId: need.member_id,
+                senderName: me ? memberLabel(me) : 'A sitter',
+                detailText: describeNeedSchedule(need),
+                needId: need.id,
+            }).catch(() => { /* best-effort */ });
             setInterest('pending');
         } catch (err) {
             console.error('Error expressing interest:', err);
@@ -286,7 +295,13 @@ export default function JobDetail() {
                     )}
 
                     <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
-                        {isOwner ? (
+                        {need.status === 'filled' && !sitId && interest !== 'accepted' ? (
+                            // Filled needs (build #22): the booking is
+                            // made and completed — no respond actions.
+                            <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
+                                This need has been filled — care was booked and completed.
+                            </p>
+                        ) : isOwner ? (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
                                 This is your request.{' '}
                                 <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>Manage it in Care Needs</Link>

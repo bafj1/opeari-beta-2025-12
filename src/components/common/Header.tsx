@@ -1,7 +1,11 @@
 import { Link, useLocation } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { MessageCircle, Search } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useViewer } from '../../hooks/useViewer'
 import { supabase } from '../../lib/supabase'
+import NotificationDropdown from './NotificationDropdown'
+import SearchModal from '../Dashboard/NorthStar/SearchModal'
 
 interface HeaderProps {
   forceGuest?: boolean
@@ -10,10 +14,42 @@ interface HeaderProps {
 
 export default function Header({ forceGuest = false, onboarding = false }: HeaderProps) {
   const { user } = useAuth()
+  const { viewer } = useViewer()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
+  const [unreadMsgCount, setUnreadMsgCount] = useState(0)
+
+  // Unread conversations for the Messages icon — the same count the
+  // dashboards used to compute for their own private headers (build
+  // #22: one header, so the count lives here).
+  const fetchUnreadMessages = useCallback(async () => {
+    if (!user) { setUnreadMsgCount(0); return }
+    const { data: conversations } = await supabase
+      .from('conversations')
+      .select('id')
+      .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)
+    if (!conversations || conversations.length === 0) { setUnreadMsgCount(0); return }
+    const convIds = conversations.map(c => c.id)
+    const { data: unreadMessages } = await supabase
+      .from('messages')
+      .select('conversation_id')
+      .in('conversation_id', convIds)
+      .neq('sender_id', user.id)
+      .is('read_at', null)
+    if (unreadMessages) {
+      setUnreadMsgCount(new Set(unreadMessages.map(m => m.conversation_id)).size)
+    }
+  }, [user])
+
+  useEffect(() => {
+    fetchUnreadMessages()
+    const onFocus = () => fetchUnreadMessages()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [fetchUnreadMessages, location.pathname])
 
   // Handle scroll detection for dynamic header styling
   useEffect(() => {
@@ -42,8 +78,22 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     setMenuOpen(false)
   }, [location.pathname])
 
+  // Prefix-aware active state (build #22): a section is active for
+  // its whole subtree — Messages stays lit inside a conversation,
+  // Care Needs covers the plan form and job pages, Home covers the
+  // care pages. (The old exact-match test is why the wrong item lit.)
   const isActive = (path: string) => {
-    return location.pathname === path
+    const p = location.pathname
+    switch (path) {
+      case '/village': return p === '/village' || p.startsWith('/sits/')
+      case '/connections': return p === '/connections' || p.startsWith('/member/')
+      case '/care-needs': return p === '/care-needs' || p === '/plan' || p.startsWith('/jobs/')
+      case '/calendar': return p === '/calendar'
+      case '/messages': return p === '/messages' || p.startsWith('/messages/')
+      case '/settings': return p === '/settings'
+      case '/profile': return p === '/profile'
+      default: return p === path
+    }
   }
 
   const handleLogout = async () => {
@@ -76,12 +126,13 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
         : location.pathname === '/onboarding' ? 'bg-transparent shadow-none border-none border-0 py-5 sm:py-6' : 'bg-transparent shadow-none py-5 sm:py-6'}
   `
 
-  // Resilient hide logic
+  // Resilient hide logic. Build #22: /village is NOT hidden anymore —
+  // this header is the one signed-in header on every app page,
+  // including home (the dashboards' private headers are gone).
   const hideHeader =
     location.pathname.startsWith('/admin-waitlist') ||
     location.pathname.startsWith('/login') ||
-    location.pathname.startsWith('/signin') ||
-    location.pathname.startsWith('/village')
+    location.pathname.startsWith('/signin')
 
   if (hideHeader) return null
 
@@ -149,7 +200,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
               {/* LOGO AREA REMOVED - Preventing Duplicate */}
 
               {/* --- RIGHT SIDE ACTIONS (Desktop) --- */}
-              <div className="hidden sm:flex items-center gap-6">
+              <div className="hidden sm:flex items-center gap-5">
                 <nav className="flex items-center gap-2">
                   <Link
                     to="/village"
@@ -178,7 +229,42 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                   >
                     Care Needs
                   </Link>
+                  <Link
+                    to="/calendar"
+                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/calendar')
+                      ? 'text-opeari-heading font-bold bg-opeari-mint/20'
+                      : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
+                      }`}
+                  >
+                    Calendar
+                  </Link>
                 </nav>
+
+                {/* Icon actions — search, notifications, messages */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Search"
+                    onClick={() => setShowSearch(true)}
+                    className="p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
+                  >
+                    <Search className="w-5 h-5 text-[#1E6B4E]" />
+                  </button>
+                  <NotificationDropdown />
+                  <Link
+                    to="/messages"
+                    aria-label={unreadMsgCount > 0 ? `Messages (${unreadMsgCount} unread)` : 'Messages'}
+                    className={`relative p-2.5 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2 ${isActive('/messages') ? 'bg-opeari-mint/25' : 'hover:bg-[#e8f5f0]'}`}
+                  >
+                    <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
+                    {unreadMsgCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
+                        style={{ backgroundColor: '#F8C3B3', color: '#17573F', padding: '0 4px', border: '1.5px solid white' }}>
+                        {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
+                      </span>
+                    )}
+                  </Link>
+                </div>
 
                 {/* Profile Dropdown (Desktop Only) */}
                 <div className="relative">
@@ -187,21 +273,29 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                     aria-expanded={menuOpen}
                     aria-haspopup="true"
                     aria-label="User menu"
-                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-opeari-green/30 ${menuOpen
+                    className={`w-9 h-9 rounded-full overflow-hidden flex items-center justify-center transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-opeari-green/30 ${menuOpen
                       ? 'bg-opeari-green shadow-[0_4px_12px_rgba(30,107,78,0.2)] scale-105'
                       : 'bg-opeari-mint hover:bg-[#1E6B4E] hover:shadow-[0_4px_12px_rgba(30,107,78,0.2)] hover:scale-105 active:scale-95'
                       } group`}
                   >
-                    <svg
-                      className={`w-5 h-5 transition-colors ${menuOpen ? 'text-white' : 'text-opeari-heading group-hover:text-white'}`}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
+                    {viewer?.member?.avatar_url ? (
+                      <img src={viewer.member.avatar_url} alt="" className="w-full h-full object-cover" />
+                    ) : viewer?.member?.first_name ? (
+                      <span className={`text-sm font-bold transition-colors ${menuOpen ? 'text-white' : 'text-opeari-heading group-hover:text-white'}`}>
+                        {viewer.member.first_name.charAt(0)}
+                      </span>
+                    ) : (
+                      <svg
+                        className={`w-5 h-5 transition-colors ${menuOpen ? 'text-white' : 'text-opeari-heading group-hover:text-white'}`}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                      </svg>
+                    )}
                   </button>
 
                   {menuOpen && (
@@ -239,8 +333,31 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                 </div>
               </div>
 
-              {/* Mobile Navigation Toggle */}
-              <div className="sm:hidden flex items-center">
+              {/* Mobile actions + navigation toggle — the same
+                  destinations as desktop, one thumb row. */}
+              <div className="sm:hidden flex items-center gap-0.5">
+                <button
+                  type="button"
+                  aria-label="Search"
+                  onClick={() => setShowSearch(true)}
+                  className="p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors"
+                >
+                  <Search className="w-5 h-5 text-[#1E6B4E]" />
+                </button>
+                <NotificationDropdown />
+                <Link
+                  to="/messages"
+                  aria-label={unreadMsgCount > 0 ? `Messages (${unreadMsgCount} unread)` : 'Messages'}
+                  className={`relative p-2.5 rounded-full transition-colors ${isActive('/messages') ? 'bg-opeari-mint/25' : 'hover:bg-[#e8f5f0]'}`}
+                >
+                  <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
+                  {unreadMsgCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
+                      style={{ backgroundColor: '#F8C3B3', color: '#17573F', padding: '0 4px', border: '1.5px solid white' }}>
+                      {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
+                    </span>
+                  )}
+                </Link>
                 <button
                   onClick={() => setMenuOpen(!menuOpen)}
                   aria-expanded={menuOpen}
@@ -325,6 +442,16 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                         Care Needs
                       </Link>
                       <Link
+                        to="/calendar"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/calendar')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        Calendar
+                      </Link>
+                      <Link
                         to="/messages"
                         onClick={() => setMenuOpen(false)}
                         className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/messages')
@@ -347,7 +474,10 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                       <Link
                         to="/settings"
                         onClick={() => setMenuOpen(false)}
-                        className="px-4 py-3.5 rounded-xl text-[15px] text-opeari-text hover:bg-opeari-mint/50 transition-all"
+                        className={`px-4 py-3.5 rounded-xl text-[15px] transition-all ${isActive('/settings')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
                       >
                         Settings
                       </Link>
@@ -387,6 +517,9 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
           </nav>
         )}
       </div>
+      {user && !forceGuest && !onboarding && (
+        <SearchModal open={showSearch} onClose={() => setShowSearch(false)} />
+      )}
     </header >
   )
 }
