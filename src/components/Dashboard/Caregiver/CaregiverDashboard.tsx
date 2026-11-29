@@ -298,9 +298,11 @@ export default function CaregiverDashboard() {
                     borderRadius: 20, padding: '28px 28px', color: '#fff',
                     boxShadow: '0 8px 24px rgba(30, 107, 78, 0.18)',
                 }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
-                        Welcome back, {firstName}
-                    </div>
+                    {viewer?.member?.first_name && (
+                        <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
+                            Welcome back, {firstName}
+                        </div>
+                    )}
                 </section>
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}

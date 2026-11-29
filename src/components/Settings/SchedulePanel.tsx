@@ -385,7 +385,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                                                     need.duration_type === 'one-time' ? 'bg-[#F9E3D2] text-[#1e6b4e]' :
                                                         'bg-[#8bd7c7]/40 text-[#1e6b4e]'
                                             }`}>
-                                            {durationBadgeLabel(need.duration_type)}
+                                            {durationBadgeLabel(need.duration_type, need.start_date, need.end_date)}
                                         </span>
                                     </div>
                                     <p className="text-xs text-[#546E5C] mt-0.5">

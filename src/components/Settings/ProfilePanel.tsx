@@ -360,7 +360,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                 <div className="text-center sm:text-left space-y-2">
                     <h3 className="text-opeari-heading font-bold text-lg">Profile Photo</h3>
                     <p className="text-sm text-opeari-text-secondary max-w-xs">
-                        Profiles with photos get 5x more matches! Upload a clear photo of yourself.
+                        A clear photo helps families recognize you. Upload one of yourself.
                     </p>
                     <button
                         type="button"

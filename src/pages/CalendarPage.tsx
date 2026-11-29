@@ -197,7 +197,7 @@ export default function CalendarPage() {
             if (isNaN(d.getTime())) return;
             calendarEvents.push({
                 id: `sit-${sit.id}`,
-                title: sit.children_names ? `Sit for ${sit.children_names}` : 'Sit',
+                title: sit.children_names ? `Care for ${sit.children_names}` : 'Childcare',
                 date: d,
                 startTime: sit.start_time || '09:00',
                 endTime: sit.end_time || '17:00',

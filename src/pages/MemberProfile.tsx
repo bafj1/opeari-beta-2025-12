@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, careTypeLabel, careTypePhrase, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
+import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 
 
@@ -536,7 +536,7 @@ export default function MemberProfile() {
         try {
           const { data: needs } = await supabase
             .from('care_needs')
-            .select('id, name, care_type, days_needed, time_windows, status, is_active, notes_for_caregiver, start_date, end_date, start_time, end_time, duration_type')
+            .select('id, name, care_type, days_needed, time_windows, status, is_active, notes_for_caregiver, children_display, start_date, end_date, start_time, end_time, duration_type')
             .eq('member_id', id)
             .eq('is_active', true);
           setCareNeeds(needs || []);
@@ -893,7 +893,7 @@ export default function MemberProfile() {
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, margin: 0 }}>Care History</p>
                     <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>
-                      When a sit with {member.first_name} is confirmed, it will be saved here with its summary.
+                      When care with {member.first_name} is confirmed, it will be saved here with its summary.
                     </p>
                   </div>
                   <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -953,9 +953,9 @@ export default function MemberProfile() {
                           <div style={{ fontSize: 12, color: '#546E5C', marginTop: 4, fontFamily: 'Inter, sans-serif' }}>
                             {describeNeedSchedule(need)}
                           </div>
-                          {need.notes_for_caregiver && (
-                            <div style={{ fontSize: 12, color: '#6b7f76', marginTop: 4, fontStyle: 'italic', fontFamily: 'Comfortaa, cursive' }}>
-                              {need.notes_for_caregiver}
+                          {childrenDisplay(need) && (
+                            <div style={{ fontSize: 12, color: '#6b7f76', marginTop: 4, fontFamily: 'Inter, sans-serif' }}>
+                              Children: {childrenDisplay(need)}
                             </div>
                           )}
                         </div>
@@ -1320,7 +1320,7 @@ export default function MemberProfile() {
                   { val: member.comfortable_with_pets, icon: PawPrint, label: 'Comfortable with pets' },
                   { val: member.available_overnight, icon: Moon, label: 'Available overnight' },
                   { val: member.has_transportation, icon: Car, label: 'Has transportation' },
-                  { val: member.willing_to_travel, icon: MapPin, label: 'Open to travel sits (trips with a family)' },
+                  { val: member.willing_to_travel, icon: MapPin, label: 'Open to travel for care (trips with a family)' },
                 ].filter(p => p.val);
                 if (prefs.length === 0) return null;
                 return (

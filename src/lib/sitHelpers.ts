@@ -165,11 +165,23 @@ export function careTypePhrase(slug: string | null | undefined): string {
 }
 
 // Short badge word for a need's duration_type — human, never the enum.
-export function durationBadgeLabel(durationType: string | null | undefined): string {
+// A date-range need reads as its actual dates ("Nov 29 – Dec 3"), not
+// a category word; the dates win whenever they are known.
+export function durationBadgeLabel(
+    durationType: string | null | undefined,
+    startDate?: string | null,
+    endDate?: string | null,
+): string {
     switch ((durationType || '').toLowerCase()) {
         case 'one-time': return 'One-time';
         case 'temporary':
-        case 'short-term': return 'Short-term';
+        case 'short-term': {
+            const start = formatDateBare(startDate ?? null);
+            const end = formatDateBare(endDate ?? null);
+            if (start && end && endDate !== startDate) return `${start} – ${end}`;
+            if (start) return start;
+            return 'Short-term';
+        }
         case 'regular':
         case 'ongoing': return 'Recurring';
         case 'backup': return 'Backup care';
@@ -362,9 +374,14 @@ export function kindChipStyle(kind: string | null | undefined): { background: st
     return { background: '#d8f5e5', color: '#1E6B4E' };
 }
 
-// First child named on a need ("Kit" from "Kit (2 yrs), Sam (4 yrs)").
-export function firstChildName(need: { children_display?: string | null }): string | null {
-    const display = (need.children_display || '').split(',')[0]?.trim();
+// First child named on a need ("Kit" from "Kit, 2" / "Kit (2 yrs)").
+// Falls back to the "Children: ..." line in the notes for needs whose
+// captured children_display is NULL — otherwise the heading degrades
+// to the bare kind word.
+export function firstChildName(need: { children_display?: string | null; notes_for_caregiver?: string | null }): string | null {
+    const fromDisplay = (need.children_display || '').split(',')[0]?.trim();
+    const fromNotes = (childrenFromNotes(need.notes_for_caregiver ?? null) || '').split(',')[0]?.trim();
+    const display = fromDisplay || fromNotes;
     if (!display) return null;
     const name = display.replace(/\s*\(.*\)\s*$/, '').trim().split(/\s+/)[0];
     return name || null;
@@ -378,6 +395,7 @@ export function jobHeading(need: {
     kind?: string | null;
     care_type?: string | null;
     children_display?: string | null;
+    notes_for_caregiver?: string | null;
 }): string {
     const title = (need.title || need.name || '').trim();
     if (title) return title;

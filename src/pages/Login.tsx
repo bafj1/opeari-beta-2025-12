@@ -118,18 +118,18 @@ export default function Login() {
     <div className="min-h-screen bg-[#fffaf5] flex">
       <Helmet>
         <title>Opeari - Login</title>
-        <meta name="description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
+        <meta name="description" content="Sign in to Opeari to coordinate care with sitters you already know and trust." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Login" />
-        <meta property="og:description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
+        <meta property="og:description" content="Sign in to Opeari to coordinate care with sitters you already know and trust." />
         <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
         <meta property="og:url" content="https://opeari.com/login" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Login" />
-        <meta name="twitter:description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
+        <meta name="twitter:description" content="Sign in to Opeari to coordinate care with sitters you already know and trust." />
         <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
       </Helmet>
       {/* Left Panel - Branding */}
@@ -157,13 +157,13 @@ export default function Login() {
             Welcome back
           </h2>
           <p className="relative z-20 text-white text-opacity-90 text-lg mb-10">
-            Coordinate sits with the sitters and families you already trust.
+            Coordinate care with the sitters and families you already trust.
           </p>
 
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Confirm sits in a few taps</span>
+              <span className="text-white/90">Confirm care in a few taps</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
@@ -171,7 +171,7 @@ export default function Login() {
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">A summary after every sit</span>
+              <span className="text-white/90">A summary after every care session</span>
             </div>
           </div>
         </div>

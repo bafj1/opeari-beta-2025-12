@@ -461,7 +461,7 @@ export default function AccountPanel({
                                         <li>Your deletion is scheduled for <strong>30 days</strong> from today, and you will be signed out now.</li>
                                         <li>Changed your mind? Sign back in during those 30 days and you can cancel — nothing is removed yet.</li>
                                         <li>After the 30 days, we permanently remove your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded.</li>
-                                        <li>Sits you shared with another member stay in their history — the dates and the summary — with your name shown as &ldquo;Former member.&rdquo;</li>
+                                        <li>Care you shared with another member stays in their history — the dates and the summary — with your name shown as &ldquo;Former member.&rdquo;</li>
                                     </ul>
                                 </div>
                                 <button

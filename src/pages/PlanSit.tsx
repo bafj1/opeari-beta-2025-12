@@ -277,6 +277,11 @@ const PlanSit: React.FC = () => {
                         </p>
                     ) : (
                         <>
+                            {!sitters.some((s) => s.isCaregiver) && (
+                                <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: '0 0 14px' }}>
+                                    None of your connections are caregivers yet — you can still post this to your village.
+                                </p>
+                            )}
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 10 }}>
                                 {visibleSitters.map((s) => {
                                     const active = chosenId === s.id && !postToVillage;

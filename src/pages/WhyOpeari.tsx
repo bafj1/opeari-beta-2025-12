@@ -9,20 +9,20 @@ const WhyOpeari = () => {
                 <title>Why Opeari | Every family needs a village</title>
                 <meta
                     name="description"
-                    content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace."
+                    content="Why Opeari exists: a calmer way to coordinate care with sitters you already know and trust — no agencies, no strangers, no marketplace."
                 />
 
                 {/* Open Graph / Social */}
                 <meta property="og:type" content="website" />
                 <meta property="og:url" content="https://opeari.com/why-opeari" />
                 <meta property="og:title" content="Why Opeari | Every family needs a village" />
-                <meta property="og:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
+                <meta property="og:description" content="Why Opeari exists: a calmer way to coordinate care with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta property="og:image" content="https://opeari.com/opeari-parents-happy.png" />
 
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:url" content="https://opeari.com/why-opeari" />
                 <meta name="twitter:title" content="Why Opeari | Every family needs a village" />
-                <meta name="twitter:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
+                <meta name="twitter:description" content="Why Opeari exists: a calmer way to coordinate care with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta name="twitter:image" content="https://opeari.com/opeari-parents-happy.png" />
             </Helmet>
 
@@ -33,7 +33,7 @@ const WhyOpeari = () => {
                         Childcare works better with people you trust.
                     </h1>
                     <p className="text-xl md:text-2xl text-[#4A6163] max-w-2xl mx-auto leading-relaxed mb-10">
-                        Opeari helps you coordinate sits with the sitters already in your life — clearly, calmly, and all in one place.
+                        Opeari helps you coordinate care with the sitters already in your life — clearly, calmly, and all in one place.
                     </p>
 
                     {/* Illustration: Hero */}
@@ -62,7 +62,7 @@ const WhyOpeari = () => {
                         {[
                             { title: 'Flexible care', desc: 'Schedules change. Creates setups that adapt without starting over.', icon: <Zap className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'Easier connections', desc: 'Organize local connections in one place with context and clarity.', icon: <Users className="w-6 h-6 text-[#1e6b4e]" /> },
-                            { title: 'Every sit, organized', desc: 'Coordinate sits, schedules, and care details with your sitter.', icon: <Heart className="w-6 h-6 text-[#1e6b4e]" /> },
+                            { title: 'Every booking, organized', desc: 'Coordinate care, schedules, and care details with your sitter.', icon: <Heart className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'Parent-led', desc: 'Simple tools to coordinate care with people you already trust.', icon: <Smile className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'By parents, for parents', desc: 'Supporting how families help each other, making it easier to do well.', icon: <Shield className="w-6 h-6 text-[#1e6b4e]" /> }
                         ].map((item, i) => (
@@ -109,7 +109,7 @@ const WhyOpeari = () => {
                         {[
                             { title: 'Flexibility is Freedom', desc: 'Life shifts. Care should too. We help families co-create care that adapts—not the other way around.' },
                             { title: 'Trust is Everything', desc: 'Care works best when it starts with people you know, or people your people know.' },
-                            { title: 'The Sit, Made Simple', desc: 'One packet before, updates during, a summary after. Less coordinating, more support.' },
+                            { title: 'Care, Made Simple', desc: 'Care details before, updates during, a summary after. Less coordinating, more support.' },
                             { title: 'Parents Know Best', desc: "We're not here to tell you how to parent—just to help you find the people who make parenting easier." }
                         ].map((item) => (
                             <div key={item.title} className="bg-white p-6 rounded-2xl shadow-sm border border-[#1e6b4e]/5 hover:-translate-y-0.5 hover:shadow-lg hover:border-[#8bd7c7] transition-all duration-300">
@@ -137,7 +137,7 @@ const WhyOpeari = () => {
                             </li>
                             <li className="flex items-center gap-3">
                                 <Users className="w-5 h-5 text-[#1e6b4e]" />
-                                <span>A summary after every sit.</span>
+                                <span>A summary after every care session.</span>
                             </li>
                         </ul>
                     </div>
@@ -255,7 +255,7 @@ const WhyOpeari = () => {
             <section className="px-6 py-20 bg-white border-t border-gray-100">
                 <div className="max-w-3xl mx-auto text-center">
                     <h2 className="text-3xl md:text-4xl font-bold text-[#1e6b4e] mb-4">
-                        Ready for a calmer sit?
+                        Ready for calmer childcare?
                     </h2>
                     <p className="text-lg text-[#4A6163] mb-10">
                         We’re starting small — personally connecting early families and sitters, one community at a time.

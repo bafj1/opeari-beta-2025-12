@@ -148,7 +148,7 @@ export default function Home() {
           </div>
 
           <p className="text-center text-[#1E6B4E]/70 mt-12 max-w-2xl mx-auto text-sm sm:text-base">
-            Opeari keeps the whole sit — the plan, the updates, and the summary — in one calm place.
+            Opeari keeps the whole day of care — the plan, the updates, and the summary — in one calm place.
           </p>
         </div>
       </section>
@@ -174,14 +174,14 @@ export default function Home() {
             <StepCard
               number="STEP 2"
               image="/opeari-match.png"
-              title="Confirm your sit"
+              title="Confirm your care"
               description="Send the request, your sitter confirms, and the care details live in one place — shared securely, only with them."
             />
             <StepCard
               number="STEP 3"
               image="/opeari-happy.png"
               title="Follow the day"
-              description="See updates and photos during the sit, and get a simple summary when it's over."
+              description="See updates and photos during the day, and get a simple summary when it's over."
             />
           </div>
 
@@ -205,17 +205,17 @@ export default function Home() {
             <FeatureCard
               icon={<ClipboardList className="w-6 h-6 text-[#1E6B4E]" />}
               title="Care details in one place"
-              description="Allergies, routines, nap times, and house notes — gathered once and shared with your sitter for every sit."
+              description="Allergies, routines, nap times, and house notes — gathered once and shared with your sitter every time."
             />
             <FeatureCard
               icon={<Camera className="w-6 h-6 text-[#1E6B4E]" />}
               title="Updates and photos"
-              description="Arrival, meals, naps, and photos during the sit — so you can see the day as it happens."
+              description="Arrival, meals, naps, and photos during the day — so you can see the day as it happens."
             />
             <FeatureCard
               icon={<FileText className="w-6 h-6 text-[#1E6B4E]" />}
               title="A summary after"
-              description="When the sit ends, you get a simple summary: what they ate, how they slept, how it went."
+              description="When the day ends, you get a simple summary: what they ate, how they slept, how it went."
             />
             <FeatureCard
               icon={<Shield className="w-6 h-6 text-[#1E6B4E]" />}
@@ -230,7 +230,7 @@ export default function Home() {
             <FeatureCard
               icon={<Users className="w-6 h-6 text-[#1E6B4E]" />}
               title="Your village, your people"
-              description="The sitters and families you trust stay in one place, so the next sit takes seconds to set up."
+              description="The sitters and families you trust stay in one place, so the next care request takes seconds to set up."
             />
           </div>
         </div>
@@ -248,7 +248,7 @@ export default function Home() {
         />
 
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
-          <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for a calmer sit?</h2>
+          <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for calmer childcare?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
             Opeari is invite-only. Request an invite and we'll reach out personally as spots open — or join instantly with a member's invite link.
           </p>
