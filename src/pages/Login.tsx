@@ -108,7 +108,16 @@ export default function Login() {
 
     } catch (err: any) {
       console.error('Magic Link error:', err)
-      setError(err.message || 'Failed to send magic link')
+      const msg = (err?.message || '') as string
+      // Known Supabase fault (diagnosed 2026-11-28): the mail service
+      // can report "Error sending magic link email" while the email
+      // was actually delivered. Never show that raw server text — it
+      // reads as a flat failure when the link is sitting in the inbox.
+      if (/sending magic link/i.test(msg) || err?.status === 500) {
+        setError('That email is usually on its way anyway — check your inbox, and your spam or promotions folder. The link in it is good for an hour. You can also sign in with your password above.')
+      } else {
+        setError(msg || 'Failed to send magic link')
+      }
     } finally {
       setLoading(false)
     }
