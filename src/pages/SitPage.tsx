@@ -7,6 +7,8 @@ import { useViewer } from '../hooks/useViewer';
 import {
     formatDateLong, memberLabel, sitStatusLabel, describeSitWhen,
 } from '../lib/sitHelpers';
+import { sendCareEventEmail } from '../lib/notifications';
+import InvitePrompt from '../components/common/InvitePrompt';
 
 // ── The sit page ─────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -83,6 +85,7 @@ export default function SitPage() {
     const myId = viewer?.member?.id ?? authUserId;
 
     const [sit, setSit] = useState<any | null>(null);
+    const [needTitleText, setNeedTitleText] = useState<string | null>(null);
     const [family, setFamily] = useState<any | null>(null);
     const [caregiver, setCaregiver] = useState<any | null>(null);
     const [kids, setKids] = useState<any[]>([]);
@@ -134,6 +137,15 @@ export default function SitPage() {
             return;
         }
         setSit(sitRow);
+
+        if (sitRow.care_need_id) {
+            const { data: needRow } = await supabase
+                .from('care_needs')
+                .select('title')
+                .eq('id', sitRow.care_need_id)
+                .maybeSingle();
+            setNeedTitleText(needRow?.title?.trim() || null);
+        }
 
         const { data: memberRows } = await supabase
             .from('members')
@@ -208,8 +220,31 @@ export default function SitPage() {
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
+    const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? 'Family' : 'Sitter';
+
+    // Fan-out: sit events notify the other side — and when the sitter
+    // acts, BOTH parents (creator + shared co-parent) hear about it.
+    const notifyOtherSide = async (title: string, body: string) => {
+        if (!sit || !myId) return;
+        const recipients = isCaregiver
+            ? [sit.family_member_id, sit.co_parent_member_id]
+            : [sit.caregiver_member_id];
+        const unique = [...new Set(recipients.filter(Boolean))] as string[];
+        const targets = unique.filter(uid => uid !== myId);
+        if (targets.length === 0) return;
+        await supabase.from('notifications').insert(
+            targets.map(uid => ({
+                user_id: uid,
+                type: 'village_update',
+                title,
+                body,
+                from_user_id: myId,
+                link: `/sits/${sit.id}`,
+            }))
+        );
+    };
     // If the other party has deleted their account, their member row is
     // gone and the purge left a name snapshot on the sit ('Former member').
     const otherDisplayName = otherParty
@@ -237,6 +272,10 @@ export default function SitPage() {
             kind: 'arrival',
             body: 'Arrived.',
         });
+        await notifyOtherSide(
+            'Your sitter has arrived',
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} arrived for ${sit.children_names || 'the sit'} — ${describeSitWhen(sit)}.`
+        );
         setArriving(false);
         loadAll();
     };
@@ -296,6 +335,10 @@ export default function SitPage() {
             if (uploadFailed) {
                 setComposerNote('Your note was posted, but the photo itself could not be uploaded. Please try the photo again.');
             }
+            await notifyOtherSide(
+                'New update on your sit',
+                `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
+            );
         }
         setPosting(false);
         loadAll();
@@ -329,6 +372,23 @@ export default function SitPage() {
             kind: 'summary',
             body: sumDid.trim() || 'End-of-sit summary shared.',
         });
+        await notifyOtherSide(
+            'The end-of-sit summary is ready',
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'the sit'} — ${describeSitWhen(sit)}.`
+        );
+        // Email both parents too (care-event mail via Resend).
+        const sitterName = caregiver ? memberLabel(caregiver) : 'Your sitter';
+        for (const parentId of [sit.family_member_id, sit.co_parent_member_id]) {
+            if (parentId && parentId !== myId) {
+                sendCareEventEmail({
+                    recipientId: parentId,
+                    kind: 'sit_summary',
+                    senderName: sitterName,
+                    detailText: `${describeSitWhen(sit)}${sit.children_names ? ` — for ${sit.children_names}` : ''}.`,
+                    sitId: sit.id,
+                });
+            }
+        }
         setSavingSummary(false);
         loadAll();
     };
@@ -356,7 +416,7 @@ export default function SitPage() {
         );
     }
 
-    if (myId && !isCaregiver && !isFamily) {
+    if (myId && !isCaregiver && !isFamily && !isCoParent) {
         return (
             <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
                 <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
@@ -405,6 +465,11 @@ export default function SitPage() {
 
                 {/* ── HEADER ─────────────────────────────────────────── */}
                 <section style={cardStyle}>
+                    {needTitleText && (
+                        <p style={{ fontSize: 13, fontWeight: 700, color: '#546E5C', margin: '0 0 4px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.2 }}>
+                            {needTitleText}
+                        </p>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                         <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: 0, lineHeight: 1.35 }}>
                             {formatDateLong(sit.sit_date)}
@@ -446,7 +511,7 @@ export default function SitPage() {
 
                 {/* ── PACKET ─────────────────────────────────────────── */}
                 <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Sit packet</h2>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
 
                     {kids.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -655,6 +720,11 @@ export default function SitPage() {
                                     <span style={{ color: '#546E5C', fontWeight: 600 }}>Nap: </span>{sit.nap_text}
                                 </p>
                             )}
+                        </div>
+                        {/* The shareable moment: the summary just landed —
+                            the invite lives right here. */}
+                        <div style={{ marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
+                            <InvitePrompt compact />
                         </div>
                     </section>
                 ) : canRunSit ? (
