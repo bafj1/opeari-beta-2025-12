@@ -5,6 +5,11 @@ import { useViewer } from '../hooks/useViewer';
 import { Users, MessageCircle, Loader2, UserPlus } from 'lucide-react';
 import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
+import { SectionHeading } from '../components/Dashboard/homeChrome';
+
+// My Village pilot: each section previews at most this many people;
+// a "Show all N" toggle expands the rest in place.
+const SECTION_PREVIEW_COUNT = 6;
 
 // My Village — the member's connections as a compact face grid.
 // Sort: people with a sit first (upcoming sits before past sits),
@@ -23,6 +28,15 @@ export default function Connections() {
   const { viewer, loading: viewerLoading } = useViewer();
   const [connections, setConnections] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+
+  const toggleSection = (key: string) => {
+    setExpandedSections(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
 
   useEffect(() => {
     async function fetchConnections() {
@@ -142,21 +156,32 @@ export default function Connections() {
           <InvitePrompt compact />
         </div>
 
-        {/* Connections — grouped: Caregivers first (mint-tinted cards),
-            then Friends. Sit-aware sort applies within each group. */}
+        {/* Connections — grouped in three sections: Caregivers first
+            (mint-tinted cards), then Family (soft peach-tinted cards),
+            then Friends (plain white cards). Each section previews at
+            most six people with a "Show all" expander in place, so the
+            page never becomes an endless scroll as the village grows.
+            Sit-aware sort applies within each section. */}
         {connections.length > 0 ? (
           <>
             {[
-              // Build #22: the non-caregiver group is named from the
+              { key: 'caregivers', heading: 'Caregivers', tint: 'bg-[#E9F6F0] border-[#8bd7c7]', members: connections.filter(m => m.role === 'caregiver' || m.role === 'both') },
+              // Family = the member's own role label — members.role
+              // 'family' is the same value that renders the "Family"
+              // chip on the card (e.g. a co-parent).
+              { key: 'family', heading: 'Family', tint: 'bg-[#FFF7F0] border-[#F8C3B3]/60', members: connections.filter(m => m.role === 'family') },
+              // Build #22: the remaining group is named from the
               // VIEWER's seat — from a caregiver's chair these people
               // are "Families", not "Friends".
-              { key: 'caregivers', heading: 'Caregivers', members: connections.filter(m => m.role === 'caregiver' || m.role === 'both') },
-              { key: 'friends', heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both') },
-            ].filter(g => g.members.length > 0).map(group => (
+              { key: 'friends', heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends', tint: 'bg-white border-[#8bd7c7]/40', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both' && m.role !== 'family') },
+            ].filter(g => g.members.length > 0).map(group => {
+              const expanded = expandedSections.has(group.key);
+              const visibleMembers = expanded ? group.members : group.members.slice(0, SECTION_PREVIEW_COUNT);
+              return (
               <div key={group.key} className="mb-8">
-                <h2 className="text-base font-bold text-[#1e6b4e] mb-3">{group.heading}</h2>
+                <SectionHeading>{group.heading}</SectionHeading>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                  {group.members.map((member) => {
+                  {visibleMembers.map((member) => {
               const displayName = memberLabel(member);
               const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
               const looking = lookingForLabel(member);
@@ -164,9 +189,7 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className={`${member.role === 'caregiver' || member.role === 'both'
-                    ? 'bg-[#E9F6F0] border-[#8bd7c7]'
-                    : 'bg-white border-[#8bd7c7]/40'} rounded-[20px] border shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col`}
+                  className={`${group.tint} rounded-[20px] border shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
@@ -215,8 +238,20 @@ export default function Connections() {
               );
                   })}
                 </div>
+                {group.members.length > SECTION_PREVIEW_COUNT && (
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(group.key)}
+                    aria-expanded={expanded}
+                    className="mt-4 mx-auto block px-5 py-2 rounded-full bg-white border border-[#8bd7c7] text-xs font-bold text-[#1e6b4e] hover:bg-[#d8f5e5]/50 transition-colors"
+                    style={{ fontFamily: 'Inter, sans-serif' }}
+                  >
+                    {expanded ? 'Show fewer' : `Show all ${group.members.length}`}
+                  </button>
+                )}
               </div>
-            ))}
+              );
+            })}
           </>
         ) : (
           /* Empty State */
