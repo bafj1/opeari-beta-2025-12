@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { describeNeedSchedule, kindLabel, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
 import { sendCareRequestForNeed } from '../../../lib/careRequests';
-import { SectionHeading } from '../homeChrome';
 
 // Family home: hands raised on MY open needs. An interest used to live
 // only inside a notification and on the Care Needs page — a parent who
@@ -123,14 +122,14 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
     return (
         <section
             style={{
-                background: '#fff', borderRadius: 24,
+                background: '#fff', borderRadius: 20,
                 border: '1px solid #F8C3B3',
-                boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)', padding: 24,
+                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
             }}
         >
-            <SectionHeading sub>
+            <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 4px' }}>
                 Interested in your needs
-            </SectionHeading>
+            </h2>
             <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 14px', fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>
                 These people raised a hand for your childcare. Send a request to the one you want — they can accept it right away.
             </p>
