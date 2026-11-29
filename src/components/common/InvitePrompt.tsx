@@ -1,19 +1,27 @@
 import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { useViewer } from '../../hooks/useViewer';
+import { useAuth } from '../../context/AuthContext';
 
 // "Invite someone you trust" — the member's own referral link with a
 // copy button. Opeari is invite-only: this link is how anyone joins,
 // and it carries the member's referral code (the same construction
-// InviteFriends uses). Renders nothing until the viewer's code loads,
-// and nothing at all for signed-out visitors.
+// InviteFriends uses).
+//
+// HARD GATE: this renders only for the signed-in member themselves —
+// the live auth user must exist AND the loaded member must be that
+// user's own row. A signed-out visitor (or a stale viewer left over
+// from a previous session) must never see anyone's code or the
+// "your referral" claim.
 export default function InvitePrompt({ compact = false }: { compact?: boolean }) {
+    const { user } = useAuth();
     const { viewer } = useViewer();
     const [copied, setCopied] = useState(false);
 
     const member = viewer?.member;
-    const code = member?.referral_code || (member?.id ? member.id.slice(0, 8) : '');
-    if (!member || !code) return null;
+    if (!user || !member || member.id !== user.id) return null;
+    const code = member.referral_code || member.id.slice(0, 8);
+    if (!code) return null;
 
     const inviteLink = `https://opeari.com/invite?code=${code}`;
 

@@ -15,8 +15,20 @@ console.log('Main.tsx executing...');
 // no legacy worker in the wild to clear, and unregistering on every load
 // would defeat this registration.)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // If a new worker takes control mid-session (a deploy landed), reload
+  // once so the page runs the new build instead of the old bundle. The
+  // hadController guard keeps a first-ever registration from reloading.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(err => console.error('SW registration failed:', err));
+    navigator.serviceWorker.register('/sw.js')
+      .then(reg => { reg.update().catch(() => { /* offline — the cached shell serves */ }); })
+      .catch(err => console.error('SW registration failed:', err));
   });
 }
 

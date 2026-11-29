@@ -48,6 +48,33 @@ export function childrenFromNotes(notes: string | null): string | null {
     return m ? m[1].trim() : null;
 }
 
+// A member's availability days from ONE canonical derivation, used by
+// every profile surface so My View and Public View can never disagree:
+// the stored schedule object wins (it is what Settings ▸ Availability
+// writes), falling back to the availability_days array — the exact
+// precedence the settings panel itself loads with. Returns lowercase
+// 3-letter day codes ('mon', 'tue', …).
+export function availabilityDaysOf(member: { schedule?: any; availability_days?: string[] | null } | null | undefined): string[] {
+    if (!member) return [];
+    const fromSchedule = (member as any)?.schedule?.days;
+    if (Array.isArray(fromSchedule) && fromSchedule.length > 0) {
+        return fromSchedule.map((d: any) => String(d).toLowerCase());
+    }
+    return (member.availability_days || []).map((d: string) => String(d).toLowerCase());
+}
+
+// The children line for a care need, as the sitter should see it BEFORE
+// accepting: names + ages ("Kit, 2"), captured on the need itself at
+// creation (care_needs.children_display) because kids rows are not
+// readable pre-accept. Legacy needs without the captured line fall
+// back to the names in the notes.
+export function childrenDisplay(need: { children_display?: string | null; notes_for_caregiver?: string | null } | null | undefined): string | null {
+    if (!need) return null;
+    const captured = (need.children_display || '').trim();
+    if (captured) return captured;
+    return childrenFromNotes(need.notes_for_caregiver ?? null);
+}
+
 export function sitStatusLabel(status: string | null): string {
     switch (status) {
         case 'in_progress': return 'In progress';

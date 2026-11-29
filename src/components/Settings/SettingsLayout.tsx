@@ -32,8 +32,6 @@ interface SettingsLayoutProps {
     children: React.ReactNode;
 }
 
-import { useViewer } from '../../hooks/useViewer';
-
 const navSections: NavSection[] = [
     {
         title: 'SETTINGS',
@@ -69,9 +67,12 @@ const navSections: NavSection[] = [
 ];
 
 export default function SettingsLayout({ activeTab, onTabChange, children }: SettingsLayoutProps) {
-    const { viewer } = useViewer();
-    const isCaregiver = viewer?.member?.role === 'caregiver';
-
+    // The section list is COMPLETE for everyone, on every tab. It used
+    // to hide Children / Home Details once the viewer's role resolved
+    // to caregiver — which made the SETTINGS group visibly lose pills
+    // mid-session (e.g. after switching to History, when this layout's
+    // own viewer load finished). The list now renders the same groups
+    // regardless of role or active tab.
     return (
         <div className="min-h-screen bg-gradient-to-b from-[#e8f5f1] to-white">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -100,7 +101,6 @@ export default function SettingsLayout({ activeTab, onTabChange, children }: Set
                                         </h3>
                                         <ul className="space-y-1">
                                             {section.items.map((item) => {
-                                                if ((item.id === 'children' || item.id === 'home') && isCaregiver) return null;
                                                 const Icon = item.icon;
                                                 const isActive = activeTab === item.id;
                                                 return (
@@ -135,7 +135,6 @@ export default function SettingsLayout({ activeTab, onTabChange, children }: Set
                                 </h3>
                                 <div className="flex flex-wrap gap-2">
                                     {section.items.map((item) => {
-                                        if ((item.id === 'children' || item.id === 'home') && isCaregiver) return null;
                                         const Icon = item.icon;
                                         const isActive = activeTab === item.id;
                                         return (

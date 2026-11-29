@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import {
-    childrenFromNotes,
+    childrenDisplay,
     describeNeedSchedule,
     describeSitWhen,
     memberLabel,
@@ -182,7 +182,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             const nm = (k.first_name || k.name || '').trim();
                             if (!nm) return null;
                             const age = kidAgeLabel(k);
-                            return age ? `${nm} (${age})` : nm;
+                            return age ? `${nm}, ${age}` : nm;
                         })
                         .filter(Boolean) as string[];
                     if (parts.length > 0) setKidLine(parts.join(', '));
@@ -249,7 +249,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
 
     const heading = variant === 'jobs' ? 'Upcoming jobs' : 'Requests for you';
     const children = incoming
-        ? (kidLine || childrenFromNotes(incoming.need.notes_for_caregiver))
+        ? (kidLine || childrenDisplay(incoming.need))
         : null;
     const schedule = incoming
         ? (incoming.status === 'accepted' && sit ? describeSitWhen(sit) : describeNeedSchedule(incoming.need))

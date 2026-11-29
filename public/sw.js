@@ -9,8 +9,14 @@
 // - Everything else (API calls, Supabase, images): straight to network,
 //   never cached.
 //
-// Bump CACHE_VERSION whenever this file's behavior changes.
-const CACHE_VERSION = 'opeari-v1';
+// CACHE_VERSION is stamped per build by the Vite plugin in
+// vite.config.ts (the __BUILD_VERSION__ placeholder below is replaced
+// in dist/sw.js with a unique build id). Every deploy therefore ships
+// a byte-different worker with a fresh cache namespace: the browser
+// installs it, activate deletes every older cache, and the offline
+// fallback can only ever serve the CURRENT build's shell — never a
+// previous deploy's.
+const CACHE_VERSION = 'opeari-__BUILD_VERSION__';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const PRECACHE_URLS = [
