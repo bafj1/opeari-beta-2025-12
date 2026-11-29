@@ -47,6 +47,10 @@ export function useViewer() {
 
     const refresh = useCallback(async () => {
         if (!user) {
+            // Signed out: never leave a previous member's data behind —
+            // surfaces keyed to the viewer (e.g. InvitePrompt) must go
+            // dark the moment the session ends.
+            setViewer(null);
             setLoading(false);
             return;
         }
@@ -193,6 +197,7 @@ export function useViewer() {
 
         const init = async () => {
             if (!user) {
+                setViewer(null);
                 setLoading(false);
                 return;
             }

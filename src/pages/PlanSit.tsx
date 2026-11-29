@@ -8,6 +8,29 @@ import { TimePicker } from '../components/common/TimePicker';
 interface KidOption {
     id: string;
     name: string;
+    birthday?: string | null;
+    birth_year?: number | null;
+}
+
+// Whole years old, birthday-aware — the same computation the job
+// detail uses, so the age captured on the need matches what the
+// sitter sees after accepting.
+function kidAgeYears(kid: KidOption): number | null {
+    if (kid.birthday) {
+        const b = new Date(`${kid.birthday}T12:00:00`);
+        if (!isNaN(b.getTime())) {
+            const now = new Date();
+            let age = now.getFullYear() - b.getFullYear();
+            const m = now.getMonth() - b.getMonth();
+            if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+            if (age >= 0 && age < 18) return age;
+        }
+    }
+    if (kid.birth_year) {
+        const age = new Date().getFullYear() - Number(kid.birth_year);
+        if (age >= 0 && age < 18) return age;
+    }
+    return null;
 }
 
 interface SitterOption {
@@ -113,10 +136,15 @@ export default function PlanSit() {
         (async () => {
             const { data: kidRows } = await supabase
                 .from('kids')
-                .select('id, name')
+                .select('id, first_name, name, birthday, birth_year')
                 .eq('user_id', memberId);
             if (active && kidRows) {
-                setKids(kidRows.map((k: any) => ({ id: k.id, name: k.name || 'Child' })));
+                setKids(kidRows.map((k: any) => ({
+                    id: k.id,
+                    name: (k.first_name || k.name || 'Child').trim(),
+                    birthday: k.birthday || null,
+                    birth_year: k.birth_year || null,
+                })));
             }
 
             const { data: conns } = await supabase
@@ -164,8 +192,11 @@ export default function PlanSit() {
 
     // Time rules (both with kind wording): a request needs at least an
     // hour — and at least an hour's notice, because a sitter needs time
-    // to get to you.
-    const timeError = ((): string | null => {
+    // to get to you. The two rules are INDEPENDENT: each gets its own
+    // message and each blocks Send on its own. (A single combined
+    // message let the duration error mask the lead-time error — a
+    // start 12 minutes from now showed only "at least an hour".)
+    const durationError = ((): string | null => {
         if (startTime && endTime) {
             const [sh, sm] = startTime.split(':').map(Number);
             const [eh, em] = endTime.split(':').map(Number);
@@ -174,14 +205,20 @@ export default function PlanSit() {
                 return 'Care needs to be at least an hour — please extend the end time.';
             }
         }
+        return null;
+    })();
+
+    const leadError = ((): string | null => {
         if (date && startTime) {
             const start = new Date(`${date}T${startTime}:00`);
             if (!isNaN(start.getTime()) && start.getTime() < Date.now() + 60 * 60 * 1000) {
-                return 'Your sitter needs time to get to you — please pick a start at least an hour from now.';
+                return 'This starts too soon — your sitter needs at least an hour to get to you. Please pick a later start.';
             }
         }
         return null;
     })();
+
+    const timeError = durationError || leadError;
 
     const toggleKid = (id: string) => {
         setSelectedKids(prev => (prev.includes(id) ? prev.filter(k => k !== id) : [...prev, id]));
@@ -215,9 +252,18 @@ export default function PlanSit() {
         setSubmitting(true);
         setErrorMsg(null);
 
-        const kidNames = kids
-            .filter(k => selectedKids.includes(k.id))
-            .map(k => k.name);
+        const selectedKidRows = kids.filter(k => selectedKids.includes(k.id));
+        const kidNames = selectedKidRows.map(k => k.name);
+        // Names + ages captured on the need itself ("Kit, 2"): the
+        // sitter's agreed preview includes ages, but caregivers cannot
+        // read kids rows before accepting (RLS), so the display line
+        // has to travel with the request.
+        const childrenDisplay = selectedKidRows
+            .map(k => {
+                const age = kidAgeYears(k);
+                return age !== null ? `${k.name}, ${age}` : k.name;
+            })
+            .join('; ');
         const sitter = sitters.find(s => s.id === sitterId);
 
         const durationType =
@@ -237,6 +283,7 @@ export default function PlanSit() {
             title: title.trim() || null,
             hourly_rate: isFinite(rateNum) && rateNum > 0 ? rateNum : null,
             co_parent_member_id: coParentId || null,
+            children_display: childrenDisplay || null,
             area_bucket: 'local',
             visibility: 'village_only',
             status: 'open',
@@ -603,8 +650,9 @@ export default function PlanSit() {
                                 <TimePicker label="Start time" value={startTime} onChange={setStartTime} />
                                 <TimePicker label="End time" value={endTime} onChange={setEndTime} />
                             </div>
-                            {timeError && (
+                            {[durationError, leadError].filter(Boolean).map((msg) => (
                                 <p
+                                    key={msg as string}
                                     role="alert"
                                     style={{
                                         fontSize: 13, color: '#B3261E', lineHeight: 1.6,
@@ -613,9 +661,9 @@ export default function PlanSit() {
                                         fontFamily: 'Inter, sans-serif',
                                     }}
                                 >
-                                    {timeError}
+                                    {msg}
                                 </p>
-                            )}
+                            ))}
                         </div>
 
                         <div>

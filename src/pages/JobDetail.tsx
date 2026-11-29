@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    childrenFromNotes,
+    childrenDisplay,
     describeNeedSchedule,
     kindLabel,
     memberLabel,
@@ -96,7 +96,7 @@ export default function JobDetail() {
                         const nm = (k.first_name || k.name || '').trim();
                         if (!nm) return null;
                         const age = kidAgeLabel(k);
-                        return age ? `${nm} (${age})` : nm;
+                        return age ? `${nm}, ${age}` : nm;
                     })
                     .filter(Boolean) as string[];
                 if (parts.length > 0) setKidLine(parts.join(', '));
@@ -181,7 +181,9 @@ export default function JobDetail() {
 
     const isOwner = need.member_id === myId;
     const title = needTitle(need);
-    const children = kidLine || childrenFromNotes(need.notes_for_caregiver);
+    // Post-accept, kidLine comes from the family's kids rows; before
+    // that, the need's own captured display line (names + ages).
+    const children = kidLine || childrenDisplay(need);
     const schedule = describeNeedSchedule(need);
     const rate = rateText(need.hourly_rate);
     const familyNotes = (need.notes_for_caregiver || '')
@@ -191,8 +193,10 @@ export default function JobDetail() {
         .trim();
     const neighborhood = family?.privacy_show_location ? family?.neighborhood : null;
 
+    // No "When" row: the schedule already leads the card (as the
+    // heading, or directly under the title) — repeating it verbatim
+    // in the rows was a duplication the review caught.
     const rows: { label: string; value: string }[] = [
-        { label: 'When', value: schedule },
         { label: 'Family', value: family ? memberLabel(family) : 'A family' },
     ];
     if (children) rows.push({ label: 'Children', value: children });

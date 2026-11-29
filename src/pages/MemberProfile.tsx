@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { careTypeLabel, careTypePhrase, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
+import { availabilityDaysOf, careTypeLabel, careTypePhrase, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 
 
@@ -18,8 +18,11 @@ function humanizeCareType(raw: string): string {
   return careTypePhrase(raw);
 }
 
-// Prod Schema: No JSONB for kids. 
-// We use placeholder kids or construct from kids_ages when connected.
+// Prod Schema: No JSONB for kids.
+// Kids come from the kids table via the member_kids_display view
+// (self + accepted connections only) — the single source of truth
+// for this section. members.kids_ages is NOT used here: it holds
+// ages, not birth years.
 interface Kid {
   id: string
   first_name?: string
@@ -28,6 +31,7 @@ interface Kid {
   gender: string | null
   birth_month: number | null
   birth_year: number | null
+  birthday?: string | null
   notes?: string
 }
 
@@ -332,13 +336,17 @@ export default function MemberProfile() {
         if (!connectedError && connectedData) {
           dataToUse = connectedData;
 
-          // Attempt to fetch kids table if connected (and if RLS allows - it might not yet)
-          // Fallback to kids_ages in dataToUse
+          // Children come from the kids table ONLY, via the
+          // member_kids_display view — the one read path gated for
+          // self + accepted connections (the kids table's own RLS is
+          // owner/sit-participants only, so a direct query returns
+          // nothing for a connected viewer). There is deliberately no
+          // members.kids_ages fallback: that array holds ages, not
+          // birth years, and reading it as years produced "2024 years
+          // old" on this page.
           try {
-            // This query might fail if RLS isn't set up for connected users on 'kids' table
-            // But let's try.
             const { data: kidsData } = await supabase
-              .from('kids')
+              .from('member_kids_display')
               .select('*')
               .eq('user_id', id)
 
@@ -373,28 +381,20 @@ export default function MemberProfile() {
       let kidsArray: Kid[] = [];
 
       if (isFullProfile) {
-        // Source 1: Kids Table
+        // Single source of truth: the kids table (via the gated view
+        // above). No other member field feeds this section.
         if (dataToUse.kids_table && dataToUse.kids_table.length > 0) {
           kidsArray = dataToUse.kids_table.map((k: any) => ({
             id: k.id,
             first_name: k.first_name || null,
             name: k.name,
             show_name: k.show_name,
+            birthday: k.birthday || null,
             birth_year: k.birth_year ? k.birth_year : (k.birthday ? new Date(k.birthday).getFullYear() : null),
             birth_month: k.birth_month || (k.birthday ? new Date(k.birthday).getMonth() + 1 : null),
             gender: k.gender || null,
             notes: k.notes
           }))
-        }
-        // Source 2: kids_ages array (fallback)
-        else if (dataToUse.kids_ages && Array.isArray(dataToUse.kids_ages)) {
-          kidsArray = dataToUse.kids_ages.map((year: number, idx: number) => ({
-            id: `k - ${idx} `,
-            name: `Child ${idx + 1} `,
-            birth_year: year,
-            birth_month: null,
-            gender: null
-          }));
         }
       }
 
@@ -759,8 +759,8 @@ export default function MemberProfile() {
   const badgeBg = isCaregiver ? COLORS.coral : COLORS.mint;
 
   // Schedule overlap
-  const viewerDays = (viewer?.member?.availability_days || []).map((d: string) => d.toLowerCase());
-  const memberDays = (member.availability_days || []).map((d: string) => d.toLowerCase());
+  const viewerDays = availabilityDaysOf(viewer?.member);
+  const memberDays = availabilityDaysOf(member);
   const overlapDays = viewerDays.filter((d: string) => memberDays.includes(d));
   const DAY_MAP = [
     { key: 'mon', label: 'M', full: 'Mon' },
@@ -1388,22 +1388,33 @@ export default function MemberProfile() {
                   {(member.num_kids > 0 || member.kids.length > 0) ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                       {member.kids.map((kid: any, kidIdx: number) => {
+                        // The child's real first name — this section only
+                        // renders for the member and their connections.
                         const displayName = (() => {
-                          const rawName = kid.first_name || kid.name;
+                          const rawName = (kid.first_name || kid.name || '').trim();
                           if (!rawName) return `Child ${kidIdx + 1}`;
-                          if (kid.show_name === false) return `${rawName[0]}.`;
                           return rawName;
                         })();
-                        const age = kid.birth_year
-                          ? (() => {
-                            const now = new Date();
-                            const ageMonths = (now.getFullYear() - kid.birth_year) * 12 + (now.getMonth() - ((kid.birth_month || 1) - 1));
-                            if (ageMonths < 0) return null;
-                            if (ageMonths < 12) return `${ageMonths}mo`;
-                            const years = Math.floor(ageMonths / 12);
-                            return years === 0 ? 'Under 1' : years === 1 ? '1 year old' : `${years} years old`;
-                          })()
-                          : null;
+                        // Age from the birthday itself (years since the
+                        // birthday, birthday-aware), falling back to the
+                        // stored birth year/month when no date is on file.
+                        const age = (() => {
+                          const now = new Date();
+                          let ageMonths: number | null = null;
+                          if (kid.birthday) {
+                            const dob = new Date(`${kid.birthday}T12:00:00`);
+                            if (!isNaN(dob.getTime())) {
+                              ageMonths = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
+                              if (now.getDate() < dob.getDate()) ageMonths -= 1;
+                            }
+                          } else if (kid.birth_year) {
+                            ageMonths = (now.getFullYear() - kid.birth_year) * 12 + (now.getMonth() - ((kid.birth_month || 1) - 1));
+                          }
+                          if (ageMonths === null || ageMonths < 0) return null;
+                          if (ageMonths < 12) return `${ageMonths}mo`;
+                          const years = Math.floor(ageMonths / 12);
+                          return years === 1 ? '1 year old' : `${years} years old`;
+                        })();
                         return (
                           <div key={kid.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 14, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15` }}>
                             <div style={{ width: 32, height: 32, borderRadius: '50%', background: COLORS.mint, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

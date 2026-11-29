@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useParams, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import Loading from './components/common/Loading';
@@ -80,12 +80,68 @@ function ProfileRedirect() {
   return <Navigate to={`/member/${id}`} replace />;
 }
 
+// Document title per route, set on EVERY navigation. Many pages carry
+// no Helmet of their own, and react-helmet-async does not reliably
+// restore a base title when moving from a Helmet page to one without —
+// the tab kept the previous page's title ("Job Details | Opeari" while
+// looking at Connections). This map is the single source of truth;
+// titles match the Helmet titles where a page has one.
+const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
+  { pattern: /^\/$/, title: 'Opeari - Every family needs a village. Opeari builds yours.' },
+  { pattern: /^\/how-it-works$/, title: 'How It Works | Opeari' },
+  { pattern: /^\/why-opeari$/, title: 'Why Opeari | Every family needs a village' },
+  { pattern: /^\/faq$/, title: 'FAQ | Opeari' },
+  { pattern: /^\/terms$/, title: 'Terms of Use | Opeari' },
+  { pattern: /^\/privacy$/, title: 'Privacy Policy | Opeari' },
+  { pattern: /^\/accessibility$/, title: 'Opeari - Accessibility Statement' },
+  { pattern: /^\/contact$/, title: 'Opeari - Contact Us' },
+  { pattern: /^\/waitlist$/, title: 'Opeari - Request an Invite' },
+  { pattern: /^\/invite$/, title: 'Opeari - Invite Your Village' },
+  { pattern: /^\/login$/, title: 'Opeari - Login' },
+  { pattern: /^\/signin$/, title: 'Sign In | Opeari' },
+  { pattern: /^\/forgot-password$/, title: 'Forgot Password | Opeari' },
+  { pattern: /^\/update-password$/, title: 'Set New Password | Opeari' },
+  { pattern: /^\/request-link$/, title: 'Request a Sign-In Link | Opeari' },
+  { pattern: /^\/auth\/confirm$/, title: 'Signing You In | Opeari' },
+  { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
+  { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
+  { pattern: /^\/verify$/, title: 'Verification | Opeari' },
+  { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
+  { pattern: /^\/settings$/, title: 'Settings | Opeari' },
+  { pattern: /^\/profile$/, title: 'Profile | Opeari' },
+  { pattern: /^\/village$/, title: 'Home | Opeari' },
+  { pattern: /^\/matches$/, title: 'Discover | Opeari' },
+  { pattern: /^\/discover$/, title: 'Discover | Opeari' },
+  { pattern: /^\/connections$/, title: 'My Village | Opeari' },
+  { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
+  { pattern: /^\/plan$/, title: 'Add a Childcare Need | Opeari' },
+  { pattern: /^\/jobs\//, title: 'Job Details | Opeari' },
+  { pattern: /^\/sits\//, title: 'Sit Details | Opeari' },
+  { pattern: /^\/calendar$/, title: 'Calendar | Opeari' },
+  { pattern: /^\/posts$/, title: 'Village Posts | Opeari' },
+  { pattern: /^\/notifications$/, title: 'Notifications | Opeari' },
+  { pattern: /^\/invite-friends$/, title: 'Invite Friends | Opeari' },
+  { pattern: /^\/messages/, title: 'Messages | Opeari' },
+  { pattern: /^\/member\//, title: 'Member Profile | Opeari' },
+  { pattern: /^\/profile\//, title: 'Member Profile | Opeari' },
+];
+
+function RouteTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const match = ROUTE_TITLES.find(r => r.pattern.test(pathname));
+    document.title = match ? match.title : 'Opeari - Every family needs a village. Opeari builds yours.';
+  }, [pathname]);
+  return null;
+}
+
 // ... (existing imports)
 
 function App() {
   return (
     <AuthProvider>
       <Router>
+        <RouteTitle />
         <Suspense fallback={<Loading />}>
           <RouteErrorBoundary>
             <Routes>

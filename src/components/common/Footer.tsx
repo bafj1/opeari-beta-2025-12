@@ -1,15 +1,28 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import InvitePrompt from './InvitePrompt'
 
+// The invite prompt belongs to the signed-in app only. This footer also
+// renders on public marketing pages (via MarketingLayout), where a
+// member's personal code must never appear — a persisted session once
+// leaked a member's code onto the public landing this way.
+const APP_ROUTE_PREFIXES = [
+    '/village', '/connections', '/care-needs', '/plan', '/jobs', '/sits',
+    '/calendar', '/posts', '/notifications', '/invite-friends', '/messages',
+    '/member', '/profile', '/settings', '/matches', '/discover', '/dashboard',
+    '/onboarding', '/caregiver-interest', '/verify', '/admin-waitlist',
+]
+
 export default function Footer() {
     const { user } = useAuth()
+    const { pathname } = useLocation()
+    const inApp = APP_ROUTE_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))
 
     return (
         <footer className="bg-[#fffaf5] border-t border-[#e8e4de]">
             <div className="max-w-6xl mx-auto px-6 py-8">
                 {/* Signed-in members carry the invite — Opeari is invite-only. */}
-                {user && (
+                {user && inApp && (
                     <div className="max-w-xl mx-auto mb-8">
                         <InvitePrompt compact />
                     </div>

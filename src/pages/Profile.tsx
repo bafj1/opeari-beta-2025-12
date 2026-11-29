@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { formatTime12, speaksText } from '../lib/sitHelpers';
+import { availabilityDaysOf, formatTime12, speaksText } from '../lib/sitHelpers';
 
 // --- Shared Components ---
 
@@ -232,12 +232,17 @@ export default function Profile() {
     );
   }
 
-  // Completeness Calculation
+  // Completeness Calculation. Suggestions are role-aware: a caregiver
+  // is never prompted to add children info (that prompt belongs to
+  // parents); parents and parent-caregivers still get it.
+  const isCaregiverOnly = profile.role === 'caregiver';
   const fields = [
     { done: !!profile.avatar_url, label: "Add a profile photo", link: "/settings#profile" },
     { done: !!profile.bio && profile.bio.length > 10, label: "Write your bio", link: "/settings#profile" },
     { done: profile.languages?.length > 0, label: "Add languages", link: "/settings#profile" },
-    { done: profile.children_age_groups?.length > 0, label: "Add children info", link: "/settings#profile" },
+    ...(!isCaregiverOnly
+      ? [{ done: profile.children_age_groups?.length > 0, label: "Add children info", link: "/settings#profile" }]
+      : []),
     { done: !!profile.phone, label: "Add phone number", link: "/settings#profile" },
     { done: profile.care_types?.length > 0, label: "Set care preferences", link: "/settings#matching" },
     { done: !!profile.instagram_handle || !!profile.linkedin_url, label: "Add social links", link: "/settings#profile" },
@@ -254,6 +259,11 @@ export default function Profile() {
   };
 
   const p = profile;
+
+  // Availability days from the one canonical derivation (stored
+  // schedule first, then availability_days) — the same source the
+  // public profile view uses, so the two views cannot disagree.
+  const availDays = availabilityDaysOf(p);
 
   // Filter stats for public view
   const statsDataRaw = [
@@ -524,7 +534,7 @@ export default function Profile() {
             {/* Day circles */}
             <div style={{ display: 'flex', gap: '8px' }}>
               {allDays.map(d => {
-                const isAvailable = p.availability_days?.some((day: string) => day.toLowerCase().startsWith(d));
+                const isAvailable = availDays.includes(d);
                 return (
                   <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
                     <div style={{
@@ -723,7 +733,8 @@ export default function Profile() {
                   )
                 )}
 
-                {/* Card B: Children */}
+                {/* Card B: Children — the "add children info" prompt is
+                    for parents; a caregiver-only profile never sees it. */}
                 {(p.children_age_groups?.length > 0) ? (
                   <Card>
                     <SectionTitle>Children</SectionTitle>
@@ -732,7 +743,7 @@ export default function Profile() {
                     </div>
                   </Card>
                 ) : (
-                  viewMode === 'own' && (
+                  viewMode === 'own' && p.role !== 'caregiver' && (
                     <CollapsedEmptyState label="Children" linkText="Add children info" link="/settings#profile" />
                   )
                 )}

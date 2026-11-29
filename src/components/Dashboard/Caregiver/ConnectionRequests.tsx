@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
-import { childrenFromNotes, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
+import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
 
 // ── Requests from your connections ─────────────────────────────────────
 // Open care needs posted by families this caregiver is connected to
@@ -140,7 +140,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
             </p>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {rows.map((row, i) => {
-                    const kids = childrenFromNotes(row.need.notes_for_caregiver);
+                    const kids = childrenDisplay(row.need);
                     return (
                         <div
                             key={row.need.id}
