@@ -145,20 +145,17 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
 
     // The ready-to-send message the parent copies and sends herself —
     // Opeari never sends it (no SMS provider; email auto-send is out
-    // of scope). Prefilled from the need's real details: the shared
-    // schedule wording, the first child with age, the neighborhood.
+    // of scope). Prefilled from the need's real details: the children
+    // line, the shared schedule wording, the neighborhood. Short on
+    // purpose (build #33, Breada's wording): the link, the basics,
+    // what happens once they're in — no error warnings, no expiry
+    // lecture. The parent can edit it in the panel before copying.
     const buildInviteMessage = (inviteeName: string, link: string): string => {
         const first = inviteeName.split(/\s+/)[0] || inviteeName;
-        const display = childrenDisplay(careNeed);
-        const childWithAge = display
-            ? (display.match(/^[^,]+(?:,\s*\d+\s*(?:yrs?|mos?|years?|months?)?)?/)?.[0] || display).trim()
-            : null;
-        const childName = firstChildName(careNeed);
-        const watching = childWithAge || childName || 'your child';
-        const shown = childName || watching;
+        const children = childrenDisplay(careNeed) || firstChildName(careNeed) || 'your child';
         const hood = (viewer?.member?.neighborhood || '').trim();
         const place = hood || 'our neighborhood';
-        return `Hi ${first} — would you be up for watching ${watching} on ${describeNeedSchedule(careNeed)}? We're trying a new app, Opeari, for the day — it's in beta. Here's your invite link: ${link} — it shows just the time, ${shown}, and ${place}, and walks you through setting up a profile. If the signup page shows an error, the email usually still landed — check spam, and open it within the hour, because that sign-in link does expire. This invite link does not expire. Once you're in I'll approve you right away and the booking will be waiting.`;
+        return `Hi ${first} — here's your link for today: ${link} It shows the basics — ${children}, ${describeNeedSchedule(careNeed)}, ${place} — and will ask you to set up a quick login. It works a lot like Procare: once you're in you'll see the care details, and you can send updates and photos during the day. I'll approve you right away. Text me if anything looks off!`;
     };
 
     const createEventInvite = async () => {
@@ -945,12 +942,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             Invite ready for {inviteName.trim()}
                                         </p>
                                         <p className="text-[13px] text-[#546E5C] m-0 mb-2 leading-relaxed">
-                                            Copy this message and send it to {inviteFirstName || 'them'} — nothing has been sent yet. Once they join Opeari and are approved, this request will be waiting for them.
+                                            Edit it if you like, then copy and send it to {inviteFirstName || 'them'} — nothing has been sent yet. Once they join Opeari and are approved, this request will be waiting for them.
                                         </p>
                                         <textarea
                                             value={inviteMessage}
                                             onChange={(e) => setInviteMessage(e.target.value)}
-                                            rows={7}
+                                            rows={5}
                                             aria-label="Message to send with the invite link"
                                             className="w-full rounded-xl border border-[#8bd7c7]/60 bg-[#FFFAF5] px-3.5 py-3 text-sm text-[#2F3E34] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] mb-2"
                                         />
