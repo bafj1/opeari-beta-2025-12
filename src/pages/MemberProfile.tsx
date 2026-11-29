@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { Star, CheckCircle2, Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
+import { Star, Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useViewer } from '../hooks/useViewer'
 import { supabase } from '../lib/supabase'
@@ -40,6 +40,7 @@ interface MemberData {
   zip_code: string
   bio: string
   privacy_show_full_name?: boolean
+  privacy_show_location?: boolean
 
   // Aliases from Prod Schema
   situation: string
@@ -836,7 +837,7 @@ export default function MemberProfile() {
                     <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 10px', borderRadius: 20, background: badgeBg, color: accentDark }}>
                       {isCaregiver ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : 'Parent'}
                     </span>
-                    {(member.neighborhood || member.zip_code) && (
+                    {member.privacy_show_location && (member.neighborhood || member.zip_code) && (
                       <span style={{ fontSize: 12, color: COLORS.textMuted }}>{member.neighborhood || member.zip_code}</span>
                     )}
                     {member.timeline === 'asap' && (
@@ -851,12 +852,8 @@ export default function MemberProfile() {
                       </span>
                     </div>
                   )}
-                  {member.vetting_status === 'verified' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#1e6b4e]" />
-                      <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.primary }}>Verified</span>
-                    </div>
-                  )}
+                  {/* No verification badge: Opeari does not run
+                      background checks or verify identities. */}
                   {isConnected && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 20, background: COLORS.mint, border: `1px solid ${COLORS.mintDark}20` }}>
@@ -976,7 +973,9 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Schedule Overlap */}
+              {/* Schedule Overlap — a caregiver signal only; a parent's
+                  availability is never rendered on their public profile */}
+              {isCaregiver && (
               <div style={{ marginBottom: 20 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 10 }}>Schedule Overlap</div>
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start' }}>
@@ -1020,9 +1019,10 @@ export default function MemberProfile() {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Overlap summary */}
-              {(() => {
+              {isCaregiver && (() => {
                 return overlapDays.length > 0 ? (
                   <p style={{ fontSize: 13, color: COLORS.primary, fontWeight: 600, marginTop: 8 }}>
                     {overlapDays.length} day{overlapDays.length !== 1 ? 's' : ''} of overlap with your schedule
@@ -1098,6 +1098,7 @@ export default function MemberProfile() {
                 </>
               ) : isConnected ? (
                 <>
+                  {viewer?.member?.id !== member.id && (
                   <Link
                     to={`/messages?to=${member.id}`}
                     style={{
@@ -1109,6 +1110,7 @@ export default function MemberProfile() {
                   >
                     Message {member.first_name}
                   </Link>
+                  )}
                   {!hasEndorsed && (
                     <button
                       onClick={() => setShowEndorseForm(!showEndorseForm)}
