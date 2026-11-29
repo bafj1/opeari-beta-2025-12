@@ -309,18 +309,18 @@ export default function Waitlist() {
   return (
     <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
       <Helmet>
-        <title>Opeari - Join the Waitlist</title>
+        <title>Opeari - Request an Invite</title>
         <meta name="description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
 
         {/* Open Graph */}
-        <meta property="og:title" content="Opeari - Join the Waitlist" />
+        <meta property="og:title" content="Opeari - Request an Invite" />
         <meta property="og:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
         <meta property="og:image" content="https://opeari.com/opeari-waitlist.png" />
         <meta property="og:url" content="https://opeari.com/waitlist" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Opeari - Join the Waitlist" />
+        <meta name="twitter:title" content="Opeari - Request an Invite" />
         <meta name="twitter:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
         <meta name="twitter:image" content="https://opeari.com/opeari-waitlist.png" />
       </Helmet>
@@ -346,7 +346,7 @@ export default function Waitlist() {
             Welcome to the neighborhood.
           </h1>
           <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
-            We're building a trusted network for families to share care and support. Secure your spot for early access.
+            Opeari is invite-only. Request an invite below — every request is reviewed personally, and members join through someone who knows them. Have an invite link from a member? Use it to join right away.
           </p>
           {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 
@@ -729,7 +729,7 @@ export default function Waitlist() {
                 {loading ? (
                   <span className="inline-block w-5 h-5 border-[3px] border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  'Secure My Spot'
+                  'Request an Invite'
                 )}
               </button>
 
