@@ -85,6 +85,13 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
     }
     if (rows.length === 0 && hideWhenEmpty) return null;
 
+    // The most recent completed entry gets the trophy treatment (soft
+    // peach wash, coral Completed pill, larger stars, no muting) — a
+    // finished day of care reads as a moment, not a list row. Later
+    // entries keep the muted history treatment. Rows are newest-first,
+    // so the first completed row is the most recent one.
+    const trophyIndex = rows.findIndex(s => s.status === 'completed');
+
     const heading = role === 'caregiver' ? "Completed care" : 'Completed care';
     const emptyText = role === 'caregiver'
         ? 'No completed care yet. When you finish a day of care, it will be saved here — your record of the care you have given.'
@@ -124,19 +131,29 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                         const starRow = (n: number) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
                         const hood = sit.family_member_id ? hoods[sit.family_member_id] : null;
                         const isCompleted = sit.status === 'completed';
+                        const isTrophy = i === trophyIndex;
                         return (
                             <div
                                 key={sit.id}
                                 style={{
                                     display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                                    padding: '12px 0',
-                                    borderTop: i === 0 ? 'none' : '1px solid #E8F5F0',
+                                    padding: isTrophy ? '14px 16px' : '12px 0',
+                                    borderTop: isTrophy ? 'none' : (i === 0 ? 'none' : '1px solid #E8F5F0'),
                                     fontFamily: 'Inter, sans-serif',
                                     // History reads as history: muted and
                                     // desaturated next to the strong coral
-                                    // accents on upcoming care.
-                                    filter: 'saturate(0.55)',
-                                    opacity: 0.88,
+                                    // accents on upcoming care. The trophy
+                                    // entry is the exception — full color
+                                    // on the soft peach wash.
+                                    filter: isTrophy ? undefined : 'saturate(0.55)',
+                                    opacity: isTrophy ? 1 : 0.88,
+                                    ...(isTrophy ? {
+                                        background: 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)',
+                                        borderRadius: 16,
+                                        marginTop: 8,
+                                        marginBottom: 4,
+                                        boxShadow: '0 6px 18px rgba(30, 107, 78, 0.07)',
+                                    } : {}),
                                 }}
                             >
                                 <div>
@@ -146,8 +163,10 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                         <span
                                             style={{
                                                 display: 'inline-flex', alignItems: 'center', gap: 4,
-                                                fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 50,
-                                                background: '#EEF3F0', color: '#546E5C',
+                                                fontSize: isTrophy ? 11.5 : 11, fontWeight: 700,
+                                                padding: isTrophy ? '4px 12px' : '3px 9px', borderRadius: 50,
+                                                background: isTrophy ? '#F8C3B3' : '#EEF3F0',
+                                                color: isTrophy ? '#17573F' : '#546E5C',
                                                 fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
@@ -161,11 +180,11 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     {(myStars || showTheirs) && (
                                         <p style={{ fontSize: 12.5, color: '#546E5C', margin: '3px 0 0' }}>
                                             {myStars ? (
-                                                <span>You: <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{starRow(myStars)}</span></span>
+                                                <span>You: <span style={{ color: STAR_COLOR, letterSpacing: isTrophy ? 2 : 1, fontSize: isTrophy ? 15 : undefined }}>{starRow(myStars)}</span></span>
                                             ) : null}
                                             {myStars && showTheirs ? ' · ' : ''}
                                             {showTheirs ? (
-                                                <span>{(otherName || 'Them').split(/\s+/)[0]}: <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{starRow(theirStars)}</span></span>
+                                                <span>{(otherName || 'Them').split(/\s+/)[0]}: <span style={{ color: STAR_COLOR, letterSpacing: isTrophy ? 2 : 1, fontSize: isTrophy ? 15 : undefined }}>{starRow(theirStars)}</span></span>
                                             ) : null}
                                         </p>
                                     )}

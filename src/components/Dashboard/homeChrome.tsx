@@ -64,6 +64,52 @@ export function heroDateLine(now = new Date()): string {
 }
 
 /**
+ * The featured card treatment — a mint-to-coral gradient border over
+ * a white fill. It marks the ONE primary card on a home: the parent's
+ * next/most-recent care card, and the caregiver's incoming request
+ * card when one is present. Defined once here so both homes carry the
+ * identical treatment.
+ */
+export const FEATURED_CARD: CSSProperties = {
+    border: '1.5px solid transparent',
+    background: 'linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(100deg, #8BD7C7 0%, #F8C3B3 100%) border-box',
+};
+
+/**
+ * Avatar with the soft mint halo used on featured cards: a mint ring
+ * plus a pale green halo shadow. Falls back to the person's initial
+ * on the pale mint disc when there is no photo.
+ */
+export function HaloAvatar({ src, name, size = 48 }: { src?: string | null; name: string; size?: number }) {
+    if (src) {
+        return (
+            <img
+                src={src}
+                alt=""
+                style={{
+                    width: size, height: size, borderRadius: '50%', objectFit: 'cover',
+                    border: '2px solid #8BD7C7', flexShrink: 0,
+                    boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.14)',
+                }}
+            />
+        );
+    }
+    return (
+        <span
+            style={{
+                width: size, height: size, borderRadius: '50%', flexShrink: 0,
+                background: '#d8f5e5', color: '#1E6B4E',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontWeight: 700, fontSize: Math.round(size * 0.375), fontFamily: 'Comfortaa, sans-serif',
+                boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.10)',
+            }}
+        >
+            {(name || 'S').charAt(0)}
+        </span>
+    );
+}
+
+/**
  * The home hero band: deep green gradient (green-dark through the
  * brand green to the lighter green the old platform's hero used),
  * soft palette circles in the corners for the old platform's warmth,
