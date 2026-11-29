@@ -88,11 +88,17 @@ export async function createNotification(params: CreateNotificationParams) {
 // block the care flow.
 export async function sendCareEventEmail(args: {
     recipientId: string;
-    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request' | 'care_request' | 'care_interest';
+    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request' | 'care_request' | 'care_interest' | 'care_shared';
     senderName: string;
     detailText?: string;
     sitId?: string;
     needId?: string;
+    /** Build #30 ('care_shared'): the recipient's access, in plain
+     *  words ("You can edit the details."), and — when the share also
+     *  carried a household invitation — the household's name, which
+     *  switches on the join-the-household section of the email. */
+    accessText?: string;
+    householdName?: string | null;
 }) {
     try {
         // Build #27: the function requires a valid user JWT.
@@ -110,6 +116,8 @@ export async function sendCareEventEmail(args: {
                 detailText: args.detailText,
                 sitId: args.sitId,
                 needId: args.needId,
+                accessText: args.accessText,
+                householdName: args.householdName || undefined,
             }),
         });
     } catch (err) {

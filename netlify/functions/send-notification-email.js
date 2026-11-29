@@ -43,7 +43,7 @@ export const handler = async (event) => {
             return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId } = JSON.parse(event.body);
+        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId, accessText, householdName } = JSON.parse(event.body);
 
         if (!recipientId || !type) {
             return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing recipientId or type' }) };
@@ -137,6 +137,36 @@ export const handler = async (event) => {
                 ctaText = 'See Your Childcare Needs';
                 ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : `${siteUrl}/care-needs`;
                 break;
+
+            case 'care_shared': {
+                // Build #30: a share used to arrive only as an in-app
+                // notice. The email states the access the creator
+                // chose (build #29 levels, in plain words) and — when
+                // the share also carried a household invitation —
+                // promotes joining the shared family record. The
+                // household section is omitted entirely for someone
+                // already in the household (no householdName sent).
+                subject = `${senderName || 'A family'} shared care with you on Opeari`;
+                heading = 'Care Shared With You';
+                const accessLine = accessText
+                    ? `<p style="color: #333; font-size: 16px; line-height: 1.6;">Your access: ${accessText}</p>`
+                    : '';
+                const householdSection = householdName
+                    ? `<div style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 12px; padding: 20px; margin: 24px 0;">
+                        <p style="color: #1E6B4E; font-size: 16px; font-weight: 700; margin: 0 0 8px;">Join ${householdName} on Opeari</p>
+                        <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">${senderName || 'They'} invited you to join their household — one shared family record, so you both see the same children, home details, and care.</p>
+                        <div style="text-align: center; margin: 16px 0 4px;">
+                            <a href="${siteUrl}/household-invite" style="background: white; color: #1E6B4E; border: 2px solid #1E6B4E; padding: 10px 22px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 15px; display: inline-block;">Review the Invitation</a>
+                        </div>
+                    </div>`
+                    : '';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} shared care with you.`}</p>
+                ${accessLine}
+                ${householdSection}`;
+                ctaText = 'View the Request';
+                ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/care-needs`;
+                break;
+            }
 
             case 'sit_confirmed':
                 subject = `${senderName || 'Your sitter'} confirmed your care on Opeari`;
