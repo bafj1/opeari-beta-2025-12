@@ -36,6 +36,12 @@ interface CalendarEvent {
     status: string; // 'active' | 'seeking' | 'matched' | 'past'
     careNeedId?: string;
     sitId?: string;
+    /** The booking's own status when this event stands for a sit
+     * (build #26): the day-panel chip reads it so a finished booking
+     * says "Completed" — the same word Your Bookings uses — instead
+     * of the date-only "Covered"/"Past" displayStatus. displayStatus
+     * still drives the dots, colors and filters (build #23). */
+    sitStatus?: string;
     /** The ONE status the whole page reads (build #22): the day dot,
      * the side-panel chip and the filters all derive from this. The
      * dot used to come from the sit row while the chip came from the
@@ -273,6 +279,7 @@ export default function CalendarPage() {
                 // The need event stands for this day, but the panel
                 // should still deep-link the booking itself.
                 if (!dup.sitId) dup.sitId = sit.id;
+                if (!dup.sitStatus) dup.sitStatus = sit.status;
                 return;
             }
             const d = new Date(`${dateKey}T12:00:00`);
@@ -294,6 +301,7 @@ export default function CalendarPage() {
                 status: sit.status,
                 careNeedId: sit.care_need_id || undefined,
                 sitId: sit.id,
+                sitStatus: sit.status,
                 displayStatus: ds,
             });
         });
@@ -679,15 +687,22 @@ END:VCALENDAR`;
                                                             (build #22) — it used to look
                                                             up the need row, which a
                                                             sitter can't see, and fell
-                                                            through to "Looking". */}
+                                                            through to "Looking".
+                                                            Build #26: a completed
+                                                            booking overrides with
+                                                            "Completed" — the word
+                                                            Your Bookings uses for
+                                                            the same booking. */}
                                                         <div className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide
-                                                            ${event.displayStatus === 'covered' ? 'bg-[#d8f5e5] text-[#1E6B4E]' :
-                                                                event.displayStatus === 'past' ? 'bg-gray-100 text-gray-500' :
-                                                                    'bg-[#FDEEE6] text-[#9A4A2F]'
+                                                            ${event.sitStatus === 'completed' ? 'bg-gray-100 text-gray-500' :
+                                                                event.displayStatus === 'covered' ? 'bg-[#d8f5e5] text-[#1E6B4E]' :
+                                                                    event.displayStatus === 'past' ? 'bg-gray-100 text-gray-500' :
+                                                                        'bg-[#FDEEE6] text-[#9A4A2F]'
                                                             }`}>
-                                                            {event.displayStatus === 'covered' ? 'Covered' :
-                                                                event.displayStatus === 'past' ? 'Past' :
-                                                                    'Looking'}
+                                                            {event.sitStatus === 'completed' ? 'Completed' :
+                                                                event.displayStatus === 'covered' ? 'Covered' :
+                                                                    event.displayStatus === 'past' ? 'Past' :
+                                                                        'Looking'}
                                                         </div>
                                                         {event.fromName && (
                                                             <p className="mt-1.5 text-xs text-gray-500">Request from {event.fromName}</p>

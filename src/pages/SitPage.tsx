@@ -321,6 +321,7 @@ export default function SitPage() {
     const [sit, setSit] = useState<any | null>(null);
     const [needTitleText, setNeedTitleText] = useState<string | null>(null);
     const [needRate, setNeedRate] = useState<number | null>(null);
+    const [profileRate, setProfileRate] = useState<number | null>(null);
     const [needPlayIdeas, setNeedPlayIdeas] = useState<string[]>([]);
     // Completed care: entry codes stay masked until a participant
     // deliberately reveals them (build #22, Part A.8).
@@ -409,6 +410,23 @@ export default function SitPage() {
             setNeedTitleText(needRow?.title?.trim() || null);
             setNeedRate(needRow?.hourly_rate != null ? Number(needRow.hourly_rate) : null);
             setNeedPlayIdeas(Array.isArray(needRow?.play_ideas) ? (needRow.play_ideas as string[]) : []);
+            // Rate fallback (build #26): bookings carry no rate of
+            // their own, and a posted or invite-path need may never
+            // have had one back-filled — so without this, the
+            // sitter's rate appears nowhere on the care page. Fall
+            // back to the booking caregiver's own profile rate,
+            // labelled as hers. Render-time only; nothing is written.
+            if (needRow?.hourly_rate == null) {
+                const { data: profile } = await supabase
+                    .from('caregiver_profiles')
+                    .select('hourly_rate')
+                    .eq('user_id', sitRow.caregiver_member_id)
+                    .maybeSingle();
+                const pr = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
+                setProfileRate(isFinite(pr) && pr > 0 ? pr : null);
+            } else {
+                setProfileRate(null);
+            }
         }
 
         const { data: memberRows } = await supabase
@@ -953,11 +971,15 @@ export default function SitPage() {
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                             {otherLabel}: {otherDisplayName}
                         </p>
-                        {needRate != null && needRate > 0 && (
+                        {needRate != null && needRate > 0 ? (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
                                 Agreed rate: <strong style={{ color: '#1E6B4E' }}>${needRate}/hr</strong>
                             </p>
-                        )}
+                        ) : profileRate != null && caregiver ? (
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
+                                {memberLabel(caregiver)}'s rate: <strong style={{ color: '#1E6B4E' }}>${profileRate}/hr</strong>
+                            </p>
+                        ) : null}
                         {sit.arrived_at && (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
                                 Arrived {formatUpdateTime(sit.arrived_at)}

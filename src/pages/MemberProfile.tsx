@@ -682,7 +682,7 @@ export default function MemberProfile() {
         title: 'New connection request',
         body: `${user.user_metadata?.first_name || 'Someone'} wants to connect with you`,
         fromUserId: user.id,
-        link: `/ member / ${user.id} `,
+        link: `/member/${user.id}`,
       })
     } catch (err: any) {
       if (err.code === '23505') {
@@ -724,7 +724,7 @@ export default function MemberProfile() {
           title: 'Connection accepted',
           body: `${user?.user_metadata?.first_name || 'Someone'} accepted your connection request`,
           fromUserId: user?.id,
-          link: `/ member / ${user?.id} `,
+          link: `/member/${user?.id}`,
         });
       }
 

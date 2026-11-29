@@ -60,6 +60,7 @@ export default function JobDetail() {
     const [hasDirectRequest, setHasDirectRequest] = useState(false);
     const [sitId, setSitId] = useState<string | null>(null);
     const [kidLine, setKidLine] = useState<string | null>(null);
+    const [sitterRate, setSitterRate] = useState<{ rate: number; name: string } | null>(null);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState<string | null>(null);
@@ -73,6 +74,25 @@ export default function JobDetail() {
             .maybeSingle();
         if (!needRow) { setLoading(false); return; }
         setNeed(needRow);
+
+        // Rate fallback (build #26): a posted or invite-path need may
+        // carry no rate — directed sends back-fill it from the
+        // sitter's profile, these paths never do. The caregiver
+        // viewing this job still has her own profile rate; surface it
+        // as hers rather than leaving the money fact blank.
+        // Render-time only — nothing is written onto the need.
+        if ((needRow.hourly_rate === null || needRow.hourly_rate === undefined || needRow.hourly_rate === '')
+            && needRow.member_id !== myId) {
+            const { data: profile } = await supabase
+                .from('caregiver_profiles')
+                .select('hourly_rate, first_name, last_name')
+                .eq('user_id', myId)
+                .maybeSingle();
+            const pr = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
+            if (isFinite(pr) && pr > 0) {
+                setSitterRate({ rate: pr, name: memberLabel(profile as any) });
+            }
+        }
 
         const { data: fam } = await supabase
             .from('members')
@@ -226,6 +246,7 @@ export default function JobDetail() {
     if (timePart) rows.push({ label: 'Time', value: timePart });
     if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
     if (rate) rows.push({ label: 'Rate', value: rate });
+    else if (sitterRate) rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
 
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>

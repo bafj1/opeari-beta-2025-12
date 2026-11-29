@@ -123,7 +123,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         const shown = childName || watching;
         const hood = (viewer?.member?.neighborhood || '').trim();
         const place = hood || 'our neighborhood';
-        return `Hi ${first} — would you be up for watching ${watching} on ${describeNeedSchedule(careNeed)}? We're trying a new app, Opeari, for the day — it's in beta. Here's your invite link: ${link} — it shows just the time, ${shown}, and ${place}, and walks you through setting up a profile. If the signup page shows an error, the email usually still landed — check spam. The link expires in an hour, so tap it soon. Once you're in I'll approve you right away and the booking will be waiting.`;
+        return `Hi ${first} — would you be up for watching ${watching} on ${describeNeedSchedule(careNeed)}? We're trying a new app, Opeari, for the day — it's in beta. Here's your invite link: ${link} — it shows just the time, ${shown}, and ${place}, and walks you through setting up a profile. If the signup page shows an error, the email usually still landed — check spam, and open it within the hour, because that sign-in link does expire. This invite link does not expire. Once you're in I'll approve you right away and the booking will be waiting.`;
     };
 
     const createEventInvite = async () => {

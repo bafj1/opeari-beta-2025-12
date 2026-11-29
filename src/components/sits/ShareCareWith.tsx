@@ -35,7 +35,27 @@ export default function ShareCareWith({
     const [people, setPeople] = useState<Person[] | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [sharedName, setSharedName] = useState<string | null>(null);
+    const [coParentName, setCoParentName] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+
+    // Build #26: when the booking already has a co-parent (shared
+    // earlier, or set when the request was created), name them —
+    // "Shared with Christian J." — instead of the generic
+    // "your partner". The generic stays only as a last-resort
+    // fallback while the name is unresolved.
+    useEffect(() => {
+        if (!coParentMemberId || sharedName) return;
+        let active = true;
+        (async () => {
+            const { data } = await supabase
+                .from('members')
+                .select('first_name, last_name')
+                .eq('id', coParentMemberId)
+                .maybeSingle();
+            if (active && data) setCoParentName(memberLabel(data));
+        })();
+        return () => { active = false; };
+    }, [coParentMemberId, sharedName]);
 
     const load = useCallback(async () => {
         const { data: { user } } = await supabase.auth.getUser();
@@ -108,7 +128,7 @@ export default function ShareCareWith({
         <div style={{ fontFamily: 'Inter, sans-serif' }}>
             {sharedName || coParentMemberId ? (
                 <p style={{ fontSize: 13, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                    Shared with {sharedName || 'your partner'} — it's in their History too.
+                    Shared with {sharedName || coParentName || 'your partner'} — it's in their History too.
                 </p>
             ) : (
                 <button type="button" onClick={() => setOpen(o => !o)} style={buttonStyle} aria-expanded={open}>
