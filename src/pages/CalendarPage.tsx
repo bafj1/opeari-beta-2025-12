@@ -669,10 +669,27 @@ END:VCALENDAR`;
                             {selectedDateEvents.length > 0 && (
                                 <div className="space-y-3">
                                     {selectedDateEvents.map(event => {
+                                        // Build #32: the whole card taps
+                                        // through, like every other surface
+                                        // that names the same care. A
+                                        // booking goes to its care page; a
+                                        // request sent TO the viewer goes
+                                        // to the job page she already uses;
+                                        // her OWN request goes to the
+                                        // request itself on /care-needs,
+                                        // where she can edit it (a shared
+                                        // viewer lands on the read-only
+                                        // card there, per builds #28/#29).
+                                        const cardTarget = event.sitId
+                                            ? `/sits/${event.sitId}`
+                                            : event.careNeedId
+                                                ? (event.directed ? `/jobs/${event.careNeedId}` : `/care-needs#need-${event.careNeedId}`)
+                                                : null;
                                         return (
                                             <div
                                                 key={event.id}
-                                                className="p-3 rounded-xl border-l-4 bg-white shadow-sm border border-gray-100"
+                                                onClick={cardTarget ? () => navigate(cardTarget) : undefined}
+                                                className={`p-3 rounded-xl border-l-4 bg-white shadow-sm border border-gray-100 ${cardTarget ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
                                                 style={{ borderLeftColor: event.color }}
                                             >
                                                 <div className="flex justify-between items-start">
@@ -711,7 +728,7 @@ END:VCALENDAR`;
                                                             <div className="mt-2">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/sits/${event.sitId}`)}
+                                                                    onClick={(e) => { e.stopPropagation(); navigate(`/sits/${event.sitId}`); }}
                                                                     className="text-xs font-bold text-[#1E6B4E] underline"
                                                                 >
                                                                     View care details
@@ -722,11 +739,18 @@ END:VCALENDAR`;
                                                             <div className="mt-2">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/jobs/${event.careNeedId}`)}
+                                                                    onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${event.careNeedId}`); }}
                                                                     className="text-xs font-bold text-[#1E6B4E] underline"
                                                                 >
                                                                     View request
                                                                 </button>
+                                                            </div>
+                                                        )}
+                                                        {!event.sitId && !event.directed && event.careNeedId && (
+                                                            <div className="mt-2">
+                                                                <span className="text-xs font-bold text-[#1E6B4E] underline">
+                                                                    View request
+                                                                </span>
                                                             </div>
                                                         )}
                                                     </div>
