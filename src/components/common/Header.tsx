@@ -336,7 +336,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
               to="/waitlist"
               className="inline-flex items-center justify-center h-9 sm:h-10 px-4 sm:px-5 bg-[#F8C3B3] text-[#1E6B4E] text-xs sm:text-sm font-semibold rounded-full hover:bg-[#f0b5a5] transition-colors"
             >
-              Join Waitlist
+              Request an invite
             </Link>
           </nav>
         )}

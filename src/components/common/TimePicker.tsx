@@ -7,9 +7,9 @@ interface TimePickerProps {
 }
 
 export function TimePicker({ label, value, onChange, className = '' }: TimePickerProps) {
-    // Generate time options in 15-minute increments from 6:00 AM to 10:45 PM
+    // Generate time options in 15-minute increments from 5:00 AM to 11:45 PM
     const options: { display: string; value: string }[] = [];
-    for (let h = 6; h <= 22; h++) {
+    for (let h = 5; h <= 23; h++) {
         for (let m = 0; m < 60; m += 15) {
             const hour12 = h > 12 ? h - 12 : h === 0 ? 12 : h;
             const period = h >= 12 ? 'PM' : 'AM';

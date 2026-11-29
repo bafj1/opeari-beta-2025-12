@@ -65,19 +65,19 @@ export default function Home() {
   return (
     <main className="bg-[#fffaf5] font-sans min-h-screen">
       <Helmet>
-        <title>Opeari - Childcare with people you already trust</title>
-        <meta name="description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
+        <title>Opeari - Every family needs a village. Opeari builds yours.</title>
+        <meta name="description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
 
         {/* Open Graph */}
-        <meta property="og:title" content="Opeari - Childcare with people you already trust" />
-        <meta property="og:description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
+        <meta property="og:title" content="Opeari - Every family needs a village. Opeari builds yours." />
+        <meta property="og:description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
         <meta property="og:image" content="https://opeari.com/og-image.png" />
         <meta property="og:url" content="https://opeari.com/" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Opeari - Childcare with people you already trust" />
-        <meta name="twitter:description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
+        <meta name="twitter:title" content="Opeari - Every family needs a village. Opeari builds yours." />
+        <meta name="twitter:description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
         <meta name="twitter:image" content="https://opeari.com/og-image.png" />
       </Helmet>
 
@@ -91,15 +91,11 @@ export default function Home() {
             {/* Left Content */}
             <div className="flex-1 text-center md:text-left">
               <h1 className="text-4xl sm:text-5xl lg:text-5xl font-bold text-[#1E6B4E] leading-[1.1] mb-6 font-display max-w-[12em] mx-auto md:mx-0">
-                Childcare with people you already trust.
+                Every family needs a village. Opeari builds yours.
               </h1>
 
-              <p className="text-lg sm:text-xl text-[#1E6B4E]/80 mb-6 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
-                Opeari coordinates sits with your own sitters — the ones friends and neighbors already swear by. Confirm a sit, share the details securely, follow the day, and get a summary when it's done.
-              </p>
-
-              <p className="text-lg text-[#659E8B] font-medium mb-10 italic">
-                Matched personally to start — no algorithms, no strangers.
+              <p className="text-lg sm:text-xl text-[#1E6B4E]/80 mb-10 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
+                A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
@@ -107,10 +103,10 @@ export default function Home() {
                   to="/waitlist"
                   className="inline-flex items-center justify-center h-12 sm:h-14 px-8 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-bold text-lg hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 shadow-sm hover:shadow-md"
                 >
-                  Join the Waitlist
+                  Request an invite
                 </Link>
                 <div className="hidden sm:block text-[#1E6B4E]/60 text-sm font-medium">
-                  Currently accepting early access
+                  Opeari is invite-only
                 </div>
               </div>
             </div>
@@ -179,7 +175,7 @@ export default function Home() {
               number="STEP 2"
               image="/opeari-match.png"
               title="Confirm your sit"
-              description="Send the request, your sitter confirms, and every detail lives in one packet — shared securely, only with them."
+              description="Send the request, your sitter confirms, and the care details live in one place — shared securely, only with them."
             />
             <StepCard
               number="STEP 3"
@@ -208,7 +204,7 @@ export default function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-8 lg:gap-y-12">
             <FeatureCard
               icon={<ClipboardList className="w-6 h-6 text-[#1E6B4E]" />}
-              title="One clear packet"
+              title="Care details in one place"
               description="Allergies, routines, nap times, and house notes — gathered once and shared with your sitter for every sit."
             />
             <FeatureCard
@@ -254,13 +250,13 @@ export default function Home() {
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
           <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for a calmer sit?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
-            Join the waitlist — we're inviting families and sitters in personally, a few at a time.
+            Opeari is invite-only. Request an invite and we'll reach out personally as spots open — or join instantly with a member's invite link.
           </p>
           <Link
             to="/waitlist"
             className="inline-flex items-center justify-center h-12 sm:h-14 px-8 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-semibold hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 shadow-sm hover:shadow-md"
           >
-            Join the Waitlist
+            Request an invite
           </Link>
         </div>
       </section>
