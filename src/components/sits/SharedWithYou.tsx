@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { describeNeedSchedule, memberLabel, needTitle } from '../../lib/sitHelpers';
@@ -6,9 +8,11 @@ import { describeNeedSchedule, memberLabel, needTitle } from '../../lib/sitHelpe
 // ── Shared with you ────────────────────────────────────────────────────
 // Requests a partner shared with this parent via "Also share with".
 // While one is still waiting for its sitter, it shows here so the
-// co-parent sees the plan; once the sitter accepts, the sit itself
-// appears in "Upcoming care" (sits carry the co-parent too). Renders
-// nothing when nothing is shared.
+// co-parent sees the plan; the whole card taps through to the full
+// posting on the care-needs page (read-only for the co-parent —
+// build #28). Once the sitter accepts, the sit itself appears in
+// "Upcoming care" (sits carry the co-parent too). Renders nothing
+// when nothing is shared.
 
 interface SharedRow {
     need: any;
@@ -69,9 +73,12 @@ export default function SharedWithYou() {
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {rows.map(row => (
-                    <div
+                    <Link
                         key={row.need.id}
+                        to={`/care-needs#need-${row.need.id}`}
+                        aria-label={`View the full request ${row.creatorName} shared with you`}
                         style={{
+                            display: 'block', textDecoration: 'none',
                             background: '#fff', borderRadius: 20, border: '1px solid #8BD7C7',
                             boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: '16px 20px',
                             fontFamily: 'Inter, sans-serif',
@@ -84,7 +91,15 @@ export default function SharedWithYou() {
                             {row.sitterName ? <> — waiting for {row.sitterName} to accept</> : null}
                             . You'll get the updates here once it's confirmed.
                         </p>
-                    </div>
+                        <p style={{
+                            display: 'flex', alignItems: 'center', gap: 2,
+                            fontSize: 13, fontWeight: 700, color: '#1E6B4E',
+                            margin: '10px 0 0', fontFamily: 'Comfortaa, sans-serif',
+                        }}>
+                            View the full request
+                            <ChevronRight className="w-4 h-4" />
+                        </p>
+                    </Link>
                 ))}
             </div>
         </section>
