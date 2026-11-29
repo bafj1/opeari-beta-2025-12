@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import { memberLabel } from '../../lib/sitHelpers';
+
+// ── Share this care ────────────────────────────────────────────────────
+// Adds a family/partner connection to a booking as its co-parent —
+// including after the care is over, so a completed day lands in their
+// History with its summary and updates. The write goes through the
+// share_care_with definer function (sits UPDATE RLS is caregiver-only);
+// it validates that the caller is on the booking and that the person
+// being added is an accepted connection of the caller. People are
+// grouped the way the request form groups them: family first.
+
+interface Person {
+    id: string;
+    name: string;
+    firstName: string;
+    avatarUrl: string | null;
+    role: string;
+}
+
+interface ShareCareWithProps {
+    sitId: string;
+    familyMemberId: string | null;
+    caregiverMemberId: string | null;
+    coParentMemberId: string | null;
+    onShared?: () => void;
+    compact?: boolean;
+}
+
+export default function ShareCareWith({
+    sitId, familyMemberId, caregiverMemberId, coParentMemberId, onShared, compact = false,
+}: ShareCareWithProps) {
+    const [open, setOpen] = useState(false);
+    const [people, setPeople] = useState<Person[] | null>(null);
+    const [busyId, setBusyId] = useState<string | null>(null);
+    const [sharedName, setSharedName] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) { setPeople([]); return; }
+        const myId = user.id;
+        const { data: conns } = await supabase
+            .from('connections')
+            .select('requester_id, recipient_id')
+            .eq('status', 'accepted')
+            .or(`requester_id.eq.${myId},recipient_id.eq.${myId}`);
+        const otherIds = Array.from(new Set(
+            (conns || []).map(c => (c.requester_id === myId ? c.recipient_id : c.requester_id))
+        )).filter(id => id !== familyMemberId && id !== caregiverMemberId);
+        if (otherIds.length === 0) { setPeople([]); return; }
+        const { data: members } = await supabase
+            .from('members')
+            .select('id, first_name, last_name, avatar_url, role')
+            .in('id', otherIds);
+        const list: Person[] = (members || []).map(m => ({
+            id: m.id,
+            name: memberLabel(m),
+            firstName: (m.first_name || '').trim(),
+            avatarUrl: m.avatar_url || null,
+            role: m.role || '',
+        }));
+        // Family first (the request form's grouping), then A–Z.
+        list.sort((a, b) => {
+            const af = (a.role || '').toLowerCase() === 'family' ? 0 : 1;
+            const bf = (b.role || '').toLowerCase() === 'family' ? 0 : 1;
+            if (af !== bf) return af - bf;
+            return a.firstName.localeCompare(b.firstName);
+        });
+        setPeople(list);
+    }, [familyMemberId, caregiverMemberId]);
+
+    useEffect(() => { if (open && people === null) load(); }, [open, people, load]);
+
+    const share = async (person: Person) => {
+        if (busyId) return;
+        setBusyId(person.id);
+        setError(null);
+        const { error: rpcError } = await supabase.rpc('share_care_with', {
+            p_sit_id: sitId,
+            p_member_id: person.id,
+        });
+        setBusyId(null);
+        if (rpcError) {
+            console.error('Error sharing care:', rpcError);
+            setError('That share did not go through. Please try again.');
+            return;
+        }
+        setSharedName(person.name);
+        setOpen(false);
+        onShared?.();
+    };
+
+    const buttonStyle: React.CSSProperties = compact
+        ? {
+            background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+            fontSize: 13, fontWeight: 700, color: '#1E6B4E',
+            fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
+        }
+        : {
+            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+            fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
+            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+        };
+
+    return (
+        <div style={{ fontFamily: 'Inter, sans-serif' }}>
+            {sharedName || coParentMemberId ? (
+                <p style={{ fontSize: 13, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                    Shared with {sharedName || 'your partner'} — it's in their History too.
+                </p>
+            ) : (
+                <button type="button" onClick={() => setOpen(o => !o)} style={buttonStyle} aria-expanded={open}>
+                    Share with…
+                </button>
+            )}
+            {error && (
+                <p role="alert" style={{ fontSize: 12.5, color: '#B3261E', margin: '8px 0 0' }}>{error}</p>
+            )}
+            {open && !sharedName && !coParentMemberId && (
+                <div style={{ marginTop: 12, border: '1px solid #E8F5F0', borderRadius: 14, padding: '6px 14px', background: '#fff' }}>
+                    {people === null ? (
+                        <p style={{ fontSize: 13, color: '#546E5C', margin: '10px 0' }}>Loading your people…</p>
+                    ) : people.length === 0 ? (
+                        <p style={{ fontSize: 13, color: '#546E5C', margin: '10px 0', lineHeight: 1.6 }}>
+                            No connections to share with yet. When you connect with family or a partner, they can be added here.
+                        </p>
+                    ) : (
+                        people.map((person, i) => (
+                            <div
+                                key={person.id}
+                                style={{
+                                    display: 'flex', alignItems: 'center', gap: 10,
+                                    padding: '9px 0',
+                                    borderTop: i === 0 ? 'none' : '1px solid #E8F5F0',
+                                }}
+                            >
+                                {person.avatarUrl ? (
+                                    <img src={person.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7' }} />
+                                ) : (
+                                    <span style={{
+                                        width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+                                        background: '#d8f5e5', color: '#1E6B4E',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        fontWeight: 700, fontSize: 14, fontFamily: 'Comfortaa, sans-serif',
+                                    }}>
+                                        {person.firstName.charAt(0) || 'M'}
+                                    </span>
+                                )}
+                                <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: '#2F3E34' }}>
+                                    {person.name}
+                                    {(person.role || '').toLowerCase() === 'family' && (
+                                        <span style={{ fontSize: 11, fontWeight: 700, color: '#17573F', background: '#F8C3B3', padding: '2px 8px', borderRadius: 50, marginLeft: 8, fontFamily: 'Comfortaa, sans-serif' }}>
+                                            Family
+                                        </span>
+                                    )}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={busyId === person.id}
+                                    onClick={() => share(person)}
+                                    style={{
+                                        background: '#1E6B4E', color: '#fff', border: 'none',
+                                        fontSize: 12, fontWeight: 700, padding: '8px 16px', borderRadius: 50,
+                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        opacity: busyId === person.id ? 0.5 : 1,
+                                    }}
+                                >
+                                    {busyId === person.id ? 'Sharing…' : 'Share'}
+                                </button>
+                            </div>
+                        ))
+                    )}
+                    <p style={{ fontSize: 12, color: '#546E5C', margin: '8px 0 10px', lineHeight: 1.6 }}>
+                        They see everything for this care — the details, the updates, the summary.
+                    </p>
+                </div>
+            )}
+        </div>
+    );
+}

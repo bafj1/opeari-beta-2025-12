@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatDateShort, memberLabel, sitStatusLabel } from '../../lib/sitHelpers';
+import ShareCareWith from './ShareCareWith';
 
 // Past sits — the member's own record, read from the same sits rows the
 // sit page uses. Completed and cancelled sits, newest first. If the other
@@ -18,6 +19,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
     const [names, setNames] = useState<Record<string, string>>({});
     const [hoods, setHoods] = useState<Record<string, string>>({});
     const [myId, setMyId] = useState<string | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         let active = true;
@@ -38,7 +40,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             setRows(sits);
 
             const otherIds = Array.from(new Set(
-                sits.flatMap(s => [s.family_member_id, s.caregiver_member_id])
+                sits.flatMap(s => [s.family_member_id, s.caregiver_member_id, s.co_parent_member_id])
                     .filter((id): id is string => !!id && id !== user.id)
             ));
             // Neighborhoods keyed by the FAMILY on each booking (mine
@@ -65,7 +67,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             }
         })();
         return () => { active = false; };
-    }, []);
+    }, [reloadKey]);
 
     if (rows === null) return null;
     if (rows.length === 0 && hideWhenEmpty) return null;
@@ -88,6 +90,11 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>
                 {heading}
             </h2>
+            {rows.length > 0 && (
+                <p style={{ fontSize: 12, color: '#546E5C', margin: '0 0 4px', fontFamily: 'Inter, sans-serif', lineHeight: 1.6 }}>
+                    Private — only you and the people on this care can see this.
+                </p>
+            )}
             {rows.length === 0 ? (
                 <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
                     {emptyText}
@@ -158,12 +165,24 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                         </p>
                                     )}
                                 </div>
-                                <Link
-                                    to={`/sits/${sit.id}`}
-                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
-                                >
-                                    {sit.status === 'completed' ? 'View summary' : 'View care details'}
-                                </Link>
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                                    <Link
+                                        to={`/sits/${sit.id}`}
+                                        style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
+                                    >
+                                        {sit.status === 'completed' ? 'View summary' : 'View care details'}
+                                    </Link>
+                                    {isCompleted && (
+                                        <ShareCareWith
+                                            compact
+                                            sitId={sit.id}
+                                            familyMemberId={sit.family_member_id}
+                                            caregiverMemberId={sit.caregiver_member_id}
+                                            coParentMemberId={sit.co_parent_member_id}
+                                            onShared={() => setReloadKey(k => k + 1)}
+                                        />
+                                    )}
+                                </div>
                             </div>
                         );
                     })}

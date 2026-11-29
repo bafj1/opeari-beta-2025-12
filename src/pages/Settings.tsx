@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
 import { useViewer } from '../hooks/useViewer';
 import { supabase } from '../lib/supabase';
 
@@ -289,10 +290,70 @@ export default function Settings() {
   // them entirely — nav item and panel alike.
   const isCaregiver = viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both' || !!viewer?.caregiverProfile;
 
-  const renderPanel = () => {
+  // Build #21 — mobile stack state (see the render branch below).
+  // Declared with the other hooks, before any early return.
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const stackSections: { id: string; label: string }[] = [
+    { id: 'profile', label: 'Profile' },
+    { id: 'children', label: 'Children' },
+    { id: 'home', label: 'Home Details' },
+    ...(isCaregiver ? [{ id: 'schedule', label: 'Availability' }] : []),
+    { id: 'notifications', label: 'Notifications' },
+    { id: 'account', label: 'Account' },
+    { id: 'history', label: 'History' },
+    { id: 'privacy', label: 'Privacy' },
+    { id: 'reviews', label: 'Endorsements' },
+    { id: 'safety', label: 'Safety' },
+    { id: 'feedback', label: 'Feedback' },
+  ];
+
+  const [openSections, setOpenSections] = useState<Set<string>>(() => new Set([activeTab]));
+  const [activeSection, setActiveSection] = useState<string>(activeTab);
+  const scrolledToDeepLink = useRef(false);
+
+  const scrollToSection = (id: string) => {
+    setActiveSection(id);
+    setOpenSections(prev => new Set(prev).add(id));
+    // Wait a tick for the section body to render before scrolling.
+    window.setTimeout(() => {
+      document.getElementById(`settings-section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const toggleSection = (id: string) => {
+    setActiveSection(id);
+    setOpenSections(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  // Deep links (?tab= / #section) land on the matching open section.
+  useEffect(() => {
+    if (!isMobile || loading || scrolledToDeepLink.current) return;
+    if (activeTab && activeTab !== 'profile') {
+      scrolledToDeepLink.current = true;
+      scrollToSection(activeTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, loading, activeTab]);
+
+  const renderPanel = () => panelFor(activeTab);
+
+  const panelFor = (tabId: string) => {
     if (loading) return null; // Or a spinner
 
-    switch (activeTab) {
+    switch (tabId) {
       case 'profile':
         return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
       case 'children':
@@ -350,6 +411,67 @@ export default function Settings() {
   }
 
   if (!viewer) return null;
+
+  // Build #21 — mobile stacked settings. On phones the tab model meant
+  // scrolling past stacked section menus to reach anything. Mobile now
+  // renders every section in one stack: collapsible, with a sticky
+  // chip row (in SettingsLayout) that opens a section and jump-scrolls
+  // to it. Desktop keeps the rail + single panel, unchanged.
+  if (isMobile) {
+    return (
+      <>
+        <Helmet>
+          <title>Settings | Opeari</title>
+        </Helmet>
+        <SettingsLayout
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          hideSchedule={!isCaregiver}
+          stackMode
+          chips={stackSections}
+          activeSection={activeSection}
+          onChipTap={scrollToSection}
+        >
+          {message && (
+            <div className={`mb-4 p-4 rounded-[20px] flex items-center gap-3 ${message.type === 'success' ? 'bg-green-50 text-green-800 border border-green-100' : 'bg-red-50 text-red-800 border border-red-100'}`}>
+              <span className="font-semibold text-sm">{message.text}</span>
+            </div>
+          )}
+          <div className="flex flex-col gap-3 pb-10">
+            {stackSections.map(section => {
+              const open = openSections.has(section.id);
+              return (
+                <section
+                  key={section.id}
+                  id={`settings-section-${section.id}`}
+                  style={{ scrollMarginTop: 118 }}
+                  className="bg-white rounded-2xl border border-[#8bd7c7]/40 shadow-sm overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={open}
+                    className="w-full flex items-center justify-between px-5 py-4 text-left"
+                  >
+                    <span className="font-comfortaa font-bold text-[#1e6b4e] text-[15px]">{section.label}</span>
+                    <ChevronDown
+                      className={`w-5 h-5 text-[#1e6b4e] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {open && (
+                    <div className="px-2 pb-4 sm:px-3">
+                      {panelFor(section.id)}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </SettingsLayout>
+      </>
+    );
+  }
 
   return (
     <>

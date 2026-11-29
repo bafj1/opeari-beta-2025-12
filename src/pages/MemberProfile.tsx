@@ -9,6 +9,7 @@ import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
+import RatingAggregate from '../components/sits/RatingAggregate'
 
 
 type Schedule = Record<string, string[]>
@@ -852,6 +853,9 @@ export default function MemberProfile() {
                       </span>
                     </div>
                   )}
+                  {/* Build #21: session-rating aggregate — renders
+                      only at 5+ completed sessions with reflections. */}
+                  <RatingAggregate memberId={member.id} role={member.role} />
                   {/* No verification badge: Opeari does not run
                       background checks or verify identities. */}
                   {isConnected && (

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
+import RatingAggregate from '../components/sits/RatingAggregate';
 
 // --- Shared Components ---
 
@@ -471,6 +472,9 @@ export default function Profile() {
                             Since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                           </span>
                         </div>
+                        {/* Build #21: session-rating aggregate — only
+                            at 5+ completed sessions with reflections. */}
+                        <RatingAggregate memberId={p.id} role={p.role} />
                       </div>
 
                       {/* Header Buttons */}

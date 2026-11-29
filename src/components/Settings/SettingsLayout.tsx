@@ -32,6 +32,14 @@ interface SettingsLayoutProps {
     /** Round 3: Availability is caregiver-only — parents lose the
      *  section entirely (a product decision, not a loading state). */
     hideSchedule?: boolean;
+    /** Build #21 mobile stack mode: instead of the grouped chip lists
+     *  (which pushed the actual settings far down the page), mobile
+     *  gets ONE sticky chip row — tapping a chip jump-scrolls to that
+     *  section of the single stacked page. Desktop rail unchanged. */
+    stackMode?: boolean;
+    chips?: { id: string; label: string }[];
+    activeSection?: string;
+    onChipTap?: (id: string) => void;
     children: React.ReactNode;
 }
 
@@ -69,7 +77,7 @@ const navSections: NavSection[] = [
     },
 ];
 
-export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = false, children }: SettingsLayoutProps) {
+export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = false, stackMode = false, chips = [], activeSection, onChipTap, children }: SettingsLayoutProps) {
     // Round-3 exception to the complete-for-everyone list below:
     // Availability is a caregiver concept, so parents never see it.
     // Decided by the parent page from the member's role, not by this
@@ -135,8 +143,38 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                         </div>
                     </aside>
 
-                    {/* Mobile Navigation — a visible section list, not a
-                        dropdown, so every section is discoverable */}
+                    {/* Mobile Navigation */}
+                    {stackMode ? (
+                        /* Build #21: one sticky chip row. It pins under
+                           the fixed app header; tapping a chip opens
+                           that section of the stack and jump-scrolls to
+                           it (sections carry the scroll margin). */
+                        <div
+                            className="lg:hidden sticky z-30 -mx-4 px-4 py-2"
+                            style={{ top: 55, background: 'rgba(232,245,241,0.96)', backdropFilter: 'blur(6px)' }}
+                        >
+                            <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Settings sections">
+                                {chips.map((chip) => {
+                                    const isActive = (activeSection || activeTab) === chip.id;
+                                    return (
+                                        <button
+                                            key={chip.id}
+                                            onClick={() => onChipTap?.(chip.id)}
+                                            className={`flex-shrink-0 px-3.5 py-2 rounded-full text-sm transition-all ${isActive
+                                                ? 'bg-[#1e6b4e] text-white font-semibold'
+                                                : 'bg-white border border-[#8bd7c7]/50 text-[#1e6b4e] font-medium'
+                                                }`}
+                                            aria-current={isActive ? 'true' : undefined}
+                                        >
+                                            {chip.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : (
+                    /* A visible section list, not a dropdown, so every
+                        section is discoverable */
                     <nav className="lg:hidden" aria-label="Settings sections">
                         {sections.map((section) => (
                             <div key={section.title} className="mb-3">
@@ -166,6 +204,7 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                             </div>
                         ))}
                     </nav>
+                    )}
 
                     {/* Main Content */}
                     <main className="flex-1 min-w-0 max-w-3xl">

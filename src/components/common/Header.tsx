@@ -36,6 +36,12 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
+  // Close the mobile drawer whenever the route changes — a drawer
+  // that survives navigation reads as a stuck overlay.
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname])
+
   const isActive = (path: string) => {
     return location.pathname === path
   }
@@ -53,12 +59,21 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     window.location.assign('/')
   }
 
+  // One header system: the layout header owns brand + nav. On signed-in
+  // app pages it is SOLID — page content scrolls under a fixed bar, and
+  // a translucent bar let page titles and back links show through and
+  // read as collisions with the wordmark. Transparency is a marketing
+  // treatment only (guest / onboarding headers keep it).
+  const isAppHeader = !!user && !forceGuest && !onboarding
+
   // Dynamic Header Classes - completely borderless
   const headerClasses = `
     fixed top-0 left-0 right-0 z-50 transition-all duration-300 ease-in-out
-    ${isScrolled
-      ? 'bg-opeari-bg/95 backdrop-blur-sm py-3'
-      : location.pathname === '/onboarding' ? 'bg-transparent shadow-none border-none border-0 py-5 sm:py-6' : 'bg-transparent shadow-none py-5 sm:py-6'}
+    ${isAppHeader
+      ? 'bg-[#FFFAF5] py-3 shadow-[0_1px_0_rgba(139,215,199,0.4)]'
+      : isScrolled
+        ? 'bg-opeari-bg/95 backdrop-blur-sm py-3'
+        : location.pathname === '/onboarding' ? 'bg-transparent shadow-none border-none border-0 py-5 sm:py-6' : 'bg-transparent shadow-none py-5 sm:py-6'}
   `
 
   // Resilient hide logic
@@ -213,7 +228,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                         <button
                           onClick={handleLogout}
                           disabled={loggingOut}
-                          className="block w-full text-left px-4 py-2 text-sm text-opeari-coral hover:bg-opeari-coral/10 transition-colors font-medium disabled:opacity-50"
+                          className="block w-full text-left px-4 py-2 text-sm text-[#B3261E] hover:bg-[#FDECEA] transition-colors font-medium disabled:opacity-50"
                           role="menuitem"
                         >
                           {loggingOut ? 'Signing out...' : 'Sign out'}
@@ -245,76 +260,108 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                 </button>
               </div>
 
-              {/* Mobile Menu Overlay */}
+              {/* Mobile drawer — a proper full-height drawer: opaque
+                  panel above a dimmed backdrop, padded, nothing of
+                  the page bleeding through or clipped at the edge. */}
               {menuOpen && (
-                <div className="absolute top-full left-0 w-full bg-white border-b border-opeari-border shadow-[0_4px_24px_rgba(30,107,78,0.15)] p-4 flex flex-col gap-1 sm:hidden animate-in slide-in-from-top-2 duration-200">
-                  <Link
-                    to="/village"
+                <div className="sm:hidden">
+                  <div
+                    className="fixed inset-0 z-40 bg-[#2F3E34]/45"
                     onClick={() => setMenuOpen(false)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all ${isActive('/village')
-                      ? 'bg-opeari-mint text-opeari-heading font-bold'
-                      : 'text-opeari-text hover:bg-opeari-mint/50'
-                      }`}
+                    aria-hidden="true"
+                  />
+                  <div
+                    id="mobile-menu"
+                    className="fixed top-0 right-0 z-50 h-full w-[80%] max-w-[320px] bg-white shadow-[-8px_0_32px_rgba(30,107,78,0.25)] flex flex-col animate-in slide-in-from-right duration-200"
+                    style={{ height: '100dvh' }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Main menu"
                   >
-                    Home
-                  </Link>
-                  <Link
-                    to="/connections"
-                    onClick={() => setMenuOpen(false)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all ${isActive('/connections')
-                      ? 'bg-opeari-mint text-opeari-heading font-bold'
-                      : 'text-opeari-text hover:bg-opeari-mint/50'
-                      }`}
-                  >
-                    My Village
-                  </Link>
-                  <Link
-                    to="/care-needs"
-                    onClick={() => setMenuOpen(false)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all ${isActive('/care-needs')
-                      ? 'bg-opeari-mint text-opeari-heading font-bold'
-                      : 'text-opeari-text hover:bg-opeari-mint/50'
-                      }`}
-                  >
-                    Care Needs
-                  </Link>
-                  <Link
-                    to="/messages"
-                    onClick={() => setMenuOpen(false)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all ${isActive('/messages')
-                      ? 'bg-opeari-mint text-opeari-heading font-bold'
-                      : 'text-opeari-text hover:bg-opeari-mint/50'
-                      }`}
-                  >
-                    Messages
-                  </Link>
+                    <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-opeari-border">
+                      <span className="flex items-center gap-2">
+                        <img src="/icon.svg" alt="" className="h-7 w-7" />
+                        <span className="text-[#1E6B4E] font-bold text-lg">Opeari</span>
+                      </span>
+                      <button
+                        onClick={() => setMenuOpen(false)}
+                        aria-label="Close menu"
+                        className="p-2 text-opeari-heading hover:bg-opeari-mint rounded-full transition-colors"
+                      >
+                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                    <nav className="flex flex-col gap-1 px-4 py-4 overflow-y-auto">
+                      <Link
+                        to="/village"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/village')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        Home
+                      </Link>
+                      <Link
+                        to="/connections"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/connections')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        My Village
+                      </Link>
+                      <Link
+                        to="/care-needs"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/care-needs')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        Care Needs
+                      </Link>
+                      <Link
+                        to="/messages"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/messages')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        Messages
+                      </Link>
 
-                  <div className="h-px bg-opeari-border my-2" />
+                      <div className="h-px bg-opeari-border my-3 mx-2" />
 
-                  <Link
-                    to="/profile"
-                    onClick={() => setMenuOpen(false)}
-                    className="p-3 rounded-lg text-sm text-opeari-text hover:bg-opeari-mint/50 transition-all"
-                  >
-                    Profile
-                  </Link>
-                  <Link
-                    to="/settings"
-                    onClick={() => setMenuOpen(false)}
-                    className="p-3 rounded-lg text-sm text-opeari-text hover:bg-opeari-mint/50 transition-all"
-                  >
-                    Settings
-                  </Link>
-
-                  <div className="h-px bg-opeari-border my-2" />
-
-                  <button
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                    className="p-3 rounded-lg text-sm font-bold text-opeari-coral hover:bg-opeari-coral/10 text-left transition-all disabled:opacity-50"
-                  >
-                    {loggingOut ? 'Signing out...' : 'Sign out'}
-                  </button>
+                      <Link
+                        to="/profile"
+                        onClick={() => setMenuOpen(false)}
+                        className="px-4 py-3.5 rounded-xl text-[15px] text-opeari-text hover:bg-opeari-mint/50 transition-all"
+                      >
+                        Profile
+                      </Link>
+                      <Link
+                        to="/settings"
+                        onClick={() => setMenuOpen(false)}
+                        className="px-4 py-3.5 rounded-xl text-[15px] text-opeari-text hover:bg-opeari-mint/50 transition-all"
+                      >
+                        Settings
+                      </Link>
+                    </nav>
+                    <div className="mt-auto px-4 pb-8 pt-3 border-t border-opeari-border">
+                      <button
+                        onClick={handleLogout}
+                        disabled={loggingOut}
+                        className="w-full px-4 py-3.5 rounded-xl text-[15px] font-bold text-[#B3261E] hover:bg-[#FDECEA] text-left transition-all disabled:opacity-50"
+                      >
+                        {loggingOut ? 'Signing out...' : 'Sign out'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </>

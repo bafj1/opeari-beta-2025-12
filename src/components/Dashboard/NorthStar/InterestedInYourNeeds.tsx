@@ -148,39 +148,46 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
                     <div
                         key={item.interestId}
                         style={{
-                            display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                            padding: '12px 0',
+                            padding: '14px 0',
                             borderTop: i === 0 ? 'none' : '1px solid #FDF0E9',
                             fontFamily: 'Inter, sans-serif',
                         }}
                     >
-                        <Link to={`/member/${item.caregiverId}`} style={{ flexShrink: 0, borderRadius: '50%' }} aria-label={`View ${item.name}'s profile`}>
-                            {item.avatarUrl ? (
-                                <img src={item.avatarUrl} alt="" style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', display: 'block' }} />
-                            ) : (
-                                <span style={{
-                                    width: 44, height: 44, borderRadius: '50%',
-                                    background: '#d8f5e5', color: '#1E6B4E',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    fontWeight: 700, fontSize: 17, fontFamily: 'Comfortaa, sans-serif',
-                                }}>
-                                    {item.firstName.charAt(0) || 'M'}
-                                </span>
-                            )}
-                        </Link>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                            <p style={{ fontSize: 14, fontWeight: 600, color: '#2F3E34', margin: 0 }}>
-                                <Link to={`/member/${item.caregiverId}`} style={{ color: 'inherit', textDecoration: 'none' }}>
-                                    {item.name}
-                                </Link>
-                                <span style={{ color: '#546E5C', fontWeight: 400 }}> is interested</span>
-                            </p>
-                            <p style={{ fontSize: 13, color: '#546E5C', margin: '2px 0 0', lineHeight: 1.45 }}>
-                                {needTitle(item.need) || kindLabel(item.need)} · {describeNeedSchedule(item.need)}
-                                {rateText(item.need.hourly_rate) ? ` · ${rateText(item.need.hourly_rate)}` : ''}
-                            </p>
+                        {/* Row 1: who + which need, full width — the old
+                            single-line flex squeezed this text into a
+                            word-by-word column between the avatar and
+                            the buttons on phone widths. */}
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                            <Link to={`/member/${item.caregiverId}`} style={{ flexShrink: 0, borderRadius: '50%' }} aria-label={`View ${item.name}'s profile`}>
+                                {item.avatarUrl ? (
+                                    <img src={item.avatarUrl} alt="" style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', display: 'block' }} />
+                                ) : (
+                                    <span style={{
+                                        width: 44, height: 44, borderRadius: '50%',
+                                        background: '#d8f5e5', color: '#1E6B4E',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        fontWeight: 700, fontSize: 17, fontFamily: 'Comfortaa, sans-serif',
+                                    }}>
+                                        {item.firstName.charAt(0) || 'M'}
+                                    </span>
+                                )}
+                            </Link>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <p style={{ fontSize: 14, fontWeight: 600, color: '#2F3E34', margin: 0 }}>
+                                    <Link to={`/member/${item.caregiverId}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                                        {item.name}
+                                    </Link>
+                                    <span style={{ color: '#546E5C', fontWeight: 400 }}> is interested</span>
+                                </p>
+                                <p style={{ fontSize: 13, color: '#546E5C', margin: '2px 0 0', lineHeight: 1.45 }}>
+                                    {needTitle(item.need) || kindLabel(item.need)} · {describeNeedSchedule(item.need)}
+                                    {rateText(item.need.hourly_rate) ? ` · ${rateText(item.need.hourly_rate)}` : ''}
+                                </p>
+                            </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                        {/* Row 2: the actions, full width — Message sits
+                            beside Send request / Dismiss. */}
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                             <button
                                 type="button"
                                 disabled={busyId === item.interestId}
@@ -194,6 +201,18 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
                             >
                                 {busyId === item.interestId ? 'Sending…' : 'Send request'}
                             </button>
+                            <Link
+                                to={`/messages?to=${item.caregiverId}`}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E',
+                                    border: '1px solid #8BD7C7',
+                                    fontSize: 12, fontWeight: 700, padding: '9px 16px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none',
+                                    display: 'inline-flex', alignItems: 'center',
+                                }}
+                            >
+                                Message
+                            </Link>
                             <button
                                 type="button"
                                 disabled={busyId === item.interestId}
