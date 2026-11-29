@@ -1,7 +1,15 @@
 import React, { useMemo } from 'react';
 import TimePicker from '../common/TimePicker';
 import type { CareNeed } from '../../types/careNeed';
-import { formatTime12, kindChipStyle } from '../../lib/sitHelpers';
+import {
+    CO_PARENT_ACCESS_LEVELS,
+    accessLevelDetail,
+    accessLevelLabel,
+    coParentAccessOf,
+    formatTime12,
+    kindChipStyle,
+    type CoParentAccess,
+} from '../../lib/sitHelpers';
 import { bandsForKids } from '../../lib/playIdeas';
 
 /**
@@ -38,6 +46,7 @@ export interface CareNeedDraft {
     playIdeas: string[]; // age-band activity ids the parent picked (build #22)
     rate: string;
     shareWithId: string; // '' = nobody
+    shareAccess: CoParentAccess; // build #29: what the share allows
     notes: string;
 }
 
@@ -54,6 +63,9 @@ export interface EditorConnection {
     id: string;
     name: string;
     role: string | null;
+    /** Build #29: shares a household with the person filling in the
+     *  form — their default access level is 'full', not 'view'. */
+    inHousehold?: boolean;
 }
 
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -87,6 +99,7 @@ export function emptyDraft(kidIds: string[]): CareNeedDraft {
         playIdeas: [],
         rate: '',
         shareWithId: '',
+        shareAccess: 'view',
         notes: '',
     };
 }
@@ -140,6 +153,7 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         playIdeas: Array.isArray((need as any).play_ideas) ? ((need as any).play_ideas as string[]) : [],
         rate: need.hourly_rate != null ? String(need.hourly_rate) : '',
         shareWithId: need.co_parent_member_id || '',
+        shareAccess: coParentAccessOf(need),
         notes,
     };
 }
@@ -204,6 +218,7 @@ export function draftToPayload(
         children_display: childrenDisplay || null,
         play_ideas: draft.playIdeas,
         co_parent_member_id: draft.shareWithId || null,
+        co_parent_access: draft.shareWithId ? draft.shareAccess : 'view',
         notes_for_caregiver: draft.notes.trim() || null,
     };
 }
@@ -322,6 +337,11 @@ interface CareNeedEditorProps {
      *  already stores it — new needs are Once or Recurring. */
     allowRange?: boolean;
     idPrefix?: string;
+    /** Build #29: the share belongs to the person who created the
+     *  request — a co-parent editing the details (at 'edit'/'full')
+     *  never sees the share controls, and the stored share is left
+     *  exactly as the creator set it. */
+    hideShare?: boolean;
 }
 
 const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
@@ -331,6 +351,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     connections,
     allowRange = false,
     idPrefix = 'cne',
+    hideShare = false,
 }) => {
     const set = (patch: Partial<CareNeedDraft>) => onChange({ ...draft, ...patch });
     const errors = useMemo(() => validateDraft(draft), [draft]);
@@ -658,13 +679,26 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </p>
             </div>
 
-            {connections.length > 0 && (
+            {connections.length > 0 && !hideShare && (
                 <div>
                     <label htmlFor={`${idPrefix}-share`} style={labelStyle}>Also share with (optional)</label>
                     <select
                         id={`${idPrefix}-share`}
                         value={draft.shareWithId}
-                        onChange={(e) => set({ shareWithId: e.target.value })}
+                        onChange={(e) => {
+                            const pickedId = e.target.value;
+                            const picked = connections.find((c) => c.id === pickedId);
+                            // Build #29 default: someone in your
+                            // household starts at Full access, anyone
+                            // else at View only — the creator can
+                            // change it right below, every time.
+                            set({
+                                shareWithId: pickedId,
+                                shareAccess: pickedId
+                                    ? (picked?.inHousehold ? 'full' : 'view')
+                                    : draft.shareAccess,
+                            });
+                        }}
                         style={inputStyle}
                     >
                         <option value="">Just me</option>
@@ -683,9 +717,44 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                             </optgroup>
                         )}
                     </select>
-                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
-                        They see everything for this booking — the details, the updates, the summary.
-                    </p>
+                    {!draft.shareWithId ? (
+                        <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                            They see everything for this booking — the details, the updates, the summary.
+                        </p>
+                    ) : (
+                        <div style={{ marginTop: 10 }}>
+                            <span style={labelStyle}>What can they do?</span>
+                            <div role="radiogroup" aria-label="Access level for the person you share with" style={{ display: 'grid', gap: 8 }}>
+                                {CO_PARENT_ACCESS_LEVELS.map((level) => {
+                                    const active = draft.shareAccess === level;
+                                    return (
+                                        <button
+                                            key={level}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={active}
+                                            onClick={() => set({ shareAccess: level })}
+                                            style={{
+                                                textAlign: 'left',
+                                                padding: '10px 12px',
+                                                borderRadius: 12,
+                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                                background: active ? '#E9F6F0' : '#fff',
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#234434' }}>
+                                                {accessLevelLabel(level)}
+                                            </span>
+                                            <span style={{ display: 'block', fontSize: 13, color: '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
+                                                {accessLevelDetail(level)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 

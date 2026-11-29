@@ -10,6 +10,7 @@ import CareNeedEditor, {
     type EditorKid,
 } from './CareNeedEditor';
 import { memberLabel } from '../../lib/sitHelpers';
+import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -36,6 +37,10 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     const [connections, setConnections] = useState<EditorConnection[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Build #29: the share is the creator's to manage. When someone
+    // the request was shared with opens this form (their access level
+    // allows editing the details), the share controls stay hidden.
+    const [isOwner, setIsOwner] = useState(true);
 
     useEffect(() => {
         let cancelled = false;
@@ -43,6 +48,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             const { data: { user } } = await supabase.auth.getUser();
             const ownerId = careNeed?.member_id || user?.id;
             if (!ownerId) { setDraft(emptyDraft([])); return; }
+            if (!cancelled) setIsOwner(!careNeed || careNeed.member_id === user?.id);
             // Build #22: kids are keyed by user_id and connections by
             // requester_id / recipient_id — the old member_id /
             // connected_member_id / family_id columns don't exist, so
@@ -75,15 +81,21 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                     r.requester_id === ownerId ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length > 0) {
-                const { data: memberRows } = await supabase
-                    .from('members_connected')
-                    .select('id, first_name, last_name, role')
-                    .in('id', otherIds);
+                const [{ data: memberRows }, householdIds] = await Promise.all([
+                    supabase
+                        .from('members_connected')
+                        .select('id, first_name, last_name, role')
+                        .in('id', otherIds),
+                    // Build #29: who shares a household with the owner
+                    // drives the share picker's default level.
+                    fetchHouseholdCoMemberIds(ownerId),
+                ]);
                 if (!cancelled) {
                     setConnections(((memberRows as Record<string, unknown>[]) || []).map((m) => ({
                         id: String(m.id),
                         name: memberLabel(m as never),
                         role: (m.role as string) || null,
+                        inHousehold: householdIds.has(String(m.id)),
                     })));
                 }
             }
@@ -166,6 +178,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             connections={connections}
                             allowRange={allowRange}
                             idPrefix={careNeed ? 'edit' : 'create'}
+                            hideShare={!isOwner}
                         />
                         {error && (
                             <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0' }}>{error}</p>

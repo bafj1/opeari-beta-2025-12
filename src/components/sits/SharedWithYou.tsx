@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
-import { describeNeedSchedule, memberLabel, needTitle } from '../../lib/sitHelpers';
+import { accessLevelSentence, coParentAccessOf, describeNeedSchedule, memberLabel, needTitle } from '../../lib/sitHelpers';
 
 // ── Shared with you ────────────────────────────────────────────────────
 // Requests a partner shared with this parent via "Also share with".
@@ -90,6 +90,7 @@ export default function SharedWithYou() {
                             {' · '}{describeNeedSchedule(row.need)}
                             {row.sitterName ? <> — waiting for {row.sitterName} to accept</> : null}
                             . You'll get the updates here once it's confirmed.
+                            {' '}For this share, {accessLevelSentence(coParentAccessOf(row.need))}.
                         </p>
                         <p style={{
                             display: 'flex', alignItems: 'center', gap: 2,

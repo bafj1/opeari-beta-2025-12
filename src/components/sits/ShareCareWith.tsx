@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { memberLabel } from '../../lib/sitHelpers';
+import {
+    CO_PARENT_ACCESS_LEVELS,
+    accessLevelDetail,
+    accessLevelLabel,
+    memberLabel,
+    type CoParentAccess,
+} from '../../lib/sitHelpers';
+import { fetchHouseholdCoMemberIds } from '../../lib/household';
 
 // ── Share this care ────────────────────────────────────────────────────
 // Adds a family/partner connection to a booking as its co-parent —
@@ -17,6 +24,9 @@ interface Person {
     firstName: string;
     avatarUrl: string | null;
     role: string;
+    /** Build #29: shares a household with the sharer — their default
+     *  access level is 'full', not 'view'. */
+    inHousehold: boolean;
 }
 
 interface ShareCareWithProps {
@@ -37,6 +47,10 @@ export default function ShareCareWith({
     const [sharedName, setSharedName] = useState<string | null>(null);
     const [coParentName, setCoParentName] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    // Build #29: picking a person opens the access-level selector for
+    // them (defaulted by the household rule); Share confirms.
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [access, setAccess] = useState<CoParentAccess>('view');
 
     // Build #26: when the booking already has a co-parent (shared
     // earlier, or set when the request was created), name them —
@@ -70,16 +84,20 @@ export default function ShareCareWith({
             (conns || []).map(c => (c.requester_id === myId ? c.recipient_id : c.requester_id))
         )).filter(id => id !== familyMemberId && id !== caregiverMemberId);
         if (otherIds.length === 0) { setPeople([]); return; }
-        const { data: members } = await supabase
-            .from('members_connected')
-            .select('id, first_name, last_name, avatar_url, role')
-            .in('id', otherIds);
+        const [{ data: members }, householdIds] = await Promise.all([
+            supabase
+                .from('members_connected')
+                .select('id, first_name, last_name, avatar_url, role')
+                .in('id', otherIds),
+            fetchHouseholdCoMemberIds(myId),
+        ]);
         const list: Person[] = (members || []).map(m => ({
             id: m.id,
             name: memberLabel(m),
             firstName: (m.first_name || '').trim(),
             avatarUrl: m.avatar_url || null,
             role: m.role || '',
+            inHousehold: householdIds.has(m.id),
         }));
         // Family first (the request form's grouping), then A–Z.
         list.sort((a, b) => {
@@ -93,6 +111,13 @@ export default function ShareCareWith({
 
     useEffect(() => { if (open && people === null) load(); }, [open, people, load]);
 
+    const pick = (person: Person) => {
+        if (selectedId === person.id) { setSelectedId(null); return; }
+        setSelectedId(person.id);
+        setAccess(person.inHousehold ? 'full' : 'view');
+        setError(null);
+    };
+
     const share = async (person: Person) => {
         if (busyId) return;
         setBusyId(person.id);
@@ -100,6 +125,7 @@ export default function ShareCareWith({
         const { error: rpcError } = await supabase.rpc('share_care_with', {
             p_sit_id: sitId,
             p_member_id: person.id,
+            p_access: access,
         });
         setBusyId(null);
         if (rpcError) {
@@ -148,47 +174,90 @@ export default function ShareCareWith({
                         </p>
                     ) : (
                         people.map((person, i) => (
-                            <div
-                                key={person.id}
-                                style={{
-                                    display: 'flex', alignItems: 'center', gap: 10,
-                                    padding: '9px 0',
-                                    borderTop: i === 0 ? 'none' : '1px solid #E8F5F0',
-                                }}
-                            >
-                                {person.avatarUrl ? (
-                                    <img src={person.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7' }} />
-                                ) : (
-                                    <span style={{
-                                        width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                                        background: '#d8f5e5', color: '#1E6B4E',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        fontWeight: 700, fontSize: 14, fontFamily: 'Comfortaa, sans-serif',
-                                    }}>
-                                        {person.firstName.charAt(0) || 'M'}
-                                    </span>
-                                )}
-                                <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: '#2F3E34' }}>
-                                    {person.name}
-                                    {(person.role || '').toLowerCase() === 'family' && (
-                                        <span style={{ fontSize: 11, fontWeight: 700, color: '#17573F', background: '#F8C3B3', padding: '2px 8px', borderRadius: 50, marginLeft: 8, fontFamily: 'Comfortaa, sans-serif' }}>
-                                            Family
-                                        </span>
-                                    )}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={busyId === person.id}
-                                    onClick={() => share(person)}
+                            <div key={person.id} style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0' }}>
+                                <div
                                     style={{
-                                        background: '#1E6B4E', color: '#fff', border: 'none',
-                                        fontSize: 12, fontWeight: 700, padding: '8px 16px', borderRadius: 50,
-                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                        opacity: busyId === person.id ? 0.5 : 1,
+                                        display: 'flex', alignItems: 'center', gap: 10,
+                                        padding: '9px 0',
                                     }}
                                 >
-                                    {busyId === person.id ? 'Sharing…' : 'Share'}
-                                </button>
+                                    {person.avatarUrl ? (
+                                        <img src={person.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7' }} />
+                                    ) : (
+                                        <span style={{
+                                            width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+                                            background: '#d8f5e5', color: '#1E6B4E',
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            fontWeight: 700, fontSize: 14, fontFamily: 'Comfortaa, sans-serif',
+                                        }}>
+                                            {person.firstName.charAt(0) || 'M'}
+                                        </span>
+                                    )}
+                                    <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: '#2F3E34' }}>
+                                        {person.name}
+                                        {(person.role || '').toLowerCase() === 'family' && (
+                                            <span style={{ fontSize: 11, fontWeight: 700, color: '#17573F', background: '#F8C3B3', padding: '2px 8px', borderRadius: 50, marginLeft: 8, fontFamily: 'Comfortaa, sans-serif' }}>
+                                                Family
+                                            </span>
+                                        )}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        aria-expanded={selectedId === person.id}
+                                        onClick={() => pick(person)}
+                                        style={{
+                                            background: selectedId === person.id ? '#fff' : '#1E6B4E',
+                                            color: selectedId === person.id ? '#1E6B4E' : '#fff',
+                                            border: selectedId === person.id ? '2px solid #8BD7C7' : 'none',
+                                            fontSize: 12, fontWeight: 700, padding: '8px 16px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {selectedId === person.id ? 'Close' : 'Share'}
+                                    </button>
+                                </div>
+                                {selectedId === person.id && (
+                                    <div style={{ padding: '2px 0 12px' }}>
+                                        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#5b6f63', margin: '0 0 8px' }}>
+                                            What can they do?
+                                        </p>
+                                        <div role="radiogroup" aria-label={`Access level for ${person.name}`} style={{ display: 'grid', gap: 8 }}>
+                                            {CO_PARENT_ACCESS_LEVELS.map(level => {
+                                                const active = access === level;
+                                                return (
+                                                    <button
+                                                        key={level}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={active}
+                                                        onClick={() => setAccess(level)}
+                                                        style={{
+                                                            textAlign: 'left', padding: '9px 12px', borderRadius: 12,
+                                                            border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                                            background: active ? '#E9F6F0' : '#fff', cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: '#234434' }}>{accessLevelLabel(level)}</span>
+                                                        <span style={{ display: 'block', fontSize: 12.5, color: '#546E5C', lineHeight: 1.45, marginTop: 2 }}>{accessLevelDetail(level)}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={busyId === person.id}
+                                            onClick={() => share(person)}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', border: 'none', marginTop: 10,
+                                                fontSize: 12.5, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                opacity: busyId === person.id ? 0.5 : 1,
+                                            }}
+                                        >
+                                            {busyId === person.id ? 'Sharing…' : `Share with ${person.firstName || 'them'}`}
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}
