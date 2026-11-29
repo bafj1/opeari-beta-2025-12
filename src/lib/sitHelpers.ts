@@ -66,6 +66,51 @@ export function memberLabel(m: { first_name?: string | null; last_name?: string 
     return first || 'A member';
 }
 
+// ── Shared-care access levels (build #29) ────────────────────────
+// The person who created a request chooses what sharing it lets the
+// other parent do; the level is stored on the request
+// (care_needs.co_parent_access) and enforced by RLS. These helpers
+// are the ONE wording for the levels, so the picker, the creator's
+// card and the co-parent's card can never describe the same level
+// three different ways.
+export type CoParentAccess = 'view' | 'edit' | 'full';
+
+export const CO_PARENT_ACCESS_LEVELS: CoParentAccess[] = ['view', 'edit', 'full'];
+
+/** The stored level of a request's share — 'view' when unset. */
+export function coParentAccessOf(need: { co_parent_access?: string | null } | null | undefined): CoParentAccess {
+    const v = (need?.co_parent_access || '').toLowerCase();
+    return v === 'edit' || v === 'full' ? v : 'view';
+}
+
+/** Short label: "View only" / "Can edit" / "Full access". */
+export function accessLevelLabel(level: CoParentAccess): string {
+    switch (level) {
+        case 'edit': return 'Can edit';
+        case 'full': return 'Full access';
+        default: return 'View only';
+    }
+}
+
+/** The one-line explanation shown in the level picker. */
+export function accessLevelDetail(level: CoParentAccess): string {
+    switch (level) {
+        case 'edit': return 'They can also change the details and send the request to more people.';
+        case 'full': return 'They can also dismiss a sitter and cancel the request.';
+        default: return 'They see the request, the care page, live updates and the summary.';
+    }
+}
+
+/** The phrase for the shared person's card: "you can edit the
+ *  details" / "you have full access" / "view only". */
+export function accessLevelSentence(level: CoParentAccess): string {
+    switch (level) {
+        case 'edit': return 'you can edit the details';
+        case 'full': return 'you have full access';
+        default: return 'view only';
+    }
+}
+
 // ── Relationship labels ──────────────────────────────────────────
 // ONE role test behind every connection label, so the same person
 // is never "Family" on one surface and "Friend" on another

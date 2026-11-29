@@ -25,6 +25,9 @@ export interface CareNeed {
     cadence?: string | null;
     recur_count?: number | null;
     co_parent_member_id?: string | null;
+    // Build #29: what the share lets the co-parent do — 'view'
+    // (default), 'edit' or 'full'. Set by the creator, enforced by RLS.
+    co_parent_access?: 'view' | 'edit' | 'full' | null;
 
     // Legacy / optional fields for backward compatibility
     area_bucket?: string | null;

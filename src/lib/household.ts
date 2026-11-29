@@ -152,6 +152,25 @@ export async function fetchHouseholdKids(
     return { kids: (data ?? []) as HouseholdKid[], error: null };
 }
 
+// The ids of everyone who shares a household with this member
+// (excluding the member themself) — the build #29 share pickers use
+// it for the default access level: household members default to
+// 'full', everyone else to 'view'. Any read failure resolves to an
+// empty set, so the default simply falls back to 'view'.
+export async function fetchHouseholdCoMemberIds(memberId: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    try {
+        const { households } = await fetchMyHouseholds(memberId);
+        for (const household of households) {
+            const { members } = await fetchHouseholdMembers(household.id);
+            for (const m of members) {
+                if (m.member_id !== memberId) ids.add(m.member_id);
+            }
+        }
+    } catch { /* defaulting is a nicety — never block a share on it */ }
+    return ids;
+}
+
 // Convenience bundle for the stage-2 surfaces: the viewer's first
 // household with its members and kids in one call.
 export async function fetchMyHouseholdBundle(memberId: string): Promise<{

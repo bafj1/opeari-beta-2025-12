@@ -5,7 +5,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import {
+    accessLevelDetail,
+    accessLevelLabel,
+    accessLevelSentence,
     childrenDisplay,
+    coParentAccessOf,
     describeNeedSchedule,
     durationBadgeLabel,
     firstChildName,
@@ -16,6 +20,8 @@ import {
     needTitle,
     pickerChipLabel,
     rateText,
+    CO_PARENT_ACCESS_LEVELS,
+    type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { sendCareRequestForNeed } from '../../lib/careRequests';
 
@@ -29,6 +35,15 @@ interface CareNeedCardProps {
     // deleting, sending and inviting stay with the creator, so those
     // controls are not rendered at all.
     readOnly?: boolean;
+    // Build #29: when the viewer is the person this request was
+    // shared with, their creator-chosen access level. 'view' is
+    // build #28's read mode; 'edit' adds the detail editor and the
+    // send panel; 'full' adds dismiss/restore and delete. Enforced
+    // by RLS — the card only renders what the level allows.
+    accessLevel?: CoParentAccess;
+    // Creator side: fired after the creator changes the share's
+    // level from this card, so the parent list can refresh its copy.
+    onShareAccessChange?: (needId: string, level: CoParentAccess) => void;
 }
 
 interface Person {
@@ -69,9 +84,18 @@ function detectInviteContactKind(raw: string): InviteContactKind | null {
     return null;
 }
 
-export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: CareNeedCardProps) {
+export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
     const { viewer } = useViewer();
     const myId = viewer?.member?.id;
+    // Build #29 capability split. No accessLevel (and not the legacy
+    // readOnly flag) means the viewer created this request and holds
+    // every control. A shared viewer gets exactly their level:
+    // details + sends at 'edit', commitments at 'full'.
+    const myAccess: CoParentAccess | null = accessLevel ?? (readOnly ? 'view' : null);
+    const isSharedView = myAccess !== null;
+    const canEdit = !isSharedView || myAccess === 'edit' || myAccess === 'full';
+    const canFull = !isSharedView || myAccess === 'full';
+    const canSend = canEdit;
     // The request's creator. The "Sent to" derivation reads the
     // notifications the CREATOR sent — for the creator that is myId,
     // for the co-parent in read mode it is the creator's id (build
@@ -355,13 +379,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
         })();
     }, [myId, ownerId, careNeed.id]);
 
-    // Read mode only: once a booking exists for this request, the card
+    // Shared view only: once a booking exists for this request, the card
     // leads to the care page — the same successor state the co-parent
     // gets from "Upcoming care" on their home (build #28). The sits
     // read is RLS-gated to bookings the viewer is part of.
     const [confirmedSitId, setConfirmedSitId] = useState<string | null>(null);
     useEffect(() => {
-        if (!readOnly) return;
+        if (!isSharedView) return;
         let cancelled = false;
         (async () => {
             const { data } = await supabase
@@ -372,7 +396,67 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
             if (!cancelled && data && data.length > 0) setConfirmedSitId(data[0].id);
         })();
         return () => { cancelled = true; };
-    }, [readOnly, careNeed.id]);
+    }, [isSharedView, careNeed.id]);
+
+    // Build #29: the two names the share lines need — the creator's,
+    // for the shared viewer's "Breada F. shared this with you" line,
+    // and the co-parent's, for the creator's "Shared with Christian
+    // J." line. Both resolve through members_preview (build #27).
+    const [creatorName, setCreatorName] = useState<string | null>(null);
+    const [coParentName, setCoParentName] = useState<string | null>(null);
+    useEffect(() => {
+        if (!isSharedView) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('members_preview')
+                .select('first_name, last_initial')
+                .eq('id', ownerId)
+                .maybeSingle();
+            if (!cancelled && data) setCreatorName(memberLabel(data));
+        })();
+        return () => { cancelled = true; };
+    }, [isSharedView, ownerId]);
+    useEffect(() => {
+        if (isSharedView || !careNeed.co_parent_member_id) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('members_preview')
+                .select('first_name, last_initial')
+                .eq('id', careNeed.co_parent_member_id)
+                .maybeSingle();
+            if (!cancelled && data) setCoParentName(memberLabel(data));
+        })();
+        return () => { cancelled = true; };
+    }, [isSharedView, careNeed.co_parent_member_id]);
+
+    // The creator changing the share's level from this card: a plain
+    // update of the one column (the level-change notification is a
+    // database trigger, so it fires whoever saves the change).
+    const [shareAccess, setShareAccess] = useState<CoParentAccess>(() => coParentAccessOf(careNeed));
+    const [shareChangeOpen, setShareChangeOpen] = useState(false);
+    const [shareSaving, setShareSaving] = useState(false);
+    const [shareError, setShareError] = useState(false);
+    useEffect(() => { setShareAccess(coParentAccessOf(careNeed)); }, [careNeed.co_parent_access]);
+    const changeShareAccess = async (level: CoParentAccess) => {
+        if (shareSaving || level === shareAccess) { setShareChangeOpen(false); return; }
+        setShareSaving(true);
+        setShareError(false);
+        const { error } = await supabase
+            .from('care_needs')
+            .update({ co_parent_access: level })
+            .eq('id', careNeed.id);
+        setShareSaving(false);
+        if (error) {
+            console.error('Error changing share access:', error);
+            setShareError(true);
+            return;
+        }
+        setShareAccess(level);
+        setShareChangeOpen(false);
+        onShareAccessChange?.(careNeed.id, level);
+    };
 
     const handleSend = async (person: Person) => {
         if (!myId || sendingId) return;
@@ -450,12 +534,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
     };
     const durationType = careNeed.duration_type || 'one-time';
 
-    // Read mode (build #28): the posting's own details, the way the
+    // Shared view (build #28): the posting's own details, the way the
     // family wrote them — children as captured on the request, and
     // the notes with the "Children:" line removed (it is the children
     // row above, as on the job page).
-    const readChildren = readOnly ? childrenDisplay(careNeed) : null;
-    const readNotes = readOnly
+    const readChildren = isSharedView ? childrenDisplay(careNeed) : null;
+    const readNotes = isSharedView
         ? (careNeed.notes_for_caregiver || '')
             .split('\n')
             .filter((line: string) => !/^Children:\s*/.test(line.trim()))
@@ -508,12 +592,16 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                             )}
                         </p>
 
-                        {/* Read mode (build #28): the rest of the
-                            posting — children, the family's notes, and
-                            the way through to the care page once the
-                            care is confirmed. */}
-                        {readOnly && (readChildren || readNotes || confirmedSitId) && (
+                        {/* Shared view (build #28, levels #29): who
+                            shared this and what the share lets me do,
+                            then the rest of the posting — children,
+                            the family's notes, and the way through to
+                            the care page once the care is confirmed. */}
+                        {isSharedView && (
                             <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                                    <strong>{creatorName || 'Your partner'}</strong> shared this with you — {accessLevelSentence(myAccess as CoParentAccess)}.
+                                </p>
                                 {readChildren && (
                                     <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
                                         <span className="text-[#546E5C] font-semibold">Children: </span>{readChildren}
@@ -562,7 +650,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                                 {interests.filter(r => r.status === 'pending').map(row => (
                                     <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-1">
                                         <span className="text-sm font-semibold text-[#2F3E34]">{row.name}</span>
-                                        {readOnly ? (
+                                        {!canSend ? (
                                             <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F9E3D2] text-[#17573F]">
                                                 Interested
                                             </span>
@@ -577,21 +665,23 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                                                 >
                                                     {sendingId === row.caregiverId ? 'Sending…' : 'Send request'}
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setInterestStatus(row.caregiverId, 'dismissed')}
-                                                    className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors"
-                                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
-                                                >
-                                                    Dismiss
-                                                </button>
+                                                {canFull && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setInterestStatus(row.caregiverId, 'dismissed')}
+                                                        className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors"
+                                                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                    >
+                                                        Dismiss
+                                                    </button>
+                                                )}
                                             </>
                                         )}
                                     </div>
                                 ))}
                             </div>
                         )}
-                        {!readOnly && interests.filter(r => r.status === 'dismissed').length > 0 && (
+                        {canFull && interests.filter(r => r.status === 'dismissed').length > 0 && (
                             <div className="mt-2" style={{ fontFamily: 'Inter, sans-serif' }}>
                                 <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C]/70 m-0 mb-1">Dismissed</p>
                                 {interests.filter(r => r.status === 'dismissed').map(row => (
@@ -612,9 +702,10 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                     </div>
                 </div>
 
-                {/* Actions — the creator's controls only; read mode
-                    (build #28) renders none of this. */}
-                {!readOnly && (
+                {/* Actions — the creator holds all of these; a shared
+                    viewer sees Edit at 'edit'/'full' and the delete
+                    menu only at 'full' (build #29). */}
+                {canEdit && (
                 <div className="flex items-center gap-2 shrink-0">
                     <button
                         onClick={() => onEdit?.(careNeed)}
@@ -624,7 +715,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                         <Edit2 className="w-4 h-4" />
                     </button>
 
-                    {onDelete && (
+                    {canFull && onDelete && (
                         <div className="relative">
                             <button
                                 onClick={() => setShowMenu(!showMenu)}
@@ -696,8 +787,63 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: C
                 )}
             </div>
 
+            {/* The creator's share line (build #29): who holds the
+                share, at what level, and the way to change it. The
+                change writes the one column; a database trigger tells
+                the other parent it happened. */}
+            {!isSharedView && careNeed.co_parent_member_id && (
+                <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                        Shared with <strong>{coParentName || 'your partner'}</strong> — {accessLevelLabel(shareAccess)}
+                        {' · '}
+                        <button
+                            type="button"
+                            onClick={() => { setShareChangeOpen(o => !o); setShareError(false); }}
+                            aria-expanded={shareChangeOpen}
+                            className="font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded"
+                            style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 13 }}
+                        >
+                            Change
+                        </button>
+                    </p>
+                    {shareError && (
+                        <p role="alert" className="text-[13px] m-0 mt-2 rounded-lg px-3 py-2 leading-relaxed" style={{ color: '#B3261E', backgroundColor: '#FDECEA' }}>
+                            That change could not be saved. Please try again.
+                        </p>
+                    )}
+                    {shareChangeOpen && (
+                        <div role="radiogroup" aria-label="Access level for the person you shared with" className="grid gap-2 mt-2.5">
+                            {CO_PARENT_ACCESS_LEVELS.map(level => {
+                                const active = shareAccess === level;
+                                return (
+                                    <button
+                                        key={level}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        disabled={shareSaving}
+                                        onClick={() => changeShareAccess(level)}
+                                        className="text-left rounded-xl px-3 py-2.5 disabled:opacity-50"
+                                        style={{
+                                            border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                            background: active ? '#E9F6F0' : '#fff',
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <span className="block text-sm font-bold text-[#234434]">{accessLevelLabel(level)}</span>
+                                        <span className="block text-[13px] text-[#546E5C] leading-relaxed mt-0.5">
+                                            {accessLevelDetail(level)}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* ── Find sitters / your people for this event ── */}
-            {!readOnly && isOpen && !isExpired && (
+            {canSend && isOpen && !isExpired && (
                 <div className="mt-3">
                     <button
                         type="button"
