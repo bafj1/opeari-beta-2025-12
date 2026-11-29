@@ -330,7 +330,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                 </span>
                             )}
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
-                                {durationBadgeLabel(durationType)}
+                                {durationBadgeLabel(durationType, careNeed.start_date, careNeed.end_date)}
                             </span>
                             {isExpired && (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}>

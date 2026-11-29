@@ -83,7 +83,7 @@ export default function About() {
               <span className="font-semibold" style={{ color: COLORS.primary }}>Opeari exists to bring the village back.</span> We connect families who live near each other to share care, cover gaps, and build the kind of trust that makes raising kids a little lighter.
             </p>
             <p className="leading-relaxed">
-              No agencies. No algorithms. Just neighbors helping neighbors.
+              No agencies. Just neighbors helping neighbors.
             </p>
           </div>
         </div>

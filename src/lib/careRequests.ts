@@ -37,7 +37,7 @@ export async function sendCareRequestForNeed(args: {
         user_id: args.recipientId,
         type: 'care_need',
         title: reqTitle ? `New childcare request: ${reqTitle}` : 'New childcare request',
-        body: `${memberLabel(args.familyName)} asked you to sit for ${kids}${schedule ? ` — ${schedule}` : ''}${rate ? ` · ${rate}` : ''}.`,
+        body: `${memberLabel(args.familyName)} sent you a childcare request for ${kids}${schedule ? ` — ${schedule}` : ''}${rate ? ` · ${rate}` : ''}.`,
         from_user_id: args.familyId,
         care_need_id: args.need.id,
         link: '/village',

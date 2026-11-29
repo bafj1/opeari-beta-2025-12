@@ -103,7 +103,7 @@ const Terms = () => {
                             We may suspend or terminate access if these terms are violated or if use harms the community.
                         </p>
                         <p className="mt-4">
-                            You can delete your account at any time in Settings, under Account &amp; Security. Deletion is scheduled for 30 days after you ask, and signing back in during those 30 days cancels it. Once the 30 days pass, your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded are permanently removed. Sit records you shared with another member stay in that member&apos;s history with your name shown as &ldquo;Former member.&rdquo;
+                            You can delete your account at any time in Settings, under Account &amp; Security. Deletion is scheduled for 30 days after you ask, and signing back in during those 30 days cancels it. Once the 30 days pass, your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded are permanently removed. Care records you shared with another member stay in that member&apos;s history with your name shown as &ldquo;Former member.&rdquo;
                         </p>
                     </section>
 

@@ -11,14 +11,14 @@ const steps = [
     {
         number: 'Step 2',
         image: '/opeari-match.png',
-        title: 'Confirm your sit',
-        body: 'Send a childcare request to a sitter in your circle — the date, the times, the kids. When they confirm, the sit gets one packet: allergies, routines, nap times, and house notes, gathered once. Your address and home details are shared securely with your confirmed sitter, closer to the day — not before.',
+        title: 'Confirm your care',
+        body: 'Send a childcare request to a sitter in your circle — the date, the times, the kids. When they confirm, the care details come together in one place: allergies, routines, nap times, and house notes, gathered once. Your address and home details are shared securely with your confirmed sitter, closer to the day — not before.',
     },
     {
         number: 'Step 3',
         image: '/opeari-happy.png',
         title: 'Follow the day',
-        body: 'During the sit, your sitter confirms arrival and shares updates and photos as the day goes. When it is over, you get a simple summary — what they ate, how they slept, how it went.',
+        body: 'During the day, your sitter confirms arrival and shares updates and photos as the day goes. When it is over, you get a simple summary — what they ate, how they slept, how it went.',
     },
 ];
 
@@ -27,18 +27,18 @@ export default function HowItWorks() {
         <main className="bg-[#fffaf5] font-sans min-h-screen">
             <Helmet>
                 <title>How It Works | Opeari</title>
-                <meta name="description" content="Three steps: get invited by someone who knows you, confirm your sit with a secure packet, then follow the day with updates and photos — and a summary after." />
+                <meta name="description" content="Three steps: get invited by someone who knows you, confirm your care with secure care details, then follow the day with updates and photos — and a summary after." />
 
                 {/* Open Graph */}
                 <meta property="og:title" content="How It Works | Opeari" />
-                <meta property="og:description" content="Three steps: get invited by someone who knows you, confirm your sit with a secure packet, then follow the day with updates and photos — and a summary after." />
+                <meta property="og:description" content="Three steps: get invited by someone who knows you, confirm your care with secure care details, then follow the day with updates and photos — and a summary after." />
                 <meta property="og:image" content="https://opeari.com/og-image.png" />
                 <meta property="og:url" content="https://opeari.com/how-it-works" />
 
                 {/* Twitter */}
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:title" content="How It Works | Opeari" />
-                <meta name="twitter:description" content="Three steps: get invited by someone who knows you, confirm your sit with a secure packet, then follow the day with updates and photos — and a summary after." />
+                <meta name="twitter:description" content="Three steps: get invited by someone who knows you, confirm your care with secure care details, then follow the day with updates and photos — and a summary after." />
                 <meta name="twitter:image" content="https://opeari.com/og-image.png" />
             </Helmet>
 
@@ -79,7 +79,7 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
                     <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Starting personally</h2>
                     <p className="text-[#4A6163] leading-relaxed">
-                        Early on, our founder personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first sit should feel easy, and every sitter should arrive already trusted by someone.
+                        Early on, our founder personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first booking should feel easy, and every sitter should arrive already trusted by someone.
                     </p>
                 </div>
             </section>
@@ -87,7 +87,7 @@ export default function HowItWorks() {
             {/* CTA */}
             <section className="px-6 py-20 bg-[#1E6B4E]/5 text-center">
                 <div className="max-w-2xl mx-auto">
-                    <h2 className="text-3xl md:text-4xl font-bold text-[#1E6B4E] mb-4">Ready for a calmer sit?</h2>
+                    <h2 className="text-3xl md:text-4xl font-bold text-[#1E6B4E] mb-4">Ready for calmer childcare?</h2>
                     <p className="text-lg text-[#1E6B4E]/70 mb-10">
                         Join the waitlist — we're inviting families and sitters in personally, a few at a time.
                     </p>

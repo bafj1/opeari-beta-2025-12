@@ -263,7 +263,9 @@ export default function JobDetail() {
                             </div>
                         )}
                         <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
-                            The address and home details are shared on the care page once you accept.
+                            {interest === 'accepted' || done === 'accepted' || sitId
+                                ? 'The address and home details are on the care page.'
+                                : 'The address and home details are shared on the care page once you accept.'}
                         </p>
                     </div>
 

@@ -9,7 +9,7 @@ const faqCategories = [
         questions: [
             {
                 q: "What is Opeari?",
-                a: "Opeari is a private network that helps you build a support system with people you already know. Instead of searching strangers’ profiles, you use Opeari to organize care with friends, neighbors, and trusted connections. It’s a tool for coordinating sits with your village — the people you already know and trust — not a job board."
+                a: "Opeari is a private network that helps you build a support system with people you already know. Instead of searching strangers’ profiles, you use Opeari to organize care with friends, neighbors, and trusted connections. It’s a tool for coordinating care with your village — the people you already know and trust — not a job board."
             },
             {
                 q: "Is Opeari a marketplace or an agency?",
@@ -43,15 +43,15 @@ const faqCategories = [
         questions: [
             {
                 q: "Do I need a nanny share to use Opeari?",
-                a: "No — and there is no nanny-share feature on Opeari today. Families use Opeari to coordinate sits with a sitter they already know: a date night, a work trip, a regular afternoon. One sitter, your kids, a clear plan."
+                a: "No — and there is no nanny-share feature on Opeari today. Families use Opeari to coordinate care with a sitter they already know: a date night, a work trip, a regular afternoon. One sitter, your kids, a clear plan."
             },
             {
                 q: "What if I don't know anyone yet?",
                 a: "Opeari starts with the people already in your life — the sitter you love, the friend who can vouch for theirs. Early on, our founder personally helps connect families and sitters. And inviting even one person you trust is enough to start your circle."
             },
             {
-                q: "How does a sit work on Opeari?",
-                a: "You send a childcare request to a sitter in your circle with the date, the times, and the kids. When they confirm, the details live in one packet — allergies, routines, and house notes included. During the sit you get updates and photos, and a summary when it is over."
+                q: "How does care work on Opeari?",
+                a: "You send a childcare request to a sitter in your circle with the date, the times, and the kids. When they confirm, the care details live in one place — allergies, routines, and house notes included. During the day you get updates and photos, and a summary when it is over."
             },
             {
                 q: "Can caregivers join Opeari?",
@@ -123,12 +123,12 @@ const FAQ = () => {
                 <title>FAQ | Opeari</title>
                 <meta
                     name="description"
-                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating care with people you already know."
                 />
                 <meta property="og:title" content="FAQ | Opeari" />
                 <meta
                     property="og:description"
-                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating care with people you already know."
                 />
                 <meta property="og:url" content="https://opeari.com/faq" />
                 <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
@@ -136,7 +136,7 @@ const FAQ = () => {
                 <meta name="twitter:title" content="FAQ | Opeari" />
                 <meta
                     name="twitter:description"
-                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating care with people you already know."
                 />
                 <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
             </Helmet>
@@ -160,7 +160,7 @@ const FAQ = () => {
                         <h2 className="text-xl font-bold text-[#1e6b4e] mb-4">A quick note about beta</h2>
                         <div className="text-[#4A6163] leading-relaxed space-y-4">
                             <p>
-                                During beta, we’re focused on the sit itself — helping families coordinate sits with sitters they already know and trust: a clear packet before, updates during, and a summary after. Our founder personally connects early families and sitters while we start small.
+                                During beta, we’re focused on the care itself — helping families coordinate care with sitters they already know and trust: clear care details before, updates during, and a summary after. Our founder personally connects early families and sitters while we start small.
                             </p>
                             <p>
                                 We’ll always be clear about what’s live and what’s still being built.

@@ -81,10 +81,6 @@ export default function ProfilePolishStep({ data, updateData, onNext }: ProfileP
                                     <span>{data.avatarId || data.firstName?.charAt(0) || '?'}</span>
                                 )}
                             </div>
-                            {/* Match Badge Preview */}
-                            <div className="absolute top-0 right-4 bg-opeari-green text-white text-xs font-bold px-2 py-1 rounded-full shadow-md">
-                                98% Match
-                            </div>
                         </div>
 
                         <h3 className="text-center font-bold text-lg text-opeari-heading">

@@ -101,6 +101,16 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         const needById = new Map((needs || []).map(n => [n.id, n]));
         const interestByReq = new Map((interests || []).map(i => [i.request_id, i.status]));
 
+        // Completed bookings live in History only — an accepted request
+        // whose booking is completed must not resurface as an upcoming job.
+        const acceptedNeedIds = (interests || []).filter(i => i.status === 'accepted').map(i => i.request_id);
+        const { data: mySitsForNeeds } = acceptedNeedIds.length
+            ? await supabase.from('sits').select('care_need_id, status').eq('caregiver_member_id', userId).in('care_need_id', acceptedNeedIds)
+            : { data: [] as any[] };
+        const completedNeedIds = new Set(
+            (mySitsForNeeds || []).filter(s => s.status === 'completed').map(s => s.care_need_id),
+        );
+
         let chosen: Omit<IncomingRequest, 'familyName'> | null = null;
         for (const n of notifRows) {
             const need = needById.get(n.care_need_id);
@@ -117,6 +127,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                 if (!need) continue;
                 if (need.member_id === userId) continue;
                 if (interestByReq.get(n.care_need_id) === 'accepted') {
+                    if (completedNeedIds.has(n.care_need_id)) continue;
                     chosen = { notificationId: n.id, need, familyId: n.from_user_id, status: 'accepted' };
                     break;
                 }
@@ -135,6 +146,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     .select('*')
                     .eq('caregiver_member_id', userId)
                     .neq('status', 'cancelled')
+                    .neq('status', 'completed')
                     .order('created_at', { ascending: false })
                     .limit(1);
                 const loose = mySits && mySits.length > 0 ? mySits[0] : null;

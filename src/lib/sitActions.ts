@@ -82,7 +82,7 @@ export async function respondToCareRequest(args: {
             await supabase.from('notifications').insert({
                 user_id: parentId,
                 type: 'village_update',
-                title: 'Sit confirmed',
+                title: 'Care confirmed',
                 body,
                 from_user_id: caregiverId,
                 care_need_id: need.id,

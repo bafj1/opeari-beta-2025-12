@@ -111,7 +111,7 @@ export default function Village() {
                             )}
                             {stats.opportunities > 0 && (
                                 <div className="inline-flex items-center gap-2 px-4 py-2 bg-stone-50 rounded-lg text-sm font-medium text-gray-600 border border-stone-100">
-                                    <span className="w-2 h-2 rounded-full bg-blue-400"></span>
+                                    <span className="w-2 h-2 rounded-full bg-opeari-mint"></span>
                                     You have <strong>{stats.opportunities}</strong> opportunit{stats.opportunities !== 1 ? 'ies' : 'y'} nearby
                                 </div>
                             )}

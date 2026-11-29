@@ -510,7 +510,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                 ) : activeTab === 'search' ? (
                                     'Submit Referral'
                                 ) : (
-                                    'Send Invite'
+                                    'Send request'
                                 )}
                             </button>
                         </div>

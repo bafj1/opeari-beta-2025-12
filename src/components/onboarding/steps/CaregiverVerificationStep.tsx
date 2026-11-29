@@ -37,12 +37,12 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
         <div className="space-y-6 animate-fade-in pb-8">
             <StepHeader
                 title="Trust & Safety"
-                subtitle="References help families trust you faster."
+                subtitle="References from people who have seen you provide care."
             />
 
             <div className="bg-[#f0faf4] border-l-4 border-opeari-heading p-4 rounded-r-lg mb-6">
                 <p className="text-opeari-heading text-sm leading-relaxed">
-                    We require a background check for all active caregivers. For now, please provide 2-3 references we can contact.
+                    Opeari does not run background checks. Trust here comes from people who know you — please provide 2-3 references who have seen you provide care.
                 </p>
             </div>
 
@@ -135,7 +135,7 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
             </div>
 
             <p className="text-xs text-gray-400 text-center mt-4">
-                Your profile will be marked as "Pending Verification" until checks are complete.
+                There are no checks to wait for — your references speak for you.
             </p>
         </div>
     );

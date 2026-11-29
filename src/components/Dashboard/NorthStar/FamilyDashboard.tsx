@@ -159,6 +159,7 @@ export default function FamilyDashboard() {
             .select('*')
             .or(`family_member_id.eq.${effectiveUserId},co_parent_member_id.eq.${effectiveUserId}`)
             .neq('status', 'cancelled')
+            .neq('status', 'completed')
             .order('created_at', { ascending: false })
             .limit(1);
         const row = data && data.length > 0 ? data[0] : null;
