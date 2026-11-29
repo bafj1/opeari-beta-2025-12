@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useViewer } from '../hooks/useViewer';
 import { useCareNeeds } from '../hooks/useCareNeeds';
 import { CareNeedCard } from '../components/care-needs/CareNeedCard';
@@ -13,6 +14,22 @@ export default function CareNeedsPage() {
     const [showForm, setShowForm] = useState(false);
     const [editingNeed, setEditingNeed] = useState<CareNeed | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
+    const location = useLocation();
+    const [highlightId, setHighlightId] = useState<string | null>(null);
+
+    // Deep links from notifications land as /care-needs#need-<id>: scroll
+    // the matching card into view and ring it so it is unmissable.
+    useEffect(() => {
+        const match = location.hash.match(/^#need-(.+)$/);
+        if (!match || isLoading) return;
+        const id = match[1];
+        setHighlightId(id);
+        const t = setTimeout(() => {
+            document.getElementById(`need-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+        const clear = setTimeout(() => setHighlightId(null), 6000);
+        return () => { clearTimeout(t); clearTimeout(clear); };
+    }, [location.hash, isLoading, careNeeds.length]);
 
     const effectiveUserId = viewer?.member?.id;
 
@@ -110,15 +127,21 @@ export default function CareNeedsPage() {
                     ) : careNeeds.length > 0 ? (
                         <div className="space-y-4">
                             {careNeeds.map(need => (
-                                <CareNeedCard
+                                <div
                                     key={need.id}
-                                    careNeed={need}
-                                    onEdit={(need) => {
-                                        setEditingNeed(need);
-                                        setShowForm(true);
-                                    }}
-                                    onDelete={handleDelete}
-                                />
+                                    id={`need-${need.id}`}
+                                    className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                    style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
+                                >
+                                    <CareNeedCard
+                                        careNeed={need}
+                                        onEdit={(need) => {
+                                            setEditingNeed(need);
+                                            setShowForm(true);
+                                        }}
+                                        onDelete={handleDelete}
+                                    />
+                                </div>
                             ))}
                         </div>
                     ) : (

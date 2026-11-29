@@ -37,6 +37,7 @@ const Contact = lazy(() => import('./pages/Contact'));
 const Waitlist = lazy(() => import('./pages/Waitlist'));
 const Login = lazy(() => import('./pages/Login'));
 const Invite = lazy(() => import('./pages/Invite'));
+const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
 
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
@@ -97,6 +98,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/contact$/, title: 'Opeari - Contact Us' },
   { pattern: /^\/waitlist$/, title: 'Opeari - Request an Invite' },
   { pattern: /^\/invite$/, title: 'Opeari - Invite Your Village' },
+  { pattern: /^\/invite\//, title: 'You are invited | Opeari' },
   { pattern: /^\/login$/, title: 'Opeari - Login' },
   { pattern: /^\/signin$/, title: 'Sign In | Opeari' },
   { pattern: /^\/forgot-password$/, title: 'Forgot Password | Opeari' },
@@ -157,6 +159,7 @@ function App() {
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/waitlist" element={<Waitlist />} />
                 <Route path="/invite" element={<Invite />} />
+                <Route path="/invite/:token" element={<EventInvite />} />
               </Route>
 
               {/* AUTH ROUTES (Standalone - No Layout Wrapper) */}

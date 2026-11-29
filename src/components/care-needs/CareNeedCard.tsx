@@ -1,5 +1,6 @@
 import type { CareNeed } from '../../types/careNeed';
-import { MoreHorizontal, Edit2, Trash2, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MoreHorizontal, Edit2, Trash2, Users, UserPlus, Copy, Check } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
@@ -64,6 +65,56 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     const [people, setPeople] = useState<Person[] | null>(null);
     const [peopleLoading, setPeopleLoading] = useState(false);
     const [sendingId, setSendingId] = useState<string | null>(null);
+
+    // Invite someone who is not on Opeari yet, tied to this need.
+    const [inviteOpen, setInviteOpen] = useState(false);
+    const [inviteName, setInviteName] = useState('');
+    const [inviteContact, setInviteContact] = useState('');
+    const [inviteBusy, setInviteBusy] = useState(false);
+    const [inviteError, setInviteError] = useState<string | null>(null);
+    const [inviteLink, setInviteLink] = useState<string | null>(null);
+    const [inviteCopied, setInviteCopied] = useState(false);
+
+    const createEventInvite = async () => {
+        if (!myId || inviteBusy) return;
+        const name = inviteName.trim();
+        const contact = inviteContact.trim();
+        if (!name || !contact) {
+            setInviteError('Add their name and a phone number or email.');
+            return;
+        }
+        setInviteBusy(true);
+        setInviteError(null);
+        try {
+            const token = `${crypto.randomUUID().replace(/-/g, '')}${crypto.randomUUID().replace(/-/g, '')}`;
+            const { error } = await supabase.from('event_invites').insert({
+                care_need_id: careNeed.id,
+                inviter_member_id: myId,
+                invitee_name: name,
+                contact,
+                token,
+                status: 'pending',
+            });
+            if (error) throw error;
+            setInviteLink(`${window.location.origin}/invite/${token}`);
+        } catch (err) {
+            console.error('Error creating event invite:', err);
+            setInviteError('That invite could not be created. Please try again.');
+        } finally {
+            setInviteBusy(false);
+        }
+    };
+
+    const copyInviteLink = async () => {
+        if (!inviteLink) return;
+        try {
+            await navigator.clipboard.writeText(inviteLink);
+            setInviteCopied(true);
+            setTimeout(() => setInviteCopied(false), 2500);
+        } catch {
+            // Clipboard unavailable — the link stays visible to copy by hand.
+        }
+    };
 
     const handleDelete = async () => {
         if (!onDelete) return;
@@ -532,16 +583,20 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                                 className="flex items-center gap-3 py-2.5"
                                                 style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0', fontFamily: 'Inter, sans-serif' }}
                                             >
-                                                {person.avatarUrl ? (
-                                                    <img src={person.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" style={{ border: '2px solid #8BD7C7' }} />
-                                                ) : (
-                                                    <span className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-bold text-[15px] text-[#1E6B4E] bg-[#d8f5e5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
-                                                        {person.firstName.charAt(0) || 'M'}
-                                                    </span>
-                                                )}
+                                                <Link to={`/member/${person.id}`} className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1" aria-label={`View ${person.name}'s profile`}>
+                                                    {person.avatarUrl ? (
+                                                        <img src={person.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover" style={{ border: '2px solid #8BD7C7' }} />
+                                                    ) : (
+                                                        <span className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-[15px] text-[#1E6B4E] bg-[#d8f5e5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                            {person.firstName.charAt(0) || 'M'}
+                                                        </span>
+                                                    )}
+                                                </Link>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm font-semibold text-[#2F3E34] flex items-center gap-2 flex-wrap">
-                                                        {person.name}
+                                                        <Link to={`/member/${person.id}`} className="hover:underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded">
+                                                            {person.name}
+                                                        </Link>
                                                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${person.isSitter ? 'bg-[#d8f5e5] text-[#1E6B4E]' : 'bg-[#F8C3B3]/70 text-[#17573F]'}`}>
                                                             {person.isSitter ? 'Sitter' : 'Friend'}
                                                         </span>
@@ -578,6 +633,90 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                     })}
                                 </div>
                             )}
+
+                            {/* Invite someone who is not on Opeari yet —
+                                the invite is tied to this need, and the
+                                request waits for them once they are in. */}
+                            <div className="mt-4 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                {inviteLink ? (
+                                    <div>
+                                        <p className="text-sm font-semibold text-[#1E6B4E] m-0 mb-1" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                            Invite ready for {inviteName.trim()}
+                                        </p>
+                                        <p className="text-[13px] text-[#546E5C] m-0 mb-2 leading-relaxed">
+                                            Share this link with them. Once they join Opeari and are approved, this request will be waiting for them.
+                                        </p>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <code className="text-xs bg-[#f0faf4] border border-[#8bd7c7]/40 rounded-lg px-2.5 py-2 break-all flex-1 min-w-[200px]">{inviteLink}</code>
+                                            <button
+                                                type="button"
+                                                onClick={copyInviteLink}
+                                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors whitespace-nowrap"
+                                                style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                            >
+                                                {inviteCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                                {inviteCopied ? 'Copied' : 'Copy link'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : inviteOpen ? (
+                                    <div>
+                                        <p className="text-sm font-semibold text-[#1E6B4E] m-0 mb-2" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                            Invite someone new to this request
+                                        </p>
+                                        <div className="flex flex-col gap-2">
+                                            <input
+                                                type="text"
+                                                value={inviteName}
+                                                onChange={(e) => setInviteName(e.target.value)}
+                                                placeholder="Their name"
+                                                aria-label="Invitee name"
+                                                className="w-full rounded-xl border border-[#8bd7c7]/50 px-3.5 py-2.5 text-sm text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={inviteContact}
+                                                onChange={(e) => setInviteContact(e.target.value)}
+                                                placeholder="Phone number or email"
+                                                aria-label="Invitee phone number or email"
+                                                className="w-full rounded-xl border border-[#8bd7c7]/50 px-3.5 py-2.5 text-sm text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                            />
+                                        </div>
+                                        {inviteError && (
+                                            <p role="alert" className="text-[13px] m-0 mt-2" style={{ color: '#B3261E' }}>{inviteError}</p>
+                                        )}
+                                        <div className="flex items-center gap-2 mt-3">
+                                            <button
+                                                type="button"
+                                                disabled={inviteBusy}
+                                                onClick={createEventInvite}
+                                                className="px-4 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50"
+                                                style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                            >
+                                                {inviteBusy ? 'Creating…' : 'Create invite link'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setInviteOpen(false); setInviteError(null); }}
+                                                className="px-4 py-2 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-xs font-bold hover:bg-[#e8f5f0] transition-colors"
+                                                style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setInviteOpen(true)}
+                                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-dashed border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors"
+                                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                    >
+                                        <UserPlus className="w-4 h-4" />
+                                        Invite someone new
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>

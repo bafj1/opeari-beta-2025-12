@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatDateShort, memberLabel, sitStatusLabel } from '../../lib/sitHelpers';
 
@@ -15,6 +16,7 @@ interface PastSitsProps {
 export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps) {
     const [rows, setRows] = useState<any[] | null>(null);
     const [names, setNames] = useState<Record<string, string>>({});
+    const [hoods, setHoods] = useState<Record<string, string>>({});
     const [myId, setMyId] = useState<string | null>(null);
 
     useEffect(() => {
@@ -39,15 +41,27 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                 sits.flatMap(s => [s.family_member_id, s.caregiver_member_id])
                     .filter((id): id is string => !!id && id !== user.id)
             ));
-            if (otherIds.length > 0) {
+            // Neighborhoods keyed by the FAMILY on each booking (mine
+            // included) — where the care happened is part of the record
+            // and of any reference that comes from it.
+            const familyIds = Array.from(new Set(
+                sits.map(s => s.family_member_id).filter((id): id is string => !!id)
+            ));
+            const lookupIds = Array.from(new Set([...otherIds, ...familyIds]));
+            if (lookupIds.length > 0) {
                 const { data: members } = await supabase
                     .from('members')
-                    .select('id, first_name, last_name')
-                    .in('id', otherIds);
+                    .select('id, first_name, last_name, neighborhood')
+                    .in('id', lookupIds);
                 if (!active) return;
                 const map: Record<string, string> = {};
-                (members || []).forEach(m => { map[m.id] = memberLabel(m); });
+                const hoodMap: Record<string, string> = {};
+                (members || []).forEach(m => {
+                    map[m.id] = memberLabel(m);
+                    if (m.neighborhood) hoodMap[m.id] = m.neighborhood;
+                });
                 setNames(map);
+                setHoods(hoodMap);
             }
         })();
         return () => { active = false; };
@@ -96,6 +110,8 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                         const dayLater = endedAt ? Date.now() - new Date(endedAt).getTime() > 24 * 60 * 60 * 1000 : false;
                         const showTheirs = !!theirStars && (bothIn || dayLater);
                         const starRow = (n: number) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
+                        const hood = sit.family_member_id ? hoods[sit.family_member_id] : null;
+                        const isCompleted = sit.status === 'completed';
                         return (
                             <div
                                 key={sit.id}
@@ -104,15 +120,31 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     padding: '12px 0',
                                     borderTop: i === 0 ? 'none' : '1px solid #E8F5F0',
                                     fontFamily: 'Inter, sans-serif',
+                                    // History reads as history: muted and
+                                    // desaturated next to the strong coral
+                                    // accents on upcoming care.
+                                    filter: 'saturate(0.55)',
+                                    opacity: 0.88,
                                 }}
                             >
                                 <div>
-                                    <p style={{ fontSize: 14, color: '#2F3E34', margin: '0 0 2px' }}>
+                                    <p style={{ fontSize: 14, color: '#2F3E34', margin: '0 0 2px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                         <strong>{otherName}</strong>
-                                        {sit.children_names ? ` · ${sit.children_names}` : ''}
+                                        {sit.children_names ? <span>· {sit.children_names}</span> : null}
+                                        <span
+                                            style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                                                fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 50,
+                                                background: '#EEF3F0', color: '#546E5C',
+                                                fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {isCompleted && <Check style={{ width: 12, height: 12 }} />}
+                                            {isCompleted ? 'Completed' : sitStatusLabel(sit.status)}
+                                        </span>
                                     </p>
                                     <p style={{ fontSize: 13, color: '#546E5C', margin: 0 }}>
-                                        {formatDateShort(sit.sit_date)} · {sitStatusLabel(sit.status)}
+                                        {formatDateShort(sit.sit_date)}{hood ? ` · ${hood}` : ''}
                                     </p>
                                     {(myStars || showTheirs) && (
                                         <p style={{ fontSize: 12.5, color: '#546E5C', margin: '3px 0 0' }}>

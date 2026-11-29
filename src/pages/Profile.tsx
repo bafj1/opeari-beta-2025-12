@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
+import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
 
 // --- Shared Components ---
 
@@ -90,6 +90,9 @@ function SectionTitleWithEdit({ children, to, show }: { children: React.ReactNod
 }
 
 function CheckItem({ checked, label }: { checked: boolean, label: string }) {
+  // Profiles show only what is true: an unchecked preference renders
+  // nothing on any profile view.
+  if (!checked) return null;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 0' }}>
       <div style={{
@@ -130,6 +133,7 @@ export default function Profile() {
   const [connectionCount, setConnectionCount] = useState(0);
   const [endorsementCount, setEndorsementCount] = useState(0);
   const [hasKids, setHasKids] = useState(false);
+  const [profileKids, setProfileKids] = useState<{ id: string; first_name: string | null; name: string | null; birthday: string | null }[]>([]);
   const [isOwnProfile, setIsOwnProfile] = useState(true);
 
   useEffect(() => {
@@ -212,17 +216,17 @@ export default function Profile() {
         const profId = targetId ?? user.id;
         const { data: cp } = await supabase
           .from('caregiver_profiles')
-          .select('languages, hourly_rate')
+          .select('languages, hourly_rate, help_with')
           .eq('user_id', profId)
           .maybeSingle();
-        if (cp && ((cp.languages && cp.languages.length > 0) || cp.hourly_rate != null)) {
+        if (cp && ((cp.languages && cp.languages.length > 0) || cp.hourly_rate != null || (cp.help_with && cp.help_with.length > 0))) {
           setProfile((prev: any) => {
             if (!prev) return prev;
             const merged = [...(prev.languages || [])];
             for (const l of (cp.languages as string[] | null) || []) {
               if (!merged.some((x: string) => x.toLowerCase() === l.toLowerCase())) merged.push(l);
             }
-            return { ...prev, languages: merged, cgRate: cp.hourly_rate ?? prev.cgRate ?? null };
+            return { ...prev, languages: merged, cgRate: cp.hourly_rate ?? prev.cgRate ?? null, helpWith: cp.help_with || [] };
           });
         }
       } catch { /* additive only */ }
@@ -237,11 +241,16 @@ export default function Profile() {
           .eq('recipient_id', profId)
           .eq('is_visible', true);
         setEndorsementCount(count || 0);
+        // Children come from the kids table via the RLS-gated display
+        // view — never from members.kids_ages / children_age_groups,
+        // which are stale hand-entered fields. (The old probe queried
+        // kids.family_id, a column that does not exist, and silently
+        // returned nothing.)
         const { data: kidRows } = await supabase
-          .from('kids')
-          .select('id')
-          .eq('family_id', profId)
-          .limit(1);
+          .from('member_kids_display')
+          .select('id, first_name, name, birthday')
+          .eq('user_id', profId);
+        setProfileKids(kidRows || []);
         setHasKids(!!(kidRows && kidRows.length > 0));
       } catch { /* additive only */ }
 
@@ -298,11 +307,30 @@ export default function Profile() {
       : []),
     { done: endorsementCount > 0, label: "Get an endorsement", link: "/settings?tab=reviews" },
     ...(!isCaregiverOnly
-      ? [{ done: hasKids || profile.children_age_groups?.length > 0, label: "Add children info", link: "/settings?tab=children" }]
+      ? [{ done: hasKids, label: "Add children info", link: "/settings?tab=children" }]
       : []),
   ];
   const completed = fields.filter(f => f.done).length;
   const pct = Math.round((completed / fields.length) * 100);
+
+  // "Open to" — the kinds of care a caregiver says yes to, from their
+  // stated care kinds. Omitted entirely when nothing is stored.
+  const openToKinds = (() => {
+    if (!isCaregiverRole) return [] as string[];
+    const labels: Record<string, string> = {
+      babysitter: 'Babysitter', babysitting: 'Babysitter', date_night: 'Babysitter',
+      nanny: 'Nanny', full_time_nanny: 'Nanny', part_time_nanny: 'Nanny',
+      mothers_helper: "Mother's helper", mother_helper: "Mother's helper", mothershelper: "Mother's helper",
+      overnight: 'Overnight',
+    };
+    const out: string[] = [];
+    for (const raw of [...(p.care_types || []), ...(p.care_offer_options || [])]) {
+      const label = labels[String(raw).toLowerCase()];
+      if (label && !out.includes(label)) out.push(label);
+    }
+    if (p.available_overnight && !out.includes('Overnight')) out.push('Overnight');
+    return out;
+  })();
 
   // Helper to format role
   const getRoleLabel = (role: string) => {
@@ -511,7 +539,9 @@ export default function Profile() {
         )}
 
         {/* === SECTION 3: CARE NEEDS === */}
-        {(careNeeds.length > 0 || viewMode === 'own') && (
+        {/* A caregiver-only profile never shows a Care Needs section —
+            their Availability (Section 4) takes its place. */}
+        {p.role !== 'caregiver' && (careNeeds.length > 0 || viewMode === 'own') && (
           <Card style={{ marginBottom: '24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
@@ -613,6 +643,16 @@ export default function Profile() {
               )}
             </div>
           </div>
+          {openToKinds.length > 0 && (
+            <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '14px 0 0 0', fontFamily: 'Inter, sans-serif' }}>
+              <span style={{ color: '#546E5C', fontWeight: 600 }}>Open to: </span>{openToKinds.join(' · ')}
+            </p>
+          )}
+          {((p as any).helpWith?.length > 0) && (
+            <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '8px 0 0 0', fontFamily: 'Inter, sans-serif' }}>
+              <span style={{ color: '#546E5C', fontWeight: 600 }}>Happy to help with: </span>{(p as any).helpWith.join(' · ')}
+            </p>
+          )}
         </Card>
         )}
 
@@ -620,7 +660,7 @@ export default function Profile() {
         {/* === SECTION 5: GRID LAYOUT === */}
         {(() => {
           const hasLeftData =
-            (p.children_age_groups?.length > 0) ||
+            profileKids.length > 0 ||
             (p.languages?.length > 0) ||
             (p.support_offered?.length > 0);
 
@@ -774,13 +814,19 @@ export default function Profile() {
                   )
                 )}
 
-                {/* Card B: Children — the "add children info" prompt is
-                    for parents; a caregiver-only profile never sees it. */}
-                {(p.children_age_groups?.length > 0) ? (
+                {/* Card B: Children — real kids from the kids table
+                    (names + ages), never the members age-band fields.
+                    The "add children info" prompt is for parents; a
+                    caregiver-only profile never sees it. */}
+                {profileKids.length > 0 ? (
                   <Card>
                     <SectionTitleWithEdit to="/settings?tab=children" show={viewMode === 'own'}>Children</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {p.children_age_groups.map((a: string) => <Tag key={a} variant="pink">{a.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</Tag>)}
+                      {profileKids.map(kid => {
+                        const name = (kid.first_name || kid.name || '').trim() || 'Child';
+                        const age = ageLabelFromKid(kid);
+                        return <Tag key={kid.id} variant="pink">{age ? `${name} · ${age}` : name}</Tag>;
+                      })}
                     </div>
                   </Card>
                 ) : (
@@ -865,7 +911,7 @@ export default function Profile() {
                       <CheckItem checked={!!p.willing_to_travel} label="Open to travel for care (trips with a family)" />
                       <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                       {(p.role === 'caregiver' || p.role === 'both') && (
-                        <CheckItem checked={!!p.transportation_required} label="Has own transportation" />
+                        <CheckItem checked={!!p.has_transportation} label="Has a car and a driver's license" />
                       )}
                     </Card>
                   );

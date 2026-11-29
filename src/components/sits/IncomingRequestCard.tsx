@@ -298,7 +298,11 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                         {children && (
                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
                                 Care for <strong>{children}</strong>
-                                {rateText(incoming.need.hourly_rate) ? <span style={{ color: '#546E5C' }}> · {rateText(incoming.need.hourly_rate)}</span> : null}
+                            </p>
+                        )}
+                        {rateText(incoming.need.hourly_rate) && (
+                            <p style={{ fontSize: 14, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
+                                {rateText(incoming.need.hourly_rate)}
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>

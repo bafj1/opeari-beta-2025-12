@@ -129,6 +129,25 @@ export function useViewer() {
                 }
             }
 
+            // EVENT INVITES: a member who arrived through an
+            // invite-to-a-specific-need link (or whose email/phone an
+            // invite was addressed to) gets that request waiting in
+            // their requests. The claim runs server-side and is
+            // idempotent; at most once per browser session, and never
+            // allowed to block the viewer load.
+            try {
+                if (!sessionStorage.getItem('opeari_invite_claim_done')) {
+                    sessionStorage.setItem('opeari_invite_claim_done', '1');
+                    const pendingToken = localStorage.getItem('opeari_event_invite_token');
+                    const { data: claimedCount } = await supabase.rpc('claim_event_invites', { p_token: pendingToken });
+                    if (pendingToken && typeof claimedCount === 'number' && claimedCount > 0) {
+                        localStorage.removeItem('opeari_event_invite_token');
+                    }
+                }
+            } catch {
+                // Best effort only.
+            }
+
             let caregiverProfile = null;
 
             // 2. If role is caregiver, fetch caregiver profile

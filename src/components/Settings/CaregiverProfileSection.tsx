@@ -2,6 +2,13 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 
+const helpWithOptions = [
+    'Dishes',
+    "Kids' laundry",
+    'Tidying play areas',
+    'Meal prep',
+];
+
 const certificationOptions = [
     'CPR / First Aid',
     'Early Childhood Education',
@@ -28,6 +35,7 @@ export default function CaregiverProfileSection() {
     const [education, setEducation] = useState<string>('');
     const [canLift, setCanLift] = useState(false);
     const [comfortableStairs, setComfortableStairs] = useState(false);
+    const [helpWith, setHelpWith] = useState<string[]>([]);
 
     useEffect(() => {
         if (!userId) return;
@@ -48,6 +56,7 @@ export default function CaregiverProfileSection() {
                     setHourlyRate(data.hourly_rate?.toString() || '');
                     setCertifications(data.certifications || []);
                     setEducation(data.education || '');
+                    setHelpWith(data.help_with || []);
                 }
 
                 // Load physical capabilities from members table
@@ -77,6 +86,7 @@ export default function CaregiverProfileSection() {
             years_experience: yearsExperience ? parseInt(yearsExperience) : null,
             certifications,
             hourly_rate: hourlyRate ? parseFloat(hourlyRate) : null,
+            help_with: helpWith,
         };
 
         // Try to include education — column may not exist yet
@@ -125,6 +135,14 @@ export default function CaregiverProfileSection() {
         );
     };
 
+    const toggleHelpWith = (item: string) => {
+        setHelpWith(prev =>
+            prev.includes(item)
+                ? prev.filter(c => c !== item)
+                : [...prev, item]
+        );
+    };
+
     if (loading) {
         return (
             <div className="animate-pulse space-y-4 mt-8 pt-8 border-t border-[#8bd7c7]/30">
@@ -170,21 +188,95 @@ export default function CaregiverProfileSection() {
                 <p className="text-xs text-[#546E5C] mb-2">
                     This helps families understand your expectations. You can always negotiate.
                 </p>
-                <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm">$</span>
-                        <input
-                            type="number"
-                            value={hourlyRate}
-                            onChange={(e) => setHourlyRate(e.target.value)}
-                            placeholder="25"
-                            className="w-28 pl-8 pr-3 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
-                            aria-label="Hourly rate"
-                            min="0"
-                            max="200"
-                        />
+                <div className="relative w-full">
+                    <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm font-semibold pointer-events-none">$</span>
+                    <input
+                        type="number"
+                        value={hourlyRate}
+                        onChange={(e) => setHourlyRate(e.target.value)}
+                        placeholder="25"
+                        className="w-full pl-8 pr-12 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                        aria-label="Hourly rate"
+                        min="0"
+                        max="200"
+                    />
+                    <span aria-hidden="true" className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm pointer-events-none">/ hr</span>
+                </div>
+            </div>
+
+            {/* Physical Capabilities — directly under the rate: whether a
+                caregiver can handle a family's stairs, hills and lifting
+                is one of the first things a parent weighs. */}
+            <div className="mb-6">
+                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-3">
+                    Physical Capabilities
+                </label>
+                <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm font-medium text-[#1e6b4e]">Can lift 30+ lbs</p>
+                            <p className="text-xs text-[#546E5C]">Comfortable carrying toddlers, car seats, etc.</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setCanLift(!canLift)}
+                            className="relative w-11 h-6 rounded-full transition-colors"
+                            style={{ backgroundColor: canLift ? '#1e6b4e' : '#d1d5db' }}
+                            role="switch"
+                            aria-checked={canLift}
+                        >
+                            <div className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-all"
+                                style={{ left: canLift ? '22px' : '2px' }} />
+                        </button>
                     </div>
-                    <span className="text-sm text-[#546E5C]">/ hr</span>
+
+                    <div className="border-t border-[#8bd7c7]/10" />
+
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm font-medium text-[#1e6b4e]">Comfortable with hills and stairs</p>
+                            <p className="text-xs text-[#546E5C]">Can navigate stairs, hills, multi-level homes</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setComfortableStairs(!comfortableStairs)}
+                            className="relative w-11 h-6 rounded-full transition-colors"
+                            style={{ backgroundColor: comfortableStairs ? '#1e6b4e' : '#d1d5db' }}
+                            role="switch"
+                            aria-checked={comfortableStairs}
+                        >
+                            <div className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-all"
+                                style={{ left: comfortableStairs ? '22px' : '2px' }} />
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {/* Happy to help with — small household help a caregiver is
+                glad to fold into a care session. */}
+            <div className="mb-6">
+                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                    Happy to Help With
+                </label>
+                <p className="text-xs text-[#546E5C] mb-3">
+                    Little extras you are glad to do during care. Families see these on your profile.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    {helpWithOptions.map(item => (
+                        <button
+                            key={item}
+                            type="button"
+                            onClick={() => toggleHelpWith(item)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${helpWith.includes(item)
+                                ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                }`}
+                            aria-pressed={helpWith.includes(item)}
+                            aria-label={`Happy to help with: ${item}`}
+                        >
+                            {item}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -231,52 +323,6 @@ export default function CaregiverProfileSection() {
                     className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
                     aria-label="Education background"
                 />
-            </div>
-
-            {/* Physical Capabilities */}
-            <div className="mb-6">
-                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-3">
-                    Physical Capabilities
-                </label>
-                <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-[#1e6b4e]">Can lift 30+ lbs</p>
-                            <p className="text-xs text-[#546E5C]">Comfortable carrying toddlers, car seats, etc.</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setCanLift(!canLift)}
-                            className="relative w-11 h-6 rounded-full transition-colors"
-                            style={{ backgroundColor: canLift ? '#1e6b4e' : '#d1d5db' }}
-                            role="switch"
-                            aria-checked={canLift}
-                        >
-                            <div className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-all"
-                                style={{ left: canLift ? '22px' : '2px' }} />
-                        </button>
-                    </div>
-
-                    <div className="border-t border-[#8bd7c7]/10" />
-
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-[#1e6b4e]">Comfortable with hills and stairs</p>
-                            <p className="text-xs text-[#546E5C]">Can navigate stairs, hills, multi-level homes</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setComfortableStairs(!comfortableStairs)}
-                            className="relative w-11 h-6 rounded-full transition-colors"
-                            style={{ backgroundColor: comfortableStairs ? '#1e6b4e' : '#d1d5db' }}
-                            role="switch"
-                            aria-checked={comfortableStairs}
-                        >
-                            <div className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-all"
-                                style={{ left: comfortableStairs ? '22px' : '2px' }} />
-                        </button>
-                    </div>
-                </div>
             </div>
 
             {/* Save Button */}

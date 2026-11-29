@@ -39,29 +39,37 @@ interface Notification {
 }
 
 // ============================================
-// NOTIFICATION ICON HELPER
+// NOTIFICATION CHIP HELPER
+// Each type gets its own color chip so the list reads at a glance:
+// care requests are coral, endorsements mint, messages green, and
+// care confirmed / summary notices deep green.
 // ============================================
-const getNotificationIcon = (type: string) => {
+const getNotificationChip = (type: string) => {
+    const chip = (bg: string, icon: React.ReactNode) => (
+        <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: bg }}>
+            {icon}
+        </div>
+    );
     switch (type) {
-        case 'like':
-            return <Heart className="w-5 h-5 text-[#E07A5F]" />;
-        case 'comment':
-        case 'reply':
-            return <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />;
-        case 'mention':
-            return <AtSign className="w-5 h-5 text-[#8bd7c7]" />;
-        case 'connection_request':
-        case 'connection_accepted':
-            return <Users className="w-5 h-5 text-[#1E6B4E]" />;
         case 'care_need':
         case 'match':
-            return <Calendar className="w-5 h-5 text-[#E07A5F]" />;
+            return chip('#F8C3B3', <Calendar className="w-5 h-5 text-[#9C4A1F]" />);
+        case 'mention':
+            return chip('#8BD7C7', <AtSign className="w-5 h-5 text-[#17573F]" />);
         case 'message':
-            return <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />;
+            return chip('#1E6B4E', <MessageCircle className="w-5 h-5 text-white" />);
         case 'village_update':
-            return <Bell className="w-5 h-5 text-[#E07A5F]" />;
+            return chip('#17573F', <CheckCheck className="w-5 h-5 text-white" />);
+        case 'connection_request':
+        case 'connection_accepted':
+            return chip('#8BD7C7', <Users className="w-5 h-5 text-[#17573F]" />);
+        case 'like':
+            return chip('#F8C3B3', <Heart className="w-5 h-5 text-[#9C4A1F]" />);
+        case 'comment':
+        case 'reply':
+            return chip('#1E6B4E', <MessageCircle className="w-5 h-5 text-white" />);
         default:
-            return <Bell className="w-5 h-5 text-[#546E5C]" />;
+            return chip('#EEF3F0', <Bell className="w-5 h-5 text-[#546E5C]" />);
     }
 };
 
@@ -337,7 +345,7 @@ export default function NotificationsPage() {
                         )}
                     </div>
                 ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                         {notifications.map(notification => (
                             <div
                                 key={notification.id}
@@ -348,29 +356,11 @@ export default function NotificationsPage() {
                             >
                                 <button
                                     onClick={() => handleNotificationClick(notification)}
-                                    className="w-full p-4 text-left flex gap-3 hover:bg-gray-50/50 rounded-xl transition-colors"
+                                    className="w-full px-3.5 py-3 text-left flex gap-3 hover:bg-gray-50/50 rounded-xl transition-colors"
                                 >
-                                    {/* Icon or Avatar */}
+                                    {/* Per-type color chip */}
                                     <div className="flex-shrink-0">
-                                        {notification.from_user ? (
-                                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#8bd7c7]/40 to-[#1E6B4E]/20 flex items-center justify-center overflow-hidden">
-                                                {notification.from_user.avatar_url ? (
-                                                    <img
-                                                        src={notification.from_user.avatar_url}
-                                                        alt=""
-                                                        className="w-full h-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <span className="text-[#1E6B4E] font-semibold">
-                                                        {notification.from_user.first_name?.[0] || '?'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                                                {getNotificationIcon(notification.type)}
-                                            </div>
-                                        )}
+                                        {getNotificationChip(notification.type)}
                                     </div>
 
                                     {/* Content */}
@@ -397,7 +387,7 @@ export default function NotificationsPage() {
                                 </button>
 
                                 {/* Actions */}
-                                <div className="px-4 pb-3 flex gap-2 justify-end border-t border-gray-50 pt-2">
+                                <div className="px-3.5 pb-2 flex gap-2 justify-end border-t border-gray-50 pt-1.5">
                                     {!notification.read && (
                                         <button
                                             onClick={(e) => {

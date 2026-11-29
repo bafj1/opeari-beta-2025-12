@@ -1385,7 +1385,7 @@ export default function MemberProfile() {
               {member.role !== 'caregiver' && (
                 <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
                   <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Children</h3>
-                  {(member.num_kids > 0 || member.kids.length > 0) ? (
+                  {member.kids.length > 0 ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                       {member.kids.map((kid: any, kidIdx: number) => {
                         // The child's real first name — this section only
@@ -1427,11 +1427,6 @@ export default function MemberProfile() {
                           </div>
                         );
                       })}
-                      {member.kids.length === 0 && member.num_kids > 0 && (
-                        <span style={{ fontSize: 13, color: COLORS.textMuted }}>
-                          {member.num_kids} {member.num_kids === 1 ? 'child' : 'children'}
-                        </span>
-                      )}
                     </div>
                   ) : (
                     <p style={{ fontSize: 13, color: COLORS.textMuted, fontStyle: 'italic' }}>No children listed yet</p>
