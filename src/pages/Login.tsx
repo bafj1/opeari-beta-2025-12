@@ -5,6 +5,11 @@ import { useAuth } from '../context/AuthContext'
 import { Eye, EyeOff } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 
+// Shown after a sign-in link is requested. Calm and honest: the email
+// is sent, and while Supabase's emailed-link defect is unrepaired the
+// copy points at password sign-in instead of promising the link works.
+const MAGIC_LINK_NOTICE = "Your sign-in email is on its way — check your inbox, and your spam or promotions folder. If the link doesn't sign you in, use your password below."
+
 export default function Login() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -13,6 +18,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
   // Redirect if already logged in (inside effect to prevent render loop)
@@ -25,6 +31,7 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
 
     try {
@@ -80,11 +87,13 @@ export default function Login() {
 
   const handleMagicLink = async () => {
     if (!email) {
+      setNotice('')
       setError('Please enter your email address')
       return
     }
 
     setError('')
+    setNotice('')
     setLoading(true)
 
     try {
@@ -97,24 +106,18 @@ export default function Login() {
 
       if (error) throw error
 
-      // Show success message (reusing error state for simplicity or adding new state)
-      // Ideally reuse a message state, but here I'll use alert or a specific UI if I can't add state easily.
-      // Re-using error display styling but green? Or just setError with a prefix.
-      // Let's add a message state. I cannot easily add state without replacing the whole top block.
-      // I will use `setError` with a "Check your email!" message for now, or assume the user follows the instruction.
-      // Actually, better to add `message` state.
-
-      alert('Check your email for the magic link!')
+      setNotice(MAGIC_LINK_NOTICE)
 
     } catch (err: any) {
       console.error('Magic Link error:', err)
       const msg = (err?.message || '') as string
       // Known Supabase fault (diagnosed 2026-11-28): the mail service
       // can report "Error sending magic link email" while the email
-      // was actually delivered. Never show that raw server text — it
-      // reads as a flat failure when the link is sitting in the inbox.
+      // was actually delivered. That outcome is a send, not a failure,
+      // so it lands on the same calm notice as a clean send — never
+      // the raw server text, and never styled as an error.
       if (/sending magic link/i.test(msg) || err?.status === 500) {
-        setError('That email is usually on its way anyway — check your inbox, and your spam or promotions folder. The link in it is good for an hour. You can also sign in with your password above.')
+        setNotice(MAGIC_LINK_NOTICE)
       } else {
         setError(msg || 'Failed to send magic link')
       }
@@ -219,6 +222,15 @@ export default function Login() {
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl mb-6 text-sm">
                 {error}
+              </div>
+            )}
+
+            {/* Sign-in link notice — a send outcome, styled calm like
+                the ForgotPassword "Check your email" success box,
+                never as an error */}
+            {notice && (
+              <div className="bg-green-50 border border-green-200 text-[#1E6B4E] px-4 py-3 rounded-xl mb-6 text-sm">
+                {notice}
               </div>
             )}
 
