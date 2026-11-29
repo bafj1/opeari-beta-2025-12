@@ -108,7 +108,8 @@ export const handler = async (event) => {
         // 7. Send Email (Resend)
         try {
             const { data: emailData, error: emailError } = await resend.emails.send({
-                from: 'Opeari <breada@opeari.com>',
+                from: 'Opeari Support <support@opeari.com>',
+                replyTo: 'breada@opeari.com',
                 to: [email],
                 subject: '[Approved] Action Required: Complete your Opeari Profile',
                 html: `
