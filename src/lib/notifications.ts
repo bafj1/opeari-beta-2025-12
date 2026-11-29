@@ -103,7 +103,7 @@ export async function sendCareEventEmail(args: {
     try {
         // Build #27: the function requires a valid user JWT.
         const { data: { session } } = await supabase.auth.getSession();
-        await fetch('/.netlify/functions/send-notification-email', {
+        const res = await fetch('/.netlify/functions/send-notification-email', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -120,6 +120,12 @@ export async function sendCareEventEmail(args: {
                 householdName: args.householdName || undefined,
             }),
         });
+        // Build #38: a rejected send (401/404/500) used to pass
+        // silently — the request emails that never landed left no
+        // trace anywhere. Surface it in the console at least.
+        if (!res.ok) {
+            console.error(`Care event email was not accepted (status ${res.status}, kind ${args.kind}).`);
+        }
     } catch (err) {
         console.error('Care event email failed (non-blocking):', err);
     }
