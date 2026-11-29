@@ -57,8 +57,8 @@ export default function Login() {
       } else {
         console.log('Redirecting: Complete -> checking role')
         if (intent === 'caregiver') {
-          console.log('Redirecting: Caregiver -> /matches')
-          navigate('/matches')
+          console.log('Redirecting: Caregiver -> /village')
+          navigate('/village')
         } else {
           console.log('Redirecting: Family/Other -> /village')
           navigate('/village')
@@ -118,18 +118,18 @@ export default function Login() {
     <div className="min-h-screen bg-[#fffaf5] flex">
       <Helmet>
         <title>Opeari - Login</title>
-        <meta name="description" content="Welcome back to your village. Log in to manage your care schedule and connect with families." />
+        <meta name="description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Login" />
-        <meta property="og:description" content="Welcome back to your village. Log in to manage your care schedule and connect with families." />
+        <meta property="og:description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
         <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
         <meta property="og:url" content="https://opeari.com/login" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Login" />
-        <meta name="twitter:description" content="Welcome back to your village. Log in to manage your care schedule and connect with families." />
+        <meta name="twitter:description" content="Sign in to Opeari to coordinate sits with sitters you already know and trust." />
         <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
       </Helmet>
       {/* Left Panel - Branding */}
@@ -154,24 +154,24 @@ export default function Login() {
             className="text-3xl font-bold mb-4"
             style={{ color: '#F9E3D2', opacity: 1 }}
           >
-            Welcome back to your village
+            Welcome back
           </h2>
           <p className="relative z-20 text-white text-opacity-90 text-lg mb-10">
-            Connect with trusted families nearby and build your childcare community.
+            Coordinate sits with the sitters and families you already trust.
           </p>
 
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Find nanny share partners</span>
+              <span className="text-white/90">Confirm sits in a few taps</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Match with similar schedules</span>
+              <span className="text-white/90">Follow the day with updates and photos</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Trusted local connections</span>
+              <span className="text-white/90">A summary after every sit</span>
             </div>
           </div>
         </div>
@@ -188,7 +188,7 @@ export default function Login() {
       <div className="flex-1 flex flex-col items-center justify-center relative bg-[#fffaf5]">
         {/* Simplified Nav inside Right Panel */}
         <nav className="absolute top-0 right-0 w-full flex justify-end items-center gap-8 p-6 pr-8 overflow-visible z-10">
-          <Link to="/about" className="text-sm text-[#1e6b4e] hover:underline">About</Link>
+          <Link to="/why-opeari" className="text-sm text-[#1e6b4e] hover:underline">Why Opeari</Link>
           <Link to="/faq" className="text-sm text-[#1e6b4e] hover:underline">FAQ</Link>
           <Link
             to="/waitlist"
@@ -300,7 +300,7 @@ export default function Login() {
                   disabled={loading}
                   className="w-full h-12 bg-[#1E6B4E] text-white font-semibold rounded-xl hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_6px_-1px_rgba(30,107,78,0.2)]"
                 >
-                  {loading ? 'Signing in...' : 'Enter Your Village'}
+                  {loading ? 'Signing in...' : 'Sign in'}
                 </button>
 
                 <div className="relative flex py-2 items-center">

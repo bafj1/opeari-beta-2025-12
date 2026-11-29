@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Bell, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import SettingsCard from './SettingsCard';
 
 interface NotificationsPanelProps {
@@ -90,11 +90,7 @@ export default function NotificationsPanel({ formData, setFormData, saving, onSa
         setFormData({ ...formData, notification_prefs: prefs });
     }, [prefs]);
 
-    // Generic toggle handlers
-    const updateInApp = (key: string, value: boolean) => {
-        setPrefs((prev: any) => ({ ...prev, in_app: { ...prev.in_app, [key]: value } }));
-    };
-
+    // Generic toggle handler (in-app toggles are hidden until they are wired — see build record)
     const updateEmail = (key: string, value: boolean) => {
         setPrefs((prev: any) => ({ ...prev, email: { ...prev.email, [key]: value } }));
     };
@@ -102,56 +98,14 @@ export default function NotificationsPanel({ formData, setFormData, saving, onSa
     return (
         <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="space-y-6 pb-8 max-w-3xl">
 
-            {/* === IN-APP NOTIFICATIONS === */}
-            <SettingsCard title="Notifications" description="Control what appears in your notification feed" icon={Bell}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <Toggle
-                        label="New Connections"
-                        description="When someone sends you a connection request or accepts yours"
-                        checked={prefs.in_app?.new_connections ?? true}
-                        onChange={(val) => updateInApp('new_connections', val)}
-                    />
-                    <Toggle
-                        label="Messages"
-                        description="New messages from your village connections"
-                        checked={prefs.in_app?.messages ?? true}
-                        onChange={(val) => updateInApp('messages', val)}
-                    />
-                    <Toggle
-                        label="Village Updates"
-                        description="When new families or caregivers join your neighborhood"
-                        checked={prefs.in_app?.village_updates ?? true}
-                        onChange={(val) => updateInApp('village_updates', val)}
-                    />
-                </div>
-            </SettingsCard>
-
             {/* === EMAIL PREFERENCES === */}
             <SettingsCard title="Email Preferences" description="Choose what emails you receive from Opeari" icon={Mail}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <Toggle
-                        label="Weekly Summary"
-                        description="Your week in review, delivered every Monday morning"
-                        checked={prefs.email?.weekly_summary ?? true}
-                        onChange={(val) => updateEmail('weekly_summary', val)}
-                    />
                     <Toggle
                         label="Connection & Message Alerts"
                         description="Get emailed when you receive a new connection request or message"
                         checked={prefs.email?.connection_alerts ?? true}
                         onChange={(val) => updateEmail('connection_alerts', val)}
-                    />
-                    <Toggle
-                        label="Newsletter & Tips"
-                        description="Parenting tips, community stories, and inspiration"
-                        checked={prefs.email?.newsletter ?? false}
-                        onChange={(val) => updateEmail('newsletter', val)}
-                    />
-                    <Toggle
-                        label="Product Updates"
-                        description="New features and improvements to Opeari"
-                        checked={prefs.email?.product_updates ?? true}
-                        onChange={(val) => updateEmail('product_updates', val)}
                     />
                 </div>
 

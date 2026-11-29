@@ -16,6 +16,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  // Account deletion gate: when a signed-in member has a deletion scheduled
+  // (members.deletion_requested_at set), the app is replaced by a notice
+  // with a one-tap cancel until they cancel or sign out.
+  const [deletionPurgeAfter, setDeletionPurgeAfter] = useState<string | null>(null)
+  const [cancellingDeletion, setCancellingDeletion] = useState(false)
+
+  const checkDeletion = async (userId: string) => {
+    try {
+      const { data } = await supabase
+        .from('members')
+        .select('deletion_requested_at, purge_after')
+        .eq('id', userId)
+        .maybeSingle()
+      setDeletionPurgeAfter(data?.deletion_requested_at ? (data.purge_after ?? '') : null)
+    } catch {
+      // Fail open: a failed check must never lock a member out of the app.
+      setDeletionPurgeAfter(null)
+    }
+  }
+
+  const cancelDeletion = async () => {
+    if (!user) return
+    setCancellingDeletion(true)
+    try {
+      const { error } = await supabase
+        .from('members')
+        .update({ deletion_requested_at: null, purge_after: null })
+        .eq('id', user.id)
+      if (!error) setDeletionPurgeAfter(null)
+    } finally {
+      setCancellingDeletion(false)
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -52,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             ensureMemberRow().catch(err =>
               console.error('Background member row check failed:', err)
             );
+            checkDeletion(session.user.id);
           }
         }
       } catch (err) {
@@ -77,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (event === 'SIGNED_OUT') {
           setSession(null);
           setUser(null);
+          setDeletionPurgeAfter(null);
         } else {
           setSession(session);
           setUser(session?.user ?? null);
@@ -85,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             ensureMemberRow().catch(err =>
               console.error('Background member row check failed:', err)
             );
+            checkDeletion(session.user.id);
           }
         }
         setLoading(false);
@@ -111,6 +147,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Sign out exception:', err)
     }
+  }
+
+  if (user && deletionPurgeAfter !== null) {
+    const purgeDate = deletionPurgeAfter
+      ? new Date(deletionPurgeAfter).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+      : 'the scheduled date'
+    return (
+      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+        <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
+          <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
+            <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
+              Your account is scheduled for deletion
+            </h1>
+            <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
+              You asked us to delete your Opeari account. It will be permanently deleted on <strong>{purgeDate}</strong> — your profile, your children&apos;s profiles, the messages you sent, and the photos you uploaded.
+            </p>
+            <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
+              Changed your mind? Cancel the deletion and carry on — nothing has been removed yet.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                onClick={cancelDeletion}
+                disabled={cancellingDeletion}
+                style={{ background: '#1E6B4E', color: '#fff', border: 'none', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: cancellingDeletion ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
+              >
+                {cancellingDeletion ? 'Cancelling...' : 'Cancel deletion'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { void signOut() }}
+                style={{ background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </AuthContext.Provider>
+    )
   }
 
   return (

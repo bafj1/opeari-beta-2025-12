@@ -8,16 +8,16 @@ import { HelmetProvider } from 'react-helmet-async'
 
 console.log('Main.tsx executing...');
 
-// EMERGENCY STABILITY: Unregister any existing service workers to clear stale caches
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then(registrations => {
-    for (const registration of registrations) {
-      console.log('Unregistering SW:', registration);
-      registration.unregister();
-    }
-    // Optional: clear caches if needed, but SW unregister is usually enough to stop the "trap"
-    // caches.keys().then(names => { ... }) 
-  }).catch(err => console.error('SW Cleanup Error:', err));
+// PWA: register the service worker in production builds only.
+// public/sw.js is network-first for documents, so a fresh deploy always
+// wins over the cache; the worker exists for installability and offline
+// fallback. (This replaces the old emergency unregister block — there is
+// no legacy worker in the wild to clear, and unregistering on every load
+// would defeat this registration.)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(err => console.error('SW registration failed:', err));
+  });
 }
 
 createRoot(document.getElementById('root')!).render(

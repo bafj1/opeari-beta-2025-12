@@ -6,23 +6,23 @@ const WhyOpeari = () => {
     return (
         <>
             <Helmet>
-                <title>Why Opeari | Build Your Childcare Village Locally</title>
+                <title>Why Opeari | Childcare with people you already trust</title>
                 <meta
                     name="description"
-                    content="Opeari helps parents build trusted, local childcare networks — from nanny shares to backup care — without agencies or strangers."
+                    content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace."
                 />
 
                 {/* Open Graph / Social */}
                 <meta property="og:type" content="website" />
                 <meta property="og:url" content="https://opeari.com/why-opeari" />
-                <meta property="og:title" content="Why Opeari | Build Your Childcare Village Locally" />
-                <meta property="og:description" content="Opeari helps parents build trusted, local childcare networks — from nanny shares to backup care — without agencies or strangers." />
+                <meta property="og:title" content="Why Opeari | Childcare with people you already trust" />
+                <meta property="og:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta property="og:image" content="https://opeari.com/opeari-parents-happy.png" />
 
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:url" content="https://opeari.com/why-opeari" />
-                <meta name="twitter:title" content="Why Opeari | Build Your Childcare Village Locally" />
-                <meta name="twitter:description" content="Opeari helps parents build trusted, local childcare networks — from nanny shares to backup care — without agencies or strangers." />
+                <meta name="twitter:title" content="Why Opeari | Childcare with people you already trust" />
+                <meta name="twitter:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta name="twitter:image" content="https://opeari.com/opeari-parents-happy.png" />
             </Helmet>
 
@@ -30,11 +30,10 @@ const WhyOpeari = () => {
             <section className="bg-[#fffaf5] px-6 py-16 md:py-24 text-center">
                 <div className="max-w-4xl mx-auto">
                     <h1 className="text-4xl md:text-6xl font-bold text-[#1e6b4e] mb-6 leading-tight">
-                        It takes a village. <br className="hidden md:block" />
-                        Let’s help you build yours.
+                        Childcare works better with people you trust.
                     </h1>
                     <p className="text-xl md:text-2xl text-[#4A6163] max-w-2xl mx-auto leading-relaxed mb-10">
-                        Childcare, reimagined for modern parents — flexible, shared, and built with people you trust.
+                        Opeari helps you coordinate sits with the sitters already in your life — clearly, calmly, and all in one place.
                     </p>
 
                     {/* Illustration: Hero */}
@@ -56,14 +55,14 @@ const WhyOpeari = () => {
                 <div className="max-w-3xl mx-auto text-center">
                     <h2 className="text-2xl md:text-3xl font-bold text-[#1e6b4e] mb-2">Why Opeari</h2>
                     <p className="text-xl text-[#1e6b4e]/80 font-medium mb-10 max-w-2xl mx-auto">
-                        Flexible, shared childcare — built locally, with people you trust.
+                        Calm, organized childcare — built locally, with people you trust.
                     </p>
 
                     <div className="flex flex-wrap justify-center gap-6 text-left">
                         {[
                             { title: 'Flexible care', desc: 'Schedules change. Creates setups that adapt without starting over.', icon: <Zap className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'Easier connections', desc: 'Organize local connections in one place with context and clarity.', icon: <Users className="w-6 h-6 text-[#1e6b4e]" /> },
-                            { title: 'Shared childcare', desc: 'Coordinate nannies, schedules, and care across families.', icon: <Heart className="w-6 h-6 text-[#1e6b4e]" /> },
+                            { title: 'Every sit, organized', desc: 'Coordinate sits, schedules, and care details with your sitter.', icon: <Heart className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'Parent-led', desc: 'Simple tools to coordinate care with people you already trust.', icon: <Smile className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'By parents, for parents', desc: 'Supporting how families help each other, making it easier to do well.', icon: <Shield className="w-6 h-6 text-[#1e6b4e]" /> }
                         ].map((item, i) => (
@@ -99,7 +98,7 @@ const WhyOpeari = () => {
                     <div className="flex justify-center mb-10">
                         <img
                             src="/opeari-waving.png"
-                            alt="Welcoming new friends to the village"
+                            alt="Welcoming new friends"
                             className="w-full max-w-sm rounded-2xl opacity-90"
                             onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = 'none';
@@ -110,7 +109,7 @@ const WhyOpeari = () => {
                         {[
                             { title: 'Flexibility is Freedom', desc: 'Life shifts. Care should too. We help families co-create care that adapts—not the other way around.' },
                             { title: 'Trust is Everything', desc: 'Care works best when it starts with people you know, or people your people know.' },
-                            { title: 'Shared Care, Made Simple', desc: 'Nanny shares, backup swaps, carpools. Lower cost, higher connection, more support.' },
+                            { title: 'The Sit, Made Simple', desc: 'One packet before, updates during, a summary after. Less coordinating, more support.' },
                             { title: 'Parents Know Best', desc: "We're not here to tell you how to parent—just to help you find the people who make parenting easier." }
                         ].map((item) => (
                             <div key={item.title} className="bg-white p-6 rounded-2xl shadow-sm border border-[#1e6b4e]/5 hover:-translate-y-0.5 hover:shadow-lg hover:border-[#8bd7c7] transition-all duration-300">
@@ -138,14 +137,14 @@ const WhyOpeari = () => {
                             </li>
                             <li className="flex items-center gap-3">
                                 <Users className="w-5 h-5 text-[#1e6b4e]" />
-                                <span>Shared care made sustainable.</span>
+                                <span>A summary after every sit.</span>
                             </li>
                         </ul>
                     </div>
                     <div className="flex justify-center">
                         <img
                             src="/modern-village-text.jpg"
-                            alt="The Modern Village concept"
+                            alt="Opeari families and sitters"
                             className="w-full max-w-sm rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-300"
                             onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = 'none';
@@ -214,7 +213,7 @@ const WhyOpeari = () => {
                         Trust starts with context — not just profiles.
                     </p>
                     <p className="text-lg opacity-90 mb-6 leading-relaxed">
-                        We begin with family-led connections and referrals, and we’re building toward expanded verification tools as Opeari grows.
+                        We begin with family-led connections and referrals. Opeari does not run background checks or identity verification — if that ever changes, we will say exactly what a check covers before anyone relies on it.
                     </p>
                     <p className="text-lg opacity-90 mb-8 leading-relaxed">
                         We’re always clear about what’s available today and what’s coming next — so families are never guessing.
@@ -256,10 +255,10 @@ const WhyOpeari = () => {
             <section className="px-6 py-20 bg-white border-t border-gray-100">
                 <div className="max-w-3xl mx-auto text-center">
                     <h2 className="text-3xl md:text-4xl font-bold text-[#1e6b4e] mb-4">
-                        Ready to build your village?
+                        Ready for a calmer sit?
                     </h2>
                     <p className="text-lg text-[#4A6163] mb-10">
-                        We’re opening intentionally, one community at a time.
+                        We’re starting small — personally connecting early families and sitters, one community at a time.
                     </p>
                     <Link
                         to="/waitlist"

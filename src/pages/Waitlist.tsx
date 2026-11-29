@@ -713,11 +713,18 @@ export default function Waitlist() {
                 </p>
               </div>
 
+              <p className="text-center mt-5 mb-3 text-[0.8rem] text-[#527a6a]">
+                By joining, you agree to our{' '}
+                <a href="/terms" className="font-bold text-[#1e6b4e] underline">Terms</a>
+                {' '}and{' '}
+                <a href="/privacy" className="font-bold text-[#1e6b4e] underline">Privacy Policy</a>.
+              </p>
+
               <button
                 type="button"
                 onClick={handleSubmit}
                 disabled={loading}
-                className="w-full py-4 bg-[#1e6b4e] text-white rounded-full font-bold text-lg mt-5 transition-all shadow-[0_4px_12px_rgba(30,107,78,0.2)] hover:bg-[#154a36] hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(30,107,78,0.3)] disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none relative"
+                className="w-full py-4 bg-[#1e6b4e] text-white rounded-full font-bold text-lg transition-all shadow-[0_4px_12px_rgba(30,107,78,0.2)] hover:bg-[#154a36] hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(30,107,78,0.3)] disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none relative"
               >
                 {loading ? (
                   <span className="inline-block w-5 h-5 border-[3px] border-white/30 border-t-white rounded-full animate-spin" />

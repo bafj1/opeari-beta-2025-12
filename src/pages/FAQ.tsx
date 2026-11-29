@@ -9,7 +9,7 @@ const faqCategories = [
         questions: [
             {
                 q: "What is Opeari?",
-                a: "Opeari is a private network that helps you build a support system with people you already know. Instead of searching strangers’ profiles, you use Opeari to organize care with friends, neighbors, and trusted connections. It’s a tool for formalizing your village, not a job board."
+                a: "Opeari is a private network that helps you build a support system with people you already know. Instead of searching strangers’ profiles, you use Opeari to organize care with friends, neighbors, and trusted connections. It’s a tool for coordinating sits with your village — the people you already know and trust — not a job board."
             },
             {
                 q: "Is Opeari a marketplace or an agency?",
@@ -30,11 +30,11 @@ const faqCategories = [
             },
             {
                 q: "Are background checks required?",
-                a: "Background checks are optional but encouraged. During beta, we're prioritizing families and caregivers referred by existing members. We're building tools to let you request and view verified background checks directly in the platform."
+                a: "Opeari does not perform background checks. Members join through an invitation or a referral from someone who knows them, and families and caregivers here coordinate with people from their own trusted circles. If you would like a background check on someone you connect with, you can arrange one yourself."
             },
             {
                 q: "What safety tools exist today vs what’s coming later?",
-                a: "Today, safety relies on the transparency of your network—seeing who vouched for whom. We are actively building formal verification features, including identity checks and certification badges. We will always clearly label which profiles have completed these additional verification steps so you never have to guess."
+                a: "Today, safety on Opeari is the transparency of your network—seeing who knows whom, and how. Opeari does not run background checks or identity verification, and no profile badge means a check has been completed. If that ever changes, we will say exactly what a check covers before anyone relies on it."
             }
         ]
     },
@@ -43,15 +43,15 @@ const faqCategories = [
         questions: [
             {
                 q: "Do I need a nanny share to use Opeari?",
-                a: "No. While Opeari simplifies nanny shares, many families use it for solo care, occasional babysitting, or simply swapping help with neighbors. You can use the platform to manage whatever shape your support system takes."
+                a: "No — and there is no nanny-share feature on Opeari today. Families use Opeari to coordinate sits with a sitter they already know: a date night, a work trip, a regular afternoon. One sitter, your kids, a clear plan."
             },
             {
                 q: "What if I don't know anyone yet?",
-                a: "Opeari is designed to help you discover the hidden connections around you. By inviting even one or two friends, you unlock their networks and see who they trust. We are also rolling out community features to help you meet local, likeminded families in your neighborhood or school."
+                a: "Opeari starts with the people already in your life — the sitter you love, the friend who can vouch for theirs. Early on, our founder personally helps connect families and sitters. And inviting even one person you trust is enough to start your circle."
             },
             {
-                q: "How do care swaps or shared care work?",
-                a: "Our platform handles the awkward logistics so you don't have to. You can set up care swaps (trading hours with a friend) or shared care arrangements (splitting a nanny’s time) with clear schedules and agreements. We provide the structure to keep these arrangements fair and sustainable for everyone."
+                q: "How does a sit work on Opeari?",
+                a: "You send a childcare request to a sitter in your circle with the date, the times, and the kids. When they confirm, the details live in one packet — allergies, routines, and house notes included. During the sit you get updates and photos, and a summary when it is over."
             },
             {
                 q: "Can caregivers join Opeari?",
@@ -77,7 +77,7 @@ const faqCategories = [
         questions: [
             {
                 q: "Is Opeari free? What does it cost?",
-                a: "Opeari is currently free for early access members during our beta period. As we add premium features like automated payroll and advanced verifications, we will introduce membership tiers. We are committed to keeping the core networking tools accessible to families and caregivers."
+                a: "Opeari is currently free for early access members during our beta period. If we introduce paid plans later, we will explain exactly what they include before anything changes for you. The core tools for coordinating care with your own circle will stay accessible to families and caregivers."
             }
         ]
     }
@@ -123,12 +123,12 @@ const FAQ = () => {
                 <title>FAQ | Opeari</title>
                 <meta
                     name="description"
-                    content="Common questions about Opeari. Learn about our private community model, trust & safety features, and how to build your village."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
                 />
                 <meta property="og:title" content="FAQ | Opeari" />
                 <meta
                     property="og:description"
-                    content="Common questions about Opeari. Learn about our private community model, trust & safety features, and how to build your village."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
                 />
                 <meta property="og:url" content="https://opeari.com/faq" />
                 <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
@@ -136,7 +136,7 @@ const FAQ = () => {
                 <meta name="twitter:title" content="FAQ | Opeari" />
                 <meta
                     name="twitter:description"
-                    content="Common questions about Opeari. Learn about our private community model, trust & safety features, and how to build your village."
+                    content="Common questions about Opeari — how it works, trust and safety, and coordinating sits with people you already know."
                 />
                 <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
             </Helmet>
@@ -146,7 +146,7 @@ const FAQ = () => {
                 <div className="max-w-4xl mx-auto">
                     <h1 className="text-3xl md:text-5xl font-bold text-[#1e6b4e] mb-6">Frequently Asked Questions</h1>
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto">
-                        Everything you need to know about building your village with Opeari.
+                        Everything you need to know about coordinating care with people you already trust.
                     </p>
                 </div>
             </section>
@@ -160,10 +160,10 @@ const FAQ = () => {
                         <h2 className="text-xl font-bold text-[#1e6b4e] mb-4">A quick note about beta</h2>
                         <div className="text-[#4A6163] leading-relaxed space-y-4">
                             <p>
-                                During beta, we’re prioritizing family-to-family matching — helping parents align schedules and coordinate shared care like nanny shares, backup swaps, and ongoing support.
+                                During beta, we’re focused on the sit itself — helping families coordinate sits with sitters they already know and trust: a clear packet before, updates during, and a summary after. Our founder personally connects early families and sitters while we start small.
                             </p>
                             <p>
-                                Caregiver tools and expanded verification are coming next. We’ll always be clear about what’s live vs. what’s on the roadmap.
+                                We’ll always be clear about what’s live and what’s still being built.
                             </p>
                         </div>
                     </div>

@@ -411,26 +411,6 @@ export default function Profile() {
                         </span>
                       ))}
 
-                      {/* Background Check Badge */}
-                      {/* Hidden in public view per strict rules "Background Check 'Coming soon' — hide it entirely" */}
-                      {(viewMode === 'own') && (
-                        <Link to="/settings" style={{
-                          textDecoration: 'none',
-                          pointerEvents: viewMode === 'own' ? 'auto' : 'none'
-                        }}>
-                          <span style={{
-                            display: 'flex', alignItems: 'center', gap: '5px',
-                            backgroundColor: 'rgba(209,213,219,0.3)',
-                            padding: '3px 12px', borderRadius: '20px', fontSize: '12px',
-                            color: '#9CA3AF', fontWeight: 600,
-                          }}>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                            </svg>
-                            {viewMode === 'own' ? 'Get Verified' : 'Not Verified'}
-                          </span>
-                        </Link>
-                      )}
                     </div>
 
                     {/* Bio */}

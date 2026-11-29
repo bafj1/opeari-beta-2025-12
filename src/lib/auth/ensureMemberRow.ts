@@ -1,9 +1,21 @@
 import { supabase } from '../supabase';
 
+// Consent versions, matched to the legal pages the signup flow links to:
+// Terms of Use last updated November 28, 2026; Privacy Policy effective
+// January 1, 2026. Bump these when the pages change.
+export const TOS_VERSION = '2026-11-28';
+export const PRIVACY_VERSION = '2026-01-01';
+
 /**
  * Idempotent function to ensure a row exists in the 'members' table for the current authenticated user.
  * Runs minimal insertion only if the row is missing.
  * Canonical Roles: 'family' | 'caregiver'
+ *
+ * CONSENT: this insert is the single point where a members row is created,
+ * so it is also where consent is recorded — a new member row is stamped
+ * with the time and the Terms / Privacy versions in force. The signup
+ * surfaces (waitlist form, onboarding account step) show the agreement
+ * line with links to both pages. Existing rows are never back-stamped.
  */
 export async function ensureMemberRow() {
     try {
@@ -73,6 +85,7 @@ export async function ensureMemberRow() {
         // Zip Code: Strict - No defaults like '00000'
         const zipCode = metadata.zip_code || null;
 
+        const consentAt = new Date().toISOString();
         const payload = {
             id: userId,
             email: email,
@@ -80,7 +93,12 @@ export async function ensureMemberRow() {
             last_name: lastName || 'Member',
             role: role,
             onboarding_complete: false,
-            zip_code: zipCode
+            zip_code: zipCode,
+            tos_accepted_at: consentAt,
+            tos_version: TOS_VERSION,
+            privacy_accepted_at: consentAt,
+            privacy_version: PRIVACY_VERSION,
+            liability_acknowledged_at: consentAt
             // REMOVED: updated_at to avoid feedback loops
         };
 

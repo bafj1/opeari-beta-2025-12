@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Calendar, Home as HomeIcon, PiggyBank, Plane, Shield, Lock } from 'lucide-react'
+import { ClipboardList, Camera, FileText, Shield, Lock, Users } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 
 // --- LOCAL COMPONENTS ---
@@ -65,24 +65,24 @@ export default function Home() {
   return (
     <main className="bg-[#fffaf5] font-sans min-h-screen">
       <Helmet>
-        <title>Opeari - Flexible Childcare & Nanny Shares</title>
-        <meta name="description" content="Childcare that fits your life. Connect with local families for nanny shares, backup care, and trusted support in your neighborhood." />
+        <title>Opeari - Childcare with people you already trust</title>
+        <meta name="description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
 
         {/* Open Graph */}
-        <meta property="og:title" content="Opeari - Flexible Childcare & Nanny Shares" />
-        <meta property="og:description" content="Childcare that fits your life. Connect with local families for nanny shares, backup care, and trusted support in your neighborhood." />
-        <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
+        <meta property="og:title" content="Opeari - Childcare with people you already trust" />
+        <meta property="og:description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
+        <meta property="og:image" content="https://opeari.com/og-image.png" />
         <meta property="og:url" content="https://opeari.com/" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Opeari - Flexible Childcare & Nanny Shares" />
-        <meta name="twitter:description" content="Childcare that fits your life. Connect with local families for nanny shares, backup care, and trusted support in your neighborhood." />
-        <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
+        <meta name="twitter:title" content="Opeari - Childcare with people you already trust" />
+        <meta name="twitter:description" content="Opeari coordinates sits with sitters you already know and trust. Get invited by someone in your circle, confirm your sit, follow the day with updates and photos, and get a summary after." />
+        <meta name="twitter:image" content="https://opeari.com/og-image.png" />
       </Helmet>
 
-      {/* 
-        SECTION 1: HERO 
+      {/*
+        SECTION 1: HERO
         Layout: Split Content / Image
       */}
       <section className="pt-32 pb-16 sm:pt-40 sm:pb-24 overflow-hidden">
@@ -91,15 +91,15 @@ export default function Home() {
             {/* Left Content */}
             <div className="flex-1 text-center md:text-left">
               <h1 className="text-4xl sm:text-5xl lg:text-5xl font-bold text-[#1E6B4E] leading-[1.1] mb-6 font-display max-w-[12em] mx-auto md:mx-0">
-                It takes a village. Let's build yours.
+                Childcare with people you already trust.
               </h1>
 
               <p className="text-lg sm:text-xl text-[#1E6B4E]/80 mb-6 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
-                A private way for parents to share and coordinate childcare locally — from nanny shares to backup help.
+                Opeari coordinates sits with your own sitters — the ones friends and neighbors already swear by. Confirm a sit, share the details securely, follow the day, and get a summary when it's done.
               </p>
 
               <p className="text-lg text-[#659E8B] font-medium mb-10 italic">
-                Flexible care, perfectly paired.
+                Matched personally to start — no algorithms, no strangers.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
@@ -121,7 +121,7 @@ export default function Home() {
               <div className="animate-float">
                 <img
                   src="/opeari-village-hero.png"
-                  alt="Opeari Village"
+                  alt="Families and sitters with Opeari"
                   className="w-full h-auto drop-shadow-xl" // Added drop-shadow for depth without card
                   loading="eager"
                 />
@@ -133,7 +133,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 
+      {/*
         SECTION 2: PAIN POINTS
         "Sound familiar?"
       */}
@@ -145,19 +145,19 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <PainPointCard title="Nanny calls out sick. Again." variant="coral" />
-            <PainPointCard title="Work trip next week. No backup." variant="mint" />
-            <PainPointCard title="Want a nanny share but don't know who to ask." variant="yellow" />
-            <PainPointCard title="Just need more options that actually fit." variant="neutral" />
+            <PainPointCard title="Care details scattered across three text threads." variant="coral" />
+            <PainPointCard title="Work trip next week. Is the sitter confirmed?" variant="mint" />
+            <PainPointCard title="No idea how the day is going until you're home." variant="yellow" />
+            <PainPointCard title="Allergies on a sticky note. Nap time in a voicemail." variant="neutral" />
           </div>
 
           <p className="text-center text-[#1E6B4E]/70 mt-12 max-w-2xl mx-auto text-sm sm:text-base">
-            Opeari connects you with nearby families who need the same support you do.
+            Opeari keeps the whole sit — the plan, the updates, and the summary — in one calm place.
           </p>
         </div>
       </section>
 
-      {/* 
+      {/*
         SECTION 3: HOW IT WORKS
         "Three simple steps"
       */}
@@ -165,33 +165,39 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">How it works</h2>
-            <p className="text-[#1E6B4E]/70 text-lg">Three simple steps to finding your village.</p>
+            <p className="text-[#1E6B4E]/70 text-lg">Three simple steps, from invite to summary.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16">
             <StepCard
               number="STEP 1"
               image="/opeari-explore.png"
-              title="Find"
-              description="Discover families nearby who need care when you do."
+              title="Get invited"
+              description="Join through someone who knows you — a friend, a neighbor, or a sitter you already love."
             />
             <StepCard
               number="STEP 2"
               image="/opeari-match.png"
-              title="Match"
-              description="We connect you based on schedule, values, and parenting styles."
+              title="Confirm your sit"
+              description="Send the request, your sitter confirms, and every detail lives in one packet — shared securely, only with them."
             />
             <StepCard
               number="STEP 3"
               image="/opeari-happy.png"
-              title="Connect"
-              description="Build your village, split costs, and share care together."
+              title="Follow the day"
+              description="See updates and photos during the sit, and get a simple summary when it's over."
             />
           </div>
+
+          <p className="text-center mt-14">
+            <Link to="/how-it-works" className="text-[#1E6B4E] font-semibold underline underline-offset-4 hover:opacity-70 transition-opacity">
+              More about how it works
+            </Link>
+          </p>
         </div>
       </section>
 
-      {/* 
+      {/*
         SECTION 4: FEATURES
         "Why families love Opeari"
       */}
@@ -201,40 +207,40 @@ export default function Home() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-8 lg:gap-y-12">
             <FeatureCard
-              icon={<Calendar className="w-6 h-6 text-[#1E6B4E]" />}
-              title="Flexible Schedules"
-              description="Find care that works with your calendar, not against it. Odd hours? No problem."
+              icon={<ClipboardList className="w-6 h-6 text-[#1E6B4E]" />}
+              title="One clear packet"
+              description="Allergies, routines, nap times, and house notes — gathered once and shared with your sitter for every sit."
             />
             <FeatureCard
-              icon={<HomeIcon className="w-6 h-6 text-[#1E6B4E]" />}
-              title="Local Community"
-              description="Connect with families in your actual neighborhood, so help is just a walk away."
+              icon={<Camera className="w-6 h-6 text-[#1E6B4E]" />}
+              title="Updates and photos"
+              description="Arrival, meals, naps, and photos during the sit — so you can see the day as it happens."
             />
             <FeatureCard
-              icon={<PiggyBank className="w-6 h-6 text-[#1E6B4E]" />}
-              title="Share Costs"
-              description="Split nanny costs with compatible families and save up to 40% on childcare."
-            />
-            <FeatureCard
-              icon={<Plane className="w-6 h-6 text-[#1E6B4E]" />}
-              title="Travel Support"
-              description="Find trusted backup care even when you're away from home on business."
+              icon={<FileText className="w-6 h-6 text-[#1E6B4E]" />}
+              title="A summary after"
+              description="When the sit ends, you get a simple summary: what they ate, how they slept, how it went."
             />
             <FeatureCard
               icon={<Shield className="w-6 h-6 text-[#1E6B4E]" />}
               title="Trusted Network"
-              description="Every family is verified and vouched for. Safety is our foundation."
+              description="Every family joins through someone who knows them. Trust starts with your own circle."
             />
             <FeatureCard
               icon={<Lock className="w-6 h-6 text-[#1E6B4E]" />}
               title="Safe & Secure"
-              description="Your family's privacy is our priority. You control what you share."
+              description="Your address and home details are shared only with your confirmed sitter, closer to the day — never on a public profile."
+            />
+            <FeatureCard
+              icon={<Users className="w-6 h-6 text-[#1E6B4E]" />}
+              title="Your village, your people"
+              description="The sitters and families you trust stay in one place, so the next sit takes seconds to set up."
             />
           </div>
         </div>
       </section>
 
-      {/* 
+      {/*
         SECTION 5: FINAL CTA
       */}
       <section className="py-24 sm:py-32 bg-[#1E6B4E]/5 relative overflow-hidden">
@@ -246,9 +252,9 @@ export default function Home() {
         />
 
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
-          <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready to find your village?</h2>
+          <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for a calmer sit?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
-            Join families building flexible childcare together.
+            Join the waitlist — we're inviting families and sitters in personally, a few at a time.
           </p>
           <Link
             to="/waitlist"

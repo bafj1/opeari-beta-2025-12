@@ -336,8 +336,8 @@ export function useOnboarding() {
                     }
                 };
 
-                // Only add password if it exists and is valid length
-                if (data.password && data.password.length >= 6) {
+                // Only add password if it meets the 8-character minimum the form states and enforces
+                if (data.password && data.password.length >= 8) {
                     updates.password = data.password;
                 }
 

@@ -117,7 +117,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
           /* Waitlist Page Header (Minimal) */
           user ? (
             <div className="flex items-center gap-4">
-              <Link to="/village" className="text-sm font-medium text-[#1E6B4E] hover:underline">Village</Link>
+              <Link to="/village" className="text-sm font-medium text-[#1E6B4E] hover:underline">Home</Link>
             </div>
           ) : (
             <Link
@@ -145,15 +145,6 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                       }`}
                   >
                     Home
-                  </Link>
-                  <Link
-                    to="/matches"
-                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/matches')
-                      ? 'text-opeari-heading font-bold bg-opeari-mint/20'
-                      : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
-                      }`}
-                  >
-                    Discover
                   </Link>
                   <Link
                     to="/connections"
@@ -267,16 +258,6 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                       }`}
                   >
                     Home
-                  </Link>
-                  <Link
-                    to="/matches"
-                    onClick={() => setMenuOpen(false)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all ${isActive('/matches')
-                      ? 'bg-opeari-mint text-opeari-heading font-bold'
-                      : 'text-opeari-text hover:bg-opeari-mint/50'
-                      }`}
-                  >
-                    Discover
                   </Link>
                   <Link
                     to="/connections"

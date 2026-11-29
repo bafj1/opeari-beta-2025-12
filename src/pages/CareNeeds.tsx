@@ -12,6 +12,7 @@ export default function CareNeedsPage() {
     const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed } = useCareNeeds();
     const [showForm, setShowForm] = useState(false);
     const [editingNeed, setEditingNeed] = useState<CareNeed | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const effectiveUserId = viewer?.member?.id;
 
@@ -51,6 +52,18 @@ export default function CareNeedsPage() {
         }
     };
 
+    // Real delete of the owner's care_needs row (owner-delete is permitted by
+    // the care_needs RLS policies). Failures surface here instead of vanishing.
+    const handleDelete = async (id: string) => {
+        setDeleteError(null);
+        try {
+            await deleteCareNeed(id);
+        } catch (error) {
+            console.error('Error deleting care need:', error);
+            setDeleteError('That care need could not be deleted. Please try again.');
+        }
+    };
+
     return (
         <>
             <div className="min-h-screen bg-[#f0faf4]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
@@ -77,6 +90,16 @@ export default function CareNeedsPage() {
                         </button>
                     </div>
 
+                    {deleteError && (
+                        <p
+                            role="alert"
+                            className="mb-4 text-sm rounded-xl px-4 py-3"
+                            style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}
+                        >
+                            {deleteError}
+                        </p>
+                    )}
+
                     {/* Care Needs List */}
                     {isLoading ? (
                         <div className="space-y-4">
@@ -94,7 +117,7 @@ export default function CareNeedsPage() {
                                         setEditingNeed(need);
                                         setShowForm(true);
                                     }}
-                                    onDelete={deleteCareNeed}
+                                    onDelete={handleDelete}
                                 />
                             ))}
                         </div>
@@ -103,7 +126,7 @@ export default function CareNeedsPage() {
                             <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
                                 <Calendar className="w-8 h-8 text-[#1e6b4e]" />
                             </div>
-                            <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h3>
+                            <h2 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h2>
                             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
                                 Add your first care need to help us match you with the right families and caregivers.
                             </p>

@@ -7,26 +7,32 @@ export default function ForgotPassword() {
     const [email, setEmail] = useState('')
     const [loading, setLoading] = useState(false)
     const [success, setSuccess] = useState(false)
+    const [error, setError] = useState('')
 
     const handleReset = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
         setSuccess(false)
+        setError('')
 
         try {
             const { error } = await supabase.auth.resetPasswordForEmail(email, {
                 redirectTo: `${window.location.origin}/update-password`,
             })
             if (error) {
+                // Supabase returns no error for an unknown email, so showing a
+                // send failure here does not reveal whether an account exists —
+                // it only fires on real delivery problems (e.g. rate limits).
                 console.error('Reset error:', error)
-                // We intentionally do not show the error to the user to prevent email enumeration
+                setError("We couldn't send the reset email just now. Please wait a few minutes and try again.")
+                return
             }
+            setSuccess(true)
         } catch (err) {
             console.error('Unexpected error:', err)
+            setError("We couldn't send the reset email just now. Please wait a few minutes and try again.")
         } finally {
-            // Always show success state for security
             setLoading(false)
-            setSuccess(true)
         }
     }
 
@@ -89,6 +95,11 @@ export default function ForgotPassword() {
                         </div>
                     ) : (
                         <form onSubmit={handleReset} className="space-y-6">
+                            {error && (
+                                <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
+                                    {error}
+                                </div>
+                            )}
                             <div>
                                 <label className="block text-sm font-medium text-[#1E6B4E] mb-2">Email address</label>
                                 <input

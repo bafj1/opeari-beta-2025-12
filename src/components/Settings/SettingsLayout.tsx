@@ -5,14 +5,14 @@ import {
     User,
     Calendar,
     Bell,
-    Target,
     Shield,
     Star,
     Lock,
     Baby,
     Eye,
     MessageSquare,
-    Home
+    Home,
+    History
 } from 'lucide-react';
 
 interface NavItem {
@@ -49,13 +49,13 @@ const navSections: NavSection[] = [
         items: [
             { id: 'notifications', label: 'Notifications', icon: Bell },
             { id: 'account', label: 'Account & Security', icon: Lock },
+            { id: 'history', label: 'Sit History', icon: History },
             { id: 'privacy', label: 'Privacy', icon: Eye },
         ],
     },
     {
         title: 'MATCHING',
         items: [
-            { id: 'preferences', label: 'Matching Preferences', icon: Target },
             { id: 'reviews', label: 'Reviews & Reputation', icon: Star },
         ],
     },
