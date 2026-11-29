@@ -67,6 +67,7 @@ const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
 const CareNeeds = lazy(() => import('./pages/CareNeeds'));
 const PlanSit = lazy(() => import('./pages/PlanSit'));
+const HouseholdInvite = lazy(() => import('./pages/HouseholdInvite'));
 const SitPage = lazy(() => import('./pages/SitPage'));
 const JobDetail = lazy(() => import('./pages/JobDetail'));
 const InviteFriends = lazy(() => import('./pages/InviteFriends'));
@@ -114,6 +115,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
+  { pattern: /^\/household-invite$/, title: 'Household Invitation | Opeari' },
   { pattern: /^\/plan$/, title: 'Add a Childcare Need | Opeari' },
   { pattern: /^\/jobs\//, title: 'Job Details | Opeari' },
   { pattern: /^\/sits\//, title: 'Care Details | Opeari' },
@@ -211,6 +213,7 @@ function App() {
                     <Route path="/discover" element={<DiscoverComingSoon />} />
                     <Route path="/connections" element={<Connections />} />
                     <Route path="/care-needs" element={<CareNeeds />} />
+                    <Route path="/household-invite" element={<HouseholdInvite />} />
                     <Route path="/plan" element={<PlanSit />} />
                     <Route path="/jobs/:needId" element={<JobDetail />} />
                     <Route path="/sits/:id" element={<SitPage />} />

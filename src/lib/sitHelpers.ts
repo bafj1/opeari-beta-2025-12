@@ -111,6 +111,16 @@ export function accessLevelSentence(level: CoParentAccess): string {
     }
 }
 
+/** The access line for the share email (build #30), stated as a
+ *  promise to the person receiving it: "You can view the details." */
+export function accessLevelEmailLine(level: CoParentAccess): string {
+    switch (level) {
+        case 'edit': return 'You can edit the details.';
+        case 'full': return 'You have full access.';
+        default: return 'You can view the details.';
+    }
+}
+
 // ── Relationship labels ──────────────────────────────────────────
 // ONE role test behind every connection label, so the same person
 // is never "Family" on one surface and "Friend" on another
@@ -169,6 +179,22 @@ export function childrenDisplay(need: { children_display?: string | null; notes_
     const captured = (need.children_display || '').trim();
     if (captured) return captured;
     return childrenFromNotes(need.notes_for_caregiver ?? null);
+}
+
+/** Names only from the children line ("Kit, 2, Sam, 4" → "Kit, Sam")
+ *  — for sentences that name the children without their ages, like
+ *  the share email (build #30). The display line pairs each name
+ *  with its age; this keeps the names and drops the ages. */
+export function childrenNamesOnly(need: { children_display?: string | null; notes_for_caregiver?: string | null } | null | undefined): string | null {
+    const display = childrenDisplay(need);
+    if (!display) return null;
+    const parts = display.split(',').map(s => s.trim()).filter(Boolean);
+    const names: string[] = [];
+    for (const p of parts) {
+        if (/^\d+$/.test(p)) continue; // an age, not a name
+        names.push(p.replace(/\s*\(\d+\s*(?:yrs?|years?|mos?\.?|months?)\)\s*$/i, '').trim());
+    }
+    return names.length > 0 ? names.join(', ') : null;
 }
 
 export function sitStatusLabel(status: string | null): string {

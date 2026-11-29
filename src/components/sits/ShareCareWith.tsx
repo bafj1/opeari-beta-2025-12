@@ -3,11 +3,16 @@ import { supabase } from '../../lib/supabase';
 import {
     CO_PARENT_ACCESS_LEVELS,
     accessLevelDetail,
+    accessLevelEmailLine,
     accessLevelLabel,
+    childrenNamesOnly,
+    describeNeedSchedule,
+    describeSitWhen,
     memberLabel,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
-import { fetchHouseholdCoMemberIds } from '../../lib/household';
+import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../../lib/household';
+import { sendCareEventEmail } from '../../lib/notifications';
 
 // ── Share this care ────────────────────────────────────────────────────
 // Adds a family/partner connection to a booking as its co-parent —
@@ -136,6 +141,52 @@ export default function ShareCareWith({
         setSharedName(person.name);
         setOpen(false);
         onShared?.();
+
+        // Build #30: the share also reaches them by EMAIL (until now
+        // the RPC's in-app notice was the only word), and when they
+        // are not in the sharer's household the share moment writes
+        // their household invite, promoted inside that email. The
+        // level written by the RPC is the one the email states.
+        // Fire-and-forget — email never blocks a share.
+        void (async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+                const [{ data: me }, { data: sit }] = await Promise.all([
+                    supabase.from('members_preview').select('first_name, last_initial').eq('id', user.id).maybeSingle(),
+                    supabase.from('sits').select('care_need_id, sit_date, start_time, end_time, children_names').eq('id', sitId).maybeSingle(),
+                ]);
+                const sharerName = me ? memberLabel(me) : 'A member';
+                let needId: string | undefined;
+                let detailText: string;
+                if (sit?.care_need_id) {
+                    needId = sit.care_need_id;
+                    const { data: need } = await supabase
+                        .from('care_needs')
+                        .select('*')
+                        .eq('id', sit.care_need_id)
+                        .maybeSingle();
+                    const names = (need && childrenNamesOnly(need)) || sit.children_names || 'the children';
+                    const when = need ? describeNeedSchedule(need) : describeSitWhen(sit);
+                    detailText = `${sharerName} shared the care for ${names} with you — ${when}.`;
+                } else {
+                    const names = sit?.children_names || 'the children';
+                    const when = sit ? describeSitWhen(sit) : '';
+                    detailText = `${sharerName} shared the care for ${names} with you${when ? ` — ${when}` : ''}.`;
+                }
+                const offer = await offerHouseholdInvite(person.id);
+                await sendCareEventEmail({
+                    recipientId: person.id,
+                    kind: 'care_shared',
+                    senderName: sharerName,
+                    detailText,
+                    needId,
+                    sitId: needId ? undefined : sitId,
+                    accessText: accessLevelEmailLine(access),
+                    householdName: offer?.householdName ?? null,
+                });
+            } catch { /* the share already landed; email is a courtesy copy */ }
+        })();
     };
 
     const buttonStyle: React.CSSProperties = compact

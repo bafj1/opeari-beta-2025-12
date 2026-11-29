@@ -10,8 +10,9 @@ import CareNeedEditor, {
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
-import { memberLabel } from '../lib/sitHelpers';
-import { fetchHouseholdCoMemberIds } from '../lib/household';
+import { accessLevelEmailLine, childrenNamesOnly, describeNeedSchedule, memberLabel } from '../lib/sitHelpers';
+import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
+import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 
@@ -213,6 +214,26 @@ const PlanSit: React.FC = () => {
                     });
                 }
                 setSentTo(chosen.name);
+            }
+
+            // Build #30: the shared-with person also gets an EMAIL —
+            // until now the share reached them only in-app. When they
+            // are not yet in the creator's household, the same share
+            // moment writes their household invite and the email
+            // promotes joining the shared family record. Best-effort:
+            // neither step may fail the request that was just sent.
+            if (draft.shareWithId) {
+                const emailNeed = fullNeed || { ...payload, id: need.id };
+                const offer = await offerHouseholdInvite(draft.shareWithId);
+                void sendCareEventEmail({
+                    recipientId: draft.shareWithId,
+                    kind: 'care_shared',
+                    senderName,
+                    detailText: `${senderName} shared the care for ${childrenNamesOnly(emailNeed) || childrenText} with you — ${describeNeedSchedule(emailNeed)}.`,
+                    needId: need.id,
+                    accessText: accessLevelEmailLine(draft.shareAccess),
+                    householdName: offer?.householdName ?? null,
+                });
             }
         } catch (err) {
             console.error('Error creating care need:', err);
