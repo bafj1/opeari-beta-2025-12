@@ -363,9 +363,13 @@ export default function MemberProfile() {
         isFullProfile = false;
         const { data: previewData, error: previewError } = await supabase
           .from('members_preview')
+          // Build #22 visibility tiers: children are connection-only —
+          // the preview tier no longer even FETCHES child counts or
+          // age groups for non-connections (they were never rendered
+          // here, but the data shouldn't travel either).
           .select(`
           id, first_name, role, neighborhood, zip_code, bio,
-    num_kids, children_age_groups, care_types,
+    care_types,
     availability_days, availability_blocks,
     schedule_flexible, languages, situation, timeline
       `)
@@ -754,6 +758,31 @@ export default function MemberProfile() {
 
   const isConnected = connectionStatus === 'accepted';
 
+  // Shared care history between the viewer and this member (build
+  // #22) — the Care History block used to be a static placeholder that
+  // claimed nothing was saved even after completed bookings. Real
+  // data: sits where the two of them are on opposite sides (either
+  // direction, co-parent included).
+  const [sharedCare, setSharedCare] = useState<{ count: number; latest: { id: string; sit_date: string | null; children_names: string | null } | null } | null>(null);
+  useEffect(() => {
+    const myId = viewer?.member?.id;
+    if (!isConnected || !myId || !id || myId === id) { setSharedCare(null); return; }
+    let cancelled = false;
+    (async () => {
+      const pair = `and(family_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(family_member_id.eq.${id},caregiver_member_id.eq.${myId}),and(co_parent_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(co_parent_member_id.eq.${id},caregiver_member_id.eq.${myId})`;
+      const { data } = await supabase
+        .from('sits')
+        .select('id, sit_date, children_names, status')
+        .or(pair)
+        .in('status', ['confirmed', 'in_progress', 'completed'])
+        .order('sit_date', { ascending: false, nullsFirst: false });
+      if (cancelled) return;
+      const rows = data || [];
+      setSharedCare({ count: rows.length, latest: rows[0] ? { id: rows[0].id, sit_date: rows[0].sit_date, children_names: rows[0].children_names } : null });
+    })();
+    return () => { cancelled = true; };
+  }, [isConnected, viewer?.member?.id, id]);
+
   // Role-aware colors
   const isCaregiver = member.role === 'caregiver';
   const accentDark = isCaregiver ? '#9B4D3A' : COLORS.primary;
@@ -891,20 +920,39 @@ export default function MemberProfile() {
                 ))}
               </div>
 
-              {/* Care History placeholder — connected only */}
+              {/* Care History — connected only, real data (build #22) */}
               {isConnected && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderRadius: 16, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15`, marginBottom: 20 }}>
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, margin: 0 }}>Care History</p>
-                    <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>
-                      When care with {member.first_name} is confirmed, it will be saved here with its summary.
-                    </p>
+                    {sharedCare === null ? (
+                      <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>Loading…</p>
+                    ) : sharedCare.count === 0 ? (
+                      <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>
+                        When care with {member.first_name} is confirmed, it will be saved here with its summary.
+                      </p>
+                    ) : (
+                      <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>
+                        {sharedCare.count} {sharedCare.count === 1 ? 'booking' : 'bookings'} together
+                        {sharedCare.latest?.sit_date ? ` · most recent ${new Date(`${String(sharedCare.latest.sit_date).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                        {sharedCare.latest?.children_names ? ` · ${sharedCare.latest.children_names}` : ''}
+                      </p>
+                    )}
                   </div>
-                  <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <svg style={{ width: 18, height: 18, color: COLORS.mintDark }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  </div>
+                  {sharedCare && sharedCare.latest ? (
+                    <Link
+                      to={`/sits/${sharedCare.latest.id}`}
+                      style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: COLORS.primary, textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
+                    >
+                      View
+                    </Link>
+                  ) : (
+                    <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <svg style={{ width: 18, height: 18, color: COLORS.mintDark }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                  )}
                 </div>
               )}
 

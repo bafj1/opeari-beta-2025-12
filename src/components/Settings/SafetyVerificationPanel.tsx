@@ -1,8 +1,11 @@
 import { useViewer } from '../../hooks/useViewer';
 
 export default function SafetyVerificationPanel() {
-    const { viewer } = useViewer();
-    const emailVerified = !!viewer?.user?.email_confirmed_at || !!viewer?.member?.email;
+    const { viewer, loading } = useViewer();
+    // While the viewer loads, show a neutral state — never "Not
+    // verified" first and the truth second (build #22, loading states
+    // must not flash a false state).
+    const emailVerified = !loading && (!!viewer?.user?.email_confirmed_at || !!viewer?.member?.email);
 
 
     return (
@@ -46,7 +49,7 @@ export default function SafetyVerificationPanel() {
                             <div>
                                 <p style={{ fontSize: '14px', fontWeight: 600, color: '#1e6b4e' }}>Email Verification</p>
                                 <p style={{ fontSize: '12px', color: '#5f7c6b' }}>
-                                    {emailVerified ? 'Verified' : 'Not verified'}
+                                    {loading ? 'Checking…' : emailVerified ? 'Verified' : 'Not verified'}
                                 </p>
                             </div>
                         </div>

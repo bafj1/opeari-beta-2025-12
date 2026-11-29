@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2, CheckCircle2, Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import SettingsCard from './SettingsCard';
@@ -36,6 +36,18 @@ export default function AccountPanel({
 
     // Sign out state
     const [signingOut, setSigningOut] = useState(false);
+
+    // Email confirmation state (build #22): the "Verified" badge used
+    // to render unconditionally. null = not yet known — no badge.
+    const [emailConfirmed, setEmailConfirmed] = useState<boolean | null>(null);
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase.auth.getUser();
+            if (!cancelled) setEmailConfirmed(!!data.user?.email_confirmed_at);
+        })();
+        return () => { cancelled = true; };
+    }, []);
 
     // ---- HANDLERS ----
 
@@ -226,15 +238,17 @@ export default function AccountPanel({
                                     style={inputWithIconStyle}
                                 />
                                 <Mail size={18} color="#9CA3AF" style={{ position: 'absolute', left: '14px', top: '14px' }} />
-                                <div style={{
-                                    position: 'absolute', right: '12px', top: '10px',
-                                    display: 'flex', alignItems: 'center', gap: '4px',
-                                    padding: '2px 8px', borderRadius: '12px',
-                                    backgroundColor: 'rgba(139,215,199,0.2)',
-                                }}>
-                                    <CheckCircle size={12} color="#1E6B4E" />
-                                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#1E6B4E', textTransform: 'uppercase' }}>Verified</span>
-                                </div>
+                                {emailConfirmed && (
+                                    <div style={{
+                                        position: 'absolute', right: '12px', top: '10px',
+                                        display: 'flex', alignItems: 'center', gap: '4px',
+                                        padding: '2px 8px', borderRadius: '12px',
+                                        backgroundColor: 'rgba(139,215,199,0.2)',
+                                    }}>
+                                        <CheckCircle size={12} color="#1E6B4E" />
+                                        <span style={{ fontSize: '10px', fontWeight: 700, color: '#1E6B4E', textTransform: 'uppercase' }}>Verified</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -69,7 +69,12 @@ export default function CaregiverExperiencePanel({ formData, setFormData, saving
                                     type="number"
                                     value={formData.cg_hourly_rate}
                                     onChange={(e) => setFormData({ ...formData, cg_hourly_rate: e.target.value })}
-                                    className={`${inputClass} pl-8`}
+                                    className={inputClass}
+                                    // Inline padding (build #22): the
+                                    // unlayered global input rule in
+                                    // opeari-tokens.css overrides pl-8,
+                                    // putting the $ over the first digit.
+                                    style={{ paddingLeft: 34 }}
                                     placeholder="25"
                                 />
                             </div>

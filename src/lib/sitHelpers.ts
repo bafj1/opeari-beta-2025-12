@@ -29,6 +29,33 @@ export function formatDateLong(iso: string | null): string {
     return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+// The ONE star color (build #22): the amber the endorsement stars
+// already used. Session reflections, history rows and profile
+// aggregates all render in this — the old terracotta (#E07A5F) read
+// as an error tint and disagreed with the endorsement stars.
+export const STAR_COLOR = '#F59E0B';
+
+// Where a notification takes you when tapped (build #22). Stored
+// links are historical: directed-request notifications were written
+// with link '/village' (and, from the old plan form, '/care-needs'),
+// which dumped the sitter on a home page instead of the job. The
+// care_need_id is the truth — a request addressed to you resolves to
+// its job detail; once a booking exists the callers that know the
+// sit id link there directly. Interest notifications were always
+// written with their '/care-needs#need-…' link and keep it.
+export function notificationTarget(n: {
+    link?: string | null;
+    type?: string | null;
+    care_need_id?: string | null;
+}): string | null {
+    const link = (n.link || '').trim();
+    if (n.type === 'care_need' && n.care_need_id) {
+        if (link.startsWith('/care-needs#')) return link;
+        return `/jobs/${n.care_need_id}`;
+    }
+    return link || null;
+}
+
 // "Carrie G." — first name + last initial, the way names appear until
 // two members are connected.
 export function memberLabel(m: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
@@ -106,6 +133,7 @@ const CARE_TYPE_LABELS: Record<string, string> = {
     'trusted_babysitter': 'Trusted babysitter',
     'mothers-helper': "Mother's helper",
     'mothers_helper': "Mother's helper",
+    'overnight': 'Overnight care',
     'nanny-share': 'Nanny share',
     'nanny_share': 'Nanny share',
     'backup-care': 'Backup care',
@@ -370,7 +398,7 @@ export function leavingHouseLabel(value: string | null | undefined): string {
 export function kindChipStyle(kind: string | null | undefined): { background: string; color: string } {
     const key = (kind || '').toLowerCase();
     if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
-    if (key === 'mothers_helper' || key === 'mothers-helper') return { background: '#F9E3D2', color: '#17573F' };
+    if (key === 'mothers_helper' || key === 'mothers-helper' || key === 'overnight') return { background: '#F9E3D2', color: '#17573F' };
     return { background: '#d8f5e5', color: '#1E6B4E' };
 }
 

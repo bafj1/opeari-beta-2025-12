@@ -26,7 +26,7 @@ export const handler = async (event) => {
     }
 
     try {
-        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId } = JSON.parse(event.body);
+        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId } = JSON.parse(event.body);
 
         if (!recipientId || !type) {
             return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing recipientId or type' }) };
@@ -101,6 +101,24 @@ export const handler = async (event) => {
                 ${messagePreview ? `<div style="background: #f8fdf8; border-left: 4px solid #8bd7c7; padding: 16px; border-radius: 0 8px 8px 0; margin: 16px 0;"><p style="color: #555; font-size: 14px; margin: 0; font-style: italic;">"${messagePreview.substring(0, 150)}${messagePreview.length > 150 ? '...' : ''}"</p></div>` : ''}`;
                 ctaText = 'Read Message';
                 ctaUrl = `${siteUrl}/messages`;
+                break;
+
+            case 'care_request':
+                subject = `${senderName || 'A family'} sent you a childcare request on Opeari`;
+                heading = 'New Childcare Request';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} sent you a childcare request.`}</p>
+                <p style="color: #333; font-size: 16px; line-height: 1.6;">Open the request to see the details and accept or decline — the family's address and care details unlock on the care page once you accept.</p>`;
+                ctaText = 'View the Request';
+                ctaUrl = needId ? `${siteUrl}/jobs/${needId}` : `${siteUrl}/village`;
+                break;
+
+            case 'care_interest':
+                subject = `${senderName || 'A sitter'} is interested in your childcare need on Opeari`;
+                heading = 'Someone Is Interested';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A sitter'} raised a hand for your childcare need.`}</p>
+                <p style="color: #333; font-size: 16px; line-height: 1.6;">Send them the request from your childcare needs and they can accept it right away.</p>`;
+                ctaText = 'See Your Childcare Needs';
+                ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : `${siteUrl}/care-needs`;
                 break;
 
             case 'sit_confirmed':

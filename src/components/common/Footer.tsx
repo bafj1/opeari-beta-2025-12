@@ -17,12 +17,16 @@ export default function Footer() {
     const { user } = useAuth()
     const { pathname } = useLocation()
     const inApp = APP_ROUTE_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))
+    // One invite per page (build #22): My Village and the care page
+    // render their own invite prompt in context, so the footer stands
+    // down there — it used to stack a second one under theirs.
+    const pageHasOwnInvite = pathname.startsWith('/connections') || pathname.startsWith('/sits')
 
     return (
         <footer className="bg-[#fffaf5] border-t border-[#e8e4de]">
             <div className="max-w-6xl mx-auto px-6 py-8">
                 {/* Signed-in members carry the invite — Opeari is invite-only. */}
-                {user && inApp && (
+                {user && inApp && !pageHasOwnInvite && (
                     <div className="max-w-xl mx-auto mb-8">
                         <InvitePrompt compact />
                     </div>

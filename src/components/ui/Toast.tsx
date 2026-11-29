@@ -15,7 +15,7 @@ export default function Toast({ message, type = 'info', onClose, duration = 3000
 
     const bgColors = {
         success: 'bg-[#1e6b4e]',
-        error: 'bg-red-600',
+        error: 'bg-[#B3261E]',
         info: 'bg-[#527a6a]'
     }
 

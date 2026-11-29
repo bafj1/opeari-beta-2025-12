@@ -75,16 +75,18 @@ export async function createNotification(params: CreateNotificationParams) {
     }
 }
 
-// Care-event emails (accept + care summary) ride the same Resend
-// function as connection/message alerts. These are the emails a parent
-// actually waits for, so they are not gated by the connection-alerts
-// preference. Fire-and-forget: email must never block the care flow.
+// Care-event emails (request, interest, accept, care summary) ride the
+// same Resend function as connection/message alerts. These are the
+// emails people actually wait for, so they are not gated by the
+// connection-alerts preference. Fire-and-forget: email must never
+// block the care flow.
 export async function sendCareEventEmail(args: {
     recipientId: string;
-    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request';
+    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request' | 'care_request' | 'care_interest';
     senderName: string;
     detailText?: string;
     sitId?: string;
+    needId?: string;
 }) {
     try {
         await fetch('/.netlify/functions/send-notification-email', {
@@ -96,6 +98,7 @@ export async function sendCareEventEmail(args: {
                 senderName: args.senderName,
                 detailText: args.detailText,
                 sitId: args.sitId,
+                needId: args.needId,
             }),
         });
     } catch (err) {

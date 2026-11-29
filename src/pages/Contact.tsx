@@ -26,7 +26,7 @@ export default function Contact() {
                         Email Support
                     </a>
                     <p className="text-sm text-[#8faaaa] mt-4">
-                        We typically respond within 24 hours.
+                        We read every message and reply as soon as we can.
                     </p>
                 </div>
             </div>

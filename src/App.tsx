@@ -43,7 +43,6 @@ const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const UpdatePassword = lazy(() => import('./pages/UpdatePassword'));
-const SignIn = lazy(() => import('./pages/SignIn'));
 const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 
 // Onboarding
@@ -100,7 +99,6 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/invite$/, title: 'Opeari - Invite Your Village' },
   { pattern: /^\/invite\//, title: 'You are invited | Opeari' },
   { pattern: /^\/login$/, title: 'Opeari - Login' },
-  { pattern: /^\/signin$/, title: 'Sign In | Opeari' },
   { pattern: /^\/forgot-password$/, title: 'Forgot Password | Opeari' },
   { pattern: /^\/update-password$/, title: 'Set New Password | Opeari' },
   { pattern: /^\/request-link$/, title: 'Request a Sign-In Link | Opeari' },
@@ -166,7 +164,8 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/update-password" element={<UpdatePassword />} />
-              <Route path="/signin" element={<SignIn />} />
+              {/* /signin retired (build #22) — one sign-in door: /login. */}
+              <Route path="/signin" element={<Navigate to="/login" replace />} />
               <Route path="/request-link" element={<RequestNewLink />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
 

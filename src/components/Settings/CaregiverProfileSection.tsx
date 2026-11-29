@@ -195,7 +195,13 @@ export default function CaregiverProfileSection() {
                         value={hourlyRate}
                         onChange={(e) => setHourlyRate(e.target.value)}
                         placeholder="25"
-                        className="w-full pl-8 pr-12 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                        className="w-full border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                        // Inline padding on purpose (build #22): the
+                        // global input rule in opeari-tokens.css is
+                        // unlayered CSS and overrides Tailwind's pl-8,
+                        // which is why "$25" rendered as "$5" — the $
+                        // sat on top of the first digit.
+                        style={{ paddingLeft: 34, paddingRight: 52, paddingTop: 10, paddingBottom: 10 }}
                         aria-label="Hourly rate"
                         min="0"
                         max="200"

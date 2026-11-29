@@ -922,7 +922,10 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
             {/* SECTION 9: CAREGIVER SPECIFIC PROFILE */}
             {viewer?.member?.role === 'caregiver' && <CaregiverProfileSection />}
 
-            <div className="sticky bottom-0 bg-white/95 backdrop-blur-sm pt-4 pb-2 -mx-1 px-1 border-t border-[#8bd7c7]/10">
+            {/* One save pattern everywhere (build #22): a plain
+                end-of-form bar. This used to be sticky, floating over
+                the form fields while scrolling. */}
+            <div className="bg-white/95 pt-4 pb-2 -mx-1 px-1 border-t border-[#8bd7c7]/10">
                 <button
                     type="submit"
                     disabled={saving || uploading}

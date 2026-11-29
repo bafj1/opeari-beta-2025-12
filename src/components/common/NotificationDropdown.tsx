@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { Bell, Users, MessageSquare, Heart, MapPin, X } from 'lucide-react';
+import { notificationTarget } from '../../lib/sitHelpers';
+import { Bell, Users, MessageSquare, Heart, MapPin, X, CalendarCheck } from 'lucide-react';
 
 interface Notification {
     id: string;
@@ -10,6 +11,7 @@ interface Notification {
     body: string | null;
     read: boolean;
     link: string | null;
+    care_need_id: string | null;
     from_user_id: string | null;
     created_at: string;
     // Joined from_user data
@@ -22,6 +24,7 @@ interface Notification {
 const typeIcons: Record<string, any> = {
     connection_request: Users,
     connection_accepted: Users,
+    care_need: CalendarCheck,
     message: MessageSquare,
     match: Heart,
     village_update: MapPin,
@@ -111,14 +114,17 @@ export default function NotificationDropdown() {
         setUnreadCount(0);
     };
 
-    // Handle notification click
+    // Handle notification click — every row is tappable and lands on
+    // the thing the notification is about (build #22: the target is
+    // resolved from the care_need_id, not the historical stored link).
     const handleClick = async (notif: Notification) => {
         if (!notif.read) {
             await markAsRead(notif.id);
         }
         setIsOpen(false);
-        if (notif.link) {
-            navigate(notif.link);
+        const target = notificationTarget(notif);
+        if (target) {
+            navigate(target);
         }
     };
 
@@ -159,15 +165,17 @@ export default function NotificationDropdown() {
 
     return (
         <div ref={dropdownRef} style={{ position: 'relative' }}>
-            {/* Bell Button */}
+            {/* Bell Button — styled to sit inside the app header */}
             <button
                 onClick={() => setIsOpen(!isOpen)}
+                aria-label={unreadCount > 0 ? `Notifications (${unreadCount} new)` : 'Notifications'}
+                aria-expanded={isOpen}
                 style={{
                     position: 'relative',
-                    padding: '8px',
-                    backgroundColor: 'white',
+                    padding: '9px',
+                    backgroundColor: 'transparent',
                     borderRadius: '50%',
-                    border: '1px solid #f0f0f0',
+                    border: 'none',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -175,7 +183,7 @@ export default function NotificationDropdown() {
                     transition: 'background-color 0.2s',
                 }}
             >
-                <Bell size={22} color="#6B7280" />
+                <Bell size={21} color="#1E6B4E" />
                 {unreadCount > 0 && (
                     <div style={{
                         position: 'absolute',
@@ -369,8 +377,7 @@ export default function NotificationDropdown() {
                             <button
                                 onClick={() => {
                                     setIsOpen(false);
-                                    // Navigate to full notifications page if it exists
-                                    window.location.href = '/settings?tab=notifications';
+                                    navigate('/notifications');
                                 }}
                                 style={{
                                     fontSize: '13px',
@@ -381,7 +388,7 @@ export default function NotificationDropdown() {
                                     cursor: 'pointer',
                                 }}
                             >
-                                Notification preferences
+                                View all notifications
                             </button>
                         </div>
                     )}

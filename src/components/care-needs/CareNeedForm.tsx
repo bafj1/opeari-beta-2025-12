@@ -10,6 +10,7 @@ import CareNeedEditor, {
     type EditorKid,
 } from './CareNeedEditor';
 import { memberLabel } from '../../lib/sitHelpers';
+import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
 /**
@@ -42,23 +43,36 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             const { data: { user } } = await supabase.auth.getUser();
             const ownerId = careNeed?.member_id || user?.id;
             if (!ownerId) { setDraft(emptyDraft([])); return; }
+            // Build #22: kids are keyed by user_id and connections by
+            // requester_id / recipient_id — the old member_id /
+            // connected_member_id / family_id columns don't exist, so
+            // both queries silently returned nothing and the form
+            // opened with no children and no people.
             const [kidsRes, connRes] = await Promise.all([
-                supabase.from('kids').select('id, first_name, name').eq('family_id', ownerId).order('created_at'),
+                supabase.from('kids').select('id, first_name, name, birthday').eq('user_id', ownerId).order('created_at'),
                 supabase
                     .from('connections')
-                    .select('member_id, connected_member_id')
-                    .or(`member_id.eq.${ownerId},connected_member_id.eq.${ownerId}`)
+                    .select('requester_id, recipient_id')
+                    .or(`requester_id.eq.${ownerId},recipient_id.eq.${ownerId}`)
                     .eq('status', 'accepted'),
             ]);
             if (cancelled) return;
-            const kidRows = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => ({
-                id: String(k.id),
-                name: String(k.first_name || k.name || 'Child'),
-            }));
+            const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
+                const name = String(k.first_name || k.name || 'Child');
+                const birthday = (k.birthday as string) || null;
+                const months = ageInMonths(birthday);
+                const ageText = months === null ? null : months < 12 ? `${months} mo` : `${Math.floor(months / 12)}`;
+                return {
+                    id: String(k.id),
+                    name,
+                    birthday,
+                    display: ageText ? `${name}, ${ageText}` : name,
+                };
+            });
             setKids(kidRows);
             const otherIds = Array.from(new Set(
                 ((connRes.data as Record<string, unknown>[]) || []).map((r) =>
-                    r.member_id === ownerId ? String(r.connected_member_id) : String(r.member_id)),
+                    r.requester_id === ownerId ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length > 0) {
                 const { data: memberRows } = await supabase
@@ -98,7 +112,10 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
         }
     };
 
-    const complete = draft ? draftIsComplete(draft) : false;
+    // A care need must name at least one child when the family has
+    // children on their profile (build #22) — an empty children field
+    // is how "for the kids" requests and bare job headings happened.
+    const complete = draft ? draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0) : false;
     const storedMode = (careNeed?.duration_type || 'one-time').toLowerCase();
     const allowRange = storedMode === 'temporary' || storedMode === 'short-term';
 

@@ -134,6 +134,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
             const need = needById.get(n.care_need_id);
             if (!need) continue;
             if (need.member_id === userId) continue; // my own need — not a request to me
+            if (need.status === 'filled') continue; // filled needs are done (build #22)
             if (seenNeeds.has(n.care_need_id)) continue;
             if (!interestByReq.has(n.care_need_id)) {
                 seenNeeds.add(n.care_need_id);
@@ -265,7 +266,26 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         }
     };
 
-    if (!loaded) return null;
+    // Loading: the section renders in its own shape immediately — a
+    // neutral skeleton — instead of being absent and popping in
+    // (build #22; the jobs variant always shows its empty state once
+    // loaded, so the skeleton resolves into it).
+    if (!loaded) {
+        return (
+            <section
+                aria-busy="true"
+                style={{
+                    background: '#fff', borderRadius: 20,
+                    border: '1px solid #8BD7C7',
+                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
+                }}
+            >
+                <div style={{ height: 16, width: 130, borderRadius: 6, background: '#EAF3EE', marginBottom: 14 }} />
+                <div style={{ height: 13, width: '75%', borderRadius: 6, background: '#F1EDE6', marginBottom: 8 }} />
+                <div style={{ height: 13, width: '55%', borderRadius: 6, background: '#F1EDE6' }} />
+            </section>
+        );
+    }
     if (variant === 'requests' && pendings.length === 0 && !accepted) return null;
 
     const heading = variant === 'jobs' ? 'Upcoming jobs' : 'Requests for you';

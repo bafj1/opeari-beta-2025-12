@@ -1,136 +1,26 @@
-/**
- * COMPLETE FAMILY DASHBOARD - READY FOR ANTIGRAVITY
- * 
- * This is the production-ready, fully responsive Family Dashboard
- * that matches the North Star Figma design.
- * 
- * INSTRUCTIONS FOR ANTIGRAVITY:
- * 1. Replace your current FamilyDashboard.tsx with this EXACT code
- * 2. Ensure ProfileModal and MessageModal imports point to correct paths
- * 3. Verify supabase import path is correct
- * 4. Test all responsive breakpoints (mobile, tablet, desktop)
- * 5. Verify all Supabase queries work with your schema
- */
-
 import { useState, useEffect, useCallback } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
-import SearchModal from './SearchModal';
 import PastSits from '../../sits/PastSits';
 import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
-import { buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
-import {
-    Search, Settings, Users, Bell, Home, MessageCircle
-} from 'lucide-react';
+import ShareCareWith from '../../sits/ShareCareWith';
+import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-export interface MatchCardProps {
-    id: string;
-    targetMemberId: string;
-    name: string;
-    photo: string;
-    distance: number;
-    scheduleOverlap: number;
-    matchDays: string[];
-    type: 'parent' | 'caregiver';
-    kids?: { age: number; name: string }[];
-    availability?: string[];
-    availableTime?: string;
-    bio?: string;
-    inVillage?: boolean;
-    verified?: boolean;
-    rating?: number;
-    reviewCount?: number;
-    responseRate?: number;
-    lastActive?: string;
-    mutualConnections?: number;
-    mutualConnectionPhotos?: string[];
-    contextText?: string;
-}
-
-// Helpers
-// const careTypeLabels: Record<string, string> = {
-//    'nanny-share': 'Nanny Share Partner',
-//    'backup-care': 'Backup Care',
-//    'co-share': 'Co-share Family',
-//    'full-time': 'Full-time Caregiver',
-//    'part-time': 'Part-time Caregiver',
-//    'occasional': 'Occasional Babysitter',
-//    'mothers-helper': "Mother's Helper",
-//    'household-help': 'Household Help',
-// };
-
-// function formatCareType(type: string): string {
-//    return careTypeLabels[type] || type;
-// }
-
-
-
-// formatAvailability removed — V2 uses inline signal text
-
-// ============================================================================
-
-
-
-// ============================================================================
-// MOCK DATA (Use while developing, replace with real data)
-// ============================================================================
-
-
-
-
-
-
-
-
-
-
-
-// ============================================================================
-// HELPER FUNCTIONS
-// ============================================================================
-
-
-
-// ============================================================================
-// CARD COMPONENTS
-// ============================================================================
-
-// ============================================================================
-// MODAL COMPONENTS
-// ============================================================================
-
-// ============================================================================
-// MAIN COMPONENT
-// ============================================================================
-
+// Family home. Build #22: the header, search, bell and messages live
+// in the ONE app header (components/common/Header) — this page used
+// to render a second, private header with its own notification state
+// (non-clickable rows, a bell count that merged two different counts).
 export default function FamilyDashboard() {
-    // Header badge state (pending connection requests)
-    const [_statusById, setStatusById] = useState<Record<string, 'pending' | 'accepted'>>({});
-
-    // Header / modal UI state
-    const [showSearch, setShowSearch] = useState(false);
-    const [showNotifications, setShowNotifications] = useState(false);
-    const [notifications, setNotifications] = useState<any[]>([]);
-    const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
-    const [pendingConnectionsCount, setPendingConnectionsCount] = useState(0);
-    const [unreadMsgCount, setUnreadMsgCount] = useState(0);
-
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const { viewer } = useViewer();
     const userId = viewer?.member?.id;
     const effectiveUserId = userId ?? authUserId;
-    const navigate = useNavigate();
 
-    // Effects
     useEffect(() => {
         let active = true;
         (async () => {
@@ -145,25 +35,47 @@ export default function FamilyDashboard() {
         return () => { active = false; };
     }, []);
 
-    // ── My sit ──────────────────────────────────────────────────────────
-    // Once a sitter accepts, the sit lives in the sits table — the single
-    // source of truth the sitter's home and the sit page read too. This
-    // card renders that same row: sitter, date, times, children, status.
+    // ── My booking ────────────────────────────────────────────────────
+    // Once a sitter accepts, the booking lives in the sits table — the
+    // single source of truth the sitter's home and the care page read
+    // too. This card renders that same row: sitter, date, times,
+    // children, status.
+    //
+    // Build #22: (a) ordering is SOONEST upcoming first (date, then
+    // start time) — it used to be latest-created, so an older booking
+    // could hide a nearer one; (b) when nothing is upcoming, the card
+    // falls back to the most recent COMPLETED care — the "Most recent
+    // care" trophy whose heading existed but could never render,
+    // because the old query filtered completed bookings out.
     const [mySit, setMySit] = useState<any | null>(null);
     const [mySitSitterName, setMySitSitterName] = useState('');
     const [mySitSitterAvatar, setMySitSitterAvatar] = useState<string | null>(null);
 
     const fetchMySit = useCallback(async () => {
         if (!effectiveUserId) return;
-        const { data } = await supabase
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const { data: upcoming } = await supabase
             .from('sits')
             .select('*')
             .or(`family_member_id.eq.${effectiveUserId},co_parent_member_id.eq.${effectiveUserId}`)
-            .neq('status', 'cancelled')
-            .neq('status', 'completed')
-            .order('created_at', { ascending: false })
+            .in('status', ['confirmed', 'in_progress'])
+            .gte('sit_date', todayIso)
+            .order('sit_date', { ascending: true })
+            .order('start_time', { ascending: true })
             .limit(1);
-        const row = data && data.length > 0 ? data[0] : null;
+        let row = upcoming && upcoming.length > 0 ? upcoming[0] : null;
+        if (!row) {
+            const { data: done } = await supabase
+                .from('sits')
+                .select('*')
+                .or(`family_member_id.eq.${effectiveUserId},co_parent_member_id.eq.${effectiveUserId}`)
+                .eq('status', 'completed')
+                .order('sit_date', { ascending: false, nullsFirst: false })
+                .order('created_at', { ascending: false })
+                .limit(1);
+            row = done && done.length > 0 ? done[0] : null;
+        }
         setMySit(row);
         if (row) {
             const { data: sitter } = await supabase
@@ -188,152 +100,6 @@ export default function FamilyDashboard() {
         return () => window.removeEventListener('focus', onFocus);
     }, [effectiveUserId, fetchMySit]);
 
-    // Connections
-    const fetchConnections = useCallback(async () => {
-        if (!effectiveUserId) return;
-        const { data } = await supabase
-            .from('connections')
-            .select('requester_id, recipient_id, status') // Added recipient_id to select
-            .or(`requester_id.eq.${effectiveUserId},recipient_id.eq.${effectiveUserId}`); // Updated recipient_id to recipient_id
-
-        if (data) {
-            const statusByOtherId: Record<string, 'pending' | 'accepted'> = {};
-            let pendingCount = 0;
-            for (const row of data) {
-                // Logic for statusById (legacy?)
-                // statusByOtherId...
-                // Count pending requests received by me
-                if (row.recipient_id === effectiveUserId && row.status === 'pending') {
-                    pendingCount++;
-                }
-
-                // Map for "Connect" buttons
-                const otherId = (row.requester_id === effectiveUserId) ? row.recipient_id : row.requester_id;
-                if (otherId && (row.status === 'accepted' || row.status === 'pending')) {
-                    statusByOtherId[otherId] = row.status as any;
-                }
-            }
-            setStatusById(statusByOtherId);
-            setPendingConnectionsCount(pendingCount);
-        }
-    }, [effectiveUserId]);
-
-    useEffect(() => {
-        if (!effectiveUserId) return;
-        fetchConnections();
-    }, [effectiveUserId, fetchConnections]);
-
-    // Notifications
-    useEffect(() => {
-        if (!effectiveUserId) return;
-
-        const fetchNotifications = async () => {
-            try {
-                // Fetch unread count
-                const { count } = await supabase
-                    .from('notifications')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('user_id', effectiveUserId)
-                    .eq('read', false);
-
-                setUnreadNotificationsCount(count || 0);
-
-                // Fetch unread messages (2-step: get conversations -> count unread messages)
-                const { data: conversations } = await supabase
-                    .from('conversations')
-                    .select('id')
-                    .or(`participant_1.eq.${effectiveUserId},participant_2.eq.${effectiveUserId}`);
-
-                if (conversations && conversations.length > 0) {
-                    const convIds = conversations.map(c => c.id);
-                    const { data: unreadMsgs } = await supabase
-                        .from('messages')
-                        .select('conversation_id')
-                        .in('conversation_id', convIds)
-                        .neq('sender_id', effectiveUserId)
-                        .is('read_at', null);
-
-                    if (unreadMsgs) {
-                        const uniqueConvIds = new Set(unreadMsgs.map(m => m.conversation_id));
-                        setUnreadMsgCount(uniqueConvIds.size);
-                    } else {
-                        setUnreadMsgCount(0);
-                    }
-                } else {
-                    setUnreadMsgCount(0);
-                }
-
-                // Fetch recent notifications
-                const { data } = await supabase
-                    .from('notifications')
-                    .select(`
-                        id,
-                        type,
-                        title,
-                        body,
-                        read,
-                        created_at,
-                        from_user:members!notifications_from_user_id_fkey (
-                            first_name,
-                            last_name,
-                            avatar_url
-                        )
-                    `)
-                    .eq('user_id', effectiveUserId)
-                    .order('created_at', { ascending: false })
-                    .limit(5);
-
-                setNotifications(data?.map(n => ({
-                    ...n,
-                    from_user: Array.isArray(n.from_user) ? n.from_user[0] : n.from_user
-                })) || []);
-
-            } catch (err) {
-                console.error('Error fetching notifications:', err);
-            }
-        };
-
-        fetchNotifications();
-
-        // Realtime subscription
-        const channel = supabase
-            .channel('dashboard_notifications')
-            .on('postgres_changes', {
-                event: 'INSERT',
-                schema: 'public',
-                table: 'notifications',
-                filter: `user_id=eq.${effectiveUserId}`
-            }, () => {
-                fetchNotifications();
-            })
-            .subscribe();
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [effectiveUserId]);
-
-    const handleOpenNotifications = async () => {
-        setShowNotifications(!showNotifications);
-
-        if (!showNotifications && unreadNotificationsCount > 0 && effectiveUserId) {
-            // Mark as read after delay
-            setTimeout(async () => {
-                const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
-                if (unreadIds.length > 0) {
-                    await supabase
-                        .from('notifications')
-                        .update({ read: true, read_at: new Date().toISOString() })
-                        .in('id', unreadIds)
-                        .eq('user_id', effectiveUserId);
-
-                    setNotifications(notifications.map(n => ({ ...n, read: true })));
-                    setUnreadNotificationsCount(0);
-                }
-            }, 2000);
-        }
-    };
-
     // V2 helper: greeting based on time
     const getGreeting = () => {
         const h = new Date().getHours();
@@ -342,136 +108,13 @@ export default function FamilyDashboard() {
         return 'Good evening';
     };
 
+    const myStars = mySit ? (mySit.family_member_id === effectiveUserId || mySit.co_parent_member_id === effectiveUserId ? mySit.family_stars : null) : null;
+
     return (
         <div className="min-h-screen" style={{ background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
                 <title>Home | Opeari</title>
             </Helmet>
-            {/* ========== HEADER ========== */}
-            <header className="bg-white border-b border-[#8bd7c7]/60 sticky top-0 z-50">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3 sm:gap-8">
-                        <h1 className="text-xl sm:text-2xl font-bold text-[#1e6b4e]">Opeari</h1>
-                        <Link
-                            to="/village"
-                            aria-label="Home"
-                            className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-[50px] bg-[#d8f5e5] hover:bg-[#8bd7c7]/30 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                        >
-                            <Home className="w-4 h-4 sm:w-5 sm:h-5 text-[#1e6b4e]" />
-                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">Home</span>
-                        </Link>
-                    </div>
-
-                    <div className="flex items-center gap-1 sm:gap-2">
-                        <button
-                            type="button"
-                            aria-label="Search"
-                            onClick={() => setShowSearch(true)}
-                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                        >
-                            <Search className="w-5 h-5 text-[#1E6B4E]" />
-                        </button>
-
-                        <div className="relative flex items-center">
-                            <button
-                                type="button"
-                                aria-label={`Notifications (${unreadNotificationsCount + pendingConnectionsCount} new)`}
-                                onClick={handleOpenNotifications}
-                                className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                            >
-                                <Bell className="w-5 h-5 text-[#1E6B4E]" />
-                                {(unreadNotificationsCount + pendingConnectionsCount) > 0 && (
-                                    <span className="absolute top-0 right-0 min-w-[10px] h-[10px] bg-[#F8C3B3] rounded-full border border-white flex items-center justify-center text-[8px] text-white p-0.5" />
-                                )}
-                            </button>
-
-                            {/* Notifications Dropdown */}
-                            {showNotifications && (
-                                <>
-                                    <div
-                                        className="fixed inset-0 z-40"
-                                        onClick={() => setShowNotifications(false)}
-                                    />
-                                    <div className="fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
-                                        <div className="px-4 py-3 border-b border-[#8bd7c7]/40">
-                                            <h2 className="font-semibold text-[#1e6b4e]">Notifications</h2>
-                                        </div>
-                                        <div className="max-h-80 overflow-y-auto">
-                                            {notifications.length === 0 ? (
-                                                <div className="p-4 text-center text-[#546E5C] text-sm">
-                                                    No notifications yet
-                                                </div>
-                                            ) : (
-                                                notifications.map(notification => (
-                                                    <div key={notification.id} className={`p-4 hover:bg-[#fffaf5] border-b border-[#e8f5f0] ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
-                                                        <p className="text-sm text-[#1e6b4e] font-medium break-words">{notification.title}</p>
-                                                        <p className="text-xs text-[#546E5C] break-words">{notification.body}</p>
-                                                        <p className="text-xs text-[#546E5C] mt-1">
-                                                            {new Date(notification.created_at).toLocaleDateString()}
-                                                        </p>
-                                                    </div>
-                                                ))
-                                            )}
-                                        </div>
-                                        <div className="px-4 py-3 border-t border-[#8bd7c7]/40 text-center">
-                                            <button
-                                                onClick={() => {
-                                                    setShowNotifications(false);
-                                                    navigate('/notifications');
-                                                }}
-                                                className="text-sm text-[#1e6b4e] font-semibold hover:underline"
-                                            >
-                                                View All Notifications
-                                            </button>
-                                        </div>
-                                    </div>
-                                </>
-                            )}
-                        </div>
-
-                        <Link
-                            to="/messages"
-                            aria-label={unreadMsgCount > 0 ? `Messages (${unreadMsgCount} unread)` : 'Messages'}
-                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                        >
-                            <MessageCircle className="w-5 h-5 text-[#1E6B4E]" />
-                            {unreadMsgCount > 0 && (
-                                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold"
-                                    style={{ backgroundColor: '#F8C3B3', color: '#17573F', padding: '0 4px', border: '1.5px solid white' }}>
-                                    {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
-                                </span>
-                            )}
-                        </Link>
-
-                        {/* Connections icon */}
-                        <Link
-                            to="/connections"
-                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                            aria-label="My Village"
-                        >
-                            <Users className="w-5 h-5 text-[#1E6B4E]" />
-                        </Link>
-
-                        <button
-                            type="button"
-                            aria-label="Settings"
-                            onClick={() => navigate('/settings')}
-                            className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                        >
-                            <Settings className="w-5 h-5 text-[#1E6B4E]" />
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Profile"
-                            onClick={() => navigate('/settings')}
-                            className="w-10 h-10 rounded-full bg-[#1e6b4e] text-white font-bold flex items-center justify-center hover:bg-[#155a3e] transition-colors text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                        >
-                            {viewer?.member?.first_name?.[0] || 'U'}
-                        </button>
-                    </div>
-                </div>
-            </header>
-
 
             {/* ========== V1 MAIN CONTENT ========== */}
             <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px' }}>
@@ -492,7 +135,7 @@ export default function FamilyDashboard() {
                     </div>
                 </section>
 
-                {/* ── UPCOMING SIT (v1 booking layer: what happens once a sit is confirmed) ── */}
+                {/* ── UPCOMING CARE / MOST RECENT CARE ── */}
                 <section
                     style={{
                         background: '#fff',
@@ -532,6 +175,11 @@ export default function FamilyDashboard() {
                             <p style={{ fontSize: 15, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 6px' }}>
                                 {describeSitWhen(mySit)}
                             </p>
+                            {mySit.status === 'completed' && myStars ? (
+                                <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                                    You rated it <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{'★'.repeat(myStars)}{'☆'.repeat(Math.max(0, 5 - myStars))}</span>
+                                </p>
+                            ) : null}
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
                                 {mySit.status === 'completed'
                                     ? 'Completed — the summary is on the care page.'
@@ -575,6 +223,18 @@ export default function FamilyDashboard() {
                                     </button>
                                 )}
                             </div>
+                            {mySit.status === 'completed' && (
+                                <div style={{ marginTop: 14 }}>
+                                    <ShareCareWith
+                                        compact
+                                        sitId={mySit.id}
+                                        familyMemberId={mySit.family_member_id}
+                                        caregiverMemberId={mySit.caregiver_member_id}
+                                        coParentMemberId={mySit.co_parent_member_id}
+                                        onShared={() => fetchMySit()}
+                                    />
+                                </div>
+                            )}
                             {effectiveUserId && (mySit.status === 'confirmed' || mySit.status === 'in_progress') && (
                                 <SitConfirmBar
                                     sit={mySit as ConfirmableSit}
@@ -634,11 +294,6 @@ export default function FamilyDashboard() {
                     <PastSits role="family" hideWhenEmpty />
                 </div>
             </div>
-
-            {/* ========== MODALS ========== */}
-            {showSearch && <SearchModal open={showSearch} onClose={() => setShowSearch(false)} />}
         </div >
     );
 }
-
-

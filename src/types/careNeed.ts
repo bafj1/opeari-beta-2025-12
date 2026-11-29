@@ -21,6 +21,7 @@ export interface CareNeed {
     mothers_helper?: boolean | null;
     hourly_rate?: number | string | null;
     children_display?: string | null;
+    play_ideas?: string[] | null;
     cadence?: string | null;
     recur_count?: number | null;
     co_parent_member_id?: string | null;

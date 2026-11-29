@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { formatDateShort, memberLabel, sitStatusLabel } from '../../lib/sitHelpers';
+import { STAR_COLOR, formatDateShort, memberLabel, sitStatusLabel } from '../../lib/sitHelpers';
 import ShareCareWith from './ShareCareWith';
 
 // Past sits — the member's own record, read from the same sits rows the
@@ -69,7 +69,25 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
         return () => { active = false; };
     }, [reloadKey]);
 
-    if (rows === null) return null;
+    // Loading: a neutral skeleton in the section's own shape — never
+    // absence-then-pop-in (build #22).
+    if (rows === null) {
+        return (
+            <section
+                aria-busy="true"
+                style={{
+                    background: '#fff',
+                    borderRadius: 20,
+                    border: '1px solid #8BD7C7',
+                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                    padding: 24,
+                }}
+            >
+                <div style={{ height: 16, width: 140, borderRadius: 6, background: '#EAF3EE', marginBottom: 14 }} />
+                <div style={{ height: 13, width: '70%', borderRadius: 6, background: '#F1EDE6' }} />
+            </section>
+        );
+    }
     if (rows.length === 0 && hideWhenEmpty) return null;
 
     const heading = role === 'caregiver' ? "Completed care" : 'Completed care';
@@ -156,11 +174,11 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     {(myStars || showTheirs) && (
                                         <p style={{ fontSize: 12.5, color: '#546E5C', margin: '3px 0 0' }}>
                                             {myStars ? (
-                                                <span>You: <span style={{ color: '#E07A5F', letterSpacing: 1 }}>{starRow(myStars)}</span></span>
+                                                <span>You: <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{starRow(myStars)}</span></span>
                                             ) : null}
                                             {myStars && showTheirs ? ' · ' : ''}
                                             {showTheirs ? (
-                                                <span>{(otherName || 'Them').split(/\s+/)[0]}: <span style={{ color: '#E07A5F', letterSpacing: 1 }}>{starRow(theirStars)}</span></span>
+                                                <span>{(otherName || 'Them').split(/\s+/)[0]}: <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{starRow(theirStars)}</span></span>
                                             ) : null}
                                         </p>
                                     )}
