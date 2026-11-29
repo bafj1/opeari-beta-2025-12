@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { speaksText } from '../lib/sitHelpers';
+import { formatTime12, speaksText } from '../lib/sitHelpers';
 
 // --- Shared Components ---
 
@@ -399,41 +399,27 @@ export default function Profile() {
                           }}>
                             Edit Profile
                           </Link>
-                        ) : (
+                        ) : isOwnProfile ? null : (
                           <div style={{ display: 'flex', gap: '8px' }}>
                             <button
-                              onClick={() => !isOwnProfile && navigate(`/messages/${routeId}`)}
+                              onClick={() => navigate(`/messages/${routeId}`)}
                               style={{
                                 backgroundColor: '#1E6B4E', color: 'white',
                                 padding: '10px 24px', borderRadius: '10px', fontWeight: 700,
-                                border: 'none', cursor: isOwnProfile ? 'default' : 'pointer', fontSize: '14px', fontFamily: 'Comfortaa',
-                                opacity: isOwnProfile ? 0.7 : 1,
+                                border: 'none', cursor: 'pointer', fontSize: '14px', fontFamily: 'Comfortaa',
                               }}
                             >
                               Message
                             </button>
-                            {/* Save button — Phase 2 */}
-                            {/* <button style={{...}}>Save</button> */}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Verification Badges */}
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '10px', flexWrap: 'wrap', justifyContent: 'inherit' }}>
-                      {[
-                        { verified: true, label: 'Email' },
-                        { verified: p.phone_verified, label: 'Phone' },
-                      ].filter(v => v.verified).map(v => (
-                        <span key={v.label} style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#1E6B4E', fontSize: '13px' }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                          </svg>
-                          {v.label} Verified
-                        </span>
-                      ))}
-
-                    </div>
+                    {/* No verification badges: Opeari does not run
+                        background checks or verify identities, so the
+                        header shows none. The honest line lives in the
+                        Trust card below. */}
 
                     {/* Bio */}
                     {p.bio ? (
@@ -524,7 +510,9 @@ export default function Profile() {
         )}
 
         {/* === SECTION 4: AVAILABILITY === */}
-        {/* Always visible as per spec (or should follow same rules? Assuming always helpful) */}
+        {/* Availability is a caregiver signal: it never renders on a
+            parent's public profile. Own view keeps it (self-management). */}
+        {(viewMode === 'own' || p.role === 'caregiver' || p.role === 'both') && (
         <Card style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <SectionTitle>Availability</SectionTitle>
@@ -567,12 +555,15 @@ export default function Profile() {
                 p.availability_blocks.map((b: string) => (
                   <Tag key={b} variant="teal">{b.charAt(0).toUpperCase() + b.slice(1)}</Tag>
                 ))
+              ) : (p.schedule?.start_time && p.schedule?.end_time) ? (
+                <Tag variant="teal">{formatTime12(p.schedule.start_time)} – {formatTime12(p.schedule.end_time)}</Tag>
               ) : (
                 <span style={{ color: '#9CA3AF', fontSize: '14px' }}>Times not specified</span>
               )}
             </div>
           </div>
         </Card>
+        )}
 
         {/* === SECTION 5: TWO-COLUMN GRID === */}
         {/* === SECTION 5: GRID LAYOUT === */}
@@ -627,8 +618,6 @@ export default function Profile() {
                   boxShadow: '0 1px 4px rgba(0,0,0,0.06)', overflow: 'hidden',
                 }}>
                   {[
-                    { label: 'Children', action: 'Add children info', link: '/settings#profile', visible: true },
-                    { label: 'Languages', action: 'Add languages', link: '/settings#profile', visible: true },
                     { label: 'References', action: 'Request an endorsement', link: '/settings#reviews', visible: true },
                     // Only show "What I Can Offer" if NOT family
                     { label: 'What I Can Offer', action: 'Add what you can offer', link: '/settings#matching', visible: p.role !== 'family' },
@@ -655,24 +644,10 @@ export default function Profile() {
                   <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                 </Card>
 
-                {/* 4. Trust & Verification (Full Width) */}
+                {/* 4. Trust (Full Width) */}
                 <Card>
-                  <SectionTitle>Trust & Verification</SectionTitle>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: 'rgba(30,107,78,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '14px', color: '#2F3E34', fontWeight: 500 }}>Email Verification</div>
-                          <div style={{ fontSize: '12px', color: '#1E6B4E' }}>Verified</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
-                  </div>
+                  <SectionTitle>Trust</SectionTitle>
+                  <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
                 </Card>
 
                 {/* 5. Social Connections */}
@@ -844,23 +819,10 @@ export default function Profile() {
                   );
                 })()}
 
-                {/* Card G: Trust & Verification */}
+                {/* Card G: Trust */}
                 <Card>
-                  <SectionTitle>Trust & Verification</SectionTitle>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: 'rgba(30,107,78,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '14px', color: '#2F3E34', fontWeight: 500 }}>Email Verification</div>
-                          <div style={{ fontSize: '12px', color: '#1E6B4E' }}>Verified</div>
-                        </div>
-                      </div>
-                    </div>
-                    <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
-                  </div>
+                  <SectionTitle>Trust</SectionTitle>
+                  <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
                 </Card>
 
                 {/* Card H: Social Connections */}
