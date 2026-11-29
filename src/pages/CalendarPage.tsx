@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 
 import { useViewer } from '../hooks/useViewer';
+import { supabase } from '../lib/supabase';
+import { kindLabel } from '../lib/sitHelpers';
 
 // ============================================
 // TYPES
@@ -76,6 +78,24 @@ export default function CalendarPage() {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDate, setSelectedDate] = useState<Date | null>(new Date()); // Auto-select today
     const [events, setEvents] = useState<CalendarEvent[]>([]);
+    const [sits, setSits] = useState<any[]>([]);
+
+    // Confirmed sits belong on the calendar for everyone on the sit —
+    // the sitter, the family, and a shared co-parent.
+    useEffect(() => {
+        const myId = viewer?.member?.id;
+        if (!myId) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('sits')
+                .select('id, care_need_id, sit_date, start_time, end_time, children_names, status')
+                .or(`caregiver_member_id.eq.${myId},family_member_id.eq.${myId},co_parent_member_id.eq.${myId}`)
+                .neq('status', 'cancelled');
+            if (!cancelled && data) setSits(data);
+        })();
+        return () => { cancelled = true; };
+    }, [viewer?.member?.id]);
 
     // Filter State
     const [showActive, setShowActive] = useState(true);
@@ -152,7 +172,7 @@ export default function CalendarPage() {
                 if (isScheduledDay) {
                     calendarEvents.push({
                         id: `${need.id}-${currentDay.toISOString().split('T')[0]}`,
-                        title: need.care_type,
+                        title: (need as any).title || kindLabel(need),
                         date: new Date(currentDay),
                         startTime: need.start_time || '09:00',
                         endTime: need.end_time || '17:00',
@@ -166,8 +186,30 @@ export default function CalendarPage() {
             }
         });
 
+        // Confirmed sits as their own events (deduped against a
+        // care-need event for the same need on the same day).
+        sits.forEach(sit => {
+            if (!sit.sit_date) return;
+            const dateKey = String(sit.sit_date).slice(0, 10);
+            const dup = calendarEvents.some(e => e.careNeedId === sit.care_need_id && e.date.toISOString().split('T')[0] === dateKey);
+            if (dup) return;
+            const d = new Date(`${dateKey}T12:00:00`);
+            if (isNaN(d.getTime())) return;
+            calendarEvents.push({
+                id: `sit-${sit.id}`,
+                title: sit.children_names ? `Sit for ${sit.children_names}` : 'Sit',
+                date: d,
+                startTime: sit.start_time || '09:00',
+                endTime: sit.end_time || '17:00',
+                type: 'arrangement',
+                color: '#1E6B4E',
+                status: sit.status,
+                careNeedId: sit.care_need_id || undefined,
+            });
+        });
+
         setEvents(calendarEvents);
-    }, [careNeeds, showActive, showUpcoming, showPast]);
+    }, [careNeeds, sits, showActive, showUpcoming, showPast]);
 
     const handleSaveCareNeed = async (data: Partial<CareNeed>) => {
         try {

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { Users, MessageCircle, Loader2, UserPlus } from 'lucide-react';
 import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
+import InvitePrompt from '../components/common/InvitePrompt';
 
 // My Village — the member's connections as a compact face grid.
 // Sort: people with a sit first (upcoming sits before past sits),
@@ -52,7 +53,7 @@ export default function Connections() {
         const [{ data: members, error: memErr }, { data: sits }] = await Promise.all([
           supabase
             .from('members')
-            .select('id, first_name, last_name, role, zip_code, neighborhood, care_types, availability_days, avatar_url, bio')
+            .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio')
             .in('id', connectedIds),
           supabase
             .from('sits')
@@ -120,10 +121,23 @@ export default function Connections() {
           </Link>
         </div>
 
-        {/* Connections — compact two-column face grid */}
+        {/* Invite — how the village grows */}
+        <div className="mb-8">
+          <InvitePrompt compact />
+        </div>
+
+        {/* Connections — grouped: Caregivers first (mint-tinted cards),
+            then Friends. Sit-aware sort applies within each group. */}
         {connections.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {connections.map((member) => {
+          <>
+            {[
+              { key: 'caregivers', heading: 'Caregivers', members: connections.filter(m => m.role === 'caregiver' || m.role === 'both') },
+              { key: 'friends', heading: 'Friends', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both') },
+            ].filter(g => g.members.length > 0).map(group => (
+              <div key={group.key} className="mb-8">
+                <h2 className="text-base font-bold text-[#1e6b4e] mb-3">{group.heading}</h2>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {group.members.map((member) => {
               const displayName = memberLabel(member);
               const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
               const looking = lookingForLabel(member);
@@ -131,7 +145,9 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className="bg-white rounded-[20px] border border-[#8bd7c7]/40 shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col"
+                  className={`${member.role === 'caregiver' || member.role === 'both'
+                    ? 'bg-[#E9F6F0] border-[#8bd7c7]'
+                    : 'bg-white border-[#8bd7c7]/40'} rounded-[20px] border shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
@@ -155,7 +171,7 @@ export default function Connections() {
                   </div>
 
                   <div className="text-xs text-[#546E5C] leading-relaxed mb-3" style={{ fontFamily: 'Inter, sans-serif' }}>
-                    {member.neighborhood && <p className="m-0">{member.neighborhood}</p>}
+                    {member.neighborhood && member.privacy_show_location && <p className="m-0">{member.neighborhood}</p>}
                     {looking && <p className="m-0">{looking}</p>}
                   </div>
 
@@ -176,8 +192,11 @@ export default function Connections() {
                   </div>
                 </div>
               );
-            })}
-          </div>
+                  })}
+                </div>
+              </div>
+            ))}
+          </>
         ) : (
           /* Empty State */
           <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">

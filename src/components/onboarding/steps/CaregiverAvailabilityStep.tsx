@@ -9,7 +9,7 @@ interface CaregiverAvailabilityStepProps {
 const AVAILABILITY_TYPES = [
     { id: 'full_time', label: 'Full Time', desc: '30+ hours/week' },
     { id: 'part_time', label: 'Part Time', desc: 'Regular weekly hours' },
-    { id: 'occasional', label: 'Occasional care', desc: 'Date nights & weekends' },
+    { id: 'occasional', label: 'Babysitting', desc: 'Date nights & weekends' },
     { id: 'flexible', label: 'Flexible', desc: 'Open to discussion' }
 ];
 
