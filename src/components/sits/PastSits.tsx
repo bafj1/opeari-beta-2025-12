@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { STAR_COLOR, formatDateShort, memberLabel, sitStatusLabel } from '../../lib/sitHelpers';
 import ShareCareWith from './ShareCareWith';
+import { HOME_CARD, SectionHeading } from '../Dashboard/homeChrome';
 
 // Past sits — the member's own record, read from the same sits rows the
 // sit page uses. Completed and cancelled sits, newest first. If the other
@@ -75,13 +76,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
         return (
             <section
                 aria-busy="true"
-                style={{
-                    background: '#fff',
-                    borderRadius: 20,
-                    border: '1px solid #8BD7C7',
-                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
-                    padding: 24,
-                }}
+                style={{ ...HOME_CARD }}
             >
                 <div style={{ height: 16, width: 140, borderRadius: 6, background: '#EAF3EE', marginBottom: 14 }} />
                 <div style={{ height: 13, width: '70%', borderRadius: 6, background: '#F1EDE6' }} />
@@ -97,17 +92,9 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
 
     return (
         <section
-            style={{
-                background: '#fff',
-                borderRadius: 20,
-                border: '1px solid #8BD7C7',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
-                padding: 24,
-            }}
+            style={{ ...HOME_CARD }}
         >
-            <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>
-                {heading}
-            </h2>
+            <SectionHeading>{heading}</SectionHeading>
             {rows.length > 0 && (
                 <p style={{ fontSize: 12, color: '#546E5C', margin: '0 0 4px', fontFamily: 'Inter, sans-serif', lineHeight: 1.6 }}>
                     Private — only you and the people on this care can see this.

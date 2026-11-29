@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import PastSits from '../../sits/PastSits';
@@ -10,6 +11,7 @@ import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
+import { HOME_CARD, HOME_PAGE_BACKGROUND, HomeHero, SectionHeading, heroDateLine } from '../homeChrome';
 
 // Family home. Build #22: the header, search, bell and messages live
 // in the ONE app header (components/common/Header) — this page used
@@ -109,45 +111,62 @@ export default function FamilyDashboard() {
     };
 
     const myStars = mySit ? (mySit.family_member_id === effectiveUserId || mySit.co_parent_member_id === effectiveUserId ? mySit.family_stars : null) : null;
+    const isTrophy = !!mySit && mySit.status === 'completed';
 
     return (
-        <div className="min-h-screen" style={{ background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+        // Facelift pilot (V2 Build B): no min-height of its own — the
+        // app layout already stretches to the viewport, and the old
+        // 100vh here stacked on top of it, leaving a dead empty band
+        // under short home content.
+        <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
                 <title>Home | Opeari</title>
             </Helmet>
 
             {/* ========== V1 MAIN CONTENT ========== */}
-            <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px' }}>
+            <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 44px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
                 {/* ── HERO (greeting only) ── */}
-                <section
-                    style={{
-                        background: 'linear-gradient(135deg, #1E6B4E 0%, #3CA370 100%)',
-                        borderRadius: 20,
-                        padding: '28px 28px',
-                        color: '#fff',
-                        marginBottom: 24,
-                        boxShadow: '0 8px 24px rgba(30, 107, 78, 0.18)',
-                    }}
-                >
-                    <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
-                        {getGreeting()}, {viewer?.member?.first_name || 'there'}
-                    </div>
-                </section>
+                <HomeHero
+                    eyebrow={heroDateLine()}
+                    title={<>{getGreeting()}, {viewer?.member?.first_name || 'there'}</>}
+                />
 
-                {/* ── UPCOMING CARE / MOST RECENT CARE ── */}
+                {/* ── UPCOMING CARE / MOST RECENT CARE ──
+                    The featured card of the home: a mint-to-coral
+                    gradient border sets it apart from the plainer
+                    section cards below. In the trophy state (most
+                    recent care, completed) the fill warms to a soft
+                    peach wash and a Completed pill joins the heading,
+                    so a finished day of care reads as a moment, not
+                    as another list row. */}
                 <section
                     style={{
-                        background: '#fff',
-                        borderRadius: 20,
-                        border: '1px solid #8BD7C7',
-                        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
-                        padding: 24,
+                        ...HOME_CARD,
+                        border: '1.5px solid transparent',
+                        background: isTrophy
+                            ? 'linear-gradient(165deg, #ffffff 0%, #FFF8F1 58%, #FDEFE3 100%) padding-box, linear-gradient(100deg, #F8C3B3 0%, #8BD7C7 100%) border-box'
+                            : 'linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(100deg, #8BD7C7 0%, #F8C3B3 100%) border-box',
                     }}
                 >
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>
-                        {mySit && mySit.status === 'completed' ? 'Most recent care' : 'Upcoming care'}
-                    </h2>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <SectionHeading sub>
+                            {isTrophy ? 'Most recent care' : 'Upcoming care'}
+                        </SectionHeading>
+                        {isTrophy && (
+                            <span
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                                    background: '#F8C3B3', color: '#17573F',
+                                    fontSize: 11.5, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif', marginBottom: 4,
+                                }}
+                            >
+                                <Check style={{ width: 13, height: 13 }} />
+                                Completed
+                            </span>
+                        )}
+                    </div>
                     {mySit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 8px' }}>
@@ -155,14 +174,15 @@ export default function FamilyDashboard() {
                                     <img
                                         src={mySitSitterAvatar}
                                         alt=""
-                                        style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', flexShrink: 0 }}
+                                        style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', flexShrink: 0, boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.14)' }}
                                     />
                                 ) : (
                                     <span style={{
-                                        width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
+                                        width: 48, height: 48, borderRadius: '50%', flexShrink: 0,
                                         background: '#d8f5e5', color: '#1E6B4E',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        fontWeight: 700, fontSize: 17, fontFamily: 'Comfortaa, sans-serif',
+                                        fontWeight: 700, fontSize: 18, fontFamily: 'Comfortaa, sans-serif',
+                                        boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.10)',
                                     }}>
                                         {(mySitSitterName || 'S').charAt(0)}
                                     </span>
@@ -176,8 +196,8 @@ export default function FamilyDashboard() {
                                 {describeSitWhen(mySit)}
                             </p>
                             {mySit.status === 'completed' && myStars ? (
-                                <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    You rated it <span style={{ color: STAR_COLOR, letterSpacing: 1 }}>{'★'.repeat(myStars)}{'☆'.repeat(Math.max(0, 5 - myStars))}</span>
+                                <p style={{ fontSize: 14.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                                    You rated it <span style={{ color: STAR_COLOR, letterSpacing: 2, fontSize: 15 }}>{'★'.repeat(myStars)}{'☆'.repeat(Math.max(0, 5 - myStars))}</span>
                                 </p>
                             ) : null}
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
@@ -245,8 +265,13 @@ export default function FamilyDashboard() {
                             )}
                         </div>
                     ) : (
-                        <>
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
+                        <div
+                            style={{
+                                background: '#FFF7F0', border: '1px solid #F8C3B3', borderRadius: 16,
+                                padding: '18px 20px', fontFamily: 'Inter, sans-serif',
+                            }}
+                        >
+                            <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
                                 When care is confirmed, everything for it lives here — the care details, the updates, the summary.
                             </p>
                             <Link
@@ -263,7 +288,7 @@ export default function FamilyDashboard() {
                             >
                                 Add a childcare need
                             </Link>
-                        </>
+                        </div>
                     )}
                 </section>
 
@@ -271,28 +296,22 @@ export default function FamilyDashboard() {
                     needs — the action inbox for expressed interest;
                     renders nothing when nobody is waiting) ── */}
                 {effectiveUserId && (
-                    <div style={{ marginTop: 24 }}>
-                        <InterestedInYourNeeds
-                            userId={effectiveUserId}
-                            familyName={{ first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name }}
-                        />
-                    </div>
+                    <InterestedInYourNeeds
+                        userId={effectiveUserId}
+                        familyName={{ first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name }}
+                    />
                 )}
 
                 {/* ── REQUESTS FOR YOU (a family asked you to help — same
                     accept/decline card the caregiver home uses; renders
                     nothing when there is no incoming request) ── */}
                 {effectiveUserId && (
-                    <div style={{ marginTop: 24 }}>
-                        <IncomingRequestCard userId={effectiveUserId} variant="requests" />
-                    </div>
+                    <IncomingRequestCard userId={effectiveUserId} variant="requests" />
                 )}
 
                 {/* ── PAST SITS (history — appears once a sit is completed or cancelled) ── */}
-                <div style={{ marginTop: 24 }}>
-                    <SharedWithYou />
-                    <PastSits role="family" hideWhenEmpty />
-                </div>
+                <SharedWithYou />
+                <PastSits role="family" hideWhenEmpty />
             </div>
         </div >
     );

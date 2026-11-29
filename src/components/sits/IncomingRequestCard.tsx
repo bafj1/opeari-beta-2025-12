@@ -15,6 +15,7 @@ import {
 } from '../../lib/sitHelpers';
 import { respondToCareRequest } from '../../lib/sitActions';
 import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
+import { HOME_CARD, SectionHeading } from '../Dashboard/homeChrome';
 
 // ── Incoming sit requests (shared) ─────────────────────────────────────
 // A family's request arrives as a notification (type 'care_need') whose
@@ -274,11 +275,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         return (
             <section
                 aria-busy="true"
-                style={{
-                    background: '#fff', borderRadius: 20,
-                    border: '1px solid #8BD7C7',
-                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
-                }}
+                style={{ ...HOME_CARD }}
             >
                 <div style={{ height: 16, width: 130, borderRadius: 6, background: '#EAF3EE', marginBottom: 14 }} />
                 <div style={{ height: 13, width: '75%', borderRadius: 6, background: '#F1EDE6', marginBottom: 8 }} />
@@ -297,12 +294,8 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         : null;
 
     return (
-        <section style={{
-            background: '#fff', borderRadius: 20,
-            border: '1px solid #8BD7C7',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
-        }}>
-            <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>{heading}</h2>
+        <section style={{ ...HOME_CARD }}>
+            <SectionHeading>{heading}</SectionHeading>
 
             {pendings.length > 0 && (
                 <div style={{ fontFamily: 'Inter, sans-serif', marginBottom: accepted || looseSit ? 20 : 0 }}>
@@ -318,7 +311,8 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                     key={item.notificationId}
                                     style={{
                                         border: '1.5px solid #F8C3B3', borderRadius: 16,
-                                        background: '#FFF7F2', padding: '16px 18px',
+                                        background: '#FFF8F4', padding: '16px 18px',
+                                        boxShadow: '0 4px 14px rgba(30, 107, 78, 0.06)',
                                     }}
                                 >
                                     <Link
@@ -496,9 +490,16 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     </div>
                 </div>
             ) : pendings.length === 0 ? (
-                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
-                    When a family confirms care with you, it lives here — the brief, the updates, the summary.
-                </p>
+                <div
+                    style={{
+                        background: '#FFF7F0', border: '1px solid #F8C3B3', borderRadius: 16,
+                        padding: '16px 18px', fontFamily: 'Inter, sans-serif',
+                    }}
+                >
+                    <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
+                        When a family confirms care with you, it lives here — the brief, the updates, the summary.
+                    </p>
+                </div>
             ) : null}
         </section>
     );

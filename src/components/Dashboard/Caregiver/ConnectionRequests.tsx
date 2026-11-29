@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
 import { sendCareEventEmail } from '../../../lib/notifications';
+import { HOME_CARD, SectionHeading } from '../homeChrome';
 
 // ── Requests from your connections ─────────────────────────────────────
 // Open care needs posted by families this caregiver is connected to
@@ -139,14 +140,10 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
     if (!rows || rows.length === 0) return null;
 
     return (
-        <section style={{
-            background: '#fff', borderRadius: 20,
-            border: '1px solid #8BD7C7',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
-        }}>
-            <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
+        <section style={{ ...HOME_CARD }}>
+            <SectionHeading sub>
                 Requests from your connections
-            </h2>
+            </SectionHeading>
             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
                 Childcare needs from families you are connected to. Let them know you are interested.
             </p>
