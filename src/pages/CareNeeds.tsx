@@ -17,11 +17,36 @@ export default function CareNeedsPage() {
     const location = useLocation();
     const [highlightId, setHighlightId] = useState<string | null>(null);
 
+    // Shared with me (build #28): needs where I am the co-parent. The
+    // creator keeps full control; I get the full posting read-only —
+    // this is where the home screen's "Shared with you" card lands.
+    const [sharedNeeds, setSharedNeeds] = useState<CareNeed[]>([]);
+    const [sharedLoading, setSharedLoading] = useState(true);
+    const myMemberId = viewer?.member?.id;
+    useEffect(() => {
+        if (!myMemberId) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('care_needs')
+                .select('*')
+                .eq('co_parent_member_id', myMemberId)
+                .neq('member_id', myMemberId)
+                .order('created_at', { ascending: false });
+            if (!cancelled) {
+                setSharedNeeds((data as CareNeed[]) || []);
+                setSharedLoading(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [myMemberId]);
+
     // Deep links from notifications land as /care-needs#need-<id>: scroll
-    // the matching card into view and ring it so it is unmissable.
+    // the matching card into view and ring it so it is unmissable. The
+    // target can be one of my own needs or one shared with me.
     useEffect(() => {
         const match = location.hash.match(/^#need-(.+)$/);
-        if (!match || isLoading) return;
+        if (!match || isLoading || sharedLoading) return;
         const id = match[1];
         setHighlightId(id);
         const t = setTimeout(() => {
@@ -29,7 +54,7 @@ export default function CareNeedsPage() {
         }, 80);
         const clear = setTimeout(() => setHighlightId(null), 6000);
         return () => { clearTimeout(t); clearTimeout(clear); };
-    }, [location.hash, isLoading, careNeeds.length]);
+    }, [location.hash, isLoading, sharedLoading, careNeeds.length, sharedNeeds.length]);
 
     const effectiveUserId = viewer?.member?.id;
 
@@ -173,7 +198,7 @@ export default function CareNeedsPage() {
                                 </>
                             )}
                         </>
-                    ) : (
+                    ) : sharedLoading || sharedNeeds.length > 0 ? null : (
                         <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
                             <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
                                 <Calendar className="w-8 h-8 text-[#1e6b4e]" />
@@ -189,6 +214,30 @@ export default function CareNeedsPage() {
                             >
                                 Add a childcare need
                             </button>
+                        </div>
+                    )}
+
+                    {/* Shared with me (build #28): the full posting,
+                        read-only. Editing, sending and cancelling stay
+                        with the person who created the request. */}
+                    {!sharedLoading && sharedNeeds.length > 0 && (
+                        <div className="mt-10">
+                            <h2 className="text-base font-bold text-[#1e6b4e] mb-1">Shared with you</h2>
+                            <p className="text-sm text-[#546E5C] mb-4">
+                                Requests your family shared with you. You can see everything about them here — changes stay with the person who created the request.
+                            </p>
+                            <div className="space-y-4">
+                                {sharedNeeds.map(need => (
+                                    <div
+                                        key={need.id}
+                                        id={`need-${need.id}`}
+                                        className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                        style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
+                                    >
+                                        <CareNeedCard careNeed={need} readOnly />
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     )}
                 </div>
