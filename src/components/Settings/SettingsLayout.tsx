@@ -49,7 +49,7 @@ const navSections: NavSection[] = [
         items: [
             { id: 'notifications', label: 'Notifications', icon: Bell },
             { id: 'account', label: 'Account', icon: Lock },
-            { id: 'history', label: 'Sit History', icon: History },
+            { id: 'history', label: 'History', icon: History },
             { id: 'privacy', label: 'Privacy', icon: Eye },
             { id: 'reviews', label: 'Endorsements', icon: Star },
         ],
@@ -125,26 +125,37 @@ export default function SettingsLayout({ activeTab, onTabChange, children }: Set
                         </div>
                     </aside>
 
-                    {/* Mobile Navigation */}
-                    <nav className="lg:hidden">
-                        <select
-                            value={activeTab}
-                            onChange={(e) => onTabChange(e.target.value)}
-                            className="w-full bg-white border-2 border-[#8bd7c7]/30 text-[#1e6b4e] font-semibold py-3 px-4 rounded-[15px] shadow-sm focus:outline-none focus:border-[#1e6b4e]"
-                        >
-                            {navSections.map((section) => (
-                                <optgroup key={section.title} label={section.title}>
+                    {/* Mobile Navigation — a visible section list, not a
+                        dropdown, so every section is discoverable */}
+                    <nav className="lg:hidden" aria-label="Settings sections">
+                        {navSections.map((section) => (
+                            <div key={section.title} className="mb-3">
+                                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#546E5C] mb-1.5 px-1">
+                                    {section.title}
+                                </h3>
+                                <div className="flex flex-wrap gap-2">
                                     {section.items.map((item) => {
                                         if ((item.id === 'children' || item.id === 'home') && isCaregiver) return null;
+                                        const Icon = item.icon;
+                                        const isActive = activeTab === item.id;
                                         return (
-                                            <option key={item.id} value={item.id}>
+                                            <button
+                                                key={item.id}
+                                                onClick={() => onTabChange(item.id)}
+                                                className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-sm transition-all ${isActive
+                                                    ? 'bg-[#1e6b4e] text-white font-semibold'
+                                                    : 'bg-white border border-[#8bd7c7]/50 text-[#1e6b4e] font-medium'
+                                                    }`}
+                                                aria-current={isActive ? 'page' : undefined}
+                                            >
+                                                <Icon className="w-4 h-4 flex-shrink-0" />
                                                 {item.label}
-                                            </option>
+                                            </button>
                                         );
                                     })}
-                                </optgroup>
-                            ))}
-                        </select>
+                                </div>
+                            </div>
+                        ))}
                     </nav>
 
                     {/* Main Content */}
