@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import {
-    careTypeLabel,
     describeNeedSchedule,
     durationBadgeLabel,
+    kindLabel,
     languagesText,
     memberLabel,
+    needTitle,
+    rateText,
 } from '../../lib/sitHelpers';
 import { sendCareRequestForNeed } from '../../lib/careRequests';
 
@@ -178,10 +180,26 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         if (!myId || sendingId) return;
         setSendingId(person.id);
         try {
+            // Rate defaulting at send time: if this need has no rate yet
+            // and the person is a sitter with a profile rate, that rate
+            // becomes the rate on the request (the parent set it in the
+            // plan form, or can edit the need) — the sitter sees it
+            // before accepting either way.
+            let needForSend: CareNeed = careNeed;
+            if (!careNeed.hourly_rate && person.isSitter && person.hourlyRate) {
+                const rateVal = Number(person.hourlyRate);
+                if (isFinite(rateVal) && rateVal > 0) {
+                    await supabase
+                        .from('care_needs')
+                        .update({ hourly_rate: rateVal })
+                        .eq('id', careNeed.id);
+                    needForSend = { ...careNeed, hourly_rate: rateVal };
+                }
+            }
             const { error } = await sendCareRequestForNeed({
                 familyId: myId,
                 familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
-                need: careNeed,
+                need: needForSend,
                 recipientId: person.id,
             });
             if (!error) {
@@ -229,8 +247,18 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                             <h2 className="font-bold text-[#1e6b4e] text-base">
-                                {careTypeLabel(careNeed.care_type)}
+                                {needTitle(careNeed) || kindLabel(careNeed)}
                             </h2>
+                            {needTitle(careNeed) && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#d8f5e5] text-[#1e6b4e]">
+                                    {kindLabel(careNeed)}
+                                </span>
+                            )}
+                            {careNeed.mothers_helper && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F8C3B3]/60 text-[#1e6b4e]">
+                                    Mother's helper
+                                </span>
+                            )}
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
                                 {durationBadgeLabel(durationType)}
                             </span>
@@ -244,6 +272,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                         {/* The human schedule leads — never a raw enum word. */}
                         <p className="text-[15px] font-bold text-[#1E6B4E] leading-snug" style={{ fontFamily: 'Inter, sans-serif' }}>
                             {describeNeedSchedule(careNeed)}
+                            {rateText(careNeed.hourly_rate) && (
+                                <span className="text-[#546E5C] font-semibold"> · {rateText(careNeed.hourly_rate)}</span>
+                            )}
                         </p>
 
                         {interestedNames.length > 0 && (

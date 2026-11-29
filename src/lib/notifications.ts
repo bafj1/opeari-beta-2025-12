@@ -74,3 +74,31 @@ export async function createNotification(params: CreateNotificationParams) {
         console.error('Error creating notification:', err);
     }
 }
+
+// Care-event emails (accept + end-of-sit summary) ride the same Resend
+// function as connection/message alerts. These are the emails a parent
+// actually waits for, so they are not gated by the connection-alerts
+// preference. Fire-and-forget: email must never block the sit flow.
+export async function sendCareEventEmail(args: {
+    recipientId: string;
+    kind: 'sit_confirmed' | 'sit_summary';
+    senderName: string;
+    detailText?: string;
+    sitId?: string;
+}) {
+    try {
+        await fetch('/.netlify/functions/send-notification-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                recipientId: args.recipientId,
+                type: args.kind,
+                senderName: args.senderName,
+                detailText: args.detailText,
+                sitId: args.sitId,
+            }),
+        });
+    } catch (err) {
+        console.error('Care event email failed (non-blocking):', err);
+    }
+}

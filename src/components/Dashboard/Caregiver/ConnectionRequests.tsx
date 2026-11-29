@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
-import { childrenFromNotes, describeNeedSchedule, memberLabel } from '../../../lib/sitHelpers';
+import { childrenFromNotes, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
 
 // ── Requests from your connections ─────────────────────────────────────
 // Open care needs posted by families this caregiver is connected to
@@ -56,7 +57,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
         const [{ data: interests }, { data: sentToMe }, { data: families }] = await Promise.all([
             supabase.from('interest_requests').select('request_id, status').eq('caregiver_id', userId).in('request_id', needIds),
             supabase.from('notifications').select('care_need_id').eq('user_id', userId).eq('type', 'care_need').in('care_need_id', needIds),
-            supabase.from('members').select('id, first_name, last_name, neighborhood').in('id', otherIds),
+            supabase.from('members').select('id, first_name, last_name, neighborhood, privacy_show_location').in('id', otherIds),
         ]);
         const interestByReq = new Map((interests || []).map(i => [i.request_id, i.status]));
         const directSent = new Set((sentToMe || []).map(n => n.care_need_id));
@@ -71,7 +72,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
             out.push({
                 need,
                 familyName: fam ? memberLabel(fam) : 'A family',
-                neighborhood: fam?.neighborhood || null,
+                neighborhood: fam?.privacy_show_location ? (fam?.neighborhood || null) : null,
                 interest: st || null,
             });
         }
@@ -150,7 +151,16 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
                                 fontFamily: 'Inter, sans-serif',
                             }}
                         >
-                            <div style={{ minWidth: 0 }}>
+                            <Link
+                                to={`/jobs/${row.need.id}`}
+                                style={{ minWidth: 0, textDecoration: 'none', color: 'inherit', display: 'block' }}
+                                aria-label="See the full job details"
+                            >
+                                {needTitle(row.need) && (
+                                    <p style={{ fontSize: 15, fontWeight: 700, color: '#1E6B4E', margin: '0 0 2px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                        {needTitle(row.need)}
+                                    </p>
+                                )}
                                 <p style={{ fontSize: 15, fontWeight: 700, color: '#1E6B4E', margin: '0 0 2px' }}>
                                     {describeNeedSchedule(row.need)}
                                 </p>
@@ -158,8 +168,9 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
                                     {kids ? <>For <strong>{kids}</strong> · </> : null}
                                     {row.familyName}
                                     {row.neighborhood ? <span style={{ color: '#546E5C' }}> · {row.neighborhood}</span> : null}
+                                    {rateText(row.need.hourly_rate) ? <span style={{ color: '#546E5C' }}> · {rateText(row.need.hourly_rate)}</span> : null}
                                 </p>
-                            </div>
+                            </Link>
                             {row.interest === 'pending' ? (
                                 <span style={{
                                     display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',

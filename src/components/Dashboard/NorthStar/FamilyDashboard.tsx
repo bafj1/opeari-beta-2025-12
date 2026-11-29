@@ -19,6 +19,7 @@ import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from './SearchModal';
 import PastSits from '../../sits/PastSits';
+import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import { describeSitWhen } from '../../../lib/sitHelpers';
 import {
@@ -155,7 +156,7 @@ export default function FamilyDashboard() {
         const { data } = await supabase
             .from('sits')
             .select('*')
-            .eq('family_member_id', effectiveUserId)
+            .or(`family_member_id.eq.${effectiveUserId},co_parent_member_id.eq.${effectiveUserId}`)
             .neq('status', 'cancelled')
             .order('created_at', { ascending: false })
             .limit(1);
@@ -349,12 +350,12 @@ export default function FamilyDashboard() {
                     <div className="flex items-center gap-3 sm:gap-8">
                         <h1 className="text-xl sm:text-2xl font-bold text-[#1e6b4e]">Opeari</h1>
                         <Link
-                            to="/connections"
-                            aria-label="My Village"
+                            to="/village"
+                            aria-label="Home"
                             className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-[50px] bg-[#d8f5e5] hover:bg-[#8bd7c7]/30 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Home className="w-4 h-4 sm:w-5 sm:h-5 text-[#1e6b4e]" />
-                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">My Village</span>
+                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">Home</span>
                         </Link>
                     </div>
 
@@ -533,7 +534,7 @@ export default function FamilyDashboard() {
                                     ? 'Completed — the summary is on the sit page.'
                                     : mySit.status === 'in_progress'
                                         ? 'Happening now — updates are on the sit page.'
-                                        : 'Confirmed — the packet, the updates and the summary live on the sit page.'}
+                                        : 'Confirmed — the care details, the updates and the summary live on the sit page.'}
                             </p>
                             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <Link
@@ -561,7 +562,7 @@ export default function FamilyDashboard() {
                     ) : (
                         <>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
-                                When a sit is confirmed, everything for it lives here — the packet, the updates, the summary.
+                                When a sit is confirmed, everything for it lives here — the care details, the updates, the summary.
                             </p>
                             <Link
                                 to="/plan"
@@ -592,6 +593,7 @@ export default function FamilyDashboard() {
 
                 {/* ── PAST SITS (history — appears once a sit is completed or cancelled) ── */}
                 <div style={{ marginTop: 24 }}>
+                    <SharedWithYou />
                     <PastSits role="family" hideWhenEmpty />
                 </div>
             </div>

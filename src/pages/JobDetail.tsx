@@ -1,0 +1,326 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Helmet } from 'react-helmet-async';
+import { Link, useParams } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { useViewer } from '../hooks/useViewer';
+import {
+    childrenFromNotes,
+    describeNeedSchedule,
+    kindLabel,
+    memberLabel,
+    needTitle,
+    rateText,
+} from '../lib/sitHelpers';
+import { respondToCareRequest } from '../lib/sitActions';
+
+// ── Job detail (the opportunity view) ──────────────────────────────────
+// What a caregiver sees when they tap a request: the whole opportunity
+// before they decide — who, which children, when, the neighborhood and
+// the rate. The address is NOT here: it unlocks on the sit page after
+// accepting, as designed. Actions mirror the home cards exactly (the
+// shared respondToCareRequest), or "I'm interested" for an open need
+// from a connection that wasn't sent directly.
+
+const cardStyle: React.CSSProperties = {
+    background: '#fff', borderRadius: 20,
+    border: '1px solid #8BD7C7',
+    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
+};
+
+function kidAgeLabel(kid: any): string | null {
+    if (kid.birthday) {
+        const b = new Date(`${kid.birthday}T12:00:00`);
+        if (!isNaN(b.getTime())) {
+            const now = new Date();
+            let age = now.getFullYear() - b.getFullYear();
+            const m = now.getMonth() - b.getMonth();
+            if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+            if (age >= 0 && age < 18) return `${age}`;
+        }
+    }
+    if (kid.birth_year) {
+        const age = new Date().getFullYear() - Number(kid.birth_year);
+        if (age >= 0 && age < 18) return `${age}`;
+    }
+    return null;
+}
+
+export default function JobDetail() {
+    const { needId } = useParams<{ needId: string }>();
+    const { viewer } = useViewer();
+    const myId = viewer?.member?.id as string | undefined;
+
+    const [need, setNeed] = useState<any | null>(null);
+    const [family, setFamily] = useState<any | null>(null);
+    const [interest, setInterest] = useState<string | null>(null);
+    const [hasDirectRequest, setHasDirectRequest] = useState(false);
+    const [sitId, setSitId] = useState<string | null>(null);
+    const [kidLine, setKidLine] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [done, setDone] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        if (!needId || !myId) return;
+        const { data: needRow } = await supabase
+            .from('care_needs')
+            .select('*')
+            .eq('id', needId)
+            .maybeSingle();
+        if (!needRow) { setLoading(false); return; }
+        setNeed(needRow);
+
+        const { data: fam } = await supabase
+            .from('members')
+            .select('id, first_name, last_name, neighborhood, privacy_show_location')
+            .eq('id', needRow.member_id)
+            .single();
+        if (fam) setFamily(fam);
+
+        const [{ data: ints }, { data: notifs }, { data: sitRow }] = await Promise.all([
+            supabase.from('interest_requests').select('status').eq('request_id', needId).eq('caregiver_id', myId),
+            supabase.from('notifications').select('id').eq('user_id', myId).eq('type', 'care_need').eq('care_need_id', needId),
+            supabase.from('sits').select('id').eq('care_need_id', needId).eq('caregiver_member_id', myId).maybeSingle(),
+        ]);
+        setInterest(ints && ints.length > 0 ? ints[0].status : null);
+        setHasDirectRequest((notifs || []).length > 0);
+        if (sitRow) {
+            setSitId(sitRow.id);
+            const { data: kids } = await supabase
+                .from('kids')
+                .select('first_name, name, birthday, birth_year')
+                .eq('user_id', needRow.member_id);
+            if (kids && kids.length > 0) {
+                const parts = kids
+                    .map(k => {
+                        const nm = (k.first_name || k.name || '').trim();
+                        if (!nm) return null;
+                        const age = kidAgeLabel(k);
+                        return age ? `${nm} (${age})` : nm;
+                    })
+                    .filter(Boolean) as string[];
+                if (parts.length > 0) setKidLine(parts.join(', '));
+            }
+        }
+        setLoading(false);
+    }, [needId, myId]);
+
+    useEffect(() => { load(); }, [load]);
+
+    const respond = async (status: 'accepted' | 'declined') => {
+        if (!need || busy) return;
+        setBusy(true);
+        try {
+            const { sitId: newSitId } = await respondToCareRequest({ need, caregiverId: myId!, status });
+            if (status === 'accepted') {
+                setInterest('accepted');
+                if (newSitId) setSitId(newSitId);
+                setDone('accepted');
+            } else {
+                setInterest('declined');
+                setDone('declined');
+            }
+        } catch (err) {
+            console.error('Error responding to request:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const expressInterest = async () => {
+        if (!need || busy) return;
+        setBusy(true);
+        try {
+            const { error } = await supabase
+                .from('interest_requests')
+                .upsert(
+                    { request_id: need.id, caregiver_id: myId, status: 'pending' },
+                    { onConflict: 'request_id,caregiver_id' }
+                );
+            if (error) throw error;
+            const me = viewer?.member;
+            await supabase.from('notifications').insert({
+                user_id: need.member_id,
+                type: 'care_need',
+                title: 'Interest in your childcare need',
+                body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(need)}.`,
+                from_user_id: myId,
+                care_need_id: need.id,
+                link: '/care-needs',
+            });
+            setInterest('pending');
+        } catch (err) {
+            console.error('Error expressing interest:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading the job…</p>
+            </div>
+        );
+    }
+
+    if (!need) {
+        return (
+            <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+                <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
+                    <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                    <section style={{ ...cardStyle, marginTop: 16 }}>
+                        <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            This job could not be found.
+                        </p>
+                    </section>
+                </div>
+            </div>
+        );
+    }
+
+    const isOwner = need.member_id === myId;
+    const title = needTitle(need);
+    const children = kidLine || childrenFromNotes(need.notes_for_caregiver);
+    const schedule = describeNeedSchedule(need);
+    const rate = rateText(need.hourly_rate);
+    const familyNotes = (need.notes_for_caregiver || '')
+        .split('\n')
+        .filter((line: string) => !/^Children:\s*/.test(line.trim()))
+        .join('\n')
+        .trim();
+    const neighborhood = family?.privacy_show_location ? family?.neighborhood : null;
+
+    const rows: { label: string; value: string }[] = [
+        { label: 'When', value: schedule },
+        { label: 'Family', value: family ? memberLabel(family) : 'A family' },
+    ];
+    if (children) rows.push({ label: 'Children', value: children });
+    if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
+    if (rate) rows.push({ label: 'Rate', value: rate });
+
+    return (
+        <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+            <Helmet>
+                <title>Job Details | Opeari</title>
+            </Helmet>
+            <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', boxSizing: 'border-box' }}>
+                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+
+                <section style={{ ...cardStyle, marginTop: 16 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                            {kindLabel(need)}
+                        </span>
+                        {need.mothers_helper && (
+                            <span style={{ background: '#F8C3B3', color: '#17573F', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                Mother's helper
+                            </span>
+                        )}
+                        {hasDirectRequest && interest === null && (
+                            <span style={{ background: '#F8C3B3', color: '#17573F', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                New request
+                            </span>
+                        )}
+                    </div>
+
+                    <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1E6B4E', margin: '0 0 6px', lineHeight: 1.3 }}>
+                        {title || schedule}
+                    </h1>
+                    {title && (
+                        <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
+                            {schedule}
+                        </p>
+                    )}
+
+                    <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                        {rows.map(r => (
+                            <p key={r.label} style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
+                                <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
+                            </p>
+                        ))}
+                        {familyNotes && (
+                            <div style={{ marginTop: 12 }}>
+                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 4px' }}>Notes from the family</p>
+                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{familyNotes}</p>
+                            </div>
+                        )}
+                        <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
+                            The address and home details are shared on the sit page once you accept.
+                        </p>
+                    </div>
+
+                    <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
+                        {isOwner ? (
+                            <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
+                                This is your request.{' '}
+                                <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>Manage it in Care Needs</Link>
+                            </p>
+                        ) : done === 'declined' || interest === 'declined' ? (
+                            <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
+                                You declined this one. If that changes, the family can send it again.
+                            </p>
+                        ) : interest === 'accepted' || done === 'accepted' ? (
+                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                    Confirmed
+                                </span>
+                                {sitId && (
+                                    <Link to={`/sits/${sitId}`} style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
+                                        Open sit
+                                    </Link>
+                                )}
+                            </div>
+                        ) : hasDirectRequest ? (
+                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => respond('accepted')}
+                                    style={{
+                                        background: '#1E6B4E', color: '#fff', border: 'none',
+                                        fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                        cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    Accept
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => respond('declined')}
+                                    style={{
+                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                        fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                        cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    Decline
+                                </button>
+                            </div>
+                        ) : interest === 'pending' ? (
+                            <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                Interest sent
+                            </span>
+                        ) : (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={expressInterest}
+                                style={{
+                                    background: '#1E6B4E', color: '#fff', border: 'none',
+                                    fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                    cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                I'm interested
+                            </button>
+                        )}
+                    </div>
+                </section>
+            </div>
+        </div>
+    );
+}

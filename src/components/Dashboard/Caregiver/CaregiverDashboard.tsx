@@ -168,12 +168,12 @@ export default function CaregiverDashboard() {
                     <div className="flex items-center gap-3 sm:gap-8">
                         <h1 className="text-xl sm:text-2xl font-bold text-[#1e6b4e]">Opeari</h1>
                         <Link
-                            to="/connections"
-                            aria-label="My Village"
+                            to="/village"
+                            aria-label="Home"
                             className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-[50px] bg-[#d8f5e5] hover:bg-[#8bd7c7]/30 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
                         >
                             <Home className="w-4 h-4 sm:w-5 sm:h-5 text-[#1e6b4e]" />
-                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">My Village</span>
+                            <span className="text-xs sm:text-sm font-semibold text-[#1e6b4e] hidden sm:inline">Home</span>
                         </Link>
                     </div>
 

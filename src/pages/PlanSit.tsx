@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
+import { TimePicker } from '../components/common/TimePicker';
 
 interface KidOption {
     id: string;
@@ -15,6 +16,7 @@ interface SitterOption {
 }
 
 type Frequency = 'one' | 'range' | 'recurring';
+type Kind = 'babysitter' | 'nanny';
 
 const WEEKDAYS = [
     { value: 'mon', label: 'Mon', plural: 'Mondays' },
@@ -83,9 +85,16 @@ export default function PlanSit() {
     const minStr = toISODate(today);
     const maxStr = toISODate(maxDate);
 
+    const [title, setTitle] = useState('');
+    const [kind, setKind] = useState<Kind>('babysitter');
+    const [mothersHelper, setMothersHelper] = useState(false);
     const [date, setDate] = useState('');
     const [startTime, setStartTime] = useState('');
     const [endTime, setEndTime] = useState('');
+    const [rate, setRate] = useState('');
+    const [rateTouched, setRateTouched] = useState(false);
+    const [coParentId, setCoParentId] = useState('');
+    const [notes, setNotes] = useState('');
     const [frequency, setFrequency] = useState<Frequency>('one');
     const [endDate, setEndDate] = useState('');
     const [recurDays, setRecurDays] = useState<string[]>([]);
@@ -136,6 +145,44 @@ export default function PlanSit() {
         return () => { active = false; };
     }, [memberId]);
 
+    // The rate on the request defaults from the chosen sitter's profile
+    // rate; the parent can adjust it for this job. Friends have no
+    // caregiver profile, so the field simply starts empty for them.
+    useEffect(() => {
+        if (!sitterId || rateTouched) return;
+        let active = true;
+        (async () => {
+            const { data } = await supabase
+                .from('caregiver_profiles')
+                .select('hourly_rate')
+                .eq('user_id', sitterId)
+                .maybeSingle();
+            if (active) setRate(data?.hourly_rate ? String(data.hourly_rate) : '');
+        })();
+        return () => { active = false; };
+    }, [sitterId, rateTouched]);
+
+    // Time rules (both with kind wording): a request needs at least an
+    // hour — and at least an hour's notice, because a sitter needs time
+    // to get to you.
+    const timeError = ((): string | null => {
+        if (startTime && endTime) {
+            const [sh, sm] = startTime.split(':').map(Number);
+            const [eh, em] = endTime.split(':').map(Number);
+            const mins = (eh * 60 + em) - (sh * 60 + sm);
+            if (mins < 60) {
+                return 'Care needs to be at least an hour — please extend the end time.';
+            }
+        }
+        if (date && startTime) {
+            const start = new Date(`${date}T${startTime}:00`);
+            if (!isNaN(start.getTime()) && start.getTime() < Date.now() + 60 * 60 * 1000) {
+                return 'Your sitter needs time to get to you — please pick a start at least an hour from now.';
+            }
+        }
+        return null;
+    })();
+
     const toggleKid = (id: string) => {
         setSelectedKids(prev => (prev.includes(id) ? prev.filter(k => k !== id) : [...prev, id]));
     };
@@ -149,6 +196,7 @@ export default function PlanSit() {
         !!date &&
         !!startTime &&
         !!endTime &&
+        !timeError &&
         selectedKids.length > 0 &&
         !!sitterId &&
         (frequency !== 'range' || !!endDate) &&
@@ -175,9 +223,20 @@ export default function PlanSit() {
         const durationType =
             frequency === 'one' ? 'one-time' : frequency === 'range' ? 'temporary' : 'regular';
 
+        const rateNum = rate.trim() ? Number(rate) : NaN;
+        const noteLines = [
+            kidNames.length > 0 ? `Children: ${kidNames.join(', ')}` : null,
+            notes.trim() ? notes.trim() : null,
+        ].filter(Boolean);
+
         const payload: Record<string, any> = {
             member_id: memberId,
-            care_type: 'occasional',
+            care_type: kind,
+            kind,
+            mothers_helper: mothersHelper,
+            title: title.trim() || null,
+            hourly_rate: isFinite(rateNum) && rateNum > 0 ? rateNum : null,
+            co_parent_member_id: coParentId || null,
             area_bucket: 'local',
             visibility: 'village_only',
             status: 'open',
@@ -188,7 +247,7 @@ export default function PlanSit() {
             days_needed: frequency === 'recurring' ? recurDays : [],
             start_time: `${startTime}:00`,
             end_time: `${endTime}:00`,
-            notes_for_caregiver: kidNames.length > 0 ? `Children: ${kidNames.join(', ')}` : null,
+            notes_for_caregiver: noteLines.length > 0 ? noteLines.join('\n') : null,
         };
 
         const { data: need, error: needError } = await supabase
@@ -218,15 +277,33 @@ export default function PlanSit() {
             `${viewer?.member?.first_name || ''} ${(viewer?.member?.last_name || '').charAt(0)}`.trim() || 'A family';
         const familyLabel = viewer?.member?.last_name ? `${familyName}.` : familyName;
 
+        const reqTitle = title.trim();
+        const ratePart = isFinite(rateNum) && rateNum > 0 ? ` · $${rateNum}/hr` : '';
         const { error: notifError } = await supabase.from('notifications').insert({
             user_id: sitterId,
             type: 'care_need',
-            title: 'New childcare request',
-            body: `${familyLabel} asked you to sit for ${kidNames.join(', ')} — ${summary}.`,
+            title: reqTitle ? `New childcare request: ${reqTitle}` : 'New childcare request',
+            body: `${familyLabel} asked you to sit for ${kidNames.join(', ')} — ${summary}${ratePart}.`,
             from_user_id: memberId,
             care_need_id: need.id,
             link: '/village',
         });
+
+        // The co-parent is told a request went out in their name too —
+        // a plain heads-up (type 'village_update', so it never renders
+        // as a request to accept). They see the sit itself once the
+        // sitter accepts.
+        if (!notifError && coParentId) {
+            await supabase.from('notifications').insert({
+                user_id: coParentId,
+                type: 'village_update',
+                title: 'You were added to a childcare request',
+                body: `${familyLabel} sent a request to ${sitter ? sitter.name : 'a sitter'} — ${summary}. You'll see the sitter's info and the updates here once they accept.`,
+                from_user_id: memberId,
+                care_need_id: need.id,
+                link: '/village',
+            });
+        }
 
         if (notifError) {
             console.error('Error notifying sitter:', notifError);
@@ -242,10 +319,17 @@ export default function PlanSit() {
     const resetForm = () => {
         setSentTo(null);
         setErrorMsg(null);
+        setTitle('');
+        setKind('babysitter');
+        setMothersHelper(false);
         setDate('');
         setEndDate('');
         setStartTime('');
         setEndTime('');
+        setRate('');
+        setRateTouched(false);
+        setCoParentId('');
+        setNotes('');
         setFrequency('one');
         setRecurDays([]);
         setSelectedKids([]);
@@ -347,6 +431,92 @@ export default function PlanSit() {
                         }}
                     >
                         <div>
+                            <label htmlFor="plan-title" style={labelStyle}>Give it a name (optional)</label>
+                            <input
+                                id="plan-title"
+                                type="text"
+                                value={title}
+                                maxLength={60}
+                                onChange={(e) => setTitle(e.target.value)}
+                                placeholder="Date night, Elf concert…"
+                                style={inputStyle}
+                            />
+                            <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                                Your sitter sees this first — it helps the request feel like the occasion it is.
+                            </p>
+                        </div>
+
+                        <div>
+                            <span style={labelStyle}>What kind of care</span>
+                            <div role="group" aria-label="What kind of care" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                {([
+                                    { value: 'babysitter', label: 'Babysitter' },
+                                    { value: 'nanny', label: 'Nanny' },
+                                ] as { value: Kind; label: string }[]).map(opt => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        aria-pressed={kind === opt.value}
+                                        onClick={() => setKind(opt.value)}
+                                        style={{
+                                            padding: '9px 16px', borderRadius: 50,
+                                            fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                            border: kind === opt.value ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
+                                            background: kind === opt.value ? '#e8f5f0' : '#fff',
+                                            color: '#1E6B4E',
+                                        }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                                {kind === 'babysitter'
+                                    ? 'A babysitter is short-term — a few hours, a day, a stretch of days.'
+                                    : 'A nanny is longer-term — a regular, ongoing arrangement.'}
+                            </p>
+                            <label
+                                style={{
+                                    display: 'flex', alignItems: 'center', gap: 10, position: 'relative',
+                                    fontSize: 14, color: '#2F3E34', marginTop: 12,
+                                    fontFamily: 'Inter, sans-serif', cursor: 'pointer',
+                                    padding: '10px 12px', borderRadius: 12,
+                                    border: mothersHelper ? '1px solid #1E6B4E' : '1px solid #8BD7C7',
+                                    background: mothersHelper ? '#e8f5f0' : '#fff',
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="peer"
+                                    checked={mothersHelper}
+                                    onChange={() => setMothersHelper(v => !v)}
+                                    style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
+                                />
+                                <span
+                                    aria-hidden="true"
+                                    className="peer-focus-visible:outline-2 peer-focus-visible:outline-[#1E6B4E] peer-focus-visible:outline-offset-2"
+                                    style={{
+                                        width: 20, height: 20, flexShrink: 0,
+                                        borderRadius: 5,
+                                        border: mothersHelper ? '1px solid #1E6B4E' : '1px solid #8BD7C7',
+                                        background: mothersHelper ? '#1E6B4E' : '#fff',
+                                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                    }}
+                                >
+                                    {mothersHelper && (
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M5 13l4 4L19 7" />
+                                        </svg>
+                                    )}
+                                </span>
+                                <span>
+                                    <strong>Mother's helper</strong> — you'll be home, you just need helping hands.
+                                </span>
+                            </label>
+                        </div>
+
+                        <div>
                             <span style={labelStyle}>How often</span>
                             <div role="group" aria-label="How often" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                 {frequencyOptions.map(opt => (
@@ -428,29 +598,24 @@ export default function PlanSit() {
                             </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: 12 }}>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                <label htmlFor="plan-start" style={labelStyle}>Start time</label>
-                                <input
-                                    id="plan-start"
-                                    type="time"
-                                    step={900}
-                                    value={startTime}
-                                    onChange={(e) => setStartTime(e.target.value)}
-                                    style={inputStyle}
-                                />
+                        <div>
+                            <div style={{ display: 'flex', gap: 12 }}>
+                                <TimePicker label="Start time" value={startTime} onChange={setStartTime} />
+                                <TimePicker label="End time" value={endTime} onChange={setEndTime} />
                             </div>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                <label htmlFor="plan-end" style={labelStyle}>End time</label>
-                                <input
-                                    id="plan-end"
-                                    type="time"
-                                    step={900}
-                                    value={endTime}
-                                    onChange={(e) => setEndTime(e.target.value)}
-                                    style={inputStyle}
-                                />
-                            </div>
+                            {timeError && (
+                                <p
+                                    role="alert"
+                                    style={{
+                                        fontSize: 13, color: '#B3261E', lineHeight: 1.6,
+                                        background: '#FDECEA', borderRadius: 12,
+                                        padding: '10px 14px', margin: '10px 0 0',
+                                        fontFamily: 'Inter, sans-serif',
+                                    }}
+                                >
+                                    {timeError}
+                                </p>
+                            )}
                         </div>
 
                         <div>
@@ -522,6 +687,58 @@ export default function PlanSit() {
                                     Sitters you are connected with will appear here.
                                 </p>
                             )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="plan-rate" style={labelStyle}>Rate for this job (per hour)</label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 14, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>$</span>
+                                <input
+                                    id="plan-rate"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="1"
+                                    step="1"
+                                    value={rate}
+                                    onChange={(e) => { setRate(e.target.value); setRateTouched(true); }}
+                                    placeholder="25"
+                                    style={{ ...inputStyle, maxWidth: 140 }}
+                                />
+                                <span style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>/ hour</span>
+                            </div>
+                            <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                                Starts from your sitter's usual rate — adjust it for this job if you'd like. They see it before they accept.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label htmlFor="plan-coparent" style={labelStyle}>Also share with (optional)</label>
+                            <select
+                                id="plan-coparent"
+                                value={coParentId}
+                                onChange={(e) => setCoParentId(e.target.value)}
+                                style={inputStyle}
+                            >
+                                <option value="">Just me</option>
+                                {sitters.filter(s => s.id !== sitterId).map((s) => (
+                                    <option key={s.id} value={s.id}>{s.name}</option>
+                                ))}
+                            </select>
+                            <p style={{ fontSize: 12, color: '#546E5C', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                                A partner or co-parent — they'll see the sitter's info and get the updates too.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label htmlFor="plan-notes" style={labelStyle}>Notes for your sitter (optional)</label>
+                            <textarea
+                                id="plan-notes"
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                rows={3}
+                                placeholder="Anything specific to this time — where you'll be, when you'll be back, what would help."
+                                style={{ ...inputStyle, resize: 'vertical' }}
+                            />
                         </div>
 
                         <div>

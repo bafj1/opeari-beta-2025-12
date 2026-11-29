@@ -47,7 +47,7 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto">
                     <h1 className="text-4xl md:text-5xl font-bold text-[#1e6b4e] mb-6">How It Works</h1>
                     <p className="text-lg md:text-xl text-[#4A6163] leading-relaxed">
-                        Opeari coordinates sits with sitters you already know and trust. Three steps, from invite to summary.
+                        Every family needs a village. Opeari builds yours — three steps, from invite to summary.
                     </p>
                 </div>
             </section>

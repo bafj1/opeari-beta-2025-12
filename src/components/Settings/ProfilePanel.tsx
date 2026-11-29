@@ -714,8 +714,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                 </div>
             )}
 
-            {/* SECTION 6: TRUST & SAFETY */}
-            {/* SECTION 6: TRUST & SAFETY */}
+            {/* SECTION 6: TRUST */}
             <div style={{
                 border: '1.5px solid rgba(139, 215, 199, 0.4)',
                 borderRadius: '16px',
@@ -727,90 +726,11 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                         fontSize: '16px', fontWeight: 700, color: '#1E6B4E',
                         margin: '0 0 4px 0', fontFamily: 'Comfortaa, sans-serif',
                     }}>
-                        Trust & Safety
+                        Trust
                     </h3>
-                    <p style={{ fontSize: '13px', color: '#6B7280', margin: 0 }}>
-                        Verified profiles build trust and get 3x more matches.
+                    <p style={{ fontSize: '13px', color: '#6B7280', margin: 0, fontFamily: 'Inter, sans-serif', lineHeight: 1.6 }}>
+                        Opeari does not run background checks. Trust here comes from people who know you — your connections and the endorsements they write.
                     </p>
-                </div>
-
-                <div className="flex flex-col">
-                    {[
-                        {
-                            label: 'Email Verification',
-                            verified: true, // Email is verified if they are logged in
-                            action: null,
-                        },
-                        {
-                            label: 'Phone Verification',
-                            verified: viewer?.member?.phone_verified || false,
-                            action: 'Verify',
-                            actionDisabled: true,
-                        },
-                        {
-                            label: 'Background Check',
-                            verified: viewer?.member?.vetting_status === 'approved',
-                            action: 'Start',
-                            actionDisabled: true,
-                        },
-                    ].map((item, i, arr) => (
-                        <div key={item.label} style={{
-                            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                            padding: '16px 0',
-                            borderBottom: i < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
-                        }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                {/* Status icon */}
-                                <div style={{
-                                    width: 32, height: 32, borderRadius: '50%',
-                                    backgroundColor: item.verified ? 'rgba(30, 107, 78, 0.1)' : '#F9FAFB',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                }}>
-                                    {item.verified ? (
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none">
-                                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                                        </svg>
-                                    ) : (
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <circle cx="12" cy="12" r="10" />
-                                        </svg>
-                                    )}
-                                </div>
-                                <div>
-                                    <div style={{ fontSize: '14px', fontWeight: 600, color: '#374151' }}>{item.label}</div>
-                                    <div style={{ fontSize: '12px', color: item.verified ? '#1E6B4E' : '#9CA3AF', marginTop: '1px' }}>
-                                        {item.verified ? 'Verified' : 'Not verified'}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Action button */}
-                            {!item.verified && item.action && (
-                                <div style={{ textAlign: 'right' }}>
-                                    <button
-                                        type="button"
-                                        disabled={item.actionDisabled}
-                                        style={{
-                                            backgroundColor: item.actionDisabled ? 'transparent' : '#8bd7c7',
-                                            color: item.actionDisabled ? '#9CA3AF' : '#1E6B4E',
-                                            border: item.actionDisabled ? '1.5px solid #D1D5DB' : 'none',
-                                            padding: '6px 16px',
-                                            borderRadius: '8px',
-                                            fontSize: '13px',
-                                            fontWeight: 600,
-                                            cursor: item.actionDisabled ? 'default' : 'pointer',
-                                            fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        {item.action}
-                                    </button>
-                                    {item.actionDisabled && (
-                                        <div style={{ fontSize: '11px', color: '#9CA3AF', marginTop: '4px' }}>Coming soon</div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    ))}
                 </div>
             </div>
 

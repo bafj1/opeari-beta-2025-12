@@ -340,7 +340,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                 ) : (
                     <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
                         <h3 className="text-base font-bold text-[#1e6b4e] mb-1">Weekly Availability</h3>
-                        <p className="text-xs text-[#546E5C] mb-4">Select the days and times you typically need care.</p>
+                        <p className="text-xs text-[#546E5C] mb-4">{isCaregiver ? 'Select the days and times you are typically available to sit.' : 'Select the days and times you typically need care.'}</p>
 
                         {/* Day Selector */}
                         <div className="mb-5">

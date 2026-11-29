@@ -15,6 +15,13 @@ export interface CareNeed {
     created_at: string;
     updated_at: string;
 
+    // Round-2 request fields (additive columns, 2026-11-28)
+    title?: string | null;
+    kind?: string | null;
+    mothers_helper?: boolean | null;
+    hourly_rate?: number | string | null;
+    co_parent_member_id?: string | null;
+
     // Legacy / optional fields for backward compatibility
     area_bucket?: string | null;
     start_timeframe?: string | null;

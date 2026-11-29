@@ -26,7 +26,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             const { data } = await supabase
                 .from('sits')
                 .select('*')
-                .or(`family_member_id.eq.${user.id},caregiver_member_id.eq.${user.id}`)
+                .or(`family_member_id.eq.${user.id},caregiver_member_id.eq.${user.id},co_parent_member_id.eq.${user.id}`)
                 .in('status', ['completed', 'cancelled'])
                 .order('sit_date', { ascending: false, nullsFirst: false })
                 .order('created_at', { ascending: false })
@@ -81,7 +81,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                     {rows.map((sit, i) => {
-                        const iAmFamily = sit.family_member_id === myId;
+                        const iAmFamily = sit.family_member_id === myId || sit.co_parent_member_id === myId;
                         const otherId = iAmFamily ? sit.caregiver_member_id : sit.family_member_id;
                         const snapshot = iAmFamily ? sit.caregiver_display_name : sit.family_display_name;
                         const otherName = (otherId && names[otherId]) || snapshot || 'Former member';

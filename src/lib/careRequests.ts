@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { childrenFromNotes, describeNeedSchedule, memberLabel } from './sitHelpers';
+import { childrenFromNotes, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
 
 // Event-first send flow: a family sends a request for an EXISTING care
 // need to one of their people. This creates exactly the notification the
@@ -19,6 +19,8 @@ export interface CareNeedLite {
     start_time?: string | null;
     end_time?: string | null;
     notes_for_caregiver?: string | null;
+    title?: string | null;
+    hourly_rate?: number | string | null;
 }
 
 export async function sendCareRequestForNeed(args: {
@@ -29,11 +31,13 @@ export async function sendCareRequestForNeed(args: {
 }): Promise<{ error: string | null }> {
     const kids = childrenFromNotes(args.need.notes_for_caregiver ?? null) || 'the kids';
     const schedule = describeNeedSchedule(args.need);
+    const reqTitle = needTitle(args.need);
+    const rate = rateText(args.need.hourly_rate);
     const { error } = await supabase.from('notifications').insert({
         user_id: args.recipientId,
         type: 'care_need',
-        title: 'New childcare request',
-        body: `${memberLabel(args.familyName)} asked you to sit for ${kids}${schedule ? ` — ${schedule}` : ''}.`,
+        title: reqTitle ? `New childcare request: ${reqTitle}` : 'New childcare request',
+        body: `${memberLabel(args.familyName)} asked you to sit for ${kids}${schedule ? ` — ${schedule}` : ''}${rate ? ` · ${rate}` : ''}.`,
         from_user_id: args.familyId,
         care_need_id: args.need.id,
         link: '/village',

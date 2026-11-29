@@ -87,7 +87,7 @@ const CARE_TYPE_LABELS: Record<string, string> = {
     'after_school': 'After-school care',
     'date-night': 'Date night sitter',
     'date_night': 'Date night sitter',
-    'occasional': 'Occasional care',
+    'occasional': 'Babysitter',
     'full-time': 'Full-time care',
     'full_time': 'Full-time care',
     'part-time': 'Part-time care',
@@ -121,7 +121,7 @@ const CARE_TYPE_PHRASES: Record<string, string> = {
     'after-school': 'after-school care',
     'date-night': 'a date night sitter',
     'date_night': 'a date night sitter',
-    'occasional': 'occasional care',
+    'occasional': 'a babysitter',
     'full-time': 'full-time care',
     'part-time': 'part-time care',
     'part-time-nanny': 'a part-time nanny',
@@ -200,6 +200,32 @@ export function describeNeedSchedule(need: {
     }
     const date = formatDateShort(need.start_date ?? null);
     return [date, times].filter(Boolean).join(' • ');
+}
+
+// The request kind (round-2 taxonomy): 'babysitter' for short-term,
+// 'nanny' for longer-term. New requests store it in care_needs.kind;
+// legacy rows fall back to their care_type through the same label map
+// ('occasional' reads as "Babysitter"). "Mother's helper" is a modifier,
+// never a kind.
+export function kindLabel(need: { kind?: string | null; care_type?: string | null }): string {
+    if (need.kind === 'nanny') return 'Nanny';
+    if (need.kind === 'babysitter') return 'Babysitter';
+    return careTypeLabel(need.care_type);
+}
+
+// The parent's own label for the request ("Date night", "Elf concert"),
+// or null when they didn't set one. Leads on cards and the job detail.
+export function needTitle(need: { title?: string | null }): string | null {
+    const t = (need.title || '').trim();
+    return t ? t : null;
+}
+
+// "$25/hr" for a stored hourly rate, or null.
+export function rateText(rate: number | string | null | undefined): string | null {
+    if (rate === null || rate === undefined || rate === '') return null;
+    const n = Number(rate);
+    if (!isFinite(n) || n <= 0) return null;
+    return `$${Number.isInteger(n) ? n : n.toFixed(2)}/hr`;
 }
 
 // "Spanish, English" from a languages array (readable, capitalized).

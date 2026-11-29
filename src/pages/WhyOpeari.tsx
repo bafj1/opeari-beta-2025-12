@@ -6,7 +6,7 @@ const WhyOpeari = () => {
     return (
         <>
             <Helmet>
-                <title>Why Opeari | Childcare with people you already trust</title>
+                <title>Why Opeari | Every family needs a village</title>
                 <meta
                     name="description"
                     content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace."
@@ -15,13 +15,13 @@ const WhyOpeari = () => {
                 {/* Open Graph / Social */}
                 <meta property="og:type" content="website" />
                 <meta property="og:url" content="https://opeari.com/why-opeari" />
-                <meta property="og:title" content="Why Opeari | Childcare with people you already trust" />
+                <meta property="og:title" content="Why Opeari | Every family needs a village" />
                 <meta property="og:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta property="og:image" content="https://opeari.com/opeari-parents-happy.png" />
 
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:url" content="https://opeari.com/why-opeari" />
-                <meta name="twitter:title" content="Why Opeari | Childcare with people you already trust" />
+                <meta name="twitter:title" content="Why Opeari | Every family needs a village" />
                 <meta name="twitter:description" content="Why Opeari exists: a calmer way to coordinate sits with sitters you already know and trust — no agencies, no strangers, no marketplace." />
                 <meta name="twitter:image" content="https://opeari.com/opeari-parents-happy.png" />
             </Helmet>
@@ -192,7 +192,7 @@ const WhyOpeari = () => {
                                     { title: 'Marketplace', desc: "We don't sell access to people." },
                                     { title: 'Agency', desc: 'No middleman fees or rigid contracts.' },
                                     { title: 'Job Board', desc: 'No endless scrolling of strangers.' },
-                                    { title: 'No noisy social feed', desc: 'No ads, no algorithms.' }
+                                    { title: 'No noisy social feed', desc: 'No ads, no endless scrolling.' }
                                 ].map(item => (
                                     <li key={item.title} className="flex flex-col p-3 -mx-3 rounded-lg hover:bg-red-50 transition-colors duration-200">
                                         <span className="font-bold text-[#555]">{item.title}</span>
