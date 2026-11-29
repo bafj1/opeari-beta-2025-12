@@ -11,6 +11,7 @@ import CareNeedEditor, {
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
 import { memberLabel } from '../lib/sitHelpers';
+import { fetchHouseholdCoMemberIds } from '../lib/household';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 
@@ -93,9 +94,12 @@ const PlanSit: React.FC = () => {
                     r.requester_id === user.id ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length === 0) return;
-            const [memberRes, cgRes] = await Promise.all([
+            const [memberRes, cgRes, householdIds] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
+                // Build #29: household co-members default to Full
+                // access in the share picker.
+                fetchHouseholdCoMemberIds(user.id),
             ]);
             if (cancelled) return;
             const rateById = new Map(
@@ -106,6 +110,7 @@ const PlanSit: React.FC = () => {
                 id: String(m.id),
                 name: memberLabel(m as never),
                 role: (m.role as string) || null,
+                inHousehold: householdIds.has(String(m.id)),
             })));
             setSitters(memberRows.map((m) => {
                 const role = String(m.role || '');
