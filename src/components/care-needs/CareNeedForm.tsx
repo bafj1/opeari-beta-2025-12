@@ -23,7 +23,7 @@ const CARE_TYPES = [
     { value: 'coshare-family', label: 'Coshare Family' },
     { value: 'full-time', label: 'Full-time' },
     { value: 'part-time', label: 'Part-time' },
-    { value: 'occasional', label: 'Occasional Care' },
+    { value: 'occasional', label: 'Babysitter' },
     { value: 'household-help', label: 'Household Help' },
     { value: 'nanny-share', label: 'Nanny Share' },
 ];

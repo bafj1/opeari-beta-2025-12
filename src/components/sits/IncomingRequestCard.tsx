@@ -6,8 +6,11 @@ import {
     describeNeedSchedule,
     describeSitWhen,
     memberLabel,
+    needTitle,
+    rateText,
     sitStatusLabel,
 } from '../../lib/sitHelpers';
+import { respondToCareRequest } from '../../lib/sitActions';
 
 // ── Incoming sit requests (shared) ─────────────────────────────────────
 // A family's request arrives as a notification (type 'care_need') whose
@@ -215,42 +218,16 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         if (!incoming || responding) return;
         setResponding(true);
         try {
-            const { error } = await supabase
-                .from('interest_requests')
-                .upsert(
-                    { request_id: incoming.need.id, caregiver_id: userId, status: newStatus },
-                    { onConflict: 'request_id,caregiver_id' }
-                );
-            if (error) throw error;
+            // Shared path: interest row, sit creation (with the need's
+            // co-parent copied on), and the fan-out to both parents.
+            await respondToCareRequest({ need: incoming.need, caregiverId: userId, status: newStatus });
 
             await supabase
                 .from('notifications')
                 .update({ read: true, read_at: new Date().toISOString() })
                 .eq('id', incoming.notificationId);
 
-            if (newStatus === 'accepted') {                // Accepting creates the sit — idempotent.
-                const need = incoming.need;
-                const { data: existingSit } = await supabase
-                    .from('sits')
-                    .select('id')
-                    .eq('care_need_id', need.id)
-                    .eq('caregiver_member_id', userId)
-                    .maybeSingle();
-                if (!existingSit) {
-                    const { error: sitError } = await supabase
-                        .from('sits')
-                        .insert({
-                            care_need_id: need.id,
-                            family_member_id: need.member_id,
-                            caregiver_member_id: userId,
-                            status: 'confirmed',
-                            sit_date: need.start_date,
-                            start_time: need.start_time,
-                            end_time: need.end_time,
-                            children_names: childrenFromNotes(need.notes_for_caregiver),
-                        });
-                    if (sitError) console.error('Error creating sit on accept:', sitError);
-                }
+            if (newStatus === 'accepted') {
                 setIncoming({ ...incoming, status: 'accepted' });
                 fetchIncoming();
             } else {
@@ -287,20 +264,37 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
             <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>{heading}</h2>
             {incoming ? (
                 <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                    {schedule && (
-                        <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
-                            {schedule}
+                    <Link
+                        to={`/jobs/${incoming.need.id}`}
+                        style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
+                        aria-label="See the full job details"
+                    >
+                        {needTitle(incoming.need) && (
+                            <p style={{ fontSize: 17, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.4, margin: '0 0 2px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                {needTitle(incoming.need)}
+                            </p>
+                        )}
+                        {schedule && (
+                            <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
+                                {schedule}
+                            </p>
+                        )}
+                        {children && (
+                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
+                                Sit for <strong>{children}</strong>
+                                {rateText(incoming.need.hourly_rate) ? <span style={{ color: '#546E5C' }}> · {rateText(incoming.need.hourly_rate)}</span> : null}
+                            </p>
+                        )}
+                        <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                            <strong style={{ color: '#2F3E34' }}>{incoming.familyName}</strong>
+                            {incoming.status === 'pending' ? ' asked you to sit' : ' — your confirmed sit'}
                         </p>
-                    )}
-                    {children && (
-                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                            Sit for <strong>{children}</strong>
-                        </p>
-                    )}
-                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 14px' }}>
-                        <strong style={{ color: '#2F3E34' }}>{incoming.familyName}</strong>
-                        {incoming.status === 'pending' ? ' asked you to sit' : ' — your confirmed sit'}
-                    </p>
+                        {incoming.status === 'pending' && (
+                            <p style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', margin: '0 0 14px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                See the full job
+                            </p>
+                        )}
+                    </Link>
                     {incoming.status === 'pending' ? (
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                             <button
