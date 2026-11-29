@@ -21,8 +21,14 @@ import { sendCareRequestForNeed } from '../../lib/careRequests';
 
 interface CareNeedCardProps {
     careNeed: CareNeed;
-    onEdit: (careNeed: CareNeed) => void;
+    onEdit?: (careNeed: CareNeed) => void;
     onDelete?: (id: string) => void | Promise<void>;
+    // Read mode (build #28): the co-parent's view of a shared request.
+    // Everything about the posting is visible — schedule, children,
+    // notes, rate, who it went to and their status — but editing,
+    // deleting, sending and inviting stay with the creator, so those
+    // controls are not rendered at all.
+    readOnly?: boolean;
 }
 
 interface Person {
@@ -63,9 +69,14 @@ function detectInviteContactKind(raw: string): InviteContactKind | null {
     return null;
 }
 
-export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) {
+export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false }: CareNeedCardProps) {
     const { viewer } = useViewer();
     const myId = viewer?.member?.id;
+    // The request's creator. The "Sent to" derivation reads the
+    // notifications the CREATOR sent — for the creator that is myId,
+    // for the co-parent in read mode it is the creator's id (build
+    // #28; the matching RLS policy admits both readers).
+    const ownerId = careNeed.member_id;
     const [showMenu, setShowMenu] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleteError, setDeleteError] = useState(false);
@@ -315,7 +326,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             const { data } = await supabase
                 .from('notifications')
                 .select('user_id')
-                .eq('from_user_id', myId)
+                .eq('from_user_id', ownerId)
                 .eq('type', 'care_need')
                 .eq('care_need_id', careNeed.id);
             const ids = Array.from(new Set((data || []).map(n => n.user_id).filter(Boolean)));
@@ -342,7 +353,26 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                     .filter(Boolean) as { id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]
             );
         })();
-    }, [myId, careNeed.id]);
+    }, [myId, ownerId, careNeed.id]);
+
+    // Read mode only: once a booking exists for this request, the card
+    // leads to the care page — the same successor state the co-parent
+    // gets from "Upcoming care" on their home (build #28). The sits
+    // read is RLS-gated to bookings the viewer is part of.
+    const [confirmedSitId, setConfirmedSitId] = useState<string | null>(null);
+    useEffect(() => {
+        if (!readOnly) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('sits')
+                .select('id')
+                .eq('care_need_id', careNeed.id)
+                .limit(1);
+            if (!cancelled && data && data.length > 0) setConfirmedSitId(data[0].id);
+        })();
+        return () => { cancelled = true; };
+    }, [readOnly, careNeed.id]);
 
     const handleSend = async (person: Person) => {
         if (!myId || sendingId) return;
@@ -420,6 +450,19 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     };
     const durationType = careNeed.duration_type || 'one-time';
 
+    // Read mode (build #28): the posting's own details, the way the
+    // family wrote them — children as captured on the request, and
+    // the notes with the "Children:" line removed (it is the children
+    // row above, as on the job page).
+    const readChildren = readOnly ? childrenDisplay(careNeed) : null;
+    const readNotes = readOnly
+        ? (careNeed.notes_for_caregiver || '')
+            .split('\n')
+            .filter((line: string) => !/^Children:\s*/.test(line.trim()))
+            .join('\n')
+            .trim()
+        : '';
+
     return (
         <div
             className="bg-white rounded-[20px] border-l-[4px] border-y border-r border-[#8bd7c7]/30 p-4 shadow-sm hover:shadow-md transition-shadow relative group"
@@ -465,6 +508,37 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                             )}
                         </p>
 
+                        {/* Read mode (build #28): the rest of the
+                            posting — children, the family's notes, and
+                            the way through to the care page once the
+                            care is confirmed. */}
+                        {readOnly && (readChildren || readNotes || confirmedSitId) && (
+                            <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                {readChildren && (
+                                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                                        <span className="text-[#546E5C] font-semibold">Children: </span>{readChildren}
+                                    </p>
+                                )}
+                                {readNotes && (
+                                    <div className="mt-1.5">
+                                        <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-0.5">Notes from the family</p>
+                                        <p className="text-sm text-[#2F3E34] m-0 leading-relaxed" style={{ whiteSpace: 'pre-wrap' }}>{readNotes}</p>
+                                    </div>
+                                )}
+                                {confirmedSitId && (
+                                    <p className="m-0 mt-2">
+                                        <Link
+                                            to={`/sits/${confirmedSitId}`}
+                                            className="text-sm font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded"
+                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                        >
+                                            Care confirmed — view the care page
+                                        </Link>
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
                         {/* Sent to / Interested breakout (round 3):
                             who has it, what state it's in, and the
                             hands raised on a posted need — actionable
@@ -488,28 +562,36 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                 {interests.filter(r => r.status === 'pending').map(row => (
                                     <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-1">
                                         <span className="text-sm font-semibold text-[#2F3E34]">{row.name}</span>
-                                        <button
-                                            type="button"
-                                            disabled={sendingId === row.caregiverId}
-                                            onClick={() => sendToInterested(row)}
-                                            className="px-3 py-1.5 rounded-full bg-[#1E6B4E] text-white text-[11px] font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50"
-                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
-                                        >
-                                            {sendingId === row.caregiverId ? 'Sending…' : 'Send request'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setInterestStatus(row.caregiverId, 'dismissed')}
-                                            className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors"
-                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
-                                        >
-                                            Dismiss
-                                        </button>
+                                        {readOnly ? (
+                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F9E3D2] text-[#17573F]">
+                                                Interested
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    disabled={sendingId === row.caregiverId}
+                                                    onClick={() => sendToInterested(row)}
+                                                    className="px-3 py-1.5 rounded-full bg-[#1E6B4E] text-white text-[11px] font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50"
+                                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                >
+                                                    {sendingId === row.caregiverId ? 'Sending…' : 'Send request'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setInterestStatus(row.caregiverId, 'dismissed')}
+                                                    className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors"
+                                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                >
+                                                    Dismiss
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 ))}
                             </div>
                         )}
-                        {interests.filter(r => r.status === 'dismissed').length > 0 && (
+                        {!readOnly && interests.filter(r => r.status === 'dismissed').length > 0 && (
                             <div className="mt-2" style={{ fontFamily: 'Inter, sans-serif' }}>
                                 <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C]/70 m-0 mb-1">Dismissed</p>
                                 {interests.filter(r => r.status === 'dismissed').map(row => (
@@ -530,10 +612,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                     </div>
                 </div>
 
-                {/* Actions */}
+                {/* Actions — the creator's controls only; read mode
+                    (build #28) renders none of this. */}
+                {!readOnly && (
                 <div className="flex items-center gap-2 shrink-0">
                     <button
-                        onClick={() => onEdit(careNeed)}
+                        onClick={() => onEdit?.(careNeed)}
                         className="p-3 text-gray-400 hover:text-[#1e6b4e] hover:bg-[#d8f5e5] rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                         aria-label="Edit care need"
                     >
@@ -609,10 +693,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                         </div>
                     )}
                 </div>
+                )}
             </div>
 
             {/* ── Find sitters / your people for this event ── */}
-            {isOpen && !isExpired && (
+            {!readOnly && isOpen && !isExpired && (
                 <div className="mt-3">
                     <button
                         type="button"
