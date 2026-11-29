@@ -529,27 +529,42 @@ export default function SitPage() {
     const endedAtMs = sit.ended_at ? new Date(sit.ended_at).getTime() : (sit.updated_at ? new Date(sit.updated_at).getTime() : 0);
     const otherReflectionVisible = !!otherReflectionRow.at && (!!myReflectionRow.at || Date.now() > endedAtMs + 24 * 60 * 60 * 1000);
 
-    const packetRows: { label: string; value: string }[] = [];
+    // Care details are grouped under titled sections so a sitter can
+    // find the one thing they need mid-care. The family's home notes
+    // are one stored blob; its fragments are filed under the heading
+    // they belong to (WiFi/codes, arrival/parking), and anything that
+    // does not classify lands in "Around the house" — no text is ever
+    // dropped, and the stored data does not change.
+    const noteFragments = String(family?.home_notes || '')
+        .split(/(?<=[.;])\s+|;\s*|\n+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    const wifiLines: string[] = [];
+    const arrivalLines: string[] = [];
+    const houseLines: string[] = [];
+    for (const frag of noteFragments) {
+        const low = frag.toLowerCase();
+        if (/wi-?fi|password|entry code|door code|gate code|code is|code:/.test(low)) wifiLines.push(frag);
+        else if (/entrance|parking|garage|arrive|arrival|driveway/.test(low)) arrivalLines.push(frag);
+        else houseLines.push(frag);
+    }
     if (family?.address) {
-        packetRows.push({
-            label: 'Address',
-            value: [family.address, family.neighborhood, family.zip_code].filter(Boolean).join(' · '),
-        });
+        arrivalLines.unshift([family.address, family.neighborhood, family.zip_code].filter(Boolean).join(' · '));
     }
-    if (family?.home_terrain) packetRows.push({ label: 'Hills and terrain', value: family.home_terrain });
-    if (family?.home_notes) packetRows.push({ label: 'Home notes', value: family.home_notes });
+    if (family?.home_terrain) houseLines.push(`Hills and terrain: ${family.home_terrain}`);
     if (family?.has_pets) {
-        packetRows.push({
-            label: 'Pets',
-            value: [family.pet_types, family.pet_notes].filter(Boolean).join(' — ') || 'There are pets at home.',
-        });
+        houseLines.push(`Pets: ${[family.pet_types, family.pet_notes].filter(Boolean).join(' — ') || 'There are pets at home.'}`);
     }
-    if (family?.emergency_contact_name) {
-        packetRows.push({
-            label: 'Emergency contact',
-            value: [family.emergency_contact_name, family.emergency_contact_phone, family.emergency_contact_relationship].filter(Boolean).join(' · '),
-        });
-    }
+    const emergencyLine = family?.emergency_contact_name
+        ? [family.emergency_contact_name, family.emergency_contact_phone, family.emergency_contact_relationship].filter(Boolean).join(' · ')
+        : null;
+
+    const packetSections: { title: string; lines: string[] }[] = [
+        { title: 'Arrival & getting in', lines: arrivalLines },
+        { title: 'WiFi & codes', lines: wifiLines },
+        { title: 'Around the house', lines: houseLines },
+        ...(emergencyLine ? [{ title: 'Emergency', lines: [emergencyLine] }] : []),
+    ].filter(s => s.lines.length > 0);
 
     const handleAddToCalendar = () => {
         const firstChild = (sit.children_names || '').split(',')[0].trim();
@@ -792,6 +807,9 @@ export default function SitPage() {
                 <section style={cardStyle}>
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
 
+                    {kids.length > 0 && (
+                        <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>Care notes</h3>
+                    )}
                     {kids.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                             {kids.map(kid => {
@@ -832,15 +850,18 @@ export default function SitPage() {
                         </p>
                     )}
 
-                    {packetRows.length > 0 && (
-                        <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                            {packetRows.map(r => (
-                                <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
+                    {packetSections.map(section => (
+                        <div key={section.title} style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                            <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
+                                {section.title}
+                            </h3>
+                            {section.lines.map((line, idx) => (
+                                <p key={idx} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
+                                    {line}
                                 </p>
                             ))}
                         </div>
-                    )}
+                    ))}
                 </section>
 
                 {/* ── SUMMARY / END CARE ─────────────────────────────── */}

@@ -21,6 +21,7 @@ import SearchModal from './SearchModal';
 import PastSits from '../../sits/PastSits';
 import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
+import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import { buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
@@ -605,6 +606,18 @@ export default function FamilyDashboard() {
                         </>
                     )}
                 </section>
+
+                {/* ── INTERESTED IN YOUR NEEDS (hands raised on my open
+                    needs — the action inbox for expressed interest;
+                    renders nothing when nobody is waiting) ── */}
+                {effectiveUserId && (
+                    <div style={{ marginTop: 24 }}>
+                        <InterestedInYourNeeds
+                            userId={effectiveUserId}
+                            familyName={{ first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name }}
+                        />
+                    </div>
+                )}
 
                 {/* ── REQUESTS FOR YOU (a family asked you to help — same
                     accept/decline card the caregiver home uses; renders

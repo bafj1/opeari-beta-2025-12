@@ -79,6 +79,7 @@ const WhyOpeari = () => {
                         <img
                             src="/opeari-why.png"
                             alt="From juggling responsibilities to relaxing with support"
+                            style={{ filter: 'brightness(1.02)' }}
                             className="w-full max-w-4xl h-auto object-contain mb-6"
                             onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = 'none';

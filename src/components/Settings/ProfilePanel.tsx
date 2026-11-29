@@ -786,7 +786,8 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                     {([
                         { key: 'smoke_free_required', label: 'Smoke-free environment' },
                         { key: 'comfortable_with_pets', label: 'Comfortable with pets' },
-                        { key: 'willing_to_travel', label: 'Willing to travel' },
+                        { key: 'has_transportation', label: "Has a car and a driver's license" },
+                        { key: 'willing_to_travel', label: 'Open to travel for care (trips with a family)' },
                         { key: 'available_overnight', label: 'Available for overnight care' },
                     ] as const).map(item => (
                         <div key={item.key} className="flex items-center justify-between gap-3">

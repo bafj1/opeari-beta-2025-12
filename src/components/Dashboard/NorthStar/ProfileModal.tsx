@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { ageLabelFromKid } from '../../../lib/sitHelpers';
 import {
     X, MapPin, Star, Calendar, CheckCircle2,
     MessageSquare, Shield, Heart
@@ -40,12 +41,14 @@ export default function ProfileModal({
     onMessage
 }: ProfileModalProps) {
     const [profile, setProfile] = useState<MemberProfile | null>(null);
+    const [kids, setKids] = useState<{ id: string; first_name: string | null; name: string | null; birthday: string | null }[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!open || !memberId) {
             setProfile(null);
+            setKids([]);
             return;
         }
 
@@ -73,6 +76,16 @@ export default function ProfileModal({
                         .single();
                     caregiverData = data;
                 }
+
+                // Children come from the kids table (RLS-gated display
+                // view) — never from members.num_kids / kids_ages, which
+                // are stale hand-entered fields that disagree with the
+                // real rows.
+                const { data: kidRows } = await supabase
+                    .from('member_kids_display')
+                    .select('id, first_name, name, birthday')
+                    .eq('user_id', memberId);
+                setKids(kidRows || []);
 
                 setProfile({
                     ...memberData,
@@ -213,16 +226,22 @@ export default function ProfileModal({
                                 </div>
                             </div>
 
-                            {/* Family specific: Kids */}
-                            {profile.role === 'family' && profile.num_kids && (
+                            {/* Family specific: Kids — from the kids
+                                table via member_kids_display only. */}
+                            {kids.length > 0 && (
                                 <div>
                                     <h4 className="text-sm font-semibold text-[#1e6b4e] mb-2">Family</h4>
-                                    <div className="flex items-center gap-2 text-sm text-[#546E5C]">
-                                        <Heart className="w-4 h-4 text-[#F8C3B3]" />
-                                        <span>
-                                            {profile.num_kids} {profile.num_kids === 1 ? 'child' : 'children'}
-                                            {profile.kids_ages?.length ? ` (ages ${profile.kids_ages.join(', ')})` : ''}
-                                        </span>
+                                    <div className="flex flex-col gap-1.5">
+                                        {kids.map(kid => {
+                                            const name = (kid.first_name || kid.name || '').trim() || 'Child';
+                                            const age = ageLabelFromKid(kid);
+                                            return (
+                                                <div key={kid.id} className="flex items-center gap-2 text-sm text-[#546E5C]">
+                                                    <Heart className="w-4 h-4 text-[#F8C3B3]" />
+                                                    <span>{name}{age ? ` · ${age}` : ''}</span>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}

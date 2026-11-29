@@ -79,6 +79,7 @@ export default function Settings() {
         comfortable_with_pets: viewer.member.comfortable_with_pets || false,
         smoke_free_required: viewer.member.smoke_free_required || false,
         willing_to_travel: viewer.member.willing_to_travel || false,
+        has_transportation: viewer.member.has_transportation || false,
         available_overnight: viewer.member.available_overnight || false,
         emergency_contact_name: viewer.member.emergency_contact_name || '',
         emergency_contact_phone: viewer.member.emergency_contact_phone || '',
@@ -200,6 +201,7 @@ export default function Settings() {
         'comfortable_with_pets',
         'smoke_free_required',
         'willing_to_travel',
+        'has_transportation',
         'available_overnight',
         'transportation_required',
         'children_age_groups', // Added Phase 9

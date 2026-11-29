@@ -552,8 +552,8 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
 
             <div>
                 <label htmlFor={`${idPrefix}-rate`} style={labelStyle}>Suggested rate for this job</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: 220 }}>
-                    <span style={{ fontSize: 15, color: '#5b6f63', fontWeight: 700 }}>$</span>
+                <div style={{ position: 'relative', width: '100%' }}>
+                    <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
                     <input
                         id={`${idPrefix}-rate`}
                         type="number"
@@ -563,9 +563,9 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                         value={draft.rate}
                         onChange={(e) => set({ rate: e.target.value })}
                         placeholder="25"
-                        style={inputStyle}
+                        style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 44, boxSizing: 'border-box' }}
                     />
-                    <span style={{ fontSize: 14, color: '#5b6f63' }}>/hr</span>
+                    <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/hr</span>
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
                     A starting point — your sitter sees it before they accept.

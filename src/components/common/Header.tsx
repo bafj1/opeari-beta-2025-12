@@ -121,11 +121,10 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
             </div>
           ) : (
             <Link
-              to={user && !forceGuest && !onboarding ? '/village' : '/'}
-              className={`flex items-center gap-2 transition-opacity focus:outline-none decoration-transparent ${onboarding ? 'pointer-events-none' : 'hover:opacity-80'}`}
+              to="/login"
+              className="text-sm font-semibold text-[#1E6B4E] border border-[#1E6B4E]/30 hover:border-[#1E6B4E] py-2 px-4 rounded-full transition-colors"
             >
-              <img src="/icon.svg" alt="" className="h-7 w-7 sm:h-8 sm:w-8" />
-              <span className="text-[#1E6B4E] font-bold text-lg sm:text-2xl">Opeari</span>
+              Sign in
             </Link>
           )
         ) : user && !forceGuest ? (

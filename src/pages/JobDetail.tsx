@@ -149,7 +149,7 @@ export default function JobDetail() {
                 body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(need)}.`,
                 from_user_id: myId,
                 care_need_id: need.id,
-                link: '/care-needs',
+                link: `/care-needs#need-${need.id}`,
             });
             setInterest('pending');
         } catch (err) {

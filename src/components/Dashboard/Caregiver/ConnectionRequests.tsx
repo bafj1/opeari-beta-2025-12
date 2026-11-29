@@ -113,7 +113,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
                 body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(row.need)}.`,
                 from_user_id: userId,
                 care_need_id: row.need.id,
-                link: '/care-needs',
+                link: `/care-needs#need-${row.need.id}`,
             });
 
             setRows(prev => (prev || []).map(r => (r.need.id === row.need.id ? { ...r, interest: 'pending' } : r)));
