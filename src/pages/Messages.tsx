@@ -125,7 +125,7 @@ export default function Messages() {
           } else {
             // New conversation preview (optimistic)
             const { data: otherMember } = await supabase
-              .from('members')
+              .from('members_preview')
               .select('id, first_name, neighborhood')
               .eq('id', selectedMemberId)
               .single()

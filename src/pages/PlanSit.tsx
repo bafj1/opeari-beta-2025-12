@@ -94,7 +94,7 @@ const PlanSit: React.FC = () => {
             ));
             if (otherIds.length === 0) return;
             const [memberRes, cgRes] = await Promise.all([
-                supabase.from('members').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
+                supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
             ]);
             if (cancelled) return;

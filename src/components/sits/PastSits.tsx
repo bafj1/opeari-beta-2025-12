@@ -53,8 +53,8 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
             const lookupIds = Array.from(new Set([...otherIds, ...familyIds]));
             if (lookupIds.length > 0) {
                 const { data: members } = await supabase
-                    .from('members')
-                    .select('id, first_name, last_name, neighborhood')
+                    .from('members_preview')
+                    .select('id, first_name, last_initial, neighborhood')
                     .in('id', lookupIds);
                 if (!active) return;
                 const map: Record<string, string> = {};

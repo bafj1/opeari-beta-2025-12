@@ -37,15 +37,15 @@ export default function SharedWithYou() {
             const out: SharedRow[] = [];
             for (const need of needs) {
                 const [{ data: creator }, { data: notifs }] = await Promise.all([
-                    supabase.from('members').select('first_name, last_name').eq('id', need.member_id).single(),
+                    supabase.from('members_preview').select('first_name, last_initial').eq('id', need.member_id).single(),
                     supabase.from('notifications').select('user_id').eq('type', 'care_need').eq('care_need_id', need.id),
                 ]);
                 let sitterName: string | null = null;
                 const sitterId = notifs && notifs.length > 0 ? notifs[0].user_id : null;
                 if (sitterId) {
                     const { data: sitter } = await supabase
-                        .from('members')
-                        .select('first_name, last_name')
+                        .from('members_preview')
+                        .select('first_name, last_initial')
                         .eq('id', sitterId)
                         .single();
                     if (sitter) sitterName = memberLabel(sitter);

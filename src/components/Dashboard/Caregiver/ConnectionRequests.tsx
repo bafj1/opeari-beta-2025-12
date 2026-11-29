@@ -60,7 +60,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
         const [{ data: interests }, { data: sentToMe }, { data: families }] = await Promise.all([
             supabase.from('interest_requests').select('request_id, status').eq('caregiver_id', userId).in('request_id', needIds),
             supabase.from('notifications').select('care_need_id').eq('user_id', userId).eq('type', 'care_need').in('care_need_id', needIds),
-            supabase.from('members').select('id, first_name, last_name, neighborhood, privacy_show_location, avatar_url').in('id', otherIds),
+            supabase.from('members_connected').select('id, first_name, last_name, neighborhood, privacy_show_location, avatar_url').in('id', otherIds),
         ]);
         const interestByReq = new Map((interests || []).map(i => [i.request_id, i.status]));
         const directSent = new Set((sentToMe || []).map(n => n.care_need_id));

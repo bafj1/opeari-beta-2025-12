@@ -4,7 +4,7 @@ import { Resend } from 'resend';
 const headers = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
@@ -26,6 +26,23 @@ export const handler = async (event) => {
     }
 
     try {
+        // Build #27: require a valid Supabase user JWT. This function
+        // sends mail from the real Opeari address — an unauthenticated
+        // endpoint was a spoofing channel to any member. The caller is
+        // verified against the auth server; the send itself still runs
+        // on the service role below. No behavior change for legitimate
+        // signed-in sends.
+        const authHeader = event.headers.authorization || event.headers.Authorization || '';
+        const token = authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : '';
+        if (!token) {
+            return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) };
+        }
+        const authClient = createClient(supabaseUrl, process.env.SUPABASE_ANON_KEY || supabaseServiceKey);
+        const { data: { user: caller }, error: callerError } = await authClient.auth.getUser(token);
+        if (callerError || !caller) {
+            return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) };
+        }
+
         const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId } = JSON.parse(event.body);
 
         if (!recipientId || !type) {
