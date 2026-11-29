@@ -41,28 +41,23 @@ const navSections: NavSection[] = [
             { id: 'profile', label: 'Profile', icon: User },
             { id: 'children', label: 'Children', icon: Baby },
             { id: 'home', label: 'Home Details', icon: Home },
-            { id: 'schedule', label: 'Schedule & Availability', icon: Calendar },
+            { id: 'schedule', label: 'Availability', icon: Calendar },
         ],
     },
     {
         title: 'MY ACCOUNT',
         items: [
             { id: 'notifications', label: 'Notifications', icon: Bell },
-            { id: 'account', label: 'Account & Security', icon: Lock },
+            { id: 'account', label: 'Account', icon: Lock },
             { id: 'history', label: 'Sit History', icon: History },
             { id: 'privacy', label: 'Privacy', icon: Eye },
+            { id: 'reviews', label: 'Endorsements', icon: Star },
         ],
     },
     {
-        title: 'MATCHING',
+        title: 'SAFETY',
         items: [
-            { id: 'reviews', label: 'Reviews & Reputation', icon: Star },
-        ],
-    },
-    {
-        title: 'TRUST & SAFETY',
-        items: [
-            { id: 'safety', label: 'Safety & Verification', icon: Shield },
+            { id: 'safety', label: 'Safety', icon: Shield },
         ],
     },
     {

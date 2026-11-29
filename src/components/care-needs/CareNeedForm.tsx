@@ -11,8 +11,8 @@ interface CareNeedFormProps {
 }
 
 const NEED_TYPES = [
-    { value: 'regular', label: 'Regular Schedule', description: 'Ongoing weekly care', icon: Calendar },
-    { value: 'temporary', label: 'Temporary', description: 'Care for a set period', icon: Clock },
+    { value: 'regular', label: 'Weekly', description: 'Ongoing weekly care', icon: Calendar },
+    { value: 'temporary', label: 'Short-term', description: 'Care for a set period', icon: Clock },
     { value: 'one-time', label: 'One-Time', description: 'Single event or date night', icon: CalendarDays },
     { value: 'backup', label: 'Backup Care', description: 'Emergency or fill-in', icon: Shield },
 ];
@@ -23,7 +23,7 @@ const CARE_TYPES = [
     { value: 'coshare-family', label: 'Coshare Family' },
     { value: 'full-time', label: 'Full-time' },
     { value: 'part-time', label: 'Part-time' },
-    { value: 'occasional', label: 'Occasional' },
+    { value: 'occasional', label: 'Occasional Care' },
     { value: 'household-help', label: 'Household Help' },
     { value: 'nanny-share', label: 'Nanny Share' },
 ];

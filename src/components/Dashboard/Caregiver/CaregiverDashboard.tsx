@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useCallback } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useNavigate } from 'react-router-dom';
@@ -6,76 +5,11 @@ import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from '../NorthStar/SearchModal';
 import PastSits from '../../sits/PastSits';
+import IncomingRequestCard from '../../sits/IncomingRequestCard';
+import ConnectionRequests from './ConnectionRequests';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
 } from 'lucide-react';
-
-// ── Incoming sit requests ──────────────────────────────────────────────
-// A family's request arrives as a notification (type 'care_need', the only
-// request type the notifications type check allows) whose care_need_id points
-// at the family's care_needs row. The caregiver reads that row through the
-// "Connected users can view care needs" policy (requests only go to accepted
-// connections). Her response is persisted in interest_requests, whose policies
-// give the caregiver full control of rows where caregiver_id = herself:
-// no interest row = pending, 'accepted' = confirmed sit, 'declined' = hidden.
-interface IncomingRequest {
-    notificationId: string;
-    need: any;
-    familyId: string | null;
-    familyName: string;
-    status: 'pending' | 'accepted';
-}
-
-const DAY_PLURALS: Record<string, string> = {
-    mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays',
-    fri: 'Fridays', sat: 'Saturdays', sun: 'Sundays',
-};
-
-function formatTime12(time: string | null): string {
-    if (!time) return '';
-    const [hStr, mStr] = time.split(':');
-    const h = parseInt(hStr, 10);
-    const m = parseInt(mStr || '0', 10);
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const hour = h % 12 || 12;
-    return `${hour}:${String(m).padStart(2, '0')} ${ampm}`;
-}
-
-function formatDateShort(iso: string | null): string {
-    if (!iso) return '';
-    const [y, mo, d] = iso.split('-').map(Number);
-    const dt = new Date(y, (mo || 1) - 1, d || 1);
-    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function describeNeed(need: any): string {
-    const times = need.start_time && need.end_time
-        ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
-        : '';
-    if (need.duration_type === 'regular') {
-        const days = (need.days_needed || []).map((d: string) => DAY_PLURALS[d] || d).join(', ');
-        return `${days || 'Weekly'}${need.start_date ? `, starting ${formatDateShort(need.start_date)}` : ''}${times ? ` • ${times}` : ''}`;
-    }
-    if (need.duration_type === 'temporary') {
-        return `${formatDateShort(need.start_date)}${need.end_date ? ` – ${formatDateShort(need.end_date)}` : ''}${times ? ` • ${times}` : ''}`;
-    }
-    return `${formatDateShort(need.start_date)}${times ? ` • ${times}` : ''}`;
-}
-
-function sitStatusText(status: string | null): string {
-    switch (status) {
-        case 'in_progress': return 'In progress';
-        case 'completed': return 'Completed';
-        case 'cancelled': return 'Cancelled';
-        default: return 'Confirmed';
-    }
-}
-
-function childrenFromNotes(notes: string | null): string | null {
-    if (!notes) return null;
-    const m = notes.match(/^Children:\s*(.+)$/m);
-    return m ? m[1].trim() : null;
-}
 
 export default function CaregiverDashboard() {
     const navigate = useNavigate();
@@ -87,14 +21,6 @@ export default function CaregiverDashboard() {
     const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
     const [unreadMsgCount, setUnreadMsgCount] = useState(0);
     const [notifications, setNotifications] = useState<any[]>([]);
-    const [incoming, setIncoming] = useState<IncomingRequest | null>(null);
-    const [responding, setResponding] = useState(false);
-    // The sits row behind an accepted request (the single source of truth
-    // both homes and the sit page read), and a fallback sit of mine that no
-    // notification points at anymore.
-    const [sit, setSit] = useState<any | null>(null);
-    const [looseSit, setLooseSit] = useState<any | null>(null);
-    const [looseFamilyName, setLooseFamilyName] = useState('');
 
     // Auth Fallback
     const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -139,7 +65,6 @@ export default function CaregiverDashboard() {
 
         if (!conversations || conversations.length === 0) {
             setUnreadMsgCount(0);
-            // continue to fetch notifications...
         } else {
             const convIds = conversations.map(c => c.id);
             // Count distinct conversations with unread messages (not total messages)
@@ -225,196 +150,6 @@ export default function CaregiverDashboard() {
         }
     };
 
-    // 3. Incoming sit request (see the note above IncomingRequest)
-    const fetchIncomingRequest = useCallback(async () => {
-        if (!effectiveUserId) return;
-
-        const { data: reqNotifs } = await supabase
-            .from('notifications')
-            .select('id, care_need_id, from_user_id, created_at')
-            .eq('user_id', effectiveUserId)
-            .eq('type', 'care_need')
-            .not('care_need_id', 'is', null)
-            .order('created_at', { ascending: false })
-            .limit(10);
-
-        const notifRows = reqNotifs || [];
-
-        const needIds = notifRows.map(n => n.care_need_id);
-        const { data: needs } = await supabase
-            .from('care_needs')
-            .select('*')
-            .in('id', needIds);
-        const { data: interests } = await supabase
-            .from('interest_requests')
-            .select('request_id, status')
-            .eq('caregiver_id', effectiveUserId)
-            .in('request_id', needIds);
-
-        const needById = new Map((needs || []).map(n => [n.id, n]));
-        const interestByReq = new Map((interests || []).map(i => [i.request_id, i.status]));
-
-        // Actionable (pending) requests first, then the most recent confirmed sit.
-        let chosen: Omit<IncomingRequest, 'familyName'> | null = null;
-        for (const n of notifRows) {
-            const need = needById.get(n.care_need_id);
-            if (!need) continue;
-            if (!interestByReq.has(n.care_need_id)) {
-                chosen = { notificationId: n.id, need, familyId: n.from_user_id, status: 'pending' };
-                break;
-            }
-        }
-        if (!chosen) {
-            for (const n of notifRows) {
-                const need = needById.get(n.care_need_id);
-                if (!need) continue;
-                if (interestByReq.get(n.care_need_id) === 'accepted') {
-                    chosen = { notificationId: n.id, need, familyId: n.from_user_id, status: 'accepted' };
-                    break;
-                }
-            }
-        }
-
-        if (!chosen) {
-            setIncoming(null);
-            setSit(null);
-            // Fallback: a sit of mine that no notification points at anymore
-            // still belongs on this card — the sits row is the source of truth.
-            const { data: mySits } = await supabase
-                .from('sits')
-                .select('*')
-                .eq('caregiver_member_id', effectiveUserId)
-                .neq('status', 'cancelled')
-                .order('created_at', { ascending: false })
-                .limit(1);
-            const loose = mySits && mySits.length > 0 ? mySits[0] : null;
-            setLooseSit(loose);
-            if (loose) {
-                const { data: fam } = await supabase
-                    .from('members')
-                    .select('first_name, last_name')
-                    .eq('id', loose.family_member_id)
-                    .single();
-                if (fam) {
-                    const nm = `${fam.first_name || ''} ${(fam.last_name || '').charAt(0)}`.trim() || 'A family';
-                    setLooseFamilyName(fam.last_name ? `${nm}.` : nm);
-                }
-            }
-            return;
-        }
-
-        setLooseSit(null);
-
-        let familyName = 'A family';
-        if (chosen.familyId) {
-            const { data: fam } = await supabase
-                .from('members')
-                .select('first_name, last_name')
-                .eq('id', chosen.familyId)
-                .single();
-            if (fam) {
-                familyName = `${fam.first_name || ''} ${(fam.last_name || '').charAt(0)}`.trim() || 'A family';
-                if (fam.last_name) familyName += '.';
-            }
-        }
-        setIncoming({ ...chosen, familyName });
-
-        // An accepted request has a sits row behind it — load it so the
-        // card shows the sit's real status and links to the sit page.
-        if (chosen.status === 'accepted') {
-            const { data: sitRow } = await supabase
-                .from('sits')
-                .select('*')
-                .eq('care_need_id', chosen.need.id)
-                .eq('caregiver_member_id', effectiveUserId)
-                .maybeSingle();
-            setSit(sitRow || null);
-        } else {
-            setSit(null);
-        }
-    }, [effectiveUserId]);
-
-    useEffect(() => {
-        if (!effectiveUserId) return;
-        fetchIncomingRequest();
-
-        const onFocus = () => fetchIncomingRequest();
-        window.addEventListener('focus', onFocus);
-
-        const channel = supabase
-            .channel('dashboard_incoming')
-            .on(
-                'postgres_changes',
-                { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${effectiveUserId}` },
-                () => {
-                    fetchIncomingRequest();
-                }
-            )
-            .subscribe();
-
-        return () => {
-            window.removeEventListener('focus', onFocus);
-            supabase.removeChannel(channel);
-        };
-    }, [effectiveUserId, fetchIncomingRequest]);
-
-    const respondToRequest = async (newStatus: 'accepted' | 'declined') => {
-        if (!incoming || !effectiveUserId || responding) return;
-        setResponding(true);
-        try {
-            const { error } = await supabase
-                .from('interest_requests')
-                .upsert(
-                    { request_id: incoming.need.id, caregiver_id: effectiveUserId, status: newStatus },
-                    { onConflict: 'request_id,caregiver_id' }
-                );
-            if (error) throw error;
-
-            await supabase
-                .from('notifications')
-                .update({ read: true, read_at: new Date().toISOString() })
-                .eq('id', incoming.notificationId);
-
-            if (newStatus === 'accepted') {
-                // Accepting creates the sit: from here on the sits row is
-                // the single source of truth both homes and the sit page
-                // read. Idempotent — an existing sit for this request is
-                // kept exactly as it is.
-                const need = incoming.need;
-                const { data: existingSit } = await supabase
-                    .from('sits')
-                    .select('id')
-                    .eq('care_need_id', need.id)
-                    .eq('caregiver_member_id', effectiveUserId)
-                    .maybeSingle();
-                if (!existingSit) {
-                    const { error: sitError } = await supabase
-                        .from('sits')
-                        .insert({
-                            care_need_id: need.id,
-                            family_member_id: need.member_id,
-                            caregiver_member_id: effectiveUserId,
-                            status: 'confirmed',
-                            sit_date: need.start_date,
-                            start_time: need.start_time,
-                            end_time: need.end_time,
-                            children_names: childrenFromNotes(need.notes_for_caregiver),
-                        });
-                    if (sitError) console.error('Error creating sit on accept:', sitError);
-                }
-                setIncoming({ ...incoming, status: 'accepted' });
-                fetchIncomingRequest();
-            } else {
-                setIncoming(null);
-            }
-            fetchNotifications();
-        } catch (err) {
-            console.error('Error responding to sit request:', err);
-        } finally {
-            setResponding(false);
-        }
-    };
-
     const firstName = viewer?.member?.first_name || 'Caregiver';
 
     return (
@@ -465,14 +200,16 @@ export default function CaregiverDashboard() {
                                 )}
                             </button>
 
-                            {/* Notifications Dropdown */}
+                            {/* Notifications Dropdown — pinned inside the
+                                viewport on mobile so it never runs off the
+                                left edge; anchored to the bell on desktop. */}
                             {showNotifications && (
                                 <>
                                     <div
                                         className="fixed inset-0 z-40"
                                         onClick={() => setShowNotifications(false)}
                                     />
-                                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
+                                    <div className="fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
                                         <div className="px-4 py-3 border-b border-[#8bd7c7]/40">
                                             <h2 className="font-semibold text-[#1e6b4e]">Notifications</h2>
                                         </div>
@@ -484,8 +221,8 @@ export default function CaregiverDashboard() {
                                             ) : (
                                                 notifications.map(notification => (
                                                     <div key={notification.id} className={`p-4 hover:bg-[#fffaf5] border-b border-[#e8f5f0] ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
-                                                        <p className="text-sm text-[#1e6b4e] font-medium">{notification.title}</p>
-                                                        <p className="text-xs text-[#546E5C]">{notification.body}</p>
+                                                        <p className="text-sm text-[#1e6b4e] font-medium break-words">{notification.title}</p>
+                                                        <p className="text-xs text-[#546E5C] break-words">{notification.body}</p>
                                                         <p className="text-xs text-[#546E5C] mt-1">
                                                             {new Date(notification.created_at).toLocaleDateString()}
                                                         </p>
@@ -527,7 +264,7 @@ export default function CaregiverDashboard() {
                         <Link
                             to="/connections"
                             className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                            aria-label="My connections"
+                            aria-label="My Village"
                         >
                             <Users className="w-5 h-5 text-[#1E6B4E]" />
                         </Link>
@@ -566,107 +303,11 @@ export default function CaregiverDashboard() {
                     </div>
                 </section>
 
-                {/* ── UPCOMING SIT (v1 booking layer: what happens once a sit is confirmed) ── */}
-                <section style={{
-                    background: '#fff', borderRadius: 20,
-                    border: '1px solid #8BD7C7',
-                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
-                }}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>Upcoming sit</h2>
-                    {incoming ? (
-                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                <strong>{incoming.familyName}</strong>
-                                {incoming.status === 'pending' ? ' asked you to sit' : ' — your confirmed sit'}
-                                {childrenFromNotes(incoming.need.notes_for_caregiver)
-                                    ? ` for ${childrenFromNotes(incoming.need.notes_for_caregiver)}`
-                                    : ''}
-                            </p>
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 14px' }}>
-                                {describeNeed(incoming.need)}
-                            </p>
-                            {incoming.status === 'pending' ? (
-                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                                    <button
-                                        type="button"
-                                        disabled={responding}
-                                        onClick={() => respondToRequest('accepted')}
-                                        style={{
-                                            background: '#1E6B4E', color: '#fff', border: 'none',
-                                            fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
-                                            boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
-                                            cursor: responding ? 'wait' : 'pointer',
-                                            fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        Accept
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={responding}
-                                        onClick={() => respondToRequest('declined')}
-                                        style={{
-                                            background: '#fff', color: '#1E6B4E',
-                                            border: '2px solid #8BD7C7',
-                                            fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
-                                            cursor: responding ? 'wait' : 'pointer',
-                                            fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        Decline
-                                    </button>
-                                </div>
-                            ) : (
-                                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <span style={{
-                                        display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
-                                        fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
-                                        fontFamily: 'Comfortaa, sans-serif',
-                                    }}>
-                                        {sit ? sitStatusText(sit.status) : 'Confirmed'}
-                                    </span>
-                                    {sit && (
-                                        <Link
-                                            to={`/sits/${sit.id}`}
-                                            style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
-                                        >
-                                            Open sit
-                                        </Link>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    ) : looseSit ? (
-                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                <strong>{looseFamilyName}</strong>
-                                {looseSit.children_names ? ` — sit for ${looseSit.children_names}` : ' — your sit'}
-                            </p>
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 14px' }}>
-                                {formatDateShort(looseSit.sit_date)}{looseSit.start_time && looseSit.end_time ? ` • ${formatTime12(looseSit.start_time)} – ${formatTime12(looseSit.end_time)}` : ''}
-                            </p>
-                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <span style={{
-                                    display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
-                                    fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
-                                    fontFamily: 'Comfortaa, sans-serif',
-                                }}>
-                                    {sitStatusText(looseSit.status)}
-                                </span>
-                                <Link
-                                    to={`/sits/${looseSit.id}`}
-                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
-                                >
-                                    Open sit
-                                </Link>
-                            </div>
-                        </div>
-                    ) : (
-                        <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
-                            When a family confirms a sit with you, it lives here — the brief, the updates, the summary.
-                        </p>
-                    )}
-                </section>
+                {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
+                {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+
+                {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}
+                {effectiveUserId && <ConnectionRequests userId={effectiveUserId} />}
 
                 {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
                 <PastSits role="caregiver" hideWhenEmpty />
@@ -677,4 +318,3 @@ export default function CaregiverDashboard() {
         </div >
     );
 }
-

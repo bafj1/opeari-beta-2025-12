@@ -64,7 +64,7 @@ export default function SafetyVerificationPanel() {
                 </div>
             </div>
 
-            {/* Trust Tiers Info */}
+            {/* How trust works — plain words, no tiers that don't exist */}
             <div style={{
                 backgroundColor: 'white',
                 borderRadius: '16px',
@@ -75,36 +75,12 @@ export default function SafetyVerificationPanel() {
                 <h3 style={{ color: '#1e6b4e', fontSize: '18px', fontWeight: 700, marginBottom: '4px' }}>
                     How Trust Works on Opeari
                 </h3>
-                <p style={{ color: '#5f7c6b', fontSize: '13px', marginBottom: '20px' }}>
-                    Trust on Opeari today comes from your real-world connections — who invited you, and who you know in common. The levels below are a picture of where things stand, not checks Opeari has run.
+                <p style={{ color: '#546E5C', fontSize: '13px', lineHeight: 1.6, margin: 0 }}>
+                    Opeari does not run background checks. Trust here comes from people who know you —
+                    who invited you, who you are connected to, and the endorsements they write.
+                    When you view a sitter, look at who you know in common and what their
+                    endorsements say.
                 </p>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    {[
-                        { tier: '1', title: 'Basic', desc: 'Email verified, profile completed', active: true },
-                        { tier: '2', title: 'Verified', desc: 'Phone and ID confirmed', active: false },
-                        { tier: '3', title: 'Trusted', desc: 'Background check completed', active: false },
-                        { tier: '4', title: 'Village Endorsed', desc: 'Positive community interactions', active: false },
-                    ].map(t => (
-                        <div key={t.tier} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{
-                                width: '28px', height: '28px', borderRadius: '50%',
-                                backgroundColor: t.active ? '#1e6b4e' : '#e5e7eb',
-                                color: t.active ? 'white' : '#9ca3af',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: '12px', fontWeight: 700, flexShrink: 0,
-                            }}>
-                                {t.tier}
-                            </div>
-                            <div>
-                                <p style={{ fontSize: '13px', fontWeight: 600, color: t.active ? '#1e6b4e' : '#6b7280' }}>
-                                    {t.title} {t.active && '(You are here)'}
-                                </p>
-                                <p style={{ fontSize: '12px', color: '#9ca3af' }}>{t.desc}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
             </div>
 
 

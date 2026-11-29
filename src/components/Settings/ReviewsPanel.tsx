@@ -1,13 +1,74 @@
 import { useState, useEffect } from 'react';
-import { Star, Users, Award } from 'lucide-react';
+import { Star, Users, Award, Send } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
+import { memberLabel } from '../../lib/sitHelpers';
 
 export default function ReviewsPanel() {
     const { viewer } = useViewer();
     const [endorsements, setEndorsements] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [stats, setStats] = useState({ count: 0, avgRating: 0 });
+
+    // Request an endorsement: pick one of your connections; they get a
+    // notification whose link opens your profile with the endorsement
+    // form ready. (There was previously no request UI at all — the
+    // profile's "Request an endorsement" link landed here on a
+    // read-only list and nothing could ever be sent.)
+    const [connections, setConnections] = useState<any[]>([]);
+    const [requestedIds, setRequestedIds] = useState<Set<string>>(new Set());
+    const [requestingId, setRequestingId] = useState<string | null>(null);
+
+    useEffect(() => {
+        const myId = viewer?.member?.id;
+        if (!myId) return;
+        (async () => {
+            const { data: conns } = await supabase
+                .from('connections')
+                .select('requester_id, recipient_id')
+                .eq('status', 'accepted')
+                .or(`requester_id.eq.${myId},recipient_id.eq.${myId}`);
+            const otherIds = Array.from(new Set(
+                (conns || []).map(c => (c.requester_id === myId ? c.recipient_id : c.requester_id))
+            ));
+            if (otherIds.length > 0) {
+                const { data: members } = await supabase
+                    .from('members')
+                    .select('id, first_name, last_name, avatar_url, role')
+                    .in('id', otherIds)
+                    .order('first_name');
+                setConnections(members || []);
+            }
+            const { data: sent } = await supabase
+                .from('notifications')
+                .select('user_id')
+                .eq('from_user_id', myId)
+                .eq('link', `/member/${myId}?endorse=1`);
+            setRequestedIds(new Set((sent || []).map(n => n.user_id)));
+        })();
+    }, [viewer?.member?.id]);
+
+    const requestEndorsement = async (person: any) => {
+        const myId = viewer?.member?.id;
+        if (!myId || requestingId) return;
+        setRequestingId(person.id);
+        try {
+            const myName = memberLabel(viewer?.member as any);
+            const { error } = await supabase.from('notifications').insert({
+                user_id: person.id,
+                type: 'mention',
+                title: 'Endorsement request',
+                body: `${myName} asked you to endorse them on Opeari. Tap to write it — it takes a minute.`,
+                from_user_id: myId,
+                link: `/member/${myId}?endorse=1`,
+            });
+            if (!error) {
+                setRequestedIds(prev => new Set(prev).add(person.id));
+            }
+        } finally {
+            setRequestingId(null);
+        }
+    };
 
     useEffect(() => {
         if (!viewer?.user?.id) return;
@@ -74,6 +135,49 @@ export default function ReviewsPanel() {
 
     return (
         <div className="space-y-6 max-w-3xl">
+            {/* Ask for an endorsement */}
+            <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
+                <h3 className="text-base font-bold text-[#1e6b4e] mb-1">Ask for an endorsement</h3>
+                <p className="text-sm text-[#546E5C] mb-4">
+                    Endorsements come from people who know you. Pick a connection and they will get a note with a link to write yours.
+                </p>
+                {connections.length === 0 ? (
+                    <p className="text-sm text-[#546E5C]">You need a connection first — endorsements come from your village.</p>
+                ) : (
+                    <div className="flex flex-col">
+                        {connections.map((person, i) => (
+                            <div
+                                key={person.id}
+                                className="flex items-center gap-3 py-2.5"
+                                style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0' }}
+                            >
+                                {person.avatar_url ? (
+                                    <img src={person.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" style={{ border: '2px solid #8BD7C7' }} />
+                                ) : (
+                                    <span className="w-9 h-9 rounded-full bg-[#d8f5e5] text-[#1E6B4E] flex items-center justify-center font-bold text-sm shrink-0">
+                                        {(person.first_name || '?').charAt(0)}
+                                    </span>
+                                )}
+                                <p className="text-sm font-semibold text-[#2F3E34] flex-1">{memberLabel(person)}</p>
+                                {requestedIds.has(person.id) ? (
+                                    <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#d8f5e5] text-[#1E6B4E]">Request sent</span>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        disabled={requestingId === person.id}
+                                        onClick={() => requestEndorsement(person)}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50"
+                                    >
+                                        <Send className="w-3 h-3" />
+                                        {requestingId === person.id ? 'Sending…' : 'Request'}
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
             {/* Stats Summary */}
             <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
                 <h3 className="text-base font-bold text-[#1e6b4e] mb-4">Your Reputation</h3>

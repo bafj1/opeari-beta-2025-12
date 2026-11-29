@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { Star, CheckCircle2, Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useViewer } from '../hooks/useViewer'
@@ -7,22 +7,15 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
+import { careTypeLabel, careTypePhrase, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
+import { sendCareRequestForNeed } from '../lib/careRequests'
 
 
 type Schedule = Record<string, string[]>
 
-// Helper to humanize care types
+// Helper to humanize care types (shared mapping — see sitHelpers)
 function humanizeCareType(raw: string): string {
-  const map: Record<string, string> = {
-    'trusted-babysitter': 'a trusted babysitter',
-    'nanny-share': 'a nanny share',
-    'mothers-helper': "a mother's helper",
-    'backup-care': 'backup care',
-    'after-school': 'after-school care',
-    'date-night': 'date night sitter',
-    'occasional': 'occasional care',
-  };
-  return map[raw] || raw.replace(/[-_]/g, ' ');
+  return careTypePhrase(raw);
 }
 
 // Prod Schema: No JSONB for kids. 
@@ -113,6 +106,8 @@ const COLORS = {
 
 export default function MemberProfile() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const { viewer } = useViewer()
 
@@ -136,6 +131,14 @@ export default function MemberProfile() {
   const [hasEndorsed, setHasEndorsed] = useState(false)
   const [existingEndorsement, setExistingEndorsement] = useState<any>(null)
   const [connectedSince, setConnectedSince] = useState<Date | null>(null)
+
+  // "Send a care request" (parent viewing a connected caregiver):
+  // the parent's own open needs + which of them were already sent here.
+  const [myOpenNeeds, setMyOpenNeeds] = useState<any[] | null>(null)
+  const [sentNeedIds, setSentNeedIds] = useState<Set<string>>(new Set())
+  const [showNeedPicker, setShowNeedPicker] = useState(false)
+  const [confirmNeedId, setConfirmNeedId] = useState<string | null>(null)
+  const [sendingNeedId, setSendingNeedId] = useState<string | null>(null)
 
   function computeCompatibility() {
     if (!viewer?.member || !member || !isConnected) return null;
@@ -231,6 +234,36 @@ export default function MemberProfile() {
     if (!id) return
     loadMember()
   }, [id, user]) // Re-load if user changes (login)
+
+  // Arriving from an endorsement request notification
+  // (/member/<id>?endorse=1) opens the endorsement form directly.
+  useEffect(() => {
+    if (searchParams.get('endorse') === '1' && connectionStatus === 'accepted' && !hasEndorsed) {
+      setShowEndorseForm(true)
+    }
+  }, [searchParams, connectionStatus, hasEndorsed])
+
+  async function handleSendCareRequest(need: any) {
+    if (!user || !member || sendingNeedId) return
+    setSendingNeedId(need.id)
+    try {
+      const { error } = await sendCareRequestForNeed({
+        familyId: user.id,
+        familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
+        need,
+        recipientId: member.id,
+      })
+      if (!error) {
+        setSentNeedIds(prev => new Set(prev).add(need.id))
+        setConfirmNeedId(null)
+        setToast({ message: `Request sent to ${member.first_name}.`, type: 'success' })
+      } else {
+        setToast({ message: 'That request could not be sent. Please try again.', type: 'error' })
+      }
+    } finally {
+      setSendingNeedId(null)
+    }
+  }
 
   async function loadMember() {
     try {
@@ -426,6 +459,25 @@ export default function MemberProfile() {
         home_notes: dataToUse.home_notes,
       }
 
+      // Caregiver languages also live on caregiver_profiles — merge
+      // them in so the profile shows everything she set.
+      if ((dataToUse.role === 'caregiver' || dataToUse.role === 'both')) {
+        try {
+          const { data: prof } = await supabase
+            .from('caregiver_profiles')
+            .select('languages')
+            .eq('user_id', dataToUse.id)
+            .maybeSingle();
+          if (prof?.languages && prof.languages.length > 0) {
+            const merged = [...(fullMember.languages || [])];
+            for (const l of prof.languages as string[]) {
+              if (!merged.some(x => x.toLowerCase() === l.toLowerCase())) merged.push(l);
+            }
+            fullMember.languages = merged;
+          }
+        } catch { /* caregiver_profiles is additive only */ }
+      }
+
       setMember(fullMember)
 
       // Fetch Connection Stats
@@ -488,6 +540,29 @@ export default function MemberProfile() {
             .eq('is_active', true);
           setCareNeeds(needs || []);
         } catch { /* care_needs table might not exist */ }
+      }
+
+      // My own open needs + what I already sent this member (for the
+      // "Send a care request" action on a caregiver's profile).
+      if (status === 'accepted' && user && user.id !== id) {
+        try {
+          const { data: myNeeds } = await supabase
+            .from('care_needs')
+            .select('id, member_id, duration_type, start_date, end_date, days_needed, start_time, end_time, notes_for_caregiver, status, is_active')
+            .eq('member_id', user.id)
+            .eq('status', 'open')
+            .eq('is_active', true)
+            .order('start_date', { ascending: true });
+          setMyOpenNeeds(myNeeds || []);
+          const { data: sent } = await supabase
+            .from('notifications')
+            .select('care_need_id')
+            .eq('from_user_id', user.id)
+            .eq('user_id', id)
+            .eq('type', 'care_need')
+            .not('care_need_id', 'is', null);
+          setSentNeedIds(new Set((sent || []).map(n => n.care_need_id)));
+        } catch { /* action simply stays hidden */ }
       }
 
     } catch (err) {
@@ -821,7 +896,7 @@ export default function MemberProfile() {
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, margin: 0 }}>Care History</p>
                     <p style={{ fontSize: 11, color: COLORS.textMuted, margin: '4px 0 0' }}>
-                      Booking tracking coming soon — log care sessions with {member.first_name}.
+                      When a sit with {member.first_name} is confirmed, it will be saved here with its summary.
                     </p>
                   </div>
                   <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -876,14 +951,11 @@ export default function MemberProfile() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 14, color: '#2d3a35', fontFamily: 'Comfortaa, cursive' }}>
-                            {need.name || (need.care_type ? need.care_type.replace(/[-_]/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : 'Care Need')}
+                            {need.name || (need.care_type ? careTypeLabel(need.care_type) : 'Care Need')}
                           </div>
-                          {need.days_needed && (
-                            <div style={{ fontSize: 12, color: '#6b7f76', marginTop: 4, fontFamily: 'Comfortaa, cursive' }}>
-                              {Array.isArray(need.days_needed) ? need.days_needed.join(', ') : need.days_needed}
-                              {need.start_time && need.end_time ? ` · ${need.start_time} - ${need.end_time}` : ''}
-                            </div>
-                          )}
+                          <div style={{ fontSize: 12, color: '#546E5C', marginTop: 4, fontFamily: 'Inter, sans-serif' }}>
+                            {describeNeedSchedule(need)}
+                          </div>
                           {need.notes_for_caregiver && (
                             <div style={{ fontSize: 12, color: '#6b7f76', marginTop: 4, fontStyle: 'italic', fontFamily: 'Comfortaa, cursive' }}>
                               {need.notes_for_caregiver}
@@ -978,7 +1050,7 @@ export default function MemberProfile() {
                     background: isCaregiver ? 'rgba(248,195,179,0.2)' : COLORS.mint,
                     color: accentDark,
                   }}>
-                    {ct.replace(/[-_]/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
+                    {careTypeLabel(ct)}
                   </span>
                 ))}
               </div>
@@ -1084,6 +1156,122 @@ export default function MemberProfile() {
 
             {/* Endorse / Edit — consolidated into CTA row above */}
 
+            {/* Send a care request — parent viewing a connected caregiver.
+                Sends for one of the parent's EXISTING open needs (never
+                creates a new one); the same 'care_need' notification the
+                Plan form sends. No needs yet → the plan form. */}
+            {isConnected && (member.role === 'caregiver' || member.role === 'both') && user && user.id !== member.id
+              && viewer?.member && viewer.member.role !== 'caregiver' && myOpenNeeds !== null && (
+                <div style={{ marginTop: 12 }}>
+                  {myOpenNeeds.length === 0 ? (
+                    <button
+                      onClick={() => navigate('/plan')}
+                      style={{
+                        width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
+                        fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
+                        color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                        fontSize: 14, fontWeight: 700,
+                      }}
+                    >
+                      Send a care request
+                    </button>
+                  ) : myOpenNeeds.length === 1 ? (
+                    confirmNeedId === myOpenNeeds[0].id ? (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          onClick={() => handleSendCareRequest(myOpenNeeds[0])}
+                          disabled={sendingNeedId === myOpenNeeds[0].id}
+                          style={{
+                            flex: 1, padding: '13px 0', borderRadius: 14, border: 'none', cursor: 'pointer',
+                            background: COLORS.primary, color: '#fff', fontSize: 13.5, fontWeight: 700,
+                            fontFamily: 'Comfortaa, sans-serif', opacity: sendingNeedId ? 0.6 : 1,
+                          }}
+                        >
+                          {sendingNeedId ? 'Sending…' : `Send for ${describeNeedSchedule(myOpenNeeds[0])}`}
+                        </button>
+                        <button
+                          onClick={() => setConfirmNeedId(null)}
+                          style={{
+                            padding: '13px 16px', borderRadius: 14, cursor: 'pointer',
+                            fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
+                            color: COLORS.textMuted, border: '1.5px solid #e5e7eb', fontSize: 13.5, fontWeight: 600,
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : sentNeedIds.has(myOpenNeeds[0].id) ? (
+                      <div style={{ padding: '13px 0', borderRadius: 14, background: '#f0faf4', textAlign: 'center' }}>
+                        <span style={{ fontWeight: 600, color: COLORS.primary, fontSize: 13.5 }}>
+                          Request sent for {describeNeedSchedule(myOpenNeeds[0])}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmNeedId(myOpenNeeds[0].id)}
+                        style={{
+                          width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
+                          color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                          fontSize: 14, fontWeight: 700,
+                        }}
+                      >
+                        Send a care request
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setShowNeedPicker(!showNeedPicker)}
+                        aria-expanded={showNeedPicker}
+                        style={{
+                          width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
+                          color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                          fontSize: 14, fontWeight: 700,
+                        }}
+                      >
+                        Send a care request
+                      </button>
+                      {showNeedPicker && (
+                        <div style={{ marginTop: 8, border: `1.5px solid ${COLORS.mintDark}50`, borderRadius: 14, overflow: 'hidden' }}>
+                          {myOpenNeeds.map((need: any, i: number) => (
+                            <div
+                              key={need.id}
+                              style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                                padding: '12px 14px', background: '#fff',
+                                borderTop: i === 0 ? 'none' : '1px solid #E8F5F0',
+                                fontFamily: 'Inter, sans-serif',
+                              }}
+                            >
+                              <span style={{ fontSize: 13.5, fontWeight: 600, color: '#2F3E34' }}>
+                                {describeNeedSchedule(need)}
+                              </span>
+                              {sentNeedIds.has(need.id) ? (
+                                <span style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary, whiteSpace: 'nowrap' }}>Request sent</span>
+                              ) : (
+                                <button
+                                  onClick={() => handleSendCareRequest(need)}
+                                  disabled={sendingNeedId === need.id}
+                                  style={{
+                                    padding: '8px 16px', borderRadius: 50, border: 'none', cursor: 'pointer',
+                                    background: COLORS.primary, color: '#fff', fontSize: 12, fontWeight: 700,
+                                    fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap', opacity: sendingNeedId ? 0.6 : 1,
+                                  }}
+                                >
+                                  {sendingNeedId === need.id ? 'Sending…' : 'Send request'}
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
             {/* Privacy note */}
             {!isConnected && !user && (
               <p style={{ fontSize: 11, color: COLORS.textMuted, textAlign: 'center', marginTop: 12, opacity: 0.7 }}>
@@ -1108,7 +1296,10 @@ export default function MemberProfile() {
               {/* Languages */}
               {member.languages && member.languages.length > 0 && (
                 <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Languages</h3>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Languages</h3>
+                  <p style={{ fontSize: 13.5, color: '#2F3E34', margin: '0 0 12px', fontFamily: 'Inter, sans-serif' }}>
+                    {speaksText(member.languages)}
+                  </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {member.languages.map((lang: string) => (
                       <div key={lang} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 20, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15`, fontSize: 13, color: COLORS.textMuted }}>
@@ -1127,7 +1318,7 @@ export default function MemberProfile() {
                   { val: member.comfortable_with_pets, icon: PawPrint, label: 'Comfortable with pets' },
                   { val: member.available_overnight, icon: Moon, label: 'Available overnight' },
                   { val: member.has_transportation, icon: Car, label: 'Has transportation' },
-                  { val: member.willing_to_travel, icon: MapPin, label: 'Willing to travel' },
+                  { val: member.willing_to_travel, icon: MapPin, label: 'Open to travel sits (trips with a family)' },
                 ].filter(p => p.val);
                 if (prefs.length === 0) return null;
                 return (

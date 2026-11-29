@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { speaksText } from '../lib/sitHelpers';
 
 // --- Shared Components ---
 
@@ -32,7 +33,7 @@ function Tag({ children, variant = 'teal' }: { children: React.ReactNode, varian
     teal: { backgroundColor: 'rgba(139,215,199,0.2)', color: '#1E6B4E' },
     pink: { backgroundColor: 'rgba(248,195,179,0.3)', color: '#1E6B4E' },
     green: { backgroundColor: '#1E6B4E', color: 'white' },
-    gray: { backgroundColor: '#F3F4F6', color: '#6B7280' },
+    gray: { backgroundColor: '#F3F4F6', color: '#546E5C' },
   };
   return (
     <span style={{
@@ -63,7 +64,7 @@ function CollapsedEmptyState({ label, linkText, link }: { label: string, linkTex
       padding: '14px 20px', backgroundColor: 'white', borderRadius: '12px',
       boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
     }}>
-      <span style={{ color: '#6B7280', fontSize: '14px', fontWeight: 600 }}>{label}</span>
+      <span style={{ color: '#546E5C', fontSize: '14px', fontWeight: 600 }}>{label}</span>
       <Link to={link || "/settings"} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
         + {linkText}
       </Link>
@@ -185,6 +186,27 @@ export default function Profile() {
         const { data: countData } = await supabase.rpc('get_connection_count', { user_id: user.id });
         setConnectionCount(countData || 0);
       }
+
+      // Caregiver languages may live on caregiver_profiles rather than
+      // the member row — merge them in so the profile shows both.
+      try {
+        const profId = targetId ?? user.id;
+        const { data: cp } = await supabase
+          .from('caregiver_profiles')
+          .select('languages')
+          .eq('user_id', profId)
+          .maybeSingle();
+        if (cp?.languages && cp.languages.length > 0) {
+          setProfile((prev: any) => {
+            if (!prev) return prev;
+            const merged = [...(prev.languages || [])];
+            for (const l of cp.languages as string[]) {
+              if (!merged.some((x: string) => x.toLowerCase() === l.toLowerCase())) merged.push(l);
+            }
+            return { ...prev, languages: merged };
+          });
+        }
+      } catch { /* additive only */ }
 
       setLoading(false);
     };
@@ -357,7 +379,7 @@ export default function Profile() {
                             {getRoleLabel(p.role)}
                           </span>
                           {p.privacy_show_location && (p.neighborhood || p.zip_code) && (
-                            <span style={{ color: '#6B7280', fontSize: '14px' }}>{p.neighborhood || p.zip_code}</span>
+                            <span style={{ color: '#546E5C', fontSize: '14px' }}>{p.neighborhood || p.zip_code}</span>
                           )}
                           <span style={{ color: '#D1D5DB' }}>·</span>
                           <span style={{ color: '#9CA3AF', fontSize: '13px' }}>
@@ -439,7 +461,7 @@ export default function Profile() {
             {visibleStats.map(stat => (
               <Card key={stat.label} style={{ textAlign: 'center', padding: '16px' }}>
                 <div style={{ fontSize: '22px', fontWeight: 700, color: '#1E6B4E' }}>{stat.value}</div>
-                <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{stat.label}</div>
+                <div style={{ fontSize: '12px', color: '#546E5C', marginTop: '2px' }}>{stat.label}</div>
               </Card>
             ))}
           </div>
@@ -452,7 +474,7 @@ export default function Profile() {
               <div>
                 <SectionTitle>Care Needs</SectionTitle>
                 {viewMode === 'public' && (
-                  <p style={{ color: '#6B7280', fontSize: '13px', margin: '-8px 0 0 0' }}>What this family is looking for</p>
+                  <p style={{ color: '#546E5C', fontSize: '13px', margin: '-8px 0 0 0' }}>What this family is looking for</p>
                 )}
               </div>
               {viewMode === 'own' && (
@@ -479,7 +501,7 @@ export default function Profile() {
                       <div style={{ fontWeight: 600, color: '#1E6B4E', fontSize: '15px', marginBottom: '4px' }}>
                         {(need.name === 'mothers-helper' ? "Mother's Helper" : need.name) || need.care_type || 'Care Need'}
                       </div>
-                      <div style={{ color: '#6B7280', fontSize: '13px', marginTop: '3px' }}>
+                      <div style={{ color: '#546E5C', fontSize: '13px', marginTop: '3px' }}>
                         {need.days_needed?.length > 0
                           ? need.days_needed.map((d: string) => d.charAt(0).toUpperCase() + d.slice(1, 3)).join(", ")
                           : "Flexible"
@@ -570,12 +592,12 @@ export default function Profile() {
                 <Card style={{ border: '1px solid rgba(139,215,199,0.3)' }}>
                   <SectionTitle>Profile Strength</SectionTitle>
                   {pct < 100 && (
-                    <p style={{ color: '#6B7280', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
+                    <p style={{ color: '#546E5C', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
                       Complete profiles get 5x more connections from families in your area.
                     </p>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '13px', color: '#6B7280' }}>{completed}/{fields.length} complete</span>
+                    <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
                     <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                   </div>
                   <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -616,7 +638,7 @@ export default function Profile() {
                       padding: '16px 24px',
                       borderBottom: i < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
                     }}>
-                      <span style={{ color: '#6B7280', fontSize: '14px', fontWeight: 600 }}>{item.label}</span>
+                      <span style={{ color: '#546E5C', fontSize: '14px', fontWeight: 600 }}>{item.label}</span>
                       <Link to={item.link} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
                         + {item.action}
                       </Link>
@@ -629,7 +651,7 @@ export default function Profile() {
                   <SectionTitle>Preferences</SectionTitle>
                   <CheckItem checked={!!p.comfortable_with_pets} label="Comfortable with pets" />
                   <CheckItem checked={!!p.smoke_free_required} label="Smoke-free environment" />
-                  <CheckItem checked={!!p.willing_to_travel} label="Willing to travel" />
+                  <CheckItem checked={!!p.willing_to_travel} label="Open to travel sits (trips with a family)" />
                   <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                 </Card>
 
@@ -643,37 +665,13 @@ export default function Profile() {
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
                         </div>
                         <div>
-                          <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Email Verification</div>
+                          <div style={{ fontSize: '14px', color: '#2F3E34', fontWeight: 500 }}>Email Verification</div>
                           <div style={{ fontSize: '12px', color: '#1E6B4E' }}>Verified</div>
                         </div>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: p.phone_verified ? 'rgba(30,107,78,0.1)' : '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {p.phone_verified ? <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg> : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" strokeWidth="2"><circle cx="12" cy="12" r="10" /></svg>}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Phone Verification</div>
-                          <div style={{ fontSize: '12px', color: p.phone_verified ? '#1E6B4E' : '#9CA3AF' }}>{p.phone_verified ? 'Verified' : 'Not verified'}</div>
-                        </div>
-                      </div>
-                      {!p.phone_verified && <Link to="/settings#safety" style={{ color: '#1E6B4E', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Verify</Link>}
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" strokeWidth="2"><circle cx="12" cy="12" r="10" /></svg>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Background Check</div>
-                          <div style={{ fontSize: '12px', color: '#9CA3AF' }}>Not verified</div>
-                        </div>
-                      </div>
-                      <span style={{ color: '#9CA3AF', fontSize: '13px', fontWeight: 600 }}>Coming soon</span>
-                    </div>
+                    <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
                   </div>
                 </Card>
 
@@ -732,7 +730,7 @@ export default function Profile() {
                     (p.support_offered?.length > 0) ? (
                       <Card>
                         <SectionTitle>What I Can Offer</SectionTitle>
-                        <p style={{ color: '#6B7280', fontSize: '13px', margin: '0 0 12px 0' }}>
+                        <p style={{ color: '#546E5C', fontSize: '13px', margin: '0 0 12px 0' }}>
                           Ways I can help other families in the village
                         </p>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -768,6 +766,9 @@ export default function Profile() {
                 {(p.languages?.length > 0) ? (
                   <Card>
                     <SectionTitle>Languages</SectionTitle>
+                    <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '0 0 10px 0', fontFamily: 'Inter, sans-serif' }}>
+                      {speaksText(p.languages)}
+                    </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {p.languages.map((l: string) => <Tag key={l}>{l}</Tag>)}
                     </div>
@@ -793,12 +794,12 @@ export default function Profile() {
                   <Card style={{ border: '1px solid rgba(139,215,199,0.3)' }}>
                     <SectionTitle>Profile Strength</SectionTitle>
                     {pct < 100 && (
-                      <p style={{ color: '#6B7280', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
+                      <p style={{ color: '#546E5C', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
                         Complete profiles get 5x more connections from families in your area.
                       </p>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '13px', color: '#6B7280' }}>{completed}/{fields.length} complete</span>
+                      <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
                       <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                     </div>
                     <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -834,7 +835,7 @@ export default function Profile() {
                       <SectionTitle>Preferences</SectionTitle>
                       <CheckItem checked={!!p.comfortable_with_pets} label="Comfortable with pets" />
                       <CheckItem checked={!!p.smoke_free_required} label="Smoke-free environment" />
-                      <CheckItem checked={!!p.willing_to_travel} label="Willing to travel" />
+                      <CheckItem checked={!!p.willing_to_travel} label="Open to travel sits (trips with a family)" />
                       <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                       {(p.role === 'caregiver' || p.role === 'both') && (
                         <CheckItem checked={!!p.transportation_required} label="Has own transportation" />
@@ -844,54 +845,23 @@ export default function Profile() {
                 })()}
 
                 {/* Card G: Trust & Verification */}
-                {(viewMode === 'own' || p.phone_verified) && (
-                  <Card>
-                    <SectionTitle>Trust & Verification</SectionTitle>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: 'rgba(30,107,78,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Email Verification</div>
-                            <div style={{ fontSize: '12px', color: '#1E6B4E' }}>Verified</div>
-                          </div>
+                <Card>
+                  <SectionTitle>Trust & Verification</SectionTitle>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: 'rgba(30,107,78,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '14px', color: '#2F3E34', fontWeight: 500 }}>Email Verification</div>
+                          <div style={{ fontSize: '12px', color: '#1E6B4E' }}>Verified</div>
                         </div>
                       </div>
-
-                      {(viewMode === 'own' || p.phone_verified) && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: p.phone_verified ? 'rgba(30,107,78,0.1)' : '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              {p.phone_verified ? <svg width="14" height="14" viewBox="0 0 24 24" fill="#1E6B4E" stroke="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg> : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" strokeWidth="2"><circle cx="12" cy="12" r="10" /></svg>}
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Phone Verification</div>
-                              <div style={{ fontSize: '12px', color: p.phone_verified ? '#1E6B4E' : '#9CA3AF' }}>{p.phone_verified ? 'Verified' : 'Not verified'}</div>
-                            </div>
-                          </div>
-                          {!p.phone_verified && viewMode === 'own' && <Link to="/settings#safety" style={{ color: '#1E6B4E', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Verify</Link>}
-                        </div>
-                      )}
-
-                      {viewMode === 'own' && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f5f5f5' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: 28, height: 28, borderRadius: '50%', backgroundColor: '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" strokeWidth="2"><circle cx="12" cy="12" r="10" /></svg>
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '14px', color: '#374151', fontWeight: 500 }}>Background Check</div>
-                              <div style={{ fontSize: '12px', color: '#9CA3AF' }}>Not verified</div>
-                            </div>
-                          </div>
-                          <span style={{ color: '#9CA3AF', fontSize: '13px', fontWeight: 600 }}>Coming soon</span>
-                        </div>
-                      )}
                     </div>
-                  </Card>
-                )}
+                    <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>Opeari does not run background checks. Trust here comes from people who know you.</p>
+                  </div>
+                </Card>
 
                 {/* Card H: Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (

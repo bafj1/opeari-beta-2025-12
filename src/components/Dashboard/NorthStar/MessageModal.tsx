@@ -99,6 +99,19 @@ export default function MessageModal({
         }
 
         setMessages(data || []);
+
+        // Opening the conversation marks the other person's messages read.
+        // (This write needs the messages UPDATE policy — added in migration
+        // 20261128000300; without it the update was silently RLS-denied and
+        // the unread badges never cleared.)
+        if (currentUserId) {
+            await supabase
+                .from('messages')
+                .update({ read_at: new Date().toISOString() })
+                .eq('conversation_id', convId)
+                .neq('sender_id', currentUserId)
+                .is('read_at', null);
+        }
     }
 
     // Scroll to bottom when messages change

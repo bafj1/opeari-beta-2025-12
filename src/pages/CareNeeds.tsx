@@ -72,9 +72,9 @@ export default function CareNeedsPage() {
                     {/* Page Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
                         <div>
-                            <h1 className="text-2xl font-bold text-[#1e6b4e] mb-1">Care Needs</h1>
+                            <h1 className="text-2xl font-bold text-[#1e6b4e] mb-1">Upcoming childcare needs</h1>
                             <p className="text-sm text-[#546E5C]">
-                                Manage your scheduling requirements and find the right care.
+                                Your childcare needs, and the people you can send each one to.
                             </p>
                         </div>
                         <button
@@ -86,7 +86,7 @@ export default function CareNeedsPage() {
                             className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
                         >
                             <Plus className="w-4 h-4" />
-                            Add Care Need
+                            Add a childcare need
                         </button>
                     </div>
 
@@ -128,14 +128,14 @@ export default function CareNeedsPage() {
                             </div>
                             <h2 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h2>
                             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
-                                Add your first care need to help us match you with the right families and caregivers.
+                                Add your first childcare need, then send it to a sitter or a friend from your village.
                             </p>
                             <button
                                 type="button"
                                 onClick={() => setShowForm(true)}
                                 className="px-6 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors"
                             >
-                                Create Your First Care Need
+                                Add a childcare need
                             </button>
                         </div>
                     )}

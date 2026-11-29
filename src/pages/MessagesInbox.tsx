@@ -183,8 +183,8 @@ export default function MessagesInbox() {
                     </div>
                 ) : conversations.length === 0 ? (
                     <div className="bg-white rounded-2xl p-8 text-center border border-[#8bd7c7]/30 shadow-sm">
-                        <p className="text-gray-500 font-medium">No conversations yet.</p>
-                        <p className="text-sm text-gray-400 mt-1">Connect with members in the Village to start chatting!</p>
+                        <p className="text-[#546E5C] font-medium">No conversations yet.</p>
+                        <p className="text-sm text-[#546E5C] mt-1">Connect with members in the Village to start chatting!</p>
                     </div>
                 ) : (
                     <div className="grid gap-3">
@@ -241,14 +241,14 @@ export default function MessagesInbox() {
                                     {/* Content */}
                                     <div className="flex-1 min-w-0">
                                         <div className="flex justify-between items-baseline mb-1">
-                                            <h3 className={`text-lg truncate ${hasUnread ? 'font-bold text-[#1e6b4e]' : 'font-semibold text-gray-800'}`}>
+                                            <h3 className={`text-lg truncate ${hasUnread ? 'font-bold text-[#1e6b4e]' : 'font-semibold text-[#1E6B4E]'}`}>
                                                 {conv.otherName}
                                             </h3>
-                                            <span className={`text-xs whitespace-nowrap ${hasUnread ? 'text-[#1e6b4e] font-bold' : 'text-gray-400'}`}>
+                                            <span className={`text-xs whitespace-nowrap ${hasUnread ? 'text-[#1e6b4e] font-bold' : 'text-[#546E5C]'}`}>
                                                 {timeStr}
                                             </span>
                                         </div>
-                                        <p className={`text-sm truncate pr-4 ${hasUnread ? 'text-gray-900 font-semibold' : 'text-gray-500'}`}>
+                                        <p className={`text-sm truncate pr-4 ${hasUnread ? 'text-[#1E6B4E] font-semibold' : 'text-[#546E5C]'}`}>
                                             {conv.lastMessage}
                                         </p>
                                     </div>

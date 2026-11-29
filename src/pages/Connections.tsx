@@ -3,6 +3,20 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { Users, MessageCircle, Loader2, UserPlus } from 'lucide-react';
+import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
+
+// My Village — the member's connections as a compact face grid.
+// Sort: people with a sit first (upcoming sits before past sits),
+// then alphabetical by first name. "Looking for" always renders as a
+// human label — bios carry it as "Looking for: <slug>", and raw slugs
+// never reach the screen.
+function lookingForLabel(member: any): string | null {
+  const bio: string = member.bio || '';
+  const m = bio.match(/^Looking for:\s*(.+)$/im);
+  const slug = (m ? m[1] : (member.care_types && member.care_types[0]) || '').trim();
+  if (!slug) return null;
+  return `Looking for ${careTypePhrase(slug)}`;
+}
 
 export default function Connections() {
   const { viewer, loading: viewerLoading } = useViewer();
@@ -35,13 +49,35 @@ export default function Connections() {
           return;
         }
 
-        const { data: members, error: memErr } = await supabase
-          .from('members')
-          .select('id, first_name, last_name, role, zip_code, neighborhood, care_types, availability_days, avatar_url, bio')
-          .in('id', connectedIds);
+        const [{ data: members, error: memErr }, { data: sits }] = await Promise.all([
+          supabase
+            .from('members')
+            .select('id, first_name, last_name, role, zip_code, neighborhood, care_types, availability_days, avatar_url, bio')
+            .in('id', connectedIds),
+          supabase
+            .from('sits')
+            .select('family_member_id, caregiver_member_id, status')
+            .or(`family_member_id.eq.${myId},caregiver_member_id.eq.${myId}`),
+        ]);
 
         if (memErr) throw memErr;
-        setConnections(members || []);
+
+        // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
+        const rank = new Map<string, number>();
+        (sits || []).forEach(s => {
+          const other = s.family_member_id === myId ? s.caregiver_member_id : s.family_member_id;
+          if (!other) return;
+          const r = (s.status === 'confirmed' || s.status === 'in_progress') ? 0 : 1;
+          if (!rank.has(other) || r < (rank.get(other) as number)) rank.set(other, r);
+        });
+
+        const sorted = [...(members || [])].sort((a, b) => {
+          const ra = rank.get(a.id) ?? 2;
+          const rb = rank.get(b.id) ?? 2;
+          if (ra !== rb) return ra - rb;
+          return (a.first_name || '').localeCompare(b.first_name || '');
+        });
+        setConnections(sorted);
       } catch (err) {
         console.error('Error fetching connections:', err);
       } finally {
@@ -54,148 +90,113 @@ export default function Connections() {
 
   if (viewerLoading || loading) {
     return (
-      <>
-        <div className="min-h-screen bg-[#f0faf4] flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <Loader2 className="w-8 h-8 text-[#1e6b4e] animate-spin" />
-            <p className="text-sm text-[#1e6b4e] font-medium">Loading your village...</p>
-          </div>
+      <div className="min-h-screen bg-[#FFFAF5] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 text-[#1e6b4e] animate-spin" />
+          <p className="text-sm text-[#1e6b4e] font-medium">Loading your village...</p>
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
-      <div className="min-h-screen bg-[#f0faf4]">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+    <div className="min-h-screen bg-[#FFFAF5]">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
 
-          {/* Page Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-            <div>
-              <h1 className="text-2xl font-bold text-[#1e6b4e] mb-1">My Village</h1>
-              <p className="text-sm text-[#546E5C]">
-                {connections.length} trusted {connections.length === 1 ? 'member' : 'members'} in your village
-              </p>
+        {/* Page Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-2xl font-bold text-[#1e6b4e] mb-1">My Village</h1>
+            <p className="text-sm text-[#546E5C]">
+              {connections.length} trusted {connections.length === 1 ? 'member' : 'members'} in your village
+            </p>
+          </div>
+          <Link
+            to="/invite-friends"
+            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
+          >
+            <UserPlus className="w-4 h-4" />
+            Invite Friends
+          </Link>
+        </div>
+
+        {/* Connections — compact two-column face grid */}
+        {connections.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {connections.map((member) => {
+              const displayName = memberLabel(member);
+              const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
+              const looking = lookingForLabel(member);
+
+              return (
+                <div
+                  key={member.id}
+                  className="bg-white rounded-[20px] border border-[#8bd7c7]/40 shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col"
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
+                      {member.avatar_url ? (
+                        <img src={member.avatar_url} alt={displayName} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full bg-[#d8f5e5] flex items-center justify-center">
+                          <span className="text-base font-bold text-[#1e6b4e]">{(member.first_name || '?').charAt(0)}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-[#1e6b4e] leading-tight truncate">{displayName}</h3>
+                      <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${member.role === 'caregiver'
+                        ? 'bg-[#F8C3B3]/50 text-[#17573F]'
+                        : 'bg-[#d8f5e5] text-[#1e6b4e]'
+                        }`}>
+                        {roleLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-[#546E5C] leading-relaxed mb-3" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    {member.neighborhood && <p className="m-0">{member.neighborhood}</p>}
+                    {looking && <p className="m-0">{looking}</p>}
+                  </div>
+
+                  <div className="mt-auto flex gap-2">
+                    <Link
+                      to={`/messages?to=${member.id}`}
+                      className="flex-1 py-1.5 rounded-full bg-[#1e6b4e] text-white text-[11px] font-bold text-center hover:bg-[#174f3a] transition-colors flex items-center justify-center gap-1"
+                    >
+                      <MessageCircle className="w-3 h-3" />
+                      Message
+                    </Link>
+                    <Link
+                      to={`/member/${member.id}`}
+                      className="flex-1 py-1.5 rounded-full border border-[#8bd7c7] text-[11px] font-bold text-[#1e6b4e] text-center hover:bg-[#d8f5e5]/50 transition-colors"
+                    >
+                      View Profile
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          /* Empty State */
+          <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
+            <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
+              <Users className="w-8 h-8 text-[#1e6b4e]" />
             </div>
+            <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No connections yet</h3>
+            <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
+              Start building your village by inviting the sitters and friends you already trust.
+            </p>
             <Link
               to="/invite-friends"
-              className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
+              className="px-6 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors inline-block"
             >
-              <UserPlus className="w-4 h-4" />
               Invite Friends
             </Link>
           </div>
-
-          {/* Connections Grid */}
-          {connections.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {connections.map((member) => {
-                const displayName = `${member.first_name || ''} ${(member.last_name || '').charAt(0)}.`.trim();
-                const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : 'Parent';
-
-                return (
-                  <div
-                    key={member.id}
-                    className="bg-white rounded-[20px] border border-[#8bd7c7]/20 shadow-sm hover:shadow-md hover:border-[#8bd7c7]/40 transition-all overflow-hidden"
-                  >
-                    {/* Top gradient banner */}
-                    <div className={`h-16 ${member.role === 'caregiver'
-                      ? 'bg-gradient-to-r from-[#F8C3B3]/20 via-[#F8C3B3]/10 to-[#d8f5e5]/20'
-                      : member.role === 'both'
-                        ? 'bg-gradient-to-r from-[#8bd7c7]/20 via-[#d8f5e5]/20 to-[#F8C3B3]/10'
-                        : 'bg-gradient-to-r from-[#d8f5e5] via-[#8bd7c7]/20 to-[#F8C3B3]/10'
-                      }`} />
-
-                    {/* Avatar + Info */}
-                    <div className="px-5 pb-5 -mt-8">
-                      {/* Large Avatar */}
-                      <div className="w-16 h-16 rounded-full bg-white border-[3px] border-white shadow-md flex items-center justify-center overflow-hidden mb-3">
-                        {member.avatar_url ? (
-                          <img
-                            src={member.avatar_url}
-                            alt={displayName}
-                            className="w-full h-full object-cover rounded-full hover:scale-105 transition-transform"
-                          />
-                        ) : (
-                          <div className="w-full h-full rounded-full bg-[#d8f5e5] flex items-center justify-center">
-                            <span className="text-xl font-bold text-[#1e6b4e]">
-                              {(member.first_name || '?').charAt(0)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Name + Role */}
-                      <h3 className="text-base font-bold text-[#1e6b4e] mb-0.5">{displayName}</h3>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${member.role === 'caregiver'
-                          ? 'bg-[#F8C3B3]/30 text-[#c4785e]'
-                          : member.role === 'both'
-                            ? 'bg-[#8bd7c7]/20 text-[#1e6b4e]'
-                            : 'bg-[#d8f5e5] text-[#1e6b4e]'
-                          }`}>
-                          {roleLabel}
-                        </span>
-                        {member.neighborhood && (
-                          <span className="text-xs text-[#546E5C]">{member.neighborhood}</span>
-                        )}
-                      </div>
-
-                      {/* Brief bio preview */}
-                      {member.bio && (
-                        <p className="text-xs text-[#546E5C] line-clamp-2 mb-3">{member.bio}</p>
-                      )}
-
-                      {/* Action buttons */}
-                      <div className="grid grid-cols-2 gap-2">
-                        <Link
-                          to={`/messages?to=${member.id}`}
-                          className="py-2 rounded-full bg-[#1e6b4e] text-white text-xs font-semibold text-center hover:bg-[#174f3a] transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          Message
-                        </Link>
-                        <Link
-                          to={`/member/${member.id}`}
-                          className="py-2 rounded-full border border-[#8bd7c7]/30 text-xs font-semibold text-[#1e6b4e] text-center hover:bg-[#d8f5e5]/50 transition-colors"
-                        >
-                          View Profile
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            /* Empty State */
-            <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
-              <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
-                <Users className="w-8 h-8 text-[#1e6b4e]" />
-              </div>
-              <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No connections yet</h3>
-              <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
-                Start building your village by discovering families and caregivers nearby.
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link
-                  to="/matches"
-                  className="px-6 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors"
-                >
-                  Discover People
-                </Link>
-                <Link
-                  to="/invite-friends"
-                  className="px-6 py-2.5 rounded-full border border-[#8bd7c7]/30 text-sm font-semibold text-[#1e6b4e] hover:bg-[#d8f5e5]/50 transition-colors"
-                >
-                  Invite Friends
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }
