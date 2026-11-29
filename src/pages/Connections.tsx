@@ -131,7 +131,11 @@ export default function Connections() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFAF5]">
+    // My Village pilot follow-up: no min-h-screen of its own — the app
+    // layout already stretches to the viewport, and the old one stacked
+    // on top of it, leaving a dead empty band under the last section
+    // (same fix the Home pilot applied to the dashboards).
+    <div className="bg-[#FFFAF5]">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
 
         {/* Page Header */}
