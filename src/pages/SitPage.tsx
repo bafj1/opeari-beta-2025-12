@@ -11,6 +11,7 @@ import {
 import { sendCareEventEmail } from '../lib/notifications';
 import InvitePrompt from '../components/common/InvitePrompt';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
+import ShareCareWith from '../components/sits/ShareCareWith';
 
 // ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -33,6 +34,7 @@ const UPDATE_KINDS: { value: string; label: string }[] = [
     { value: 'meal', label: 'Meal' },
     { value: 'nap', label: 'Nap' },
     { value: 'activity', label: 'Activity' },
+    { value: 'diaper', label: 'Diaper' },
     { value: 'photo', label: 'Photo' },
     { value: 'note', label: 'Note' },
 ];
@@ -43,9 +45,26 @@ const KIND_LABELS: Record<string, string> = {
     meal: 'Meal',
     nap: 'Nap',
     activity: 'Activity',
+    diaper: 'Diaper',
     note: 'Note',
     summary: 'Summary',
 };
+
+// Update types are color-coded so a parent scanning the feed can tell
+// a meal from a nap at a glance. Brand palette only — no blue, no
+// black; red stays reserved for the Expired treatment elsewhere.
+const KIND_CHIP_STYLES: Record<string, CSSProperties> = {
+    meal: { background: '#1E6B4E', color: '#fff' },
+    nap: { background: '#8BD7C7', color: '#17573F' },
+    activity: { background: '#F8C3B3', color: '#17573F' },
+    diaper: { background: '#F9E3D2', color: '#17573F' },
+    photo: { background: '#fff', color: '#1E6B4E', border: '1.5px solid #1E6B4E' },
+    note: { background: '#EEF3F0', color: '#546E5C' },
+    arrival: { background: '#d8f5e5', color: '#1E6B4E' },
+    summary: { background: '#1E6B4E', color: '#fff' },
+};
+
+const DIAPER_QUICK = ['Wet', 'Dry', 'BM'];
 
 const MOODS = ['Great', 'Good', 'Tired', 'A little tough'];
 
@@ -54,43 +73,201 @@ function formatUpdateTime(iso: string): string {
     return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-// Photo normalization (the round-3 upload fix): the sit-photos bucket
-// only accepts a fixed list of image types, and a raw phone photo can
-// arrive with a type outside that list (or none at all) — the upload
-// was rejected and the update posted without its photo. Re-encoding
-// through a canvas first guarantees a JPEG (always accepted), applies
-// the phone's orientation, and shrinks multi-megabyte originals. If
-// re-encoding fails for any reason, the original file goes up as-is.
-async function normalizePhoto(file: File): Promise<{ blob: Blob; name: string }> {
+// An update's display time: when it happened (occurred_at, set when
+// the sitter adjusts the time) over when it was posted.
+function effectiveTime(u: any): string {
+    return u.occurred_at || u.created_at;
+}
+
+// The end-of-care summary is composed FROM the day's updates — the
+// feed is the record, so the summary writes itself and the sitter
+// only edits. One line per kind that actually happened.
+function composeSummary(updates: any[], arrivedAt: string | null): string {
+    const lines: string[] = [];
+    const byKind = (kind: string) => updates.filter(u => u.kind === kind);
+    const timed = (u: any) => formatUpdateTime(effectiveTime(u));
+    const joined = (list: any[]) => list
+        .map(u => (u.body || '').trim())
+        .filter(Boolean)
+        .join('; ');
+    if (arrivedAt) lines.push(`Arrived ${formatUpdateTime(arrivedAt)}.`);
+    const meals = byKind('meal');
+    if (meals.length > 0) lines.push(`Meals: ${meals.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    const naps = byKind('nap');
+    if (naps.length > 0) lines.push(`Nap: ${naps.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    const activities = byKind('activity');
+    if (activities.length > 0) {
+        const text = joined(activities);
+        lines.push(`What we did: ${text ? `${text}.` : `${activities.length} activit${activities.length === 1 ? 'y' : 'ies'} logged.`}`);
+    }
+    const diapers = byKind('diaper');
+    if (diapers.length > 0) lines.push(`Diaper: ${diapers.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    const notes = byKind('note');
+    if (notes.length > 0) {
+        const text = joined(notes);
+        if (text) lines.push(`Notes: ${text}.`);
+    }
+    const photoCount = updates.filter(u => u.photo_url).length;
+    if (photoCount > 0) lines.push(`Photos shared: ${photoCount}.`);
+    return lines.join('\n');
+}
+
+// Emergency contact data is stored as three loose fields, and real
+// rows put the surname in the relationship field ("Christian" /
+// "Jewett"). Parse defensively: a single word that is not a known
+// relationship reads as the last name; a known relationship renders
+// as the relationship.
+const RELATIONSHIP_WORDS = new Set([
+    'dad', 'father', 'mom', 'mother', 'husband', 'wife', 'partner', 'spouse',
+    'grandma', 'grandmother', 'grandpa', 'grandfather', 'aunt', 'uncle',
+    'sister', 'brother', 'friend', 'neighbor', 'neighbour', 'parent',
+    'stepdad', 'stepmom', 'stepfather', 'stepmother', 'nana', 'papa',
+    'grandparent', 'cousin', 'babysitter', 'nanny', 'guardian',
+]);
+
+function parseEmergencyContact(family: any): { name: string; relationship: string | null; phoneDisplay: string | null; phoneHref: string | null } | null {
+    if (!family) return null;
+    const rawName = String(family.emergency_contact_name || '').trim();
+    const rawRel = String(family.emergency_contact_relationship || '').trim();
+    const rawPhone = String(family.emergency_contact_phone || '').trim();
+    if (!rawName && !rawPhone) return null;
+    let name = rawName;
+    let relationship: string | null = null;
+    if (rawRel) {
+        const relLower = rawRel.toLowerCase().replace(/[^a-z]/g, '');
+        if (RELATIONSHIP_WORDS.has(relLower)) {
+            relationship = rawRel;
+        } else if (rawName && !rawName.includes(' ') && /^[A-Za-z][A-Za-z'’-]*$/.test(rawRel)) {
+            name = `${rawName} ${rawRel}`;
+        } else {
+            relationship = rawRel;
+        }
+    }
+    let phoneDisplay: string | null = null;
+    let phoneHref: string | null = null;
+    if (rawPhone) {
+        const digits = rawPhone.replace(/\D/g, '');
+        if (digits.length === 10) {
+            phoneDisplay = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+            phoneHref = `tel:+1${digits}`;
+        } else if (digits.length === 11 && digits.startsWith('1')) {
+            phoneDisplay = `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+            phoneHref = `tel:+${digits}`;
+        } else {
+            phoneDisplay = rawPhone;
+            phoneHref = `tel:${digits || rawPhone}`;
+        }
+    }
+    return { name: name || 'Emergency contact', relationship, phoneDisplay, phoneHref };
+}
+
+// Photo upload (build #21 — the third failure report on this path).
+//
+// What the round-3 code did: decode the phone photo, re-encode it to
+// JPEG through a canvas with NO timeout anywhere, and upload the blob
+// labelled image/jpeg. On iPhone Chrome (CriOS — WebKit under the
+// hood) that chain has three silent ways to die:
+//   1. createImageBitmap with an options bag rejects or never settles
+//      on some WebKit builds — the awaited promise hangs and the Post
+//      button sits in its "posting" state forever. No error, no post.
+//   2. Drawing a full-resolution HEIC frame to canvas can return a
+//      null blob from toBlob on memory-constrained devices — again
+//      unobserved in the old code path's fallbacks.
+//   3. When re-encoding did fail, the original went up labelled
+//      image/jpeg regardless of its real bytes.
+// And the composer's failure note only ever appeared AFTER a storage
+// error came back — a hang produced nothing at all.
+//
+// The build-21 chain: every step races a timeout; the re-encode tries
+// createImageBitmap with resize options (far less memory than a
+// full-size decode) and falls back to an <img> decode; if re-encoding
+// fails for ANY reason the ORIGINAL file is uploaded with an explicit
+// content type sniffed from the file (HEIC/HEIF are on the bucket's
+// allowlist, so a phone original passes as itself); and postUpdate
+// verifies the inserted row carries the photo path before it clears
+// the composer or calls anything a success.
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    return Promise.race([
+        promise,
+        new Promise<T>((_, reject) => setTimeout(() => reject(new Error(label)), ms)),
+    ]);
+}
+
+function sniffImageType(file: File): string {
+    if (file.type && file.type.startsWith('image/')) return file.type;
+    const name = (file.name || '').toLowerCase();
+    if (name.endsWith('.heic')) return 'image/heic';
+    if (name.endsWith('.heif')) return 'image/heif';
+    if (name.endsWith('.png')) return 'image/png';
+    if (name.endsWith('.webp')) return 'image/webp';
+    if (name.endsWith('.gif')) return 'image/gif';
+    return 'image/jpeg';
+}
+
+function extForType(contentType: string): string {
+    switch (contentType) {
+        case 'image/png': return 'png';
+        case 'image/webp': return 'webp';
+        case 'image/gif': return 'gif';
+        case 'image/heic': return 'heic';
+        case 'image/heif': return 'heif';
+        default: return 'jpg';
+    }
+}
+
+async function preparePhoto(file: File): Promise<{ blob: Blob; name: string; contentType: string; reencoded: boolean }> {
     try {
         let source: any = null;
         try {
-            source = await (window as any).createImageBitmap(file, { imageOrientation: 'from-image' });
+            source = await withTimeout(
+                (window as any).createImageBitmap(file, {
+                    imageOrientation: 'from-image',
+                    resizeWidth: 2048,
+                    resizeQuality: 'high',
+                }),
+                8000,
+                'photo decode timed out'
+            );
         } catch { source = null; }
         if (!source) {
-            source = await new Promise((resolve, reject) => {
-                const url = URL.createObjectURL(file);
-                const img = new Image();
-                img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
-                img.src = url;
-            });
+            source = await withTimeout(
+                new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(file);
+                    const img = new Image();
+                    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+                    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+                    img.src = url;
+                }),
+                8000,
+                'photo decode timed out'
+            );
         }
         const w = source.width;
         const h = source.height;
         if (!w || !h) throw new Error('no dimensions');
         const scale = Math.min(1, 2048 / Math.max(w, h));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(w * scale);
-        canvas.height = Math.round(h * scale);
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('no canvas context');
         ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+        if (typeof source.close === 'function') { try { source.close(); } catch { /* noop */ } }
+        const blob = await withTimeout(
+            new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.85)),
+            8000,
+            'photo encode timed out'
+        );
         if (!blob) throw new Error('encode failed');
-        return { blob, name: 'photo.jpg' };
+        return { blob, name: 'photo.jpg', contentType: 'image/jpeg', reencoded: true };
     } catch {
-        return { blob: file, name: file.name || 'photo.jpg' };
+        const contentType = sniffImageType(file);
+        return {
+            blob: file,
+            name: file.name && /\.[a-z0-9]+$/i.test(file.name) ? file.name : `photo.${extForType(contentType)}`,
+            contentType,
+            reencoded: false,
+        };
     }
 }
 
@@ -152,13 +329,23 @@ export default function SitPage() {
     // Composer state (caregiver)
     const [draftKind, setDraftKind] = useState('note');
     const [draftText, setDraftText] = useState('');
+    const [draftTime, setDraftTime] = useState('');
     const [posting, setPosting] = useState(false);
     const [arriving, setArriving] = useState(false);
 
-    // Summary form state (caregiver)
-    const [sumDid, setSumDid] = useState('');
-    const [sumFood, setSumFood] = useState('');
-    const [sumNap, setSumNap] = useState('');
+    // Editing one of my own updates after posting (typos happen).
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editText, setEditText] = useState('');
+    const [editTime, setEditTime] = useState('');
+    const [savingEdit, setSavingEdit] = useState(false);
+
+    // Summary form state (caregiver): the summary is composed from the
+    // day's updates into ONE editable box; the form keeps the mood and
+    // one optional extra note. (The old three free-text boxes —
+    // What we did / Food / Nap — duplicated the feed and are gone.)
+    const [summaryDraft, setSummaryDraft] = useState('');
+    const [summaryEdited, setSummaryEdited] = useState(false);
+    const [sumExtra, setSumExtra] = useState('');
     const [sumMood, setSumMood] = useState('');
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -230,7 +417,12 @@ export default function SitPage() {
             .eq('sit_id', id)
             .order('created_at', { ascending: true });
         if (updateRows) {
-            setUpdates(updateRows);
+            // The feed reads in the order things HAPPENED — an update
+            // logged late for an earlier time sits at its real time.
+            const sorted = [...updateRows].sort(
+                (a, b) => new Date(effectiveTime(a)).getTime() - new Date(effectiveTime(b)).getTime()
+            );
+            setUpdates(sorted);
             // photo_url holds a storage path in the private sit-photos
             // bucket — resolve short-lived signed URLs for display.
             const paths = updateRows
@@ -275,6 +467,14 @@ export default function SitPage() {
             supabase.removeChannel(channel);
         };
     }, [id, loadAll]);
+
+    // Keep the end-of-care summary composed from the feed until the
+    // sitter touches it — after that, her edit is the text.
+    useEffect(() => {
+        if (!sit || summaryEdited) return;
+        if (sit.status !== 'confirmed' && sit.status !== 'in_progress') return;
+        setSummaryDraft(composeSummary(updates, sit.arrived_at));
+    }, [updates, sit, summaryEdited]);
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
@@ -339,6 +539,17 @@ export default function SitPage() {
         loadAll();
     };
 
+    // The composer's optional time: the update happened at the chosen
+    // time on the care date (default: now). Stored as occurred_at so
+    // the feed can show — and sort by — the real time.
+    const occurredAtFor = (hhmm: string): string => {
+        if (hhmm && sit?.sit_date) {
+            const dt = new Date(`${sit.sit_date}T${hhmm}:00`);
+            if (!isNaN(dt.getTime())) return dt.toISOString();
+        }
+        return new Date().toISOString();
+    };
+
     const postUpdate = async () => {
         if (!sit || posting) return;
         const text = draftText.trim();
@@ -349,60 +560,89 @@ export default function SitPage() {
         setComposerNote(null);
 
         // A photo goes to the private sit-photos bucket first, under
-        // {sit_id}/{filename}; the update row then stores the path. The
-        // photo is normalized to JPEG before upload (see normalizePhoto)
-        // — and if the upload still fails, its real error is surfaced
-        // instead of silently posting a photo-less update.
+        // {sit_id}/{filename}; the update row then stores the path.
+        // preparePhoto never hangs and never lies about the content
+        // type (see its comment). If the upload fails, NOTHING posts
+        // and the real error shows — the composer keeps the photo and
+        // caption so one tap retries.
         let photoPath: string | null = null;
-        let uploadErrorMessage: string | null = null;
         if (wantsPhoto && photoFile) {
-            const prepared = await normalizePhoto(photoFile);
+            const prepared = await preparePhoto(photoFile);
             const path = `${sit.id}/${Date.now()}-${prepared.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
             const { error: uploadError } = await supabase.storage
                 .from('sit-photos')
-                .upload(path, prepared.blob, { contentType: 'image/jpeg', upsert: false });
+                .upload(path, prepared.blob, { contentType: prepared.contentType, upsert: false });
             if (uploadError) {
                 console.error('Error uploading photo:', uploadError);
-                uploadErrorMessage = uploadError.message || 'upload failed';
-            } else {
-                photoPath = path;
+                setComposerNote(`That photo could not be uploaded (${uploadError.message || 'upload failed'}). Your photo and caption are still here — check your connection and tap Post update to try again.`);
+                setPosting(false);
+                return;
             }
+            photoPath = path;
         }
 
-        if (uploadErrorMessage && !text) {
-            setComposerNote(`That photo could not be uploaded (${uploadErrorMessage}). Please check your connection and try again.`);
+        const { data: inserted, error } = await supabase
+            .from('sit_updates')
+            .insert({
+                sit_id: sit.id,
+                author_member_id: myId,
+                kind: draftKind,
+                body: text || null,
+                photo_url: photoPath,
+                occurred_at: occurredAtFor(draftTime),
+            })
+            .select('id, photo_url')
+            .single();
+        if (error || !inserted || (photoPath && inserted.photo_url !== photoPath)) {
+            // Success is only success when the row exists AND carries
+            // the photo path. Anything else is an error the sitter sees.
+            console.error('Error posting update:', error);
+            if (photoPath) {
+                await supabase.storage.from('sit-photos').remove([photoPath]);
+            }
+            setComposerNote(photoPath
+                ? 'The photo uploaded but the update could not be saved. Please tap Post update to try again.'
+                : 'That update could not be posted. Please try again.');
             setPosting(false);
             return;
         }
 
-        const { error } = await supabase.from('sit_updates').insert({
-            sit_id: sit.id,
-            author_member_id: myId,
-            kind: draftKind,
-            body: text || null,
-            photo_url: photoPath,
-        });
-        if (error) {
-            console.error('Error posting update:', error);
-            if (photoPath) {
-                // Do not leave an uploaded photo with no update pointing at it.
-                await supabase.storage.from('sit-photos').remove([photoPath]);
-            }
-            setActionError('That update could not be posted. Please try again.');
-        } else {
-            setDraftText('');
-            setDraftKind('note');
-            setPhotoFile(null);
-            if (photoInputRef.current) photoInputRef.current.value = '';
-            if (uploadErrorMessage) {
-                setComposerNote(`Your note was posted, but the photo itself could not be uploaded (${uploadErrorMessage}). Please try the photo again.`);
-            }
-            await notifyOtherSide(
-                'New care update',
-                `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
-            );
-        }
+        setDraftText('');
+        setDraftTime('');
+        setDraftKind('note');
+        setPhotoFile(null);
+        if (photoInputRef.current) photoInputRef.current.value = '';
+        await notifyOtherSide(
+            'New care update',
+            `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
+        );
         setPosting(false);
+        loadAll();
+    };
+
+    const startEdit = (u: any) => {
+        setEditingId(u.id);
+        setEditText(u.body || '');
+        const dt = new Date(effectiveTime(u));
+        const pad = (n: number) => String(n).padStart(2, '0');
+        setEditTime(`${pad(dt.getHours())}:${pad(dt.getMinutes())}`);
+        setActionError(null);
+    };
+
+    const saveEdit = async () => {
+        if (!editingId || savingEdit) return;
+        setSavingEdit(true);
+        const { error } = await supabase
+            .from('sit_updates')
+            .update({ body: editText.trim() || null, occurred_at: occurredAtFor(editTime) })
+            .eq('id', editingId);
+        setSavingEdit(false);
+        if (error) {
+            console.error('Error editing update:', error);
+            setActionError('That edit could not be saved. Please try again.');
+            return;
+        }
+        setEditingId(null);
         loadAll();
     };
 
@@ -411,12 +651,16 @@ export default function SitPage() {
         setSavingSummary(true);
         setActionError(null);
         const now = new Date().toISOString();
+        const composed = summaryDraft.trim();
+        const extra = sumExtra.trim();
         const { error } = await supabase
             .from('sits')
             .update({
-                summary_text: sumDid.trim() || null,
-                meals_text: sumFood.trim() || null,
-                nap_text: sumNap.trim() || null,
+                summary_text: composed || null,
+                // The day's detail lives in the one composed box now;
+                // the legacy per-topic fields stay null for new care.
+                meals_text: null,
+                nap_text: null,
                 mood: sumMood || null,
                 status: 'completed',
                 ended_at: now,
@@ -433,7 +677,8 @@ export default function SitPage() {
             sit_id: sit.id,
             author_member_id: myId,
             kind: 'summary',
-            body: sumDid.trim() || 'Care summary shared.',
+            body: [composed, extra].filter(Boolean).join('\n') || 'Care summary shared.',
+            occurred_at: now,
         });
         await notifyOtherSide(
             'Your care summary is ready',
@@ -555,15 +800,12 @@ export default function SitPage() {
     if (family?.has_pets) {
         houseLines.push(`Pets: ${[family.pet_types, family.pet_notes].filter(Boolean).join(' — ') || 'There are pets at home.'}`);
     }
-    const emergencyLine = family?.emergency_contact_name
-        ? [family.emergency_contact_name, family.emergency_contact_phone, family.emergency_contact_relationship].filter(Boolean).join(' · ')
-        : null;
+    const emergency = parseEmergencyContact(family);
 
     const packetSections: { title: string; lines: string[] }[] = [
         { title: 'Arrival & getting in', lines: arrivalLines },
         { title: 'WiFi & codes', lines: wifiLines },
         { title: 'Around the house', lines: houseLines },
-        ...(emergencyLine ? [{ title: 'Emergency', lines: [emergencyLine] }] : []),
     ].filter(s => s.lines.length > 0);
 
     const handleAddToCalendar = () => {
@@ -669,6 +911,17 @@ export default function SitPage() {
                     {actionError && (
                         <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
                     )}
+                    {sit.status !== 'completed' && (
+                        <div style={{ marginTop: 16, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                            <ShareCareWith
+                                sitId={sit.id}
+                                familyMemberId={sit.family_member_id}
+                                caregiverMemberId={sit.caregiver_member_id}
+                                coParentMemberId={sit.co_parent_member_id}
+                                onShared={loadAll}
+                            />
+                        </div>
+                    )}
                 </section>
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
@@ -682,17 +935,33 @@ export default function SitPage() {
                         </p>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                            {updates.map(u => (
+                            {updates.map(u => {
+                                const mine = !!myId && u.author_member_id === myId;
+                                const editable = mine && u.kind !== 'arrival' && u.kind !== 'summary';
+                                return (
                                 <div key={u.id} style={{ fontFamily: 'Inter, sans-serif' }}>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3 }}>
+                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3, flexWrap: 'wrap' }}>
                                         <span style={{
-                                            background: '#F8C3B3', color: '#17573F',
+                                            ...(KIND_CHIP_STYLES[u.kind] || KIND_CHIP_STYLES.note),
                                             fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
                                             fontFamily: 'Comfortaa, sans-serif',
                                         }}>
                                             {KIND_LABELS[u.kind] || 'Note'}
                                         </span>
-                                        <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(u.created_at)}</span>
+                                        <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(effectiveTime(u))}</span>
+                                        {editable && editingId !== u.id && (
+                                            <button
+                                                type="button"
+                                                onClick={() => startEdit(u)}
+                                                style={{
+                                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                                                    fontSize: 12, fontWeight: 700, color: '#1E6B4E',
+                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
+                                                }}
+                                            >
+                                                Edit
+                                            </button>
+                                        )}
                                     </div>
                                     {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
                                         <img
@@ -701,29 +970,87 @@ export default function SitPage() {
                                             style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }}
                                         />
                                     )}
-                                    {u.body && (
-                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{u.body}</p>
-                                    )}
+                                    {editingId === u.id ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                                            <textarea
+                                                value={editText}
+                                                onChange={e => setEditText(e.target.value)}
+                                                rows={2}
+                                                aria-label="Edit this update"
+                                                style={{
+                                                    width: '100%', boxSizing: 'border-box',
+                                                    border: '2px solid #8BD7C7', borderRadius: 12,
+                                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
+                                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                                    outlineColor: '#1E6B4E', background: '#fff',
+                                                }}
+                                            />
+                                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <label style={{ fontSize: 12, color: '#546E5C', fontWeight: 600 }}>
+                                                    Time{' '}
+                                                    <input
+                                                        type="time"
+                                                        value={editTime}
+                                                        onChange={e => setEditTime(e.target.value)}
+                                                        aria-label="Time this happened"
+                                                        style={{
+                                                            border: '2px solid #8BD7C7', borderRadius: 10,
+                                                            padding: '6px 8px', fontSize: 13, color: '#2F3E34',
+                                                            fontFamily: 'Inter, sans-serif', background: '#fff',
+                                                        }}
+                                                    />
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={saveEdit}
+                                                    disabled={savingEdit}
+                                                    style={{
+                                                        background: '#1E6B4E', color: '#fff', border: 'none',
+                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                        cursor: savingEdit ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {savingEdit ? 'Saving…' : 'Save'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingId(null)}
+                                                    style={{
+                                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : u.body ? (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{u.body}</p>
+                                    ) : null}
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
 
                     {canRunSit && (
                         <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                                {UPDATE_KINDS.map(k => (
+                                {UPDATE_KINDS.map(k => {
+                                    const selected = draftKind === k.value;
+                                    const chip = KIND_CHIP_STYLES[k.value] || KIND_CHIP_STYLES.note;
+                                    return (
                                     <button
                                         key={k.value}
                                         type="button"
-                                        aria-pressed={draftKind === k.value}
+                                        aria-pressed={selected}
                                         onClick={() => {
                                             setDraftKind(k.value);
                                             if (k.value !== 'photo') setPhotoFile(null);
                                         }}
                                         style={{
-                                            background: draftKind === k.value ? '#1E6B4E' : '#fff',
-                                            color: draftKind === k.value ? '#fff' : '#1E6B4E',
+                                            ...(selected ? chip : { background: '#fff', color: '#1E6B4E' }),
                                             border: '2px solid #8BD7C7',
                                             fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
                                             cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
@@ -731,14 +1058,39 @@ export default function SitPage() {
                                     >
                                         {k.label}
                                     </button>
-                                ))}
+                                    );
+                                })}
                             </div>
+                            {draftKind === 'diaper' && (
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                                    {DIAPER_QUICK.map(q => (
+                                        <button
+                                            key={q}
+                                            type="button"
+                                            aria-pressed={draftText === q}
+                                            onClick={() => setDraftText(q)}
+                                            style={{
+                                                background: draftText === q ? '#F9E3D2' : '#fff',
+                                                color: '#17573F',
+                                                border: draftText === q ? '2px solid #E8A87C' : '2px solid #F9E3D2',
+                                                fontSize: 12, fontWeight: 700, padding: '8px 18px', borderRadius: 50,
+                                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {q}
+                                        </button>
+                                    ))}
+                                    <span style={{ fontSize: 12, color: '#546E5C', alignSelf: 'center' }}>
+                                        One tap — or add a note below.
+                                    </span>
+                                </div>
+                            )}
                             <textarea
                                 value={draftText}
                                 onChange={e => setDraftText(e.target.value)}
                                 rows={3}
                                 aria-label="Write an update for the family"
-                                placeholder={draftKind === 'photo' ? 'Add a note to go with the photo (optional)…' : 'Write an update for the family…'}
+                                placeholder={draftKind === 'photo' ? 'Add a caption for the photo (optional)…' : 'Write an update for the family…'}
                                 style={{
                                     width: '100%', boxSizing: 'border-box',
                                     border: '2px solid #8BD7C7', borderRadius: 12,
@@ -747,6 +1099,25 @@ export default function SitPage() {
                                     outlineColor: '#1E6B4E', background: '#fff',
                                 }}
                             />
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                                <label style={{ fontSize: 12.5, color: '#546E5C', fontWeight: 600, fontFamily: 'Inter, sans-serif' }}>
+                                    Time{' '}
+                                    <input
+                                        type="time"
+                                        value={draftTime}
+                                        onChange={e => setDraftTime(e.target.value)}
+                                        aria-label="Time this happened (leave blank for now)"
+                                        style={{
+                                            border: '2px solid #8BD7C7', borderRadius: 10,
+                                            padding: '7px 9px', fontSize: 13, color: '#2F3E34',
+                                            fontFamily: 'Inter, sans-serif', background: '#fff',
+                                        }}
+                                    />
+                                </label>
+                                <span style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
+                                    Leave blank for now — set it if you're logging something from earlier.
+                                </span>
+                            </div>
                             {draftKind === 'photo' && (
                                 <div style={{ marginTop: 10 }}>
                                     <label
@@ -862,6 +1233,32 @@ export default function SitPage() {
                             ))}
                         </div>
                     ))}
+
+                    {emergency && (
+                        <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                            <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
+                                Emergency
+                            </h3>
+                            <p style={{ fontSize: 13.5, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.6, margin: '0 0 8px' }}>
+                                In an emergency, call 911 first — then the parents.
+                            </p>
+                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 2px' }}>
+                                <strong>{emergency.name}</strong>
+                                {emergency.relationship && (
+                                    <span style={{ color: '#546E5C' }}> · {emergency.relationship}</span>
+                                )}
+                            </p>
+                            {emergency.phoneDisplay && (
+                                <p style={{ fontSize: 14, margin: 0 }}>
+                                    {emergency.phoneHref ? (
+                                        <a href={emergency.phoneHref} style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                            {emergency.phoneDisplay}
+                                        </a>
+                                    ) : emergency.phoneDisplay}
+                                </p>
+                            )}
+                        </div>
+                    )}
                 </section>
 
                 {/* ── SUMMARY / END CARE ─────────────────────────────── */}
@@ -875,8 +1272,8 @@ export default function SitPage() {
                                 </p>
                             )}
                             {sit.summary_text && (
-                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>What we did: </span>{sit.summary_text}
+                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>
+                                    {sit.summary_text}
                                 </p>
                             )}
                             {sit.meals_text && (
@@ -895,6 +1292,16 @@ export default function SitPage() {
                         <div style={{ marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
                             <InvitePrompt compact />
                         </div>
+                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '16px 0 10px', lineHeight: 1.6 }}>
+                            Private — only you and the people on this care can see this.
+                        </p>
+                        <ShareCareWith
+                            sitId={sit.id}
+                            familyMemberId={sit.family_member_id}
+                            caregiverMemberId={sit.caregiver_member_id}
+                            coParentMemberId={sit.co_parent_member_id}
+                            onShared={loadAll}
+                        />
                     </section>
                 ) : canRunSit ? (
                     <section style={cardStyle} id="end-care">
@@ -922,29 +1329,43 @@ export default function SitPage() {
                                     ))}
                                 </div>
                             </div>
-                            {([
-                                { id: 'sum-did', label: 'What we did', value: sumDid, set: setSumDid, placeholder: 'Played, read, went outside…' },
-                                { id: 'sum-food', label: 'Food', value: sumFood, set: setSumFood, placeholder: 'Lunch, snacks, drinks…' },
-                                { id: 'sum-nap', label: 'Nap', value: sumNap, set: setSumNap, placeholder: 'Slept 12:30 – 2:00…' },
-                            ] as const).map(f => (
-                                <div key={f.label}>
-                                    <label htmlFor={f.id} style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{f.label}</label>
-                                    <textarea
-                                        id={f.id}
-                                        value={f.value}
-                                        onChange={e => f.set(e.target.value)}
-                                        rows={2}
-                                        placeholder={f.placeholder}
-                                        style={{
-                                            width: '100%', boxSizing: 'border-box',
-                                            border: '2px solid #8BD7C7', borderRadius: 12,
-                                            padding: '12px 14px', fontSize: 14, color: '#2F3E34',
-                                            fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                            outlineColor: '#1E6B4E', background: '#fff',
-                                        }}
-                                    />
-                                </div>
-                            ))}
+                            <div>
+                                <label htmlFor="sum-composed" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                    The summary — written from today's updates. Edit anything before you share it.
+                                </label>
+                                <textarea
+                                    id="sum-composed"
+                                    value={summaryDraft}
+                                    onChange={e => { setSummaryDraft(e.target.value); setSummaryEdited(true); }}
+                                    rows={6}
+                                    placeholder="As you post updates — meals, naps, activities — the summary writes itself here."
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #8BD7C7', borderRadius: 12,
+                                        padding: '12px 14px', fontSize: 14, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                        outlineColor: '#1E6B4E', background: '#fff',
+                                        lineHeight: 1.6,
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sum-extra" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>Anything else (optional)</label>
+                                <textarea
+                                    id="sum-extra"
+                                    value={sumExtra}
+                                    onChange={e => setSumExtra(e.target.value)}
+                                    rows={2}
+                                    placeholder="A note for the family that isn't in the updates…"
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #8BD7C7', borderRadius: 12,
+                                        padding: '12px 14px', fontSize: 14, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                        outlineColor: '#1E6B4E', background: '#fff',
+                                    }}
+                                />
+                            </div>
                             <button
                                 type="button"
                                 onClick={submitSummary}
