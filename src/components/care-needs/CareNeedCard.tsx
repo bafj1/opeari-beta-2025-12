@@ -5,13 +5,16 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import {
+    childrenDisplay,
     describeNeedSchedule,
     durationBadgeLabel,
+    firstChildName,
     kindChipStyle,
     kindLabel,
     languagesText,
     memberLabel,
     needTitle,
+    pickerChipLabel,
     rateText,
 } from '../../lib/sitHelpers';
 import { sendCareRequestForNeed } from '../../lib/careRequests';
@@ -35,6 +38,29 @@ interface Person {
     hadSit: boolean;
     sent: boolean;
     confirmed: boolean;
+}
+
+// ── Invite contact detection (build #24) ─────────────────────────
+// The invite form has ONE field for "phone number or email". The
+// kind is detected as the parent types — the field says which one
+// it recognised — and anything unrecognisable is stopped at submit
+// with a plain-language explanation. The field previously accepted
+// any text at all, so a mistyped contact silently produced a dead
+// invite link.
+type InviteContactKind = 'email' | 'phone';
+
+function detectInviteContactKind(raw: string): InviteContactKind | null {
+    const value = raw.trim();
+    if (!value) return null;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) return 'email';
+    // Phone: digits and phone punctuation only; 7–15 digits once the
+    // punctuation and a leading US country code are stripped.
+    if (/^\+?[\d\s().-]+$/.test(value)) {
+        let digits = value.replace(/\D/g, '');
+        if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+        if (digits.length >= 7 && digits.length <= 15) return 'phone';
+    }
+    return null;
 }
 
 export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) {
@@ -74,13 +100,42 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     const [inviteError, setInviteError] = useState<string | null>(null);
     const [inviteLink, setInviteLink] = useState<string | null>(null);
     const [inviteCopied, setInviteCopied] = useState(false);
+    const [inviteMessage, setInviteMessage] = useState('');
+    const [inviteMessageCopied, setInviteMessageCopied] = useState(false);
+
+    // Live "this looks like an Email / a Phone" read on the contact
+    // field, shown once the value is recognisable (build #24).
+    const inviteContactKind = detectInviteContactKind(inviteContact);
+    const inviteFirstName = inviteName.trim().split(/\s+/)[0] || '';
+
+    // The ready-to-send message the parent copies and sends herself —
+    // Opeari never sends it (no SMS provider; email auto-send is out
+    // of scope). Prefilled from the need's real details: the shared
+    // schedule wording, the first child with age, the neighborhood.
+    const buildInviteMessage = (inviteeName: string, link: string): string => {
+        const first = inviteeName.split(/\s+/)[0] || inviteeName;
+        const display = childrenDisplay(careNeed);
+        const childWithAge = display
+            ? (display.match(/^[^,]+(?:,\s*\d+\s*(?:yrs?|mos?|years?|months?)?)?/)?.[0] || display).trim()
+            : null;
+        const childName = firstChildName(careNeed);
+        const watching = childWithAge || childName || 'your child';
+        const shown = childName || watching;
+        const hood = (viewer?.member?.neighborhood || '').trim();
+        const place = hood || 'our neighborhood';
+        return `Hi ${first} — would you be up for watching ${watching} on ${describeNeedSchedule(careNeed)}? We're trying a new app, Opeari, for the day — it's in beta. Here's your invite link: ${link} — it shows just the time, ${shown}, and ${place}, and walks you through setting up a profile. If the signup page shows an error, the email usually still landed — check spam. The link expires in an hour, so tap it soon. Once you're in I'll approve you right away and the booking will be waiting.`;
+    };
 
     const createEventInvite = async () => {
         if (!myId || inviteBusy) return;
         const name = inviteName.trim();
         const contact = inviteContact.trim();
-        if (!name || !contact) {
-            setInviteError('Add their name and a phone number or email.');
+        if (!name) {
+            setInviteError('Add their name first.');
+            return;
+        }
+        if (!detectInviteContactKind(contact)) {
+            setInviteError('That does not look like an email or a phone number yet. Use an email like name@example.com, or a phone number with 7 to 15 digits.');
             return;
         }
         setInviteBusy(true);
@@ -96,7 +151,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                 status: 'pending',
             });
             if (error) throw error;
-            setInviteLink(`${window.location.origin}/invite/${token}`);
+            const link = `${window.location.origin}/invite/${token}`;
+            setInviteLink(link);
+            setInviteMessage(buildInviteMessage(name, link));
         } catch (err) {
             console.error('Error creating event invite:', err);
             setInviteError('That invite could not be created. Please try again.');
@@ -113,6 +170,19 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             setTimeout(() => setInviteCopied(false), 2500);
         } catch {
             // Clipboard unavailable — the link stays visible to copy by hand.
+        }
+    };
+
+    const copyInviteMessage = async () => {
+        if (!inviteMessage) return;
+        try {
+            // The message carries the invite link inside it, so one
+            // copy is the whole send.
+            await navigator.clipboard.writeText(inviteMessage);
+            setInviteMessageCopied(true);
+            setTimeout(() => setInviteMessageCopied(false), 2500);
+        } catch {
+            // Clipboard unavailable — the message stays visible to copy by hand.
         }
     };
 
@@ -594,8 +664,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                                         <Link to={`/member/${person.id}`} className="hover:underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded">
                                                             {person.name}
                                                         </Link>
-                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${person.isSitter ? 'bg-[#d8f5e5] text-[#1E6B4E]' : 'bg-[#F8C3B3]/70 text-[#17573F]'}`}>
-                                                            {person.isSitter ? 'Sitter' : 'Friend'}
+                                                        {/* Same relationship logic as My Village
+                                                            (build #24): a family connection reads
+                                                            "Family" here too, never "Friend". */}
+                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${pickerChipLabel(person) === 'Friend' ? 'bg-[#F8C3B3]/70 text-[#17573F]' : 'bg-[#d8f5e5] text-[#1E6B4E]'}`}>
+                                                            {pickerChipLabel(person)}
                                                         </span>
                                                     </p>
                                                     <p className="text-xs text-[#546E5C] leading-relaxed">
@@ -641,20 +714,36 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                             Invite ready for {inviteName.trim()}
                                         </p>
                                         <p className="text-[13px] text-[#546E5C] m-0 mb-2 leading-relaxed">
-                                            Share this link with them. Once they join Opeari and are approved, this request will be waiting for them.
+                                            Copy this message and send it to {inviteFirstName || 'them'} — nothing has been sent yet. Once they join Opeari and are approved, this request will be waiting for them.
                                         </p>
+                                        <textarea
+                                            value={inviteMessage}
+                                            onChange={(e) => setInviteMessage(e.target.value)}
+                                            rows={7}
+                                            aria-label="Message to send with the invite link"
+                                            className="w-full rounded-xl border border-[#8bd7c7]/60 bg-[#FFFAF5] px-3.5 py-3 text-sm text-[#2F3E34] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] mb-2"
+                                        />
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <code className="text-xs bg-[#f0faf4] border border-[#8bd7c7]/40 rounded-lg px-2.5 py-2 break-all flex-1 min-w-[200px]">{inviteLink}</code>
+                                            <button
+                                                type="button"
+                                                onClick={copyInviteMessage}
+                                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors whitespace-nowrap"
+                                                style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                            >
+                                                {inviteMessageCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                                {inviteMessageCopied ? 'Copied' : 'Copy message'}
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={copyInviteLink}
-                                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors whitespace-nowrap"
+                                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-xs font-bold hover:bg-[#e8f5f0] transition-colors whitespace-nowrap"
                                                 style={{ fontFamily: 'Comfortaa, sans-serif' }}
                                             >
                                                 {inviteCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                                                 {inviteCopied ? 'Copied' : 'Copy link'}
                                             </button>
                                         </div>
+                                        <code className="block text-xs bg-[#f0faf4] border border-[#8bd7c7]/40 rounded-lg px-2.5 py-2 break-all mt-2">{inviteLink}</code>
                                     </div>
                                 ) : inviteOpen ? (
                                     <div>
@@ -673,14 +762,21 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                             <input
                                                 type="text"
                                                 value={inviteContact}
-                                                onChange={(e) => setInviteContact(e.target.value)}
+                                                onChange={(e) => { setInviteContact(e.target.value); if (inviteError) setInviteError(null); }}
                                                 placeholder="Phone number or email"
                                                 aria-label="Invitee phone number or email"
                                                 className="w-full rounded-xl border border-[#8bd7c7]/50 px-3.5 py-2.5 text-sm text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
                                             />
+                                            {inviteContactKind && (
+                                                <p className="m-0" aria-live="polite">
+                                                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#d8f5e5] text-[#1E6B4E] text-[11px] font-bold" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                        {inviteContactKind === 'email' ? 'Email' : 'Phone'}
+                                                    </span>
+                                                </p>
+                                            )}
                                         </div>
                                         {inviteError && (
-                                            <p role="alert" className="text-[13px] m-0 mt-2" style={{ color: '#B3261E' }}>{inviteError}</p>
+                                            <p role="alert" className="text-[13px] m-0 mt-2 rounded-lg px-3 py-2 leading-relaxed" style={{ color: '#B3261E', backgroundColor: '#FDECEA' }}>{inviteError}</p>
                                         )}
                                         <div className="flex items-center gap-2 mt-3">
                                             <button

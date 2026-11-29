@@ -66,6 +66,30 @@ export function memberLabel(m: { first_name?: string | null; last_name?: string 
     return first || 'A member';
 }
 
+// ── Relationship labels ──────────────────────────────────────────
+// ONE role test behind every connection label, so the same person
+// is never "Family" on one surface and "Friend" on another
+// (build #24). My Village's card chip is the canonical wording;
+// the care-need people picker uses its own shorter vocabulary
+// derived from the same test.
+//   caregiver / both → a sitter
+//   family           → family (e.g. a co-parent)
+//   anything else    → a friend / fellow parent
+export function villageRoleLabel(member: { role?: string | null } | null | undefined): string {
+    const role = member?.role;
+    if (role === 'caregiver') return 'Caregiver';
+    if (role === 'both') return 'Parent & Caregiver';
+    if (role === 'family') return 'Family';
+    return 'Parent';
+}
+
+export function pickerChipLabel(person: { role?: string | null; isSitter?: boolean } | null | undefined): string {
+    if (!person) return 'Friend';
+    if (person.isSitter || person.role === 'caregiver' || person.role === 'both') return 'Sitter';
+    if (person.role === 'family') return 'Family';
+    return 'Friend';
+}
+
 // Children travel in care_needs.notes_for_caregiver ("Children: ...")
 // because care_needs has no child column; at accept time the names are
 // copied onto the sits row (children_names). This reads the need version.
