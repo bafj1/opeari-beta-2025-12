@@ -205,7 +205,8 @@ export const handler = async (event) => {
 
         // 5. Send email
         const { data: emailData, error: emailError } = await resend.emails.send({
-            from: 'Opeari <breada@opeari.com>',
+            from: 'Opeari Support <support@opeari.com>',
+            replyTo: 'breada@opeari.com',
             to: recipientEmail,
             subject,
             html: `

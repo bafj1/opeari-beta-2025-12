@@ -58,7 +58,8 @@ export const handler = async (event) => {
     const firstName = user.first_name || 'there';
 
     await resend.emails.send({
-      from: 'Opeari <breada@opeari.com>',
+      from: 'Opeari Support <support@opeari.com>',
+      replyTo: 'breada@opeari.com',
       to: email,
       subject: "Your new Opeari invite link 🔗",
       html: `

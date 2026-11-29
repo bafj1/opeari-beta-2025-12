@@ -56,7 +56,7 @@ export const handler = async (event) => {
     }
 
     const isFoundingMember = (typeof position === 'number' && position <= 100 && position > 0);
-    const SENDER_EMAIL = 'Opeari <breada@opeari.com>';
+    const SENDER_EMAIL = 'Opeari Support <support@opeari.com>';
     const ADMIN_EMAIL = 'breada@opeari.com';
 
     const results = {};
@@ -65,6 +65,7 @@ export const handler = async (event) => {
     try {
       const userEmail = await resend.emails.send({
         from: SENDER_EMAIL,
+        replyTo: 'breada@opeari.com',
         to: email,
         subject: "You're on the Opeari waitlist! 🍐",
         html: `
