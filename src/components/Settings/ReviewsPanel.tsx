@@ -34,7 +34,7 @@ export default function ReviewsPanel() {
             ));
             if (otherIds.length > 0) {
                 const { data: members } = await supabase
-                    .from('members')
+                    .from('members_connected')
                     .select('id, first_name, last_name, avatar_url, role')
                     .in('id', otherIds)
                     .order('first_name');

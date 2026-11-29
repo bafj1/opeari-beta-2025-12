@@ -72,8 +72,8 @@ function kidAgeLabel(kid: any): string | null {
 async function familyNameFor(memberId: string | null): Promise<string> {
     if (!memberId) return 'A family';
     const { data: fam } = await supabase
-        .from('members')
-        .select('first_name, last_name')
+        .from('members_preview')
+        .select('first_name, last_initial')
         .eq('id', memberId)
         .single();
     return fam ? memberLabel(fam) : 'A family';

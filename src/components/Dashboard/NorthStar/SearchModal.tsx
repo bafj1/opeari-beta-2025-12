@@ -37,7 +37,7 @@ export default function SearchModal({ open, onClose }: { open: boolean; onClose:
             if (otherIds.length === 0) { setResults([]); return; }
 
             const { data } = await supabase
-                .from('members')
+                .from('members_connected')
                 .select('id, first_name, last_name, avatar_url, role, neighborhood')
                 .in('id', otherIds)
                 // Test accounts never surface to real members (build #22).

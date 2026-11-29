@@ -48,8 +48,8 @@ export default function ShareCareWith({
         let active = true;
         (async () => {
             const { data } = await supabase
-                .from('members')
-                .select('first_name, last_name')
+                .from('members_preview')
+                .select('first_name, last_initial')
                 .eq('id', coParentMemberId)
                 .maybeSingle();
             if (active && data) setCoParentName(memberLabel(data));
@@ -71,7 +71,7 @@ export default function ShareCareWith({
         )).filter(id => id !== familyMemberId && id !== caregiverMemberId);
         if (otherIds.length === 0) { setPeople([]); return; }
         const { data: members } = await supabase
-            .from('members')
+            .from('members_connected')
             .select('id, first_name, last_name, avatar_url, role')
             .in('id', otherIds);
         const list: Person[] = (members || []).map(m => ({

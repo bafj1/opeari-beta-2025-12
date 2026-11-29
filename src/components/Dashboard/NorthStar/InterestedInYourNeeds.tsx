@@ -53,7 +53,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
 
         const caregiverIds = Array.from(new Set(open.map(i => i.caregiver_id)));
         const [{ data: members }, { data: profiles }] = await Promise.all([
-            supabase.from('members').select('id, first_name, last_name, avatar_url, role').in('id', caregiverIds),
+            supabase.from('members_preview').select('id, first_name, last_initial, avatar_url, role').in('id', caregiverIds),
             supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', caregiverIds),
         ]);
         const memberById = new Map((members || []).map(m => [m.id, m]));
