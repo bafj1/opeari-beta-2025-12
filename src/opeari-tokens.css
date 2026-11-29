@@ -40,7 +40,7 @@
    ================================ */
 
 body {
-  font-family: 'Comfortaa', sans-serif;
+  font-family: 'Inter', sans-serif;
   background-color: var(--opeari-bg);
   color: var(--opeari-text-body);
   line-height: 1.6;
@@ -200,7 +200,7 @@ select {
   border: 2px solid var(--opeari-border);
   border-radius: 12px;
   background-color: white;
-  font-family: 'Comfortaa', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 1rem;
   color: var(--opeari-text-body);
   transition: all 0.3s ease;

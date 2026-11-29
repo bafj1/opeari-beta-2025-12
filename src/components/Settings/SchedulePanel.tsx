@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import SettingsCard from './SettingsCard';
+import { careTypeLabel, describeNeedSchedule, durationBadgeLabel } from '../../lib/sitHelpers';
 import { useViewer } from '../../hooks/useViewer';
 import { TimePicker } from '../common/TimePicker';
 import { Link } from 'react-router-dom';
@@ -476,25 +477,18 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                                 <div>
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-semibold text-[#1e6b4e]">
-                                            {need.care_type || need.name || 'Care Need'}
+                                            {need.care_type ? careTypeLabel(need.care_type) : (need.name || 'Care Need')}
                                         </span>
-                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${need.duration_type === 'regular' ? 'bg-[#d8f5e5] text-[#1e6b4e]' :
-                                                need.duration_type === 'temporary' ? 'bg-blue-100 text-blue-700' :
-                                                    need.duration_type === 'one-time' ? 'bg-amber-100 text-amber-700' :
-                                                        'bg-purple-100 text-purple-700'
+                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${need.duration_type === 'regular' || need.duration_type === 'ongoing' ? 'bg-[#d8f5e5] text-[#1e6b4e]' :
+                                                need.duration_type === 'temporary' || need.duration_type === 'short-term' ? 'bg-[#F8C3B3]/60 text-[#1e6b4e]' :
+                                                    need.duration_type === 'one-time' ? 'bg-[#F9E3D2] text-[#1e6b4e]' :
+                                                        'bg-[#8bd7c7]/40 text-[#1e6b4e]'
                                             }`}>
-                                            {need.duration_type === 'regular' ? 'Regular' :
-                                                need.duration_type === 'temporary' ? 'Temporary' :
-                                                    need.duration_type === 'one-time' ? 'One-Time' : 'Backup'}
+                                            {durationBadgeLabel(need.duration_type)}
                                         </span>
                                     </div>
                                     <p className="text-xs text-[#546E5C] mt-0.5">
-                                        {need.days_needed?.length > 0 && (
-                                            <>{need.days_needed.join(', ')}</>
-                                        )}
-                                        {need.start_time && need.end_time && (
-                                            <> · {formatTimeDisplay(need.start_time)} – {formatTimeDisplay(need.end_time)}</>
-                                        )}
+                                        {describeNeedSchedule(need)}
                                     </p>
                                 </div>
                             </div>
@@ -643,9 +637,9 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                             {upcomingEvents.map(event => (
                                 <div key={event.id} className="flex items-center justify-between p-4 bg-white rounded-xl border border-[#8bd7c7]/10 shadow-sm animate-fade-in">
                                     <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${event.care_type === 'date-night' ? 'bg-pink-50 text-pink-500' :
-                                            event.care_type === 'travel' ? 'bg-blue-50 text-blue-500' :
-                                                event.care_type === 'appointment' ? 'bg-amber-50 text-amber-500' :
+                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${event.care_type === 'date-night' ? 'bg-[#F8C3B3]/40 text-[#1e6b4e]' :
+                                            event.care_type === 'travel' ? 'bg-[#8bd7c7]/30 text-[#1e6b4e]' :
+                                                event.care_type === 'appointment' ? 'bg-[#F9E3D2] text-[#1e6b4e]' :
                                                     'bg-[#d8f5e5] text-[#1e6b4e]'
                                             }`}>
                                             {event.care_type === 'date-night' ? (

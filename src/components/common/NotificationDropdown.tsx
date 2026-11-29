@@ -184,8 +184,8 @@ export default function NotificationDropdown() {
                         minWidth: '18px',
                         height: '18px',
                         borderRadius: '9px',
-                        backgroundColor: '#E07A5F',
-                        color: 'white',
+                        backgroundColor: '#F8C3B3',
+                        color: '#17573F',
                         fontSize: '11px',
                         fontWeight: 700,
                         display: 'flex',
@@ -205,7 +205,7 @@ export default function NotificationDropdown() {
                     position: 'absolute',
                     top: '48px',
                     right: 0,
-                    width: '380px',
+                    width: 'min(380px, calc(100vw - 24px))',
                     maxHeight: '480px',
                     backgroundColor: 'white',
                     borderRadius: '16px',
@@ -322,19 +322,20 @@ export default function NotificationDropdown() {
                                             {notif.body && (
                                                 <p style={{
                                                     fontSize: '13px',
-                                                    color: '#9CA3AF',
+                                                    color: '#546E5C',
                                                     margin: '2px 0 0',
-                                                    lineHeight: 1.3,
+                                                    lineHeight: 1.35,
                                                     overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                    whiteSpace: 'nowrap',
+                                                    display: '-webkit-box',
+                                                    WebkitLineClamp: 2,
+                                                    WebkitBoxOrient: 'vertical',
                                                 }}>
                                                     {notif.body}
                                                 </p>
                                             )}
                                             <p style={{
                                                 fontSize: '12px',
-                                                color: '#D1D5DB',
+                                                color: '#546E5C',
                                                 margin: '4px 0 0',
                                             }}>
                                                 {timeAgo(notif.created_at)}
@@ -347,7 +348,7 @@ export default function NotificationDropdown() {
                                                 width: 8,
                                                 height: 8,
                                                 borderRadius: '50%',
-                                                backgroundColor: '#E07A5F',
+                                                backgroundColor: '#F8C3B3',
                                                 flexShrink: 0,
                                                 marginTop: '6px',
                                             }} />

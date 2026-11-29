@@ -61,7 +61,7 @@ const getNotificationIcon = (type: string) => {
         case 'village_update':
             return <Bell className="w-5 h-5 text-[#E07A5F]" />;
         default:
-            return <Bell className="w-5 h-5 text-gray-500" />;
+            return <Bell className="w-5 h-5 text-[#546E5C]" />;
     }
 };
 
@@ -251,7 +251,7 @@ export default function NotificationsPage() {
                                     Notifications
                                 </h1>
                                 {unreadCount > 0 && (
-                                    <p className="text-sm text-gray-500">{unreadCount} unread</p>
+                                    <p className="text-sm text-[#546E5C]">{unreadCount} unread</p>
                                 )}
                             </div>
                         </div>
@@ -319,10 +319,10 @@ export default function NotificationsPage() {
                         <div className="w-16 h-16 bg-gradient-to-br from-[#8bd7c7]/30 to-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
                             <Bell className="w-8 h-8 text-[#1E6B4E]" />
                         </div>
-                        <h2 className="text-lg font-medium text-gray-900 mb-2">
+                        <h2 className="text-lg font-medium text-[#1E6B4E] mb-2">
                             {filter === 'unread' ? 'All caught up!' : 'No notifications yet'}
                         </h2>
-                        <p className="text-gray-500">
+                        <p className="text-[#546E5C]">
                             {filter === 'unread'
                                 ? "You've read all your notifications."
                                 : "When you get likes, comments, or connection requests, they'll appear here."}
@@ -375,15 +375,15 @@ export default function NotificationsPage() {
 
                                     {/* Content */}
                                     <div className="flex-1 min-w-0">
-                                        <p className={`text-sm ${notification.read ? 'text-gray-700' : 'text-gray-900 font-medium'}`}>
+                                        <p className={`text-sm ${notification.read ? 'text-[#2F3E34]' : 'text-[#1E6B4E] font-medium'}`}>
                                             {notification.title}
                                         </p>
                                         {notification.body && (
-                                            <p className="text-sm text-gray-500 truncate mt-0.5">
+                                            <p className="text-sm text-[#546E5C] truncate mt-0.5">
                                                 {notification.body}
                                             </p>
                                         )}
-                                        <p className="text-xs text-gray-400 mt-1">
+                                        <p className="text-xs text-[#546E5C] mt-1">
                                             {formatTimeAgo(notification.created_at)}
                                         </p>
                                     </div>
@@ -414,7 +414,7 @@ export default function NotificationsPage() {
                                             e.stopPropagation();
                                             handleDelete(notification.id);
                                         }}
-                                        className="text-xs text-gray-500 hover:text-red-500 transition-colors"
+                                        className="text-xs text-gray-500 hover:text-[#B3261E] transition-colors"
                                     >
                                         Delete
                                     </button>

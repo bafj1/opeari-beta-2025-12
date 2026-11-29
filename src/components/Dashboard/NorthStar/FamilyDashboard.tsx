@@ -19,6 +19,7 @@ import { supabase } from '../../../lib/supabase';
 import { useViewer } from '../../../hooks/useViewer';
 import SearchModal from './SearchModal';
 import PastSits from '../../sits/PastSits';
+import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import { describeSitWhen } from '../../../lib/sitHelpers';
 import {
     Search, Settings, Users, Bell, Home, MessageCircle
@@ -147,6 +148,7 @@ export default function FamilyDashboard() {
     // card renders that same row: sitter, date, times, children, status.
     const [mySit, setMySit] = useState<any | null>(null);
     const [mySitSitterName, setMySitSitterName] = useState('');
+    const [mySitSitterAvatar, setMySitSitterAvatar] = useState<string | null>(null);
 
     const fetchMySit = useCallback(async () => {
         if (!effectiveUserId) return;
@@ -162,13 +164,14 @@ export default function FamilyDashboard() {
         if (row) {
             const { data: sitter } = await supabase
                 .from('members')
-                .select('first_name, last_name')
+                .select('first_name, last_name, avatar_url')
                 .eq('id', row.caregiver_member_id)
                 .single();
             if (sitter) {
                 const first = (sitter.first_name || '').trim();
                 const initial = (sitter.last_name || '').trim().charAt(0);
                 setMySitSitterName(first && initial ? `${first} ${initial}.` : first || 'Your sitter');
+                setMySitSitterAvatar(sitter.avatar_url || null);
             }
         }
     }, [effectiveUserId]);
@@ -385,7 +388,7 @@ export default function FamilyDashboard() {
                                         className="fixed inset-0 z-40"
                                         onClick={() => setShowNotifications(false)}
                                     />
-                                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
+                                    <div className="fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-[20px] shadow-lg border border-[#8bd7c7]/50 z-50 overflow-hidden">
                                         <div className="px-4 py-3 border-b border-[#8bd7c7]/40">
                                             <h2 className="font-semibold text-[#1e6b4e]">Notifications</h2>
                                         </div>
@@ -397,8 +400,8 @@ export default function FamilyDashboard() {
                                             ) : (
                                                 notifications.map(notification => (
                                                     <div key={notification.id} className={`p-4 hover:bg-[#fffaf5] border-b border-[#e8f5f0] ${!notification.read ? 'bg-[#1E6B4E]/5' : ''}`}>
-                                                        <p className="text-sm text-[#1e6b4e] font-medium">{notification.title}</p>
-                                                        <p className="text-xs text-[#546E5C]">{notification.body}</p>
+                                                        <p className="text-sm text-[#1e6b4e] font-medium break-words">{notification.title}</p>
+                                                        <p className="text-xs text-[#546E5C] break-words">{notification.body}</p>
                                                         <p className="text-xs text-[#546E5C] mt-1">
                                                             {new Date(notification.created_at).toLocaleDateString()}
                                                         </p>
@@ -440,7 +443,7 @@ export default function FamilyDashboard() {
                         <Link
                             to="/connections"
                             className="relative p-2.5 hover:bg-[#e8f5f0] rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-2"
-                            aria-label="My connections"
+                            aria-label="My Village"
                         >
                             <Users className="w-5 h-5 text-[#1E6B4E]" />
                         </Link>
@@ -496,15 +499,33 @@ export default function FamilyDashboard() {
                     }}
                 >
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>
-                        {mySit && mySit.status === 'completed' ? 'Most recent sit' : 'Upcoming sit'}
+                        {mySit && mySit.status === 'completed' ? 'Most recent sit' : 'Upcoming care'}
                     </h2>
                     {mySit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                <strong>{mySitSitterName || 'Your sitter'}</strong>
-                                {mySit.children_names ? ` for ${mySit.children_names}` : ''}
-                            </p>
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 8px' }}>
+                                {mySitSitterAvatar ? (
+                                    <img
+                                        src={mySitSitterAvatar}
+                                        alt=""
+                                        style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', flexShrink: 0 }}
+                                    />
+                                ) : (
+                                    <span style={{
+                                        width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
+                                        background: '#d8f5e5', color: '#1E6B4E',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        fontWeight: 700, fontSize: 17, fontFamily: 'Comfortaa, sans-serif',
+                                    }}>
+                                        {(mySitSitterName || 'S').charAt(0)}
+                                    </span>
+                                )}
+                                <p style={{ fontSize: 16, color: '#2F3E34', lineHeight: 1.4, margin: 0 }}>
+                                    <strong>{mySitSitterName || 'Your sitter'}</strong>
+                                    {mySit.children_names ? <span style={{ color: '#546E5C', fontSize: 14 }}> for {mySit.children_names}</span> : ''}
+                                </p>
+                            </div>
+                            <p style={{ fontSize: 15, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 6px' }}>
                                 {describeSitWhen(mySit)}
                             </p>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
@@ -559,6 +580,15 @@ export default function FamilyDashboard() {
                         </>
                     )}
                 </section>
+
+                {/* ── REQUESTS FOR YOU (a family asked you to help — same
+                    accept/decline card the caregiver home uses; renders
+                    nothing when there is no incoming request) ── */}
+                {effectiveUserId && (
+                    <div style={{ marginTop: 24 }}>
+                        <IncomingRequestCard userId={effectiveUserId} variant="requests" />
+                    </div>
+                )}
 
                 {/* ── PAST SITS (history — appears once a sit is completed or cancelled) ── */}
                 <div style={{ marginTop: 24 }}>

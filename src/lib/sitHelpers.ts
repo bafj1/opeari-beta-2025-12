@@ -65,3 +65,158 @@ export function describeSitWhen(sit: { sit_date?: string | null; start_time?: st
         : '';
     return [date, times].filter(Boolean).join(' • ');
 }
+
+// ============================================================
+// Human labels for care needs (display only — stored values
+// never change). ONE mapping, used by every surface, so a need
+// reads identically to the family, the sitter and a friend.
+// Raw enum words ('temporary', 'regular', 'occasional', slugs
+// like 'trusted-babysitter') must never reach the screen.
+// ============================================================
+
+const CARE_TYPE_LABELS: Record<string, string> = {
+    'trusted-babysitter': 'Trusted babysitter',
+    'trusted_babysitter': 'Trusted babysitter',
+    'mothers-helper': "Mother's helper",
+    'mothers_helper': "Mother's helper",
+    'nanny-share': 'Nanny share',
+    'nanny_share': 'Nanny share',
+    'backup-care': 'Backup care',
+    'backup_care': 'Backup care',
+    'after-school': 'After-school care',
+    'after_school': 'After-school care',
+    'date-night': 'Date night sitter',
+    'date_night': 'Date night sitter',
+    'occasional': 'Occasional care',
+    'full-time': 'Full-time care',
+    'full_time': 'Full-time care',
+    'part-time': 'Part-time care',
+    'part_time': 'Part-time care',
+    'part-time-nanny': 'Part-time nanny',
+    'household-help': 'Household help',
+    'co-share': 'Nanny share',
+    'nanny': 'Nanny',
+    'carpool': 'Carpool help',
+    'babysitter': 'Babysitter',
+    'tutoring': 'Tutoring',
+    'pet-care': 'Pet care',
+    'travel': 'Travel help',
+};
+
+export function careTypeLabel(slug: string | null | undefined): string {
+    if (!slug) return 'Childcare';
+    const key = slug.trim().toLowerCase();
+    if (CARE_TYPE_LABELS[key]) return CARE_TYPE_LABELS[key];
+    // Last-resort humanize: never show a raw slug with hyphens/underscores.
+    const words = key.replace(/[-_]+/g, ' ').trim();
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Childcare';
+}
+
+// Article form for prose like "Looking for a trusted babysitter".
+const CARE_TYPE_PHRASES: Record<string, string> = {
+    'trusted-babysitter': 'a trusted babysitter',
+    'mothers-helper': "a mother's helper",
+    'nanny-share': 'a nanny share',
+    'backup-care': 'backup care',
+    'after-school': 'after-school care',
+    'date-night': 'a date night sitter',
+    'date_night': 'a date night sitter',
+    'occasional': 'occasional care',
+    'full-time': 'full-time care',
+    'part-time': 'part-time care',
+    'part-time-nanny': 'a part-time nanny',
+    'household-help': 'household help',
+    'nanny': 'a nanny',
+    'carpool': 'carpool help',
+};
+
+export function careTypePhrase(slug: string | null | undefined): string {
+    if (!slug) return 'childcare';
+    const key = slug.trim().toLowerCase();
+    if (CARE_TYPE_PHRASES[key]) return CARE_TYPE_PHRASES[key];
+    return careTypeLabel(slug).toLowerCase();
+}
+
+// Short badge word for a need's duration_type — human, never the enum.
+export function durationBadgeLabel(durationType: string | null | undefined): string {
+    switch ((durationType || '').toLowerCase()) {
+        case 'one-time': return 'One-time';
+        case 'temporary':
+        case 'short-term': return 'Short-term';
+        case 'regular':
+        case 'ongoing': return 'Weekly';
+        case 'backup': return 'Backup care';
+        default: return 'One-time';
+    }
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function dayIndex(name: string): number {
+    const n = name.trim().toLowerCase();
+    return DAY_NAMES.findIndex(d => d.toLowerCase() === n || d.toLowerCase().slice(0, 3) === n.slice(0, 3));
+}
+
+function formatDateBare(iso: string | null): string {
+    if (!iso) return '';
+    const [y, mo, d] = iso.split('-').map(Number);
+    const dt = new Date(y, (mo || 1) - 1, d || 1);
+    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+// The human schedule for a care need — leads with the schedule itself,
+// never a category word:
+//   one-time  → "Sun, Nov 29 • 12:15 PM – 4:45 PM"
+//   temporary → "Nov 29 – Dec 3 • 12:15 PM – 4:45 PM"
+//   regular   → "Weekly · Sundays • 12:15 PM – 4:45 PM"
+export function describeNeedSchedule(need: {
+    duration_type?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    days_needed?: string[] | null;
+    start_time?: string | null;
+    end_time?: string | null;
+}): string {
+    const times = need.start_time && need.end_time
+        ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
+        : need.start_time
+            ? formatTime12(need.start_time)
+            : '';
+    const type = (need.duration_type || 'one-time').toLowerCase();
+
+    if (type === 'regular' || type === 'ongoing') {
+        const days = (need.days_needed || [])
+            .map(d => {
+                const idx = dayIndex(d);
+                return idx >= 0 ? `${DAY_NAMES[idx]}s` : null;
+            })
+            .filter(Boolean) as string[];
+        const dayPart = days.length > 0 ? `Weekly · ${days.join(', ')}` : 'Weekly';
+        return [dayPart, times].filter(Boolean).join(' • ');
+    }
+    if ((type === 'temporary' || type === 'short-term') && need.start_date && need.end_date && need.end_date !== need.start_date) {
+        const range = `${formatDateBare(need.start_date)} – ${formatDateBare(need.end_date)}`;
+        return [range, times].filter(Boolean).join(' • ');
+    }
+    const date = formatDateShort(need.start_date ?? null);
+    return [date, times].filter(Boolean).join(' • ');
+}
+
+// "Spanish, English" from a languages array (readable, capitalized).
+export function languagesText(languages: string[] | null | undefined): string {
+    const langs = (languages || []).map(l => (l || '').trim()).filter(Boolean);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const l of langs) {
+        const cap = l.charAt(0).toUpperCase() + l.slice(1);
+        if (!seen.has(cap.toLowerCase())) { seen.add(cap.toLowerCase()); out.push(cap); }
+    }
+    return out.join(', ');
+}
+
+// "Speaks Spanish, English" — or '' when nothing is set.
+export function speaksText(languages: string[] | null | undefined): string {
+    const t = languagesText(languages);
+    return t ? `Speaks ${t}` : '';
+}
+

@@ -1,9 +1,74 @@
 @import './opeari-tokens.css';
 @import "tailwindcss";
 
-body,
-* {
-    font-family: 'Comfortaa', cursive, sans-serif;
+/* ── Design tokens wired into Tailwind v4 ─────────────────────────────
+   The v3-style tailwind.config.js is never loaded by the v4 build, so
+   every named opeari-* utility (bg-opeari-green, text-opeari-heading,
+   shadow-card, …) silently did nothing. This @theme block maps them to
+   the token variables in opeari-tokens.css so they render as designed. */
+@theme {
+    --color-opeari-bg: var(--opeari-bg);
+    --color-opeari-bg-secondary: var(--opeari-bg-secondary);
+    --color-opeari-bg-card: var(--opeari-bg-card);
+    --color-opeari-heading: var(--opeari-text-heading);
+    --color-opeari-text: var(--opeari-text-body);
+    --color-opeari-text-body: var(--opeari-text-body);
+    --color-opeari-text-secondary: var(--opeari-text-secondary);
+    --color-opeari-green: var(--opeari-green);
+    --color-opeari-green-dark: var(--opeari-green-dark);
+    --color-opeari-mint: var(--opeari-mint);
+    --color-opeari-coral: var(--opeari-coral);
+    --color-opeari-coral-hover: var(--opeari-coral-hover);
+    --color-opeari-peach: var(--opeari-peach);
+    --color-opeari-border: var(--opeari-border);
+
+    /* Legacy names still used in places */
+    --color-cream: #FFFAF5;
+    --color-primary: #1E6B4E;
+    --color-secondary: #546E5C;
+    --color-accent: #F8C3B3;
+    --color-mint: #8BD7C7;
+    --color-coral: #F8C3B3;
+    --color-peach: #F9E3D2;
+
+    --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.08);
+    --shadow-card-hover: 0 8px 28px rgba(0, 0, 0, 0.12);
+    --shadow-button: 0 4px 12px rgba(30, 107, 78, 0.2);
+    --shadow-button-hover: 0 6px 16px rgba(30, 107, 78, 0.25);
+    --shadow-input-focus: 0 0 0 3px rgba(30, 107, 78, 0.1);
+
+    --radius-button: 50px;
+    --radius-card: 20px;
+    --radius-input: 12px;
+    --radius-image: 16px;
+    --radius-modal: 20px;
+    --radius-tag: 50px;
+
+    /* Font system per brand spec: body Inter, display Comfortaa */
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Comfortaa', ui-sans-serif, system-ui, sans-serif;
+    --font-serif: 'Fraunces', ui-serif, Georgia, serif;
+
+    --animate-slide-up: slide-up 0.6s ease-out forwards;
+    --animate-fade-in: fade-in 0.5s ease-out forwards;
+
+    @keyframes slide-up {
+        0% { transform: translateY(20px); opacity: 0; }
+        100% { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fade-in {
+        0% { opacity: 0; }
+        100% { opacity: 1; }
+    }
+}
+
+/* Light-only design (pairs with the color-scheme meta in index.html) */
+:root {
+    color-scheme: light;
+}
+
+body {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 
@@ -23,19 +88,15 @@ body,
     animation: float 7s ease-in-out infinite;
 }
 
+/* Headings and display text stay Comfortaa; everything else inherits
+   the Inter body default above. */
 h1,
 h2,
 h3,
 h4,
 h5,
-h6,
-p,
-span,
-a,
-button,
-input,
-label {
-    font-family: 'Comfortaa', cursive, sans-serif;
+h6 {
+    font-family: 'Comfortaa', ui-sans-serif, system-ui, sans-serif;
 }
 
 .hide-scrollbar {

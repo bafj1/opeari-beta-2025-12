@@ -1,6 +1,16 @@
 import type { CareNeed } from '../../types/careNeed';
-import { MoreHorizontal, Calendar, Clock, Edit2, Trash2, CalendarDays } from 'lucide-react';
-import { useState } from 'react';
+import { MoreHorizontal, Edit2, Trash2, Users } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { supabase } from '../../lib/supabase';
+import { useViewer } from '../../hooks/useViewer';
+import {
+    careTypeLabel,
+    describeNeedSchedule,
+    durationBadgeLabel,
+    languagesText,
+    memberLabel,
+} from '../../lib/sitHelpers';
+import { sendCareRequestForNeed } from '../../lib/careRequests';
 
 interface CareNeedCardProps {
     careNeed: CareNeed;
@@ -8,39 +18,38 @@ interface CareNeedCardProps {
     onDelete?: (id: string) => void | Promise<void>;
 }
 
-const formatCareType = (type: string) => {
-    return type.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-};
-
-const formatTime = (time: string) => {
-    if (!time) return '';
-    const [hours, minutes] = time.split(':');
-    const h = parseInt(hours);
-    const ampm = h >= 12 ? 'pm' : 'am';
-    const hour = h % 12 || 12;
-    return `${hour}:${minutes !== '00' ? minutes : '00'}${ampm}`;
-};
-
-const formatDate = (dateString: string) => {
-    if (!dateString) return '';
-    // Use UTC to prevent day shifting
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-};
-
-const formatDays = (days: string[] | undefined) => {
-    if (!days || days.length === 0) return 'Flexible days';
-    if (days.length === 7) return 'Every Day';
-    if (days.length === 5 && ['mon', 'tue', 'wed', 'thu', 'fri'].every(d => days.includes(d))) return 'Weekdays';
-    if (days.length === 2 && ['sat', 'sun'].every(d => days.includes(d))) return 'Weekends';
-    return days.map(d => d.charAt(0).toUpperCase() + d.slice(1, 3)).join(', ');
-};
+interface Person {
+    id: string;
+    name: string;
+    firstName: string;
+    avatarUrl: string | null;
+    role: string;
+    isSitter: boolean;
+    hourlyRate: string | null;
+    languages: string[];
+    neighborhood: string | null;
+    hadSit: boolean;
+    sent: boolean;
+    confirmed: boolean;
+}
 
 export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) {
+    const { viewer } = useViewer();
+    const myId = viewer?.member?.id;
     const [showMenu, setShowMenu] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleteError, setDeleteError] = useState(false);
     const [deleting, setDeleting] = useState(false);
+
+    // Interest from sitters (their names show on the family's own need)
+    const [interestedNames, setInterestedNames] = useState<string[]>([]);
+
+    // Event-first send flow ("Your people for this event")
+    const [showPeople, setShowPeople] = useState(false);
+    const [people, setPeople] = useState<Person[] | null>(null);
+    const [peopleLoading, setPeopleLoading] = useState(false);
+    const [sendingId, setSendingId] = useState<string | null>(null);
+    const [sentNames, setSentNames] = useState<string[]>([]);
 
     const handleDelete = async () => {
         if (!onDelete) return;
@@ -58,9 +67,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         }
     };
 
-    // Expired: the need's dates are entirely in the past (its end date, or its
-    // single/start date when there is no end). Ongoing needs with no past end
-    // date get no badge.
+    // Expired: the need's dates are entirely in the past.
     const todayLocal = (() => {
         const d = new Date();
         const pad = (n: number) => String(n).padStart(2, '0');
@@ -68,12 +75,129 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     })();
     const lastDate = careNeed.end_date || careNeed.start_date;
     const isExpired = !!lastDate && lastDate < todayLocal;
+    const isOpen = (careNeed.status || 'open') === 'open' && careNeed.is_active !== false;
+
+    const fetchInterested = useCallback(async () => {
+        const { data } = await supabase
+            .from('interest_requests')
+            .select('caregiver_id, status')
+            .eq('request_id', careNeed.id)
+            .in('status', ['pending', 'accepted']);
+        if (!data || data.length === 0) { setInterestedNames([]); return; }
+        const ids = data.map(i => i.caregiver_id);
+        const { data: members } = await supabase
+            .from('members')
+            .select('id, first_name, last_name')
+            .in('id', ids);
+        const byId = new Map((members || []).map(m => [m.id, m]));
+        setInterestedNames(
+            data.map(i => byId.get(i.caregiver_id)).filter(Boolean).map(m => memberLabel(m as any))
+        );
+    }, [careNeed.id]);
+
+    useEffect(() => { fetchInterested(); }, [fetchInterested]);
+
+    const loadPeople = useCallback(async () => {
+        if (!myId) return;
+        setPeopleLoading(true);
+        try {
+            const { data: conns } = await supabase
+                .from('connections')
+                .select('requester_id, recipient_id')
+                .eq('status', 'accepted')
+                .or(`requester_id.eq.${myId},recipient_id.eq.${myId}`);
+            const otherIds = Array.from(new Set(
+                (conns || []).map(c => (c.requester_id === myId ? c.recipient_id : c.requester_id))
+            ));
+            if (otherIds.length === 0) { setPeople([]); return; }
+
+            const [{ data: members }, { data: profiles }, { data: pastSits }, { data: sentNotifs }, { data: needSits }] = await Promise.all([
+                supabase.from('members').select('id, first_name, last_name, avatar_url, role, neighborhood, languages').in('id', otherIds),
+                supabase.from('caregiver_profiles').select('user_id, hourly_rate, languages').in('user_id', otherIds),
+                supabase.from('sits').select('caregiver_member_id').eq('family_member_id', myId).in('caregiver_member_id', otherIds),
+                supabase.from('notifications').select('user_id').eq('from_user_id', myId).eq('type', 'care_need').eq('care_need_id', careNeed.id),
+                supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
+            ]);
+            const profileById = new Map((profiles || []).map(p => [p.user_id, p]));
+            const satBefore = new Set((pastSits || []).map(s => s.caregiver_member_id));
+            const sentTo = new Set((sentNotifs || []).map(n => n.user_id));
+            const confirmedWith = new Set((needSits || []).map(s => s.caregiver_member_id));
+
+            const list: Person[] = (members || []).map(m => {
+                const prof = profileById.get(m.id);
+                const langs = Array.from(new Set([...(m.languages || []), ...((prof?.languages as string[] | undefined) || [])]));
+                const isSitter = m.role === 'caregiver' || m.role === 'both';
+                return {
+                    id: m.id,
+                    name: memberLabel(m),
+                    firstName: (m.first_name || '').trim(),
+                    avatarUrl: m.avatar_url || null,
+                    role: m.role || 'parent',
+                    isSitter,
+                    hourlyRate: prof?.hourly_rate ? String(prof.hourly_rate) : null,
+                    languages: langs,
+                    neighborhood: m.neighborhood || null,
+                    hadSit: satBefore.has(m.id),
+                    sent: sentTo.has(m.id),
+                    confirmed: confirmedWith.has(m.id),
+                };
+            });
+            // Past sits with this family first, then alphabetical by first name.
+            list.sort((a, b) => {
+                if (a.hadSit !== b.hadSit) return a.hadSit ? -1 : 1;
+                return a.firstName.localeCompare(b.firstName);
+            });
+            setPeople(list);
+            setSentNames(list.filter(p => p.sent).map(p => p.name));
+        } finally {
+            setPeopleLoading(false);
+        }
+    }, [myId, careNeed.id]);
+
+    useEffect(() => {
+        // Keep the "Request sent to …" line current even before the panel opens.
+        if (!myId) return;
+        (async () => {
+            const { data } = await supabase
+                .from('notifications')
+                .select('user_id')
+                .eq('from_user_id', myId)
+                .eq('type', 'care_need')
+                .eq('care_need_id', careNeed.id);
+            const ids = (data || []).map(n => n.user_id).filter(Boolean);
+            if (ids.length === 0) return;
+            const { data: members } = await supabase
+                .from('members')
+                .select('id, first_name, last_name')
+                .in('id', ids);
+            setSentNames((members || []).map(m => memberLabel(m)));
+        })();
+    }, [myId, careNeed.id]);
+
+    const handleSend = async (person: Person) => {
+        if (!myId || sendingId) return;
+        setSendingId(person.id);
+        try {
+            const { error } = await sendCareRequestForNeed({
+                familyId: myId,
+                familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
+                need: careNeed,
+                recipientId: person.id,
+            });
+            if (!error) {
+                setPeople(prev => (prev || []).map(p => (p.id === person.id ? { ...p, sent: true } : p)));
+                setSentNames(prev => (prev.includes(person.name) ? prev : [...prev, person.name]));
+            }
+        } finally {
+            setSendingId(null);
+        }
+    };
 
     const getStatusColor = (status: string) => {
         switch (status) {
-            case 'covered': return '#1E6B4E'; // Green
-            case 'open': return '#F8C3B3'; // Light Coral/Pink
-            case 'closed': return '#D1D5DB'; // Gray
+            case 'covered': return '#1E6B4E';
+            case 'open': return '#F8C3B3';
+            case 'closed': return '#D1D5DB';
             case 'active': return '#F8C3B3';
             case 'seeking': return '#F8C3B3';
             case 'matched': return '#1E6B4E';
@@ -83,49 +207,33 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             default: return '#F8C3B3';
         }
     };
-
     const statusBorderColor = getStatusColor(careNeed.status || 'open');
 
-    const getDurationBadgeColor = (type: string) => {
+    const badgeClass = (type: string) => {
         switch (type) {
-            case 'one-time': return 'bg-amber-100 text-amber-700';
-            case 'temporary': return 'bg-[#F8C3B3]/60 text-[#1e6b4e]';
-            case 'backup': return 'bg-[#8bd7c7]/40 text-[#1e6b4e]';
-            default: return 'bg-[#d8f5e5] text-[#1e6b4e]'; // Regular/Ongoing
+            case 'one-time': return 'bg-[#F9E3D2] text-[#1e6b4e]';
+            case 'temporary':
+            case 'short-term': return 'bg-[#F8C3B3]/60 text-[#1e6b4e]';
+            default: return 'bg-[#d8f5e5] text-[#1e6b4e]';
         }
     };
-
-    const getDurationLabel = (type: string) => {
-        switch (type) {
-            case 'one-time': return 'One-Time';
-            case 'temporary': return 'Temporary';
-            case 'backup': return 'Backup';
-            case 'short-term': return 'Temporary';
-            case 'ongoing': return 'Regular';
-            case 'regular': return 'Regular';
-            default: return 'Regular';
-        }
-    };
-
-    const durationType = careNeed.duration_type || 'regular';
+    const durationType = careNeed.duration_type || 'one-time';
 
     return (
         <div
-            className="bg-white rounded-xl border-l-[4px] border-y border-r border-gray-100 p-4 shadow-sm hover:shadow-md transition-shadow relative group"
+            className="bg-white rounded-[20px] border-l-[4px] border-y border-r border-[#8bd7c7]/30 p-4 shadow-sm hover:shadow-md transition-shadow relative group"
             style={{ borderLeftColor: statusBorderColor }}
         >
             <div className="flex justify-between items-start">
-                <div className="flex gap-3">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
+                <div className="flex gap-3 min-w-0">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
                             <h2 className="font-bold text-[#1e6b4e] text-base">
-                                {formatCareType(careNeed.care_type)}
+                                {careTypeLabel(careNeed.care_type)}
                             </h2>
-                            {/* Need Type Badge */}
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getDurationBadgeColor(durationType)}`}>
-                                {getDurationLabel(durationType)}
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
+                                {durationBadgeLabel(durationType)}
                             </span>
-                            {/* Expired Badge (deep red on pale red, per Breada's request) */}
                             {isExpired && (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: '#FDECEA', color: '#B3261E' }}>
                                     Expired
@@ -133,50 +241,26 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                             )}
                         </div>
 
-                        <div className="flex flex-col gap-1 text-sm text-gray-600">
-                            {/* Schedule Display */}
-                            {(durationType !== 'one-time') && (
-                                <div className="flex items-center gap-2">
-                                    <Clock className="w-3.5 h-3.5 text-gray-400" />
-                                    <span>
-                                        {formatDays(careNeed.days_needed)}
-                                        {careNeed.start_time && careNeed.end_time && (
-                                            <span className="text-gray-500"> • {formatTime(careNeed.start_time)} – {formatTime(careNeed.end_time)}</span>
-                                        )}
-                                    </span>
-                                </div>
-                            )}
+                        {/* The human schedule leads — never a raw enum word. */}
+                        <p className="text-[15px] font-bold text-[#1E6B4E] leading-snug" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            {describeNeedSchedule(careNeed)}
+                        </p>
 
-                            {/* Date Range or Single Date */}
-                            {(durationType === 'temporary' || durationType === 'one-time' || durationType === 'short-term') && careNeed.start_date && (
-                                <div className="flex items-center gap-2">
-                                    <CalendarDays className="w-3.5 h-3.5 text-gray-400" />
-                                    <span>
-                                        {durationType === 'one-time'
-                                            ? formatDate(careNeed.start_date)
-                                            : `${formatDate(careNeed.start_date)}${careNeed.end_date ? ` – ${formatDate(careNeed.end_date)}` : ' onwards'}`
-                                        }
-                                        {/* Show time for one-time events here if specific */}
-                                        {durationType === 'one-time' && careNeed.start_time && (
-                                            <span className="text-gray-500"> • {formatTime(careNeed.start_time)} – {formatTime(careNeed.end_time || '')}</span>
-                                        )}
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Regular/Ongoing just shows "Ongoing" if no dates */}
-                            {(durationType === 'regular' || durationType === 'ongoing') && (
-                                <div className="flex items-center gap-2">
-                                    <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                                    <span>Ongoing schedule</span>
-                                </div>
-                            )}
-                        </div>
+                        {interestedNames.length > 0 && (
+                            <p className="text-sm text-[#546E5C] mt-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                Interested: <span className="font-semibold text-[#2F3E34]">{interestedNames.join(', ')}</span>
+                            </p>
+                        )}
+                        {sentNames.length > 0 && (
+                            <p className="text-sm text-[#546E5C] mt-1" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                Request sent to <span className="font-semibold text-[#2F3E34]">{sentNames.join(', ')}</span>
+                            </p>
+                        )}
                     </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                     <button
                         onClick={() => onEdit(careNeed)}
                         className="p-3 text-gray-400 hover:text-[#1e6b4e] hover:bg-[#d8f5e5] rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
@@ -255,7 +339,96 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                     )}
                 </div>
             </div>
+
+            {/* ── Find sitters / your people for this event ── */}
+            {isOpen && !isExpired && (
+                <div className="mt-3">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const next = !showPeople;
+                            setShowPeople(next);
+                            if (next && people === null) loadPeople();
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                        aria-expanded={showPeople}
+                    >
+                        <Users className="w-4 h-4" />
+                        Find sitters
+                    </button>
+
+                    {showPeople && (
+                        <div className="mt-3 pt-3 border-t border-[#E8F5F0]">
+                            <h3 className="text-sm font-bold text-[#1E6B4E] mb-2" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                Your people for this event
+                            </h3>
+                            {peopleLoading || people === null ? (
+                                <p className="text-sm text-[#546E5C]" style={{ fontFamily: 'Inter, sans-serif' }}>Loading your people…</p>
+                            ) : people.length === 0 ? (
+                                <p className="text-sm text-[#546E5C]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                    No connections yet. When you connect with sitters and friends, they will show up here.
+                                </p>
+                            ) : (
+                                <div className="flex flex-col">
+                                    {people.map((person, i) => {
+                                        const langs = languagesText(person.languages);
+                                        return (
+                                            <div
+                                                key={person.id}
+                                                className="flex items-center gap-3 py-2.5"
+                                                style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0', fontFamily: 'Inter, sans-serif' }}
+                                            >
+                                                {person.avatarUrl ? (
+                                                    <img src={person.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" style={{ border: '2px solid #8BD7C7' }} />
+                                                ) : (
+                                                    <span className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-bold text-[15px] text-[#1E6B4E] bg-[#d8f5e5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                        {person.firstName.charAt(0) || 'M'}
+                                                    </span>
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-semibold text-[#2F3E34] flex items-center gap-2 flex-wrap">
+                                                        {person.name}
+                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${person.isSitter ? 'bg-[#d8f5e5] text-[#1E6B4E]' : 'bg-[#F8C3B3]/70 text-[#17573F]'}`}>
+                                                            {person.isSitter ? 'Sitter' : 'Friend'}
+                                                        </span>
+                                                    </p>
+                                                    <p className="text-xs text-[#546E5C] leading-relaxed">
+                                                        {[
+                                                            person.isSitter && person.hourlyRate ? `$${person.hourlyRate}/hr` : null,
+                                                            langs ? `Speaks ${langs}` : null,
+                                                            person.neighborhood,
+                                                        ].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                </div>
+                                                {person.confirmed ? (
+                                                    <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#d8f5e5] text-[#1E6B4E] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                        Sit confirmed
+                                                    </span>
+                                                ) : person.sent ? (
+                                                    <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#F9E3D2] text-[#17573F] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                        Request sent
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        disabled={sendingId === person.id}
+                                                        onClick={() => handleSend(person)}
+                                                        className="px-4 py-2 rounded-full bg-[#1E6B4E] text-white text-xs font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                    >
+                                                        {sendingId === person.id ? 'Sending…' : 'Send request'}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
-

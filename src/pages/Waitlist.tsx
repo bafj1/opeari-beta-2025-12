@@ -379,7 +379,7 @@ export default function Waitlist() {
               ref={errorRef}
               role="alert"
               tabIndex={-1}
-              className="bg-red-100 text-red-800 p-3 rounded-lg text-sm mb-4 text-center border border-red-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+              className="bg-[#FDECEA] text-[#B3261E] p-3 rounded-lg text-sm mb-4 text-center border border-[#B3261E]/30 focus:outline-none focus:ring-2 focus:ring-[#B3261E]/40 focus:ring-offset-2"
             >
               {error}
             </div>
@@ -409,7 +409,7 @@ export default function Waitlist() {
               {/* Name Row */}
               <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
                 <div className="mb-4">
-                  <label htmlFor="firstName" className={labelClass}>First Name <span className="text-red-600" aria-hidden="true">*</span></label>
+                  <label htmlFor="firstName" className={labelClass}>First Name <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                   <input
                     id="firstName"
                     type="text"
@@ -425,11 +425,11 @@ export default function Waitlist() {
                     aria-describedby={!firstName && touched.first ? 'firstName-error' : undefined}
                   />
                   {touched.first && !firstName && (
-                    <p id="firstName-error" role="alert" className="mt-1 text-xs text-red-500 ml-1">Please enter your first name.</p>
+                    <p id="firstName-error" role="alert" className="mt-1 text-xs text-[#B3261E] ml-1">Please enter your first name.</p>
                   )}
                 </div>
                 <div className="mb-4">
-                  <label htmlFor="lastName" className={labelClass}>Last Name <span className="text-red-600" aria-hidden="true">*</span></label>
+                  <label htmlFor="lastName" className={labelClass}>Last Name <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                   <input
                     id="lastName"
                     type="text"
@@ -444,14 +444,14 @@ export default function Waitlist() {
                     aria-describedby={!lastName && touched.last ? 'lastName-error' : undefined}
                   />
                   {touched.last && !lastName && (
-                    <p id="lastName-error" role="alert" className="mt-1 text-xs text-red-500 ml-1">Please enter your last name.</p>
+                    <p id="lastName-error" role="alert" className="mt-1 text-xs text-[#B3261E] ml-1">Please enter your last name.</p>
                   )}
                 </div>
               </div>
 
               {/* Email Row */}
               <div className="mb-4">
-                <label htmlFor="email" className={labelClass}>Email Address <span className="text-red-600" aria-hidden="true">*</span></label>
+                <label htmlFor="email" className={labelClass}>Email Address <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                 <input
                   id="email"
                   type="email"
@@ -459,14 +459,14 @@ export default function Waitlist() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@email.com"
                   autoComplete="email"
-                  className={`${inputClass} ${touched.email && !isValidEmail(email) ? 'border-red-400 focus:border-red-500' : ''}`}
+                  className={`${inputClass} ${touched.email && !isValidEmail(email) ? 'border-[#B3261E] focus:border-[#B3261E]' : ''}`}
                   onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
                   aria-required="true"
                   aria-invalid={touched.email && !isValidEmail(email) ? 'true' : 'false'}
                   aria-describedby={touched.email && !isValidEmail(email) ? "email-error" : undefined}
                 />
                 {touched.email && email && !isValidEmail(email) && (
-                  <p id="email-error" className="mt-1 text-xs text-red-500 ml-1" role="alert">Please enter a valid email address.</p>
+                  <p id="email-error" className="mt-1 text-xs text-[#B3261E] ml-1" role="alert">Please enter a valid email address.</p>
                 )}
               </div>
 
@@ -497,7 +497,7 @@ export default function Waitlist() {
                   </p>
                 </div>
                 <div>
-                  <label htmlFor="zipCode" className={labelClass}>Zip Code <span className="text-red-600" aria-hidden="true">*</span></label>
+                  <label htmlFor="zipCode" className={labelClass}>Zip Code <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                   <input
                     id="zipCode"
                     type="text"
@@ -506,21 +506,21 @@ export default function Waitlist() {
                     maxLength={5}
                     inputMode="numeric"
                     autoComplete="postal-code"
-                    className={`${inputClass} ${touched.zip && zipCode.length > 0 && zipCode.length < 5 ? 'border-red-400 focus:border-red-500' : ''}`}
+                    className={`${inputClass} ${touched.zip && zipCode.length > 0 && zipCode.length < 5 ? 'border-[#B3261E] focus:border-[#B3261E]' : ''}`}
                     onBlur={() => setTouched(prev => ({ ...prev, zip: true }))}
                     aria-required="true"
                     aria-invalid={touched.zip && zipCode.length > 0 && zipCode.length < 5 ? 'true' : 'false'}
                     aria-describedby={touched.zip && zipCode.length > 0 && zipCode.length < 5 ? "zip-error" : undefined}
                   />
                   {touched.zip && zipCode && zipCode.length < 5 && (
-                    <p id="zip-error" className="mt-1 text-xs text-red-500 ml-1" role="alert">Zip code must be 5 digits.</p>
+                    <p id="zip-error" className="mt-1 text-xs text-[#B3261E] ml-1" role="alert">Zip code must be 5 digits.</p>
                   )}
                 </div>
               </div>
 
               {/* Role Selection */}
               <div className="mb-4">
-                <label id="role-label" className={labelClass}>What brings you here? <span className="text-red-600" aria-hidden="true">*</span></label>
+                <label id="role-label" className={labelClass}>What brings you here? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                 <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-3 mb-4 max-sm:gap-2">
                   {[
                     { value: 'family', label: 'Find Care', sub: 'Need childcare help', icon: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></> },
@@ -567,7 +567,7 @@ export default function Waitlist() {
               {/* Timeline & Referral Source - STACKED */}
               <div className="flex flex-col gap-4">
                 <div className="mb-2">
-                  <label htmlFor="urgency" className={labelClass}>Timeline <span className="text-red-600" aria-hidden="true">*</span></label>
+                  <label htmlFor="urgency" className={labelClass}>Timeline <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                   <select
                     id="urgency"
                     value={urgency}
@@ -588,7 +588,7 @@ export default function Waitlist() {
 
                 {/* Source */}
                 <div className="mb-2">
-                  <label htmlFor="referralSource" className={labelClass}>How did you hear? <span className="text-red-600" aria-hidden="true">*</span></label>
+                  <label htmlFor="referralSource" className={labelClass}>How did you hear? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                   <select
                     id="referralSource"
                     value={referralSource}
@@ -643,7 +643,7 @@ export default function Waitlist() {
                 {(showReferralName && referralSource !== 'referral_code') && (
                   <div className="mb-4">
                     <label htmlFor="referralName" className={labelClass}>
-                      {referralSource === 'other' ? 'How did you find us?' : 'Who referred you?'} <span className="text-red-600" aria-hidden="true">*</span>
+                      {referralSource === 'other' ? 'How did you find us?' : 'Who referred you?'} <span className="text-[#B3261E]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="referralName"
