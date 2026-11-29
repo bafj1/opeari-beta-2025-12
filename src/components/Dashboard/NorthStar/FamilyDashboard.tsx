@@ -9,7 +9,8 @@ import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import ShareCareWith from '../../sits/ShareCareWith';
-import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
+import { STAR_COLOR, buildIcs, childrenDisplay, describeNeedSchedule, describeSitWhen, downloadIcs, kindLabel, needTitle } from '../../../lib/sitHelpers';
+import type { CareNeed } from '../../../types/careNeed';
 
 // Family home. Build #22: the header, search, bell and messages live
 // in the ONE app header (components/common/Header) — this page used
@@ -92,13 +93,48 @@ export default function FamilyDashboard() {
         }
     }, [effectiveUserId]);
 
+    // ── My open requests ─────────────────────────────────────────────
+    // Build #32: the "Upcoming care" card used to render ONLY the
+    // confirmed booking, so a parent whose request was still open saw
+    // the empty state ("When care is confirmed…") while the very same
+    // request sat in her Calendar — one request, two surfaces
+    // disagreeing. The card now also lists her own open, upcoming
+    // requests (status 'open', active, not past), each labelled
+    // "Awaiting sitter" and tapping through to the request on
+    // /care-needs, where she can edit it. The empty state shows only
+    // when there is neither a booking nor an open request.
+    const [myOpenNeeds, setMyOpenNeeds] = useState<CareNeed[]>([]);
+
+    const fetchMyOpenNeeds = useCallback(async () => {
+        if (!effectiveUserId) return;
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const { data } = await supabase
+            .from('care_needs')
+            .select('*')
+            .eq('member_id', effectiveUserId)
+            .eq('status', 'open')
+            .eq('is_active', true)
+            .order('start_date', { ascending: true, nullsFirst: false })
+            .order('start_time', { ascending: true });
+        const upcoming = ((data as CareNeed[]) || []).filter(need => {
+            // A dated need is past once its last day has passed; a
+            // recurring need runs until its end date (or indefinitely).
+            const recurring = need.duration_type === 'regular' || need.duration_type === 'ongoing';
+            const lastDay = String((recurring ? need.end_date : (need.end_date || need.start_date)) || '').slice(0, 10);
+            return !lastDay || lastDay >= todayIso;
+        });
+        setMyOpenNeeds(upcoming);
+    }, [effectiveUserId]);
+
     useEffect(() => {
         if (!effectiveUserId) return;
         fetchMySit();
-        const onFocus = () => fetchMySit();
+        fetchMyOpenNeeds();
+        const onFocus = () => { fetchMySit(); fetchMyOpenNeeds(); };
         window.addEventListener('focus', onFocus);
         return () => window.removeEventListener('focus', onFocus);
-    }, [effectiveUserId, fetchMySit]);
+    }, [effectiveUserId, fetchMySit, fetchMyOpenNeeds]);
 
     // V2 helper: greeting based on time
     const getGreeting = () => {
@@ -148,6 +184,45 @@ export default function FamilyDashboard() {
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 10px' }}>
                         {mySit && mySit.status === 'completed' ? 'Most recent care' : 'Upcoming care'}
                     </h2>
+                    {myOpenNeeds.length > 0 && (
+                        <div style={{ fontFamily: 'Inter, sans-serif', marginBottom: mySit ? 18 : 6 }}>
+                            {myOpenNeeds.map(need => (
+                                <Link
+                                    key={need.id}
+                                    to={`/care-needs#need-${need.id}`}
+                                    style={{
+                                        display: 'flex', alignItems: 'center', gap: 12,
+                                        background: '#FFFAF5', border: '1px solid #8BD7C7', borderRadius: 14,
+                                        padding: '12px 14px', marginBottom: 10, textDecoration: 'none',
+                                    }}
+                                >
+                                    <span style={{ flex: 1, minWidth: 0 }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: 15, fontWeight: 700, color: '#2F3E34' }}>
+                                                {needTitle(need) || kindLabel(need)}
+                                            </span>
+                                            <span style={{
+                                                background: '#FDEEE6', color: '#9A4A2F',
+                                                fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4,
+                                                textTransform: 'uppercase', padding: '3px 8px', borderRadius: 999,
+                                            }}>
+                                                Awaiting sitter
+                                            </span>
+                                        </span>
+                                        <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: '#1E6B4E', marginTop: 3 }}>
+                                            {describeNeedSchedule(need)}
+                                        </span>
+                                        {childrenDisplay(need) ? (
+                                            <span style={{ display: 'block', fontSize: 13, color: '#546E5C', marginTop: 2 }}>
+                                                For {childrenDisplay(need)}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <span aria-hidden="true" style={{ color: '#1E6B4E', fontSize: 20, fontWeight: 700, lineHeight: 1 }}>›</span>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
                     {mySit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 8px' }}>
@@ -243,6 +318,15 @@ export default function FamilyDashboard() {
                                     onChanged={() => fetchMySit()}
                                 />
                             )}
+                        </div>
+                    ) : myOpenNeeds.length > 0 ? (
+                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                            <Link
+                                to="/plan"
+                                style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
+                            >
+                                Add a childcare need
+                            </Link>
                         </div>
                     ) : (
                         <>
