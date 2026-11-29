@@ -277,12 +277,6 @@ export default function FamilyDashboard() {
                                 >
                                     {mySit.status === 'completed' ? 'Read the summary' : 'View care details'}
                                 </Link>
-                                <Link
-                                    to="/plan"
-                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
-                                >
-                                    Add a childcare need
-                                </Link>
                                 {(mySit.status === 'confirmed' || mySit.status === 'in_progress') && mySit.scheduled_date && mySit.start_time && mySit.end_time && (
                                     <button
                                         type="button"
@@ -319,37 +313,36 @@ export default function FamilyDashboard() {
                                 />
                             )}
                         </div>
-                    ) : myOpenNeeds.length > 0 ? (
-                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <Link
-                                to="/plan"
-                                style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
-                            >
-                                Add a childcare need
-                            </Link>
-                        </div>
-                    ) : (
-                        <>
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px', fontFamily: 'Inter, sans-serif' }}>
-                                When care is confirmed, everything for it lives here — the care details, the updates, the summary.
-                            </p>
-                            <Link
-                                to="/plan"
-                                style={{
-                                    display: 'inline-block',
-                                    background: '#1E6B4E', color: '#fff',
-                                    fontSize: 13, fontWeight: 700,
-                                    padding: '12px 24px', borderRadius: 50,
-                                    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
-                                    textDecoration: 'none',
-                                    fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                Add a childcare need
-                            </Link>
-                        </>
+                    ) : myOpenNeeds.length > 0 ? null : (
+                        <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
+                            When care is confirmed, everything for it lives here — the care details, the updates, the summary.
+                        </p>
                     )}
                 </section>
+
+                {/* ── ADD A CHILDCARE NEED ── */}
+                {/* Build #34: creating is an action, not card content.
+                    The CTA used to sit INSIDE the card above (a trailing
+                    text link when populated, a button in the empty
+                    state), so it read as part of the booking. It now
+                    stands alone below the card with full button weight;
+                    the card only displays care. Same destination (/plan)
+                    and flow as before — placement and weight only. */}
+                <Link
+                    to="/plan"
+                    style={{
+                        display: 'block', textAlign: 'center',
+                        background: '#1E6B4E', color: '#fff',
+                        fontSize: 14, fontWeight: 700,
+                        padding: '14px 24px', borderRadius: 50,
+                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                        textDecoration: 'none',
+                        fontFamily: 'Comfortaa, sans-serif',
+                        marginTop: 16,
+                    }}
+                >
+                    Add a childcare need
+                </Link>
 
                 {/* ── INTERESTED IN YOUR NEEDS (hands raised on my open
                     needs — the action inbox for expressed interest;
