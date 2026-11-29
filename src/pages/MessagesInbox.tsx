@@ -69,13 +69,13 @@ export default function MessagesInbox() {
             const uniqueOtherIds = [...new Set(otherIds)];
 
             const { data: memberData } = await supabase
-                .from('members')
-                .select('id, first_name, last_name, avatar_url')
+                .from('members_preview')
+                .select('id, first_name, last_initial, avatar_url')
                 .in('id', uniqueOtherIds);
 
             const memberMap: Record<string, { name: string; avatar: string | null }> = {};
             (memberData || []).forEach(m => {
-                const name = `${m.first_name || ''} ${(m.last_name || '').charAt(0)}.`.trim();
+                const name = `${m.first_name || ''} ${(m.last_initial || '').charAt(0)}.`.trim();
                 memberMap[m.id] = { name: name || 'Unknown Member', avatar: m.avatar_url };
             });
 
@@ -143,13 +143,13 @@ export default function MessagesInbox() {
             // Fetch the member name, then open the modal
             (async () => {
                 const { data: member } = await supabase
-                    .from('members')
-                    .select('first_name, last_name')
+                    .from('members_preview')
+                    .select('first_name, last_initial')
                     .eq('id', sendTo)
                     .maybeSingle();
 
                 const name = member
-                    ? `${member.first_name || ''} ${(member.last_name || '').charAt(0)}.`.trim()
+                    ? `${member.first_name || ''} ${(member.last_initial || '').charAt(0)}.`.trim()
                     : 'Member';
                 setMessageRecipientId(sendTo);
                 setMessageRecipientName(name);

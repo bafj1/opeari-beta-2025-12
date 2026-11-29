@@ -58,10 +58,10 @@ export function notificationTarget(n: {
 
 // "Carrie G." — first name + last initial, the way names appear until
 // two members are connected.
-export function memberLabel(m: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
+export function memberLabel(m: { first_name?: string | null; last_name?: string | null; last_initial?: string | null } | null | undefined): string {
     if (!m) return 'A member';
     const first = (m.first_name || '').trim();
-    const initial = (m.last_name || '').trim().charAt(0);
+    const initial = (m.last_name || '').trim().charAt(0) || (m.last_initial || '').trim().charAt(0);
     if (first && initial) return `${first} ${initial}.`;
     return first || 'A member';
 }

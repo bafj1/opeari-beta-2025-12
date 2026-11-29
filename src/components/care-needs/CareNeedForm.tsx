@@ -76,7 +76,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             ));
             if (otherIds.length > 0) {
                 const { data: memberRows } = await supabase
-                    .from('members')
+                    .from('members_connected')
                     .select('id, first_name, last_name, role')
                     .in('id', otherIds);
                 if (!cancelled) {

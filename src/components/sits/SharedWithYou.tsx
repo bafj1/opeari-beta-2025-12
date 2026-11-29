@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { describeNeedSchedule, memberLabel, needTitle } from '../../lib/sitHelpers';
+import { HOME_CARD_SOFT, SectionHeading } from '../Dashboard/homeChrome';
 
 // ── Shared with you ────────────────────────────────────────────────────
 // Requests a partner shared with this parent via "Also share with".
@@ -36,15 +37,15 @@ export default function SharedWithYou() {
             const out: SharedRow[] = [];
             for (const need of needs) {
                 const [{ data: creator }, { data: notifs }] = await Promise.all([
-                    supabase.from('members').select('first_name, last_name').eq('id', need.member_id).single(),
+                    supabase.from('members_preview').select('first_name, last_initial').eq('id', need.member_id).single(),
                     supabase.from('notifications').select('user_id').eq('type', 'care_need').eq('care_need_id', need.id),
                 ]);
                 let sitterName: string | null = null;
                 const sitterId = notifs && notifs.length > 0 ? notifs[0].user_id : null;
                 if (sitterId) {
                     const { data: sitter } = await supabase
-                        .from('members')
-                        .select('first_name, last_name')
+                        .from('members_preview')
+                        .select('first_name, last_initial')
                         .eq('id', sitterId)
                         .single();
                     if (sitter) sitterName = memberLabel(sitter);
@@ -63,17 +64,17 @@ export default function SharedWithYou() {
     if (rows.length === 0) return null;
 
     return (
-        <section style={{ marginTop: 24 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>
+        <section>
+            <SectionHeading>
                 Shared with you
-            </h2>
+            </SectionHeading>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {rows.map(row => (
                     <div
                         key={row.need.id}
                         style={{
-                            background: '#fff', borderRadius: 20, border: '1px solid #8BD7C7',
-                            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: '16px 20px',
+                            ...HOME_CARD_SOFT,
+                            padding: '16px 20px',
                             fontFamily: 'Inter, sans-serif',
                         }}
                     >

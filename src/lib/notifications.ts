@@ -55,10 +55,16 @@ export async function createNotification(params: CreateNotificationParams) {
                 }
             }
 
-            // Fire and forget — don't block the UI on email delivery
+            // Fire and forget — don't block the UI on email delivery.
+            // Build #27: the function requires a valid user JWT — send
+            // the current session's access token with the request.
+            const { data: { session } } = await supabase.auth.getSession();
             fetch('/.netlify/functions/send-notification-email', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+                },
                 body: JSON.stringify({
                     recipientId: userId,
                     type,
@@ -89,9 +95,14 @@ export async function sendCareEventEmail(args: {
     needId?: string;
 }) {
     try {
+        // Build #27: the function requires a valid user JWT.
+        const { data: { session } } = await supabase.auth.getSession();
         await fetch('/.netlify/functions/send-notification-email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+            },
             body: JSON.stringify({
                 recipientId: args.recipientId,
                 type: args.kind,

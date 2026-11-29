@@ -150,13 +150,13 @@ export default function CalendarPage() {
                 setDirectedNeeds(needs);
                 const ownerIds = [...new Set(needs.map(n => n.member_id))];
                 const { data: owners } = await supabase
-                    .from('members')
-                    .select('id, first_name, last_name')
+                    .from('members_preview')
+                    .select('id, first_name, last_initial')
                     .in('id', ownerIds);
                 if (!cancelled && owners) {
                     const map: Record<string, string> = {};
                     owners.forEach(o => {
-                        map[o.id] = `${o.first_name || ''}${o.last_name ? ` ${o.last_name.charAt(0)}.` : ''}`.trim();
+                        map[o.id] = `${o.first_name || ''}${o.last_initial ? ` ${o.last_initial}.` : ''}`.trim();
                     });
                     setDirectedOwners(map);
                 }

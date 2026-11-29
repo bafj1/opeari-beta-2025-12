@@ -223,7 +223,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         if (!data || data.length === 0) { setInterests([]); return; }
         const ids = data.map(i => i.caregiver_id);
         const [{ data: members }, { data: profiles }] = await Promise.all([
-            supabase.from('members').select('id, first_name, last_name, role, is_test').in('id', ids),
+            supabase.from('members_preview').select('id, first_name, last_initial, role, is_test').in('id', ids),
             supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
         ]);
         // Test accounts never surface to real members (build #22).
@@ -265,7 +265,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             if (otherIds.length === 0) { setPeople([]); return; }
 
             const [{ data: members }, { data: profiles }, { data: pastSits }, { data: sentNotifs }, { data: needSits }] = await Promise.all([
-                supabase.from('members').select('id, first_name, last_name, avatar_url, role, neighborhood, languages').in('id', otherIds),
+                supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role, neighborhood, languages').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate, languages').in('user_id', otherIds),
                 supabase.from('sits').select('caregiver_member_id').eq('family_member_id', myId).in('caregiver_member_id', otherIds),
                 supabase.from('notifications').select('user_id').eq('from_user_id', myId).eq('type', 'care_need').eq('care_need_id', careNeed.id),
@@ -321,7 +321,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             const ids = Array.from(new Set((data || []).map(n => n.user_id).filter(Boolean)));
             if (ids.length === 0) { setSentTo([]); return; }
             const [{ data: members }, { data: needSits }, { data: declined }] = await Promise.all([
-                supabase.from('members').select('id, first_name, last_name').in('id', ids),
+                supabase.from('members_preview').select('id, first_name, last_initial').in('id', ids),
                 supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
                 supabase.from('interest_requests').select('caregiver_id').eq('request_id', careNeed.id).eq('status', 'declined'),
             ]);

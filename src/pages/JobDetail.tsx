@@ -95,8 +95,8 @@ export default function JobDetail() {
         }
 
         const { data: fam } = await supabase
-            .from('members')
-            .select('id, first_name, last_name, neighborhood, privacy_show_location')
+            .from('members_preview')
+            .select('id, first_name, last_initial, neighborhood, privacy_show_location')
             .eq('id', needRow.member_id)
             .single();
         if (fam) setFamily(fam);
