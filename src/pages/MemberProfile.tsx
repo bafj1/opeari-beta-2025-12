@@ -146,6 +146,14 @@ export default function MemberProfile() {
   const [confirmNeedId, setConfirmNeedId] = useState<string | null>(null)
   const [sendingNeedId, setSendingNeedId] = useState<string | null>(null)
 
+  // Shared care history between the viewer and this member (build
+  // #22). These hooks MUST live up here with the others: build #23
+  // moved them from below the loading/not-found early returns, where
+  // they ran only on the post-loading render — React's hooks
+  // invariant ("rendered more hooks than during the previous
+  // render") then crashed every profile into the error boundary.
+  const [sharedCare, setSharedCare] = useState<{ count: number; latest: { id: string; sit_date: string | null; children_names: string | null } | null } | null>(null)
+
   function computeCompatibility() {
     if (!viewer?.member || !member || !isConnected) return null;
 
@@ -248,6 +256,30 @@ export default function MemberProfile() {
       setShowEndorseForm(true)
     }
   }, [searchParams, connectionStatus, hasEndorsed])
+
+  // Care History data (build #22, relocated in build #23): sits
+  // where the viewer and this member are on opposite sides (either
+  // direction, co-parent included). The block this feeds used to be
+  // a static placeholder that claimed nothing was saved even after
+  // completed bookings.
+  useEffect(() => {
+    const myId = viewer?.member?.id;
+    if (connectionStatus !== 'accepted' || !myId || !id || myId === id) { setSharedCare(null); return; }
+    let cancelled = false;
+    (async () => {
+      const pair = `and(family_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(family_member_id.eq.${id},caregiver_member_id.eq.${myId}),and(co_parent_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(co_parent_member_id.eq.${id},caregiver_member_id.eq.${myId})`;
+      const { data } = await supabase
+        .from('sits')
+        .select('id, sit_date, children_names, status')
+        .or(pair)
+        .in('status', ['confirmed', 'in_progress', 'completed'])
+        .order('sit_date', { ascending: false, nullsFirst: false });
+      if (cancelled) return;
+      const rows = data || [];
+      setSharedCare({ count: rows.length, latest: rows[0] ? { id: rows[0].id, sit_date: rows[0].sit_date, children_names: rows[0].children_names } : null });
+    })();
+    return () => { cancelled = true; };
+  }, [connectionStatus, viewer?.member?.id, id])
 
   async function handleSendCareRequest(need: any) {
     if (!user || !member || sendingNeedId) return
@@ -757,31 +789,6 @@ export default function MemberProfile() {
 
 
   const isConnected = connectionStatus === 'accepted';
-
-  // Shared care history between the viewer and this member (build
-  // #22) — the Care History block used to be a static placeholder that
-  // claimed nothing was saved even after completed bookings. Real
-  // data: sits where the two of them are on opposite sides (either
-  // direction, co-parent included).
-  const [sharedCare, setSharedCare] = useState<{ count: number; latest: { id: string; sit_date: string | null; children_names: string | null } | null } | null>(null);
-  useEffect(() => {
-    const myId = viewer?.member?.id;
-    if (!isConnected || !myId || !id || myId === id) { setSharedCare(null); return; }
-    let cancelled = false;
-    (async () => {
-      const pair = `and(family_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(family_member_id.eq.${id},caregiver_member_id.eq.${myId}),and(co_parent_member_id.eq.${myId},caregiver_member_id.eq.${id}),and(co_parent_member_id.eq.${id},caregiver_member_id.eq.${myId})`;
-      const { data } = await supabase
-        .from('sits')
-        .select('id, sit_date, children_names, status')
-        .or(pair)
-        .in('status', ['confirmed', 'in_progress', 'completed'])
-        .order('sit_date', { ascending: false, nullsFirst: false });
-      if (cancelled) return;
-      const rows = data || [];
-      setSharedCare({ count: rows.length, latest: rows[0] ? { id: rows[0].id, sit_date: rows[0].sit_date, children_names: rows[0].children_names } : null });
-    })();
-    return () => { cancelled = true; };
-  }, [isConnected, viewer?.member?.id, id]);
 
   // Role-aware colors
   const isCaregiver = member.role === 'caregiver';
