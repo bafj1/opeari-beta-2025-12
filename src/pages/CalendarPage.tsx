@@ -42,6 +42,11 @@ interface CalendarEvent {
      * need row — for a sitter (who doesn't own the need) the chip fell
      * through to "Looking" under a green "Covered" dot. */
     displayStatus: 'covered' | 'looking' | 'past';
+    /** Build #23: this event is a request a connection sent TO the
+     * viewer (she doesn't own the need) — the side panel offers the
+     * job page, and the panel names the sender. */
+    directed?: boolean;
+    fromName?: string;
 }
 
 // ============================================
@@ -103,6 +108,57 @@ export default function CalendarPage() {
         return () => { cancelled = true; };
     }, [viewer?.member?.id]);
 
+    // Requests directed AT the viewer (build #23). The calendar's
+    // need events used to come only from useCareNeeds — the viewer's
+    // OWN needs — so a caregiver's calendar showed none of the open
+    // requests her families had sent her: no dot, an empty day panel,
+    // and "No care needs yet" underneath. The directed record is the
+    // care_need notification (sendCareRequestForNeed is the single
+    // generator since build #22). RLS lets a member read a
+    // connection's needs ("Connected users can view care needs").
+    const [directedNeeds, setDirectedNeeds] = useState<any[]>([]);
+    const [directedOwners, setDirectedOwners] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        const myId = viewer?.member?.id;
+        if (!myId) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const { data: notifs } = await supabase
+                    .from('notifications')
+                    .select('care_need_id')
+                    .eq('user_id', myId)
+                    .eq('type', 'care_need')
+                    .not('care_need_id', 'is', null);
+                const ids = [...new Set((notifs || []).map(n => n.care_need_id).filter(Boolean))];
+                if (ids.length === 0) return;
+                const { data: needs } = await supabase
+                    .from('care_needs')
+                    .select('id, member_id, title, kind, care_type, days_needed, start_date, end_date, start_time, end_time, duration_type, status, is_active, children_display')
+                    .in('id', ids)
+                    .eq('status', 'open')
+                    .eq('is_active', true)
+                    .neq('member_id', myId);
+                if (cancelled || !needs || needs.length === 0) return;
+                setDirectedNeeds(needs);
+                const ownerIds = [...new Set(needs.map(n => n.member_id))];
+                const { data: owners } = await supabase
+                    .from('members')
+                    .select('id, first_name, last_name')
+                    .in('id', ownerIds);
+                if (!cancelled && owners) {
+                    const map: Record<string, string> = {};
+                    owners.forEach(o => {
+                        map[o.id] = `${o.first_name || ''}${o.last_name ? ` ${o.last_name.charAt(0)}.` : ''}`.trim();
+                    });
+                    setDirectedOwners(map);
+                }
+            } catch { /* the calendar still shows own needs + bookings */ }
+        })();
+        return () => { cancelled = true; };
+    }, [viewer?.member?.id]);
+
     // Filter State
     const [showActive, setShowActive] = useState(true);
     const [showUpcoming, setShowUpcoming] = useState(true);
@@ -135,7 +191,16 @@ export default function CalendarPage() {
         // cancelled) or its own status says so.
         const bookedNeedIds = new Set(sits.map(s => s.care_need_id).filter(Boolean));
 
-        careNeeds.forEach(need => {
+        // Own needs plus open requests directed at the viewer
+        // (build #23), deduped by id — directed events are flagged
+        // so the panel can name the sender and link the job page.
+        const ownIds = new Set(careNeeds.map(n => n.id));
+        const mergedNeeds: { need: any; directed: boolean }[] = [
+            ...careNeeds.map(need => ({ need: need as any, directed: false })),
+            ...directedNeeds.filter(n => !ownIds.has(n.id)).map(need => ({ need, directed: true })),
+        ];
+
+        mergedNeeds.forEach(({ need, directed }) => {
             const scheduleDays = need.days_needed || [];
             const startDate = need.start_date ? new Date(need.start_date) : today;
             const endDate = need.end_date ? new Date(need.end_date) : threeMonthsLater;
@@ -163,6 +228,8 @@ export default function CalendarPage() {
                     status: need.status,
                     careNeedId: need.id,
                     displayStatus: ds,
+                    directed,
+                    fromName: directed ? directedOwners[need.member_id] : undefined,
                 });
             };
 
@@ -184,7 +251,7 @@ export default function CalendarPage() {
 
                 // Check if we need care on this day
                 // Handle both full names ("monday") and short names ("mon")
-                const isScheduledDay = scheduleDays.some(d => {
+                const isScheduledDay = scheduleDays.some((d: string) => {
                     const normalized = d.toLowerCase();
                     return normalized === dayName ||
                         DAY_MAP[normalized] === dayOfWeek ||
@@ -201,11 +268,21 @@ export default function CalendarPage() {
         sits.forEach(sit => {
             if (!sit.sit_date) return;
             const dateKey = String(sit.sit_date).slice(0, 10);
-            const dup = calendarEvents.some(e => e.careNeedId === sit.care_need_id && e.date.toISOString().split('T')[0] === dateKey);
-            if (dup) return;
+            const dup = calendarEvents.find(e => e.careNeedId === sit.care_need_id && e.date.toISOString().split('T')[0] === dateKey);
+            if (dup) {
+                // The need event stands for this day, but the panel
+                // should still deep-link the booking itself.
+                if (!dup.sitId) dup.sitId = sit.id;
+                return;
+            }
             const d = new Date(`${dateKey}T12:00:00`);
             if (isNaN(d.getTime())) return;
-            const ds: CalendarEvent['displayStatus'] = (sit.status === 'completed' || d < today) ? 'past' : 'covered';
+            // 'past' is a DATE judgement — the same one the need path
+            // above makes (build #23). This line used to also call a
+            // sit 'past' whenever its status was 'completed', so a
+            // booking that completed TODAY fell behind the Past
+            // toggle (default off) and today showed no dot at all.
+            const ds: CalendarEvent['displayStatus'] = d < today ? 'past' : 'covered';
             calendarEvents.push({
                 id: `sit-${sit.id}`,
                 title: sit.children_names ? `Care for ${sit.children_names}` : 'Childcare',
@@ -231,7 +308,7 @@ export default function CalendarPage() {
         );
 
         setEvents(calendarEvents);
-    }, [careNeeds, sits, showActive, showUpcoming, showPast]);
+    }, [careNeeds, directedNeeds, directedOwners, sits, showActive, showUpcoming, showPast]);
 
     const handleSaveCareNeed = async (data: Partial<CareNeed>) => {
         try {
@@ -612,6 +689,9 @@ END:VCALENDAR`;
                                                                 event.displayStatus === 'past' ? 'Past' :
                                                                     'Looking'}
                                                         </div>
+                                                        {event.fromName && (
+                                                            <p className="mt-1.5 text-xs text-gray-500">Request from {event.fromName}</p>
+                                                        )}
                                                         {event.sitId && (
                                                             <div className="mt-2">
                                                                 <button
@@ -620,6 +700,17 @@ END:VCALENDAR`;
                                                                     className="text-xs font-bold text-[#1E6B4E] underline"
                                                                 >
                                                                     View care details
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                        {!event.sitId && event.directed && event.careNeedId && (
+                                                            <div className="mt-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => navigate(`/jobs/${event.careNeedId}`)}
+                                                                    className="text-xs font-bold text-[#1E6B4E] underline"
+                                                                >
+                                                                    View request
                                                                 </button>
                                                             </div>
                                                         )}
@@ -666,8 +757,8 @@ END:VCALENDAR`;
                 <div className="mt-8 bg-white rounded-2xl border border-gray-100 overflow-hidden">
                     <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                         <div>
-                            <h2 className="text-xl font-bold text-[#1E6B4E]">{careNeeds.length === 0 && sits.length > 0 ? 'Your Bookings' : 'Your Care Needs'}</h2>
-                            <p className="text-sm text-gray-500 mt-1">{careNeeds.length === 0 && sits.length > 0 ? 'The care you are booked for' : 'Manage your active and upcoming care requests'}</p>
+                            <h2 className="text-xl font-bold text-[#1E6B4E]">{careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? 'Your Bookings' : 'Your Care Needs'}</h2>
+                            <p className="text-sm text-gray-500 mt-1">{careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? 'The care you are booked for, and requests sent to you' : 'Manage your active and upcoming care requests'}</p>
                         </div>
                         <button
                             onClick={() => {
@@ -687,11 +778,14 @@ END:VCALENDAR`;
                                     <div key={i} className="animate-pulse bg-gray-100 rounded-xl h-24 w-full" />
                                 ))}
                             </div>
-                        ) : careNeeds.length === 0 && sits.length > 0 ? (
+                        ) : careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? (
                             // Build #22: a caregiver owns no care needs
                             // but HAS bookings — the section used to say
                             // "No care needs yet" while the panel above
                             // listed her bookings. Show the bookings.
+                            // Build #23: her directed requests belong
+                            // here too — they were invisible everywhere
+                            // on this page.
                             <div className="space-y-3">
                                 {sits.map(sit => (
                                     <button
@@ -709,10 +803,38 @@ END:VCALENDAR`;
                                             </span>
                                         </span>
                                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sit.status === 'completed' ? 'bg-gray-100 text-gray-500' : 'bg-[#d8f5e5] text-[#1E6B4E]'}`}>
-                                            {sit.status === 'completed' ? 'Past' : 'Covered'}
+                                            {sit.status === 'completed' ? 'Completed' : 'Covered'}
                                         </span>
                                     </button>
                                 ))}
+                                {directedNeeds.length > 0 && (
+                                    <>
+                                        <h3 className="text-sm font-bold text-[#1E6B4E] pt-3">Requests from your connections</h3>
+                                        {directedNeeds.map(need => {
+                                            const covered = sits.some(s => s.care_need_id === need.id);
+                                            return (
+                                                <button
+                                                    key={need.id}
+                                                    type="button"
+                                                    onClick={() => navigate(`/jobs/${need.id}`)}
+                                                    className="w-full text-left p-4 rounded-xl border border-gray-100 bg-white shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3"
+                                                >
+                                                    <span>
+                                                        <span className="block font-bold text-[#1e6b4e] text-sm">
+                                                            {need.title || kindLabel(need)}{directedOwners[need.member_id] ? ` · ${directedOwners[need.member_id]}` : ''}
+                                                        </span>
+                                                        <span className="block text-xs text-gray-500 mt-0.5">
+                                                            {need.start_date ? new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'Recurring'} · {formatTime(need.start_time || '09:00')} – {formatTime(need.end_time || '17:00')}
+                                                        </span>
+                                                    </span>
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${covered ? 'bg-[#d8f5e5] text-[#1E6B4E]' : 'bg-[#FDEEE6] text-[#9A4A2F]'}`}>
+                                                        {covered ? 'Covered' : 'Looking'}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </>
+                                )}
                             </div>
                         ) : careNeeds.length === 0 ? (
                             <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-200">
