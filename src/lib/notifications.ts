@@ -75,13 +75,13 @@ export async function createNotification(params: CreateNotificationParams) {
     }
 }
 
-// Care-event emails (accept + end-of-sit summary) ride the same Resend
+// Care-event emails (accept + care summary) ride the same Resend
 // function as connection/message alerts. These are the emails a parent
 // actually waits for, so they are not gated by the connection-alerts
-// preference. Fire-and-forget: email must never block the sit flow.
+// preference. Fire-and-forget: email must never block the care flow.
 export async function sendCareEventEmail(args: {
     recipientId: string;
-    kind: 'sit_confirmed' | 'sit_summary';
+    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request';
     senderName: string;
     detailText?: string;
     sitId?: string;

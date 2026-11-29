@@ -5,22 +5,29 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    formatDateLong, memberLabel, sitStatusLabel, describeSitWhen,
+    ageLabelFromKid, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
+    formatTime12, leavingHouseLabel, memberLabel, napLabel, sitStatusLabel, weightLabel,
 } from '../lib/sitHelpers';
 import { sendCareEventEmail } from '../lib/notifications';
 import InvitePrompt from '../components/common/InvitePrompt';
+import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 
-// ── The sit page ─────────────────────────────────────────────────────────
+// ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
-// header, packet, updates feed, summary — reads from the sits row and its
-// sit_updates, so the family and the sitter are always looking at the same
-// facts. What differs by role is only the actions: the sitter confirms
-// arrival, posts updates and writes the summary; the family reads.
+// header, updates feed, care details, summary — reads from the sits row
+// and its sit_updates, so the family and the sitter are always looking
+// at the same facts. What differs by role is only the actions: the
+// sitter confirms arrival, posts updates and writes the summary; the
+// family reads.
 //
-// The packet is staged by the sit itself: a sits row only exists after the
-// sitter accepted, so home details (address, emergency contact) appear here
-// and nowhere earlier. Kids rows are read through RLS — the family as the
-// owner, the sitter through the sit-scoped kids policy.
+// Care updates sit at the TOP (round 3): on the day, the feed is the
+// page — the details packet is reference and lives below it.
+//
+// The details are staged by the booking itself: a sits row only exists
+// after the sitter accepted, so home details (address, emergency
+// contact) appear here and nowhere earlier. Kids rows are read through
+// RLS — the family as the owner, the sitter through the sit-scoped
+// kids policy.
 
 const UPDATE_KINDS: { value: string; label: string }[] = [
     { value: 'meal', label: 'Meal' },
@@ -42,26 +49,49 @@ const KIND_LABELS: Record<string, string> = {
 
 const MOODS = ['Great', 'Good', 'Tired', 'A little tough'];
 
-function childAgeLabel(kid: any): string {
-    if (kid.birthday) {
-        const dob = new Date(`${kid.birthday}T12:00:00`);
-        const now = new Date();
-        let months = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
-        if (now.getDate() < dob.getDate()) months -= 1;
-        if (months < 0) return '';
-        if (months < 36) return `${months} months old`;
-        return `${Math.floor(months / 12)} years old`;
-    }
-    if (kid.birth_year) {
-        const years = new Date().getFullYear() - kid.birth_year;
-        if (years >= 0) return `${years} years old`;
-    }
-    return '';
-}
-
 function formatUpdateTime(iso: string): string {
     const dt = new Date(iso);
     return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+// Photo normalization (the round-3 upload fix): the sit-photos bucket
+// only accepts a fixed list of image types, and a raw phone photo can
+// arrive with a type outside that list (or none at all) — the upload
+// was rejected and the update posted without its photo. Re-encoding
+// through a canvas first guarantees a JPEG (always accepted), applies
+// the phone's orientation, and shrinks multi-megabyte originals. If
+// re-encoding fails for any reason, the original file goes up as-is.
+async function normalizePhoto(file: File): Promise<{ blob: Blob; name: string }> {
+    try {
+        let source: any = null;
+        try {
+            source = await (window as any).createImageBitmap(file, { imageOrientation: 'from-image' });
+        } catch { source = null; }
+        if (!source) {
+            source = await new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+                img.src = url;
+            });
+        }
+        const w = source.width;
+        const h = source.height;
+        if (!w || !h) throw new Error('no dimensions');
+        const scale = Math.min(1, 2048 / Math.max(w, h));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no canvas context');
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+        if (!blob) throw new Error('encode failed');
+        return { blob, name: 'photo.jpg' };
+    } catch {
+        return { blob: file, name: file.name || 'photo.jpg' };
+    }
 }
 
 const cardStyle: CSSProperties = {
@@ -76,6 +106,32 @@ const pillButton: CSSProperties = {
     boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
     fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer',
 };
+
+function StarInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+    return (
+        <div role="radiogroup" aria-label="How did it go, out of 5 stars" style={{ display: 'flex', gap: 6 }}>
+            {[1, 2, 3, 4, 5].map(n => (
+                <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === n}
+                    aria-label={`${n} star${n === 1 ? '' : 's'}`}
+                    onClick={() => onChange(n)}
+                    style={{
+                        width: 40, height: 40, borderRadius: '50%',
+                        border: value >= n ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
+                        background: value >= n ? '#F8C3B3' : '#fff',
+                        color: '#1E6B4E', fontSize: 17, fontWeight: 700,
+                        cursor: 'pointer', lineHeight: 1,
+                    }}
+                >
+                    ★
+                </button>
+            ))}
+        </div>
+    );
+}
 
 export default function SitPage() {
     const { id } = useParams<{ id: string }>();
@@ -106,6 +162,11 @@ export default function SitPage() {
     const [sumMood, setSumMood] = useState('');
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
+
+    // "How did it go" reflections (both sides, after care ends)
+    const [myStars, setMyStars] = useState(0);
+    const [myReflection, setMyReflection] = useState('');
+    const [savingReflection, setSavingReflection] = useState(false);
 
     // Photo updates: the chosen file, signed URLs for feed photos, and a
     // note shown under the composer when a photo could not be uploaded.
@@ -149,7 +210,7 @@ export default function SitPage() {
 
         const { data: memberRows } = await supabase
             .from('members')
-            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, has_pets, pet_types, pet_notes, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship')
+            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship')
             .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id]);
         if (memberRows) {
             setFamily(memberRows.find(m => m.id === sitRow.family_member_id) || null);
@@ -158,7 +219,7 @@ export default function SitPage() {
 
         const { data: kidRows } = await supabase
             .from('kids')
-            .select('id, first_name, name, birthday, birth_year, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, weight_range')
+            .select('id, first_name, name, birthday, birth_year, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, weight_range, leaving_house')
             .eq('user_id', sitRow.family_member_id)
             .order('created_at', { ascending: true });
         if (kidRows) setKids(kidRows);
@@ -171,8 +232,7 @@ export default function SitPage() {
         if (updateRows) {
             setUpdates(updateRows);
             // photo_url holds a storage path in the private sit-photos
-            // bucket — resolve short-lived signed URLs for display. Both
-            // participants can create them under the bucket's policies.
+            // bucket — resolve short-lived signed URLs for display.
             const paths = updateRows
                 .map(u => u.photo_url)
                 .filter((p): p is string => !!p && !p.startsWith('http'));
@@ -200,8 +260,6 @@ export default function SitPage() {
         const onFocus = () => loadAll();
         window.addEventListener('focus', onFocus);
 
-        // Live updates follow the pattern the dashboards already use
-        // (subscription + refetch on focus).
         const channel = supabase
             .channel(`sit_page_${id}`)
             .on('postgres_changes',
@@ -221,10 +279,11 @@ export default function SitPage() {
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
+    const isFamilySide = isFamily || isCoParent;
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? 'Family' : 'Sitter';
 
-    // Fan-out: sit events notify the other side — and when the sitter
+    // Fan-out: care events notify the other side — and when the sitter
     // acts, BOTH parents (creator + shared co-parent) hear about it.
     const notifyOtherSide = async (title: string, body: string) => {
         if (!sit || !myId) return;
@@ -246,7 +305,7 @@ export default function SitPage() {
         );
     };
     // If the other party has deleted their account, their member row is
-    // gone and the purge left a name snapshot on the sit ('Former member').
+    // gone and the purge left a name snapshot on the booking.
     const otherDisplayName = otherParty
         ? memberLabel(otherParty)
         : ((isCaregiver ? sit?.family_display_name : sit?.caregiver_display_name) || 'Former member');
@@ -274,7 +333,7 @@ export default function SitPage() {
         });
         await notifyOtherSide(
             'Your sitter has arrived',
-            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} arrived for ${sit.children_names || 'the sit'} — ${describeSitWhen(sit)}.`
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} arrived for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
         );
         setArriving(false);
         loadAll();
@@ -290,25 +349,28 @@ export default function SitPage() {
         setComposerNote(null);
 
         // A photo goes to the private sit-photos bucket first, under
-        // {sit_id}/{filename}; the update row then stores the path.
+        // {sit_id}/{filename}; the update row then stores the path. The
+        // photo is normalized to JPEG before upload (see normalizePhoto)
+        // — and if the upload still fails, its real error is surfaced
+        // instead of silently posting a photo-less update.
         let photoPath: string | null = null;
-        let uploadFailed = false;
+        let uploadErrorMessage: string | null = null;
         if (wantsPhoto && photoFile) {
-            const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-            const path = `${sit.id}/${Date.now()}-${safeName}`;
+            const prepared = await normalizePhoto(photoFile);
+            const path = `${sit.id}/${Date.now()}-${prepared.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
             const { error: uploadError } = await supabase.storage
                 .from('sit-photos')
-                .upload(path, photoFile, { contentType: photoFile.type || undefined, upsert: false });
+                .upload(path, prepared.blob, { contentType: 'image/jpeg', upsert: false });
             if (uploadError) {
-                console.error('Error uploading sit photo:', uploadError);
-                uploadFailed = true;
+                console.error('Error uploading photo:', uploadError);
+                uploadErrorMessage = uploadError.message || 'upload failed';
             } else {
                 photoPath = path;
             }
         }
 
-        if (uploadFailed && !text) {
-            setComposerNote('That photo could not be uploaded. Please check your connection and try again.');
+        if (uploadErrorMessage && !text) {
+            setComposerNote(`That photo could not be uploaded (${uploadErrorMessage}). Please check your connection and try again.`);
             setPosting(false);
             return;
         }
@@ -332,11 +394,11 @@ export default function SitPage() {
             setDraftKind('note');
             setPhotoFile(null);
             if (photoInputRef.current) photoInputRef.current.value = '';
-            if (uploadFailed) {
-                setComposerNote('Your note was posted, but the photo itself could not be uploaded. Please try the photo again.');
+            if (uploadErrorMessage) {
+                setComposerNote(`Your note was posted, but the photo itself could not be uploaded (${uploadErrorMessage}). Please try the photo again.`);
             }
             await notifyOtherSide(
-                'New update on your sit',
+                'New care update',
                 `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
             );
         }
@@ -357,6 +419,7 @@ export default function SitPage() {
                 nap_text: sumNap.trim() || null,
                 mood: sumMood || null,
                 status: 'completed',
+                ended_at: now,
                 updated_at: now,
             })
             .eq('id', sit.id);
@@ -370,11 +433,11 @@ export default function SitPage() {
             sit_id: sit.id,
             author_member_id: myId,
             kind: 'summary',
-            body: sumDid.trim() || 'End-of-sit summary shared.',
+            body: sumDid.trim() || 'Care summary shared.',
         });
         await notifyOtherSide(
-            'The end-of-sit summary is ready',
-            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'the sit'} — ${describeSitWhen(sit)}.`
+            'Your care summary is ready',
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
         );
         // Email both parents too (care-event mail via Resend).
         const sitterName = caregiver ? memberLabel(caregiver) : 'Your sitter';
@@ -393,10 +456,26 @@ export default function SitPage() {
         loadAll();
     };
 
+    const saveReflection = async () => {
+        if (!sit || savingReflection || myStars === 0) return;
+        setSavingReflection(true);
+        const { error } = await supabase.rpc('save_care_reflection', {
+            p_sit_id: sit.id,
+            p_stars: myStars,
+            p_text: myReflection.trim() || null,
+        });
+        if (error) {
+            console.error('Error saving reflection:', error);
+            setActionError('Your reflection could not be saved. Please try again.');
+        }
+        setSavingReflection(false);
+        if (!error) loadAll();
+    };
+
     if (loading) {
         return (
             <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading the sit…</p>
+                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading…</p>
             </div>
         );
     }
@@ -408,7 +487,7 @@ export default function SitPage() {
                     <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
                     <section style={{ ...cardStyle, marginTop: 16 }}>
                         <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            This sit could not be found.
+                            This care session could not be found.
                         </p>
                     </section>
                 </div>
@@ -423,7 +502,7 @@ export default function SitPage() {
                     <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
                     <section style={{ ...cardStyle, marginTop: 16 }}>
                         <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            This sit belongs to its family and sitter.
+                            This page belongs to its family and sitter.
                         </p>
                     </section>
                 </div>
@@ -434,6 +513,22 @@ export default function SitPage() {
     const hasSummary = sit.status === 'completed' || sit.summary_text || sit.meals_text || sit.nap_text || sit.mood;
     const canRunSit = isCaregiver && (sit.status === 'confirmed' || sit.status === 'in_progress');
 
+    // Arrival opens 10 minutes before the start (round 3).
+    const startAt = careStartDate(sit);
+    const arrivalOpensAt = startAt ? new Date(startAt.getTime() - 10 * 60 * 1000) : null;
+    const arrivalOpen = !arrivalOpensAt || Date.now() >= arrivalOpensAt.getTime();
+
+    // Reflections: mine is on the booking; the other side's shows once
+    // both are in, or 24 hours after care ended.
+    const myReflectionRow = isFamilySide
+        ? { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at }
+        : { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at };
+    const otherReflectionRow = isFamilySide
+        ? { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at }
+        : { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at };
+    const endedAtMs = sit.ended_at ? new Date(sit.ended_at).getTime() : (sit.updated_at ? new Date(sit.updated_at).getTime() : 0);
+    const otherReflectionVisible = !!otherReflectionRow.at && (!!myReflectionRow.at || Date.now() > endedAtMs + 24 * 60 * 60 * 1000);
+
     const packetRows: { label: string; value: string }[] = [];
     if (family?.address) {
         packetRows.push({
@@ -441,6 +536,7 @@ export default function SitPage() {
             value: [family.address, family.neighborhood, family.zip_code].filter(Boolean).join(' · '),
         });
     }
+    if (family?.home_terrain) packetRows.push({ label: 'Hills and terrain', value: family.home_terrain });
     if (family?.home_notes) packetRows.push({ label: 'Home notes', value: family.home_notes });
     if (family?.has_pets) {
         packetRows.push({
@@ -455,10 +551,23 @@ export default function SitPage() {
         });
     }
 
+    const handleAddToCalendar = () => {
+        const firstChild = (sit.children_names || '').split(',')[0].trim();
+        downloadIcs(`opeari-care-${sit.id}.ics`, buildIcs({
+            uid: sit.id,
+            title: needTitleText || (firstChild ? `Childcare — ${firstChild}` : 'Childcare'),
+            date: sit.sit_date,
+            startTime: sit.start_time,
+            endTime: sit.end_time,
+            location: family?.neighborhood || null,
+            description: describeSitWhen(sit),
+        }));
+    };
+
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
-                <title>Sit Details | Opeari</title>
+                <title>Care Details | Opeari</title>
             </Helmet>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24, boxSizing: 'border-box' }}>
                 <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
@@ -499,78 +608,62 @@ export default function SitPage() {
                             </p>
                         )}
                     </div>
-                    {isCaregiver && sit.status === 'confirmed' && !sit.arrived_at && (
-                        <button type="button" onClick={confirmArrival} disabled={arriving} style={{ ...pillButton, marginTop: 16, cursor: arriving ? 'wait' : 'pointer' }}>
-                            Confirm arrival
-                        </button>
+
+                    {(sit.status === 'confirmed' || sit.status === 'in_progress') && myId && (
+                        <div style={{ marginTop: 16 }}>
+                            <SitConfirmBar
+                                sit={sit}
+                                myId={myId}
+                                otherFirstName={(otherParty?.first_name || '').trim() || undefined}
+                                onChanged={loadAll}
+                            />
+                        </div>
                     )}
+
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16, alignItems: 'center' }}>
+                        {isCaregiver && sit.status === 'confirmed' && !sit.arrived_at && (
+                            arrivalOpen ? (
+                                <button type="button" onClick={confirmArrival} disabled={arriving} style={{ ...pillButton, cursor: arriving ? 'wait' : 'pointer' }}>
+                                    Confirm arrival
+                                </button>
+                            ) : (
+                                <span style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
+                                    Arrival opens at {arrivalOpensAt ? formatTime12(arrivalOpensAt.toTimeString().slice(0, 5)) : ''} — 10 minutes before the start.
+                                </span>
+                            )
+                        )}
+                        {isCaregiver && sit.status === 'in_progress' && (
+                            <a href="#end-care" style={{ ...pillButton, textDecoration: 'none', display: 'inline-block' }}>
+                                End care
+                            </a>
+                        )}
+                        {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                            <button
+                                type="button"
+                                onClick={handleAddToCalendar}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                    fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Add to calendar
+                            </button>
+                        )}
+                    </div>
                     {actionError && (
                         <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
                     )}
                 </section>
 
-                {/* ── PACKET ─────────────────────────────────────────── */}
+                {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
                 <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
-
-                    {kids.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                            {kids.map(kid => {
-                                const name = (kid.first_name || kid.name || '').trim() || 'Child';
-                                const age = childAgeLabel(kid);
-                                const allergies = (kid.allergies || []).filter(Boolean);
-                                const rows: { label: string; value: string }[] = [];
-                                if (allergies.length > 0 || kid.allergy_notes) {
-                                    rows.push({ label: 'Allergies', value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
-                                } else {
-                                    rows.push({ label: 'Allergies', value: 'No known allergies' });
-                                }
-                                if (kid.nap_schedule) rows.push({ label: 'Nap', value: kid.nap_schedule });
-                                if (kid.favorite_foods) rows.push({ label: 'Favorite foods', value: kid.favorite_foods });
-                                if (kid.daily_routines) rows.push({ label: 'Routines', value: kid.daily_routines });
-                                if (kid.bedtime) rows.push({ label: 'Bedtime', value: kid.bedtime });
-                                if (kid.weight_range) rows.push({ label: 'Weight', value: kid.weight_range });
-                                if (kid.special_needs) rows.push({ label: 'Good to know', value: kid.special_needs });
-                                if (kid.personality_notes) rows.push({ label: 'About', value: kid.personality_notes });
-                                return (
-                                    <div key={kid.id} style={{ fontFamily: 'Inter, sans-serif' }}>
-                                        <p style={{ fontSize: 15, fontWeight: 700, color: '#2F3E34', margin: '0 0 6px' }}>
-                                            {name}{age ? <span style={{ fontWeight: 400, color: '#546E5C' }}> · {age}</span> : null}
-                                        </p>
-                                        {rows.map(r => (
-                                            <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
-                                                <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
-                                            </p>
-                                        ))}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    ) : (
-                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            {sit.children_names ? `Children: ${sit.children_names}` : 'Child details are in the family profile.'}
-                        </p>
-                    )}
-
-                    {packetRows.length > 0 && (
-                        <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                            {packetRows.map(r => (
-                                <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
-                                </p>
-                            ))}
-                        </div>
-                    )}
-                </section>
-
-                {/* ── UPDATES FEED ───────────────────────────────────── */}
-                <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Sit day updates</h2>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care updates</h2>
                     {updates.length === 0 ? (
                         <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
                             {isCaregiver
                                 ? 'No updates yet. Post the first one below.'
-                                : `No updates yet — ${caregiver?.first_name || 'your sitter'} will post here during the sit.`}
+                                : `No updates yet — ${caregiver?.first_name || 'your sitter'} will post here during the day.`}
                         </p>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -589,7 +682,7 @@ export default function SitPage() {
                                     {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
                                         <img
                                             src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
-                                            alt="Photo shared by the sitter during the sit"
+                                            alt="Photo shared by the sitter during the day"
                                             style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }}
                                         />
                                     )}
@@ -642,7 +735,7 @@ export default function SitPage() {
                             {draftKind === 'photo' && (
                                 <div style={{ marginTop: 10 }}>
                                     <label
-                                        htmlFor="sit-photo-file"
+                                        htmlFor="care-photo-file"
                                         style={{
                                             display: 'inline-block',
                                             background: '#fff', color: '#1E6B4E',
@@ -654,7 +747,7 @@ export default function SitPage() {
                                         {photoFile ? 'Choose a different photo' : 'Choose a photo'}
                                     </label>
                                     <input
-                                        id="sit-photo-file"
+                                        id="care-photo-file"
                                         ref={photoInputRef}
                                         type="file"
                                         accept="image/*"
@@ -670,7 +763,7 @@ export default function SitPage() {
                                         </p>
                                     )}
                                     <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '6px 0 0' }}>
-                                        Photos are private to this sit — only you and the family can see them.
+                                        Photos are private to this care session — only you and the family can see them.
                                     </p>
                                 </div>
                             )}
@@ -695,10 +788,65 @@ export default function SitPage() {
                     )}
                 </section>
 
-                {/* ── SUMMARY ────────────────────────────────────────── */}
+                {/* ── CARE DETAILS ───────────────────────────────────── */}
+                <section style={cardStyle}>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
+
+                    {kids.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                            {kids.map(kid => {
+                                const name = (kid.first_name || kid.name || '').trim() || 'Child';
+                                const age = ageLabelFromKid(kid);
+                                const allergies = (kid.allergies || []).filter(Boolean);
+                                const rows: { label: string; value: string }[] = [];
+                                if (allergies.length > 0 || kid.allergy_notes) {
+                                    rows.push({ label: 'Allergies', value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
+                                } else {
+                                    rows.push({ label: 'Allergies', value: 'No known allergies' });
+                                }
+                                if (kid.nap_schedule) rows.push({ label: 'Nap', value: napLabel(kid.nap_schedule) });
+                                if (kid.leaving_house) rows.push({ label: 'Leaving the house', value: leavingHouseLabel(kid.leaving_house) });
+                                if (kid.favorite_foods) rows.push({ label: 'Favorite foods', value: kid.favorite_foods });
+                                if (kid.daily_routines) rows.push({ label: 'Routines', value: kid.daily_routines });
+                                if (kid.bedtime) rows.push({ label: 'Bedtime', value: kid.bedtime });
+                                if (kid.weight_range) rows.push({ label: 'Weight', value: weightLabel(kid.weight_range) });
+                                if (kid.special_needs) rows.push({ label: 'Good to know', value: kid.special_needs });
+                                if (kid.personality_notes) rows.push({ label: 'About', value: kid.personality_notes });
+                                return (
+                                    <div key={kid.id} style={{ fontFamily: 'Inter, sans-serif' }}>
+                                        <p style={{ fontSize: 15, fontWeight: 700, color: '#2F3E34', margin: '0 0 6px' }}>
+                                            {name}{age ? <span style={{ fontWeight: 400, color: '#546E5C' }}> · {age}</span> : null}
+                                        </p>
+                                        {rows.map(r => (
+                                            <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
+                                                <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
+                                            </p>
+                                        ))}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            {sit.children_names ? `Children: ${sit.children_names}` : 'Child details are in the family profile.'}
+                        </p>
+                    )}
+
+                    {packetRows.length > 0 && (
+                        <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                            {packetRows.map(r => (
+                                <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
+                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
+                                </p>
+                            ))}
+                        </div>
+                    )}
+                </section>
+
+                {/* ── SUMMARY / END CARE ─────────────────────────────── */}
                 {hasSummary ? (
                     <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End-of-sit summary</h2>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>Care summary</h2>
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             {sit.mood && (
                                 <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
@@ -728,8 +876,8 @@ export default function SitPage() {
                         </div>
                     </section>
                 ) : canRunSit ? (
-                    <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End the sit</h2>
+                    <section style={cardStyle} id="end-care">
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End care</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
                             <div>
                                 <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>How did it go?</p>
@@ -782,11 +930,79 @@ export default function SitPage() {
                                 disabled={savingSummary}
                                 style={{ ...pillButton, alignSelf: 'flex-start', cursor: savingSummary ? 'wait' : 'pointer' }}
                             >
-                                Share summary & end sit
+                                Share summary & end care
                             </button>
                         </div>
                     </section>
                 ) : null}
+
+                {/* ── HOW DID IT GO (reflections, after care ends) ───── */}
+                {sit.status === 'completed' && (isFamilySide || isCaregiver) && (
+                    <section style={cardStyle}>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>How did it go?</h2>
+                        <div style={{ fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {myReflectionRow.at ? (
+                                <div>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>Your reflection</p>
+                                    <p style={{ fontSize: 15, color: '#E07A5F', margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${myReflectionRow.stars} out of 5 stars`}>
+                                        {'★'.repeat(myReflectionRow.stars || 0)}{'☆'.repeat(5 - (myReflectionRow.stars || 0))}
+                                    </p>
+                                    {myReflectionRow.text && (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
+                                    )}
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <StarInput value={myStars} onChange={setMyStars} />
+                                    <textarea
+                                        value={myReflection}
+                                        onChange={e => setMyReflection(e.target.value)}
+                                        rows={3}
+                                        aria-label="How did it go?"
+                                        placeholder={isFamilySide ? 'Anything to note for next time — what worked, what to know…' : 'Anything to note for next time — what worked, what to know…'}
+                                        style={{
+                                            width: '100%', boxSizing: 'border-box',
+                                            border: '2px solid #8BD7C7', borderRadius: 12,
+                                            padding: '12px 14px', fontSize: 14, color: '#2F3E34',
+                                            fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                            outlineColor: '#1E6B4E', background: '#fff',
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={saveReflection}
+                                        disabled={savingReflection || myStars === 0}
+                                        style={{
+                                            ...pillButton, alignSelf: 'flex-start',
+                                            opacity: savingReflection || myStars === 0 ? 0.55 : 1,
+                                            cursor: savingReflection ? 'wait' : 'pointer',
+                                        }}
+                                    >
+                                        Save reflection
+                                    </button>
+                                    <p style={{ fontSize: 12, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                                        Private between you and {otherDisplayName} — it appears in your History. You'll see theirs once you've both shared, or after 24 hours.
+                                    </p>
+                                </div>
+                            )}
+                            {otherReflectionVisible ? (
+                                <div style={{ borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{otherDisplayName}'s reflection</p>
+                                    <p style={{ fontSize: 15, color: '#E07A5F', margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${otherReflectionRow.stars} out of 5 stars`}>
+                                        {'★'.repeat(otherReflectionRow.stars || 0)}{'☆'.repeat(5 - (otherReflectionRow.stars || 0))}
+                                    </p>
+                                    {otherReflectionRow.text && (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
+                                    )}
+                                </div>
+                            ) : otherReflectionRow.at ? (
+                                <p style={{ fontSize: 12.5, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                                    {otherDisplayName} has shared their reflection — it appears here once you've shared yours, or after 24 hours.
+                                </p>
+                            ) : null}
+                        </div>
+                    </section>
+                )}
             </div>
         </div>
     );

@@ -3,6 +3,7 @@ import { Star, Users, Award, Send } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { memberLabel } from '../../lib/sitHelpers';
+import { sendCareEventEmail } from '../../lib/notifications';
 
 export default function ReviewsPanel() {
     const { viewer } = useViewer();
@@ -64,6 +65,16 @@ export default function ReviewsPanel() {
             });
             if (!error) {
                 setRequestedIds(prev => new Set(prev).add(person.id));
+                // Round 3: the request also goes out by email (Resend),
+                // not just the in-app note. Fire-and-forget — the
+                // requester's member id rides in the sitId param so the
+                // email CTA can deep-link to their profile's form.
+                void sendCareEventEmail({
+                    recipientId: person.id,
+                    kind: 'endorsement_request',
+                    senderName: myName,
+                    sitId: myId,
+                });
             }
         } finally {
             setRequestingId(null);
@@ -139,7 +150,7 @@ export default function ReviewsPanel() {
             <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
                 <h3 className="text-base font-bold text-[#1e6b4e] mb-1">Ask for an endorsement</h3>
                 <p className="text-sm text-[#546E5C] mb-4">
-                    Endorsements come from people who know you. Pick a connection and they will get a note with a link to write yours.
+                    Ask someone who has seen you care for children, or whose children you've cared for. Pick a connection and they will get a note — and an email — with a link to write yours.
                 </p>
                 {connections.length === 0 ? (
                     <p className="text-sm text-[#546E5C]">You need a connection first — endorsements come from your village.</p>

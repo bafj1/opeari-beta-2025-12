@@ -6,6 +6,7 @@ import { useViewer } from '../../hooks/useViewer';
 import {
     describeNeedSchedule,
     durationBadgeLabel,
+    kindChipStyle,
     kindLabel,
     languagesText,
     memberLabel,
@@ -43,15 +44,26 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
     const [deleteError, setDeleteError] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    // Interest from sitters (their names show on the family's own need)
-    const [interestedNames, setInterestedNames] = useState<string[]>([]);
+    // Interest rows on this need (round 3 breakout): every status is
+    // kept so the parent can act on pending hands, and dismissed ones
+    // stay restorable — dismiss is a soft state, never a hard delete.
+    interface InterestRow {
+        caregiverId: string;
+        status: string;
+        name: string;
+        firstName: string;
+        role: string;
+        hourlyRate: string | null;
+    }
+    const [interests, setInterests] = useState<InterestRow[]>([]);
+    // "Sent to" — direct recipients with their live status.
+    const [sentTo, setSentTo] = useState<{ id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]>([]);
 
     // Event-first send flow ("Your people for this event")
     const [showPeople, setShowPeople] = useState(false);
     const [people, setPeople] = useState<Person[] | null>(null);
     const [peopleLoading, setPeopleLoading] = useState(false);
     const [sendingId, setSendingId] = useState<string | null>(null);
-    const [sentNames, setSentNames] = useState<string[]>([]);
 
     const handleDelete = async () => {
         if (!onDelete) return;
@@ -83,17 +95,30 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
         const { data } = await supabase
             .from('interest_requests')
             .select('caregiver_id, status')
-            .eq('request_id', careNeed.id)
-            .in('status', ['pending', 'accepted']);
-        if (!data || data.length === 0) { setInterestedNames([]); return; }
+            .eq('request_id', careNeed.id);
+        if (!data || data.length === 0) { setInterests([]); return; }
         const ids = data.map(i => i.caregiver_id);
-        const { data: members } = await supabase
-            .from('members')
-            .select('id, first_name, last_name')
-            .in('id', ids);
+        const [{ data: members }, { data: profiles }] = await Promise.all([
+            supabase.from('members').select('id, first_name, last_name, role').in('id', ids),
+            supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
+        ]);
         const byId = new Map((members || []).map(m => [m.id, m]));
-        setInterestedNames(
-            data.map(i => byId.get(i.caregiver_id)).filter(Boolean).map(m => memberLabel(m as any))
+        const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
+        setInterests(
+            data
+                .map(i => {
+                    const m = byId.get(i.caregiver_id) as any;
+                    if (!m) return null;
+                    return {
+                        caregiverId: i.caregiver_id,
+                        status: i.status,
+                        name: memberLabel(m),
+                        firstName: (m.first_name || '').trim(),
+                        role: m.role || 'caregiver',
+                        hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
+                    } as InterestRow;
+                })
+                .filter(Boolean) as InterestRow[]
         );
     }, [careNeed.id]);
 
@@ -150,14 +175,15 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                 return a.firstName.localeCompare(b.firstName);
             });
             setPeople(list);
-            setSentNames(list.filter(p => p.sent).map(p => p.name));
         } finally {
             setPeopleLoading(false);
         }
     }, [myId, careNeed.id]);
 
     useEffect(() => {
-        // Keep the "Request sent to …" line current even before the panel opens.
+        // Keep the "Sent to" breakout current even before the panel
+        // opens: recipients from the care_need notifications, status
+        // from the need's sits (confirmed) and declined interest rows.
         if (!myId) return;
         (async () => {
             const { data } = await supabase
@@ -166,13 +192,29 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                 .eq('from_user_id', myId)
                 .eq('type', 'care_need')
                 .eq('care_need_id', careNeed.id);
-            const ids = (data || []).map(n => n.user_id).filter(Boolean);
-            if (ids.length === 0) return;
-            const { data: members } = await supabase
-                .from('members')
-                .select('id, first_name, last_name')
-                .in('id', ids);
-            setSentNames((members || []).map(m => memberLabel(m)));
+            const ids = Array.from(new Set((data || []).map(n => n.user_id).filter(Boolean)));
+            if (ids.length === 0) { setSentTo([]); return; }
+            const [{ data: members }, { data: needSits }, { data: declined }] = await Promise.all([
+                supabase.from('members').select('id, first_name, last_name').in('id', ids),
+                supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
+                supabase.from('interest_requests').select('caregiver_id').eq('request_id', careNeed.id).eq('status', 'declined'),
+            ]);
+            const byId = new Map((members || []).map(m => [m.id, m]));
+            const confirmedIds = new Set((needSits || []).map(s => s.caregiver_member_id));
+            const declinedIds = new Set((declined || []).map(d => d.caregiver_id));
+            setSentTo(
+                ids
+                    .map(id => {
+                        const m = byId.get(id) as any;
+                        if (!m) return null;
+                        return {
+                            id,
+                            name: memberLabel(m),
+                            status: confirmedIds.has(id) ? 'confirmed' as const : declinedIds.has(id) ? 'declined' as const : 'waiting' as const,
+                        };
+                    })
+                    .filter(Boolean) as { id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]
+            );
         })();
     }, [myId, careNeed.id]);
 
@@ -204,11 +246,39 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
             });
             if (!error) {
                 setPeople(prev => (prev || []).map(p => (p.id === person.id ? { ...p, sent: true } : p)));
-                setSentNames(prev => (prev.includes(person.name) ? prev : [...prev, person.name]));
+                setSentTo(prev => (prev.some(p => p.id === person.id) ? prev : [...prev, { id: person.id, name: person.name, status: 'waiting' as const }]));
             }
         } finally {
             setSendingId(null);
         }
+    };
+
+    // Dismiss / restore an expressed interest (soft state only).
+    const setInterestStatus = async (caregiverId: string, status: 'dismissed' | 'pending') => {
+        await supabase
+            .from('interest_requests')
+            .update({ status })
+            .eq('request_id', careNeed.id)
+            .eq('caregiver_id', caregiverId);
+        await fetchInterested();
+    };
+
+    // Send a direct request to someone who raised their hand.
+    const sendToInterested = (row: InterestRow) => {
+        handleSend({
+            id: row.caregiverId,
+            name: row.name,
+            firstName: row.firstName,
+            avatarUrl: null,
+            role: row.role,
+            isSitter: row.role === 'caregiver' || row.role === 'both',
+            hourlyRate: row.hourlyRate,
+            languages: [],
+            neighborhood: null,
+            hadSit: false,
+            sent: false,
+            confirmed: false,
+        });
     };
 
     const getStatusColor = (status: string) => {
@@ -250,12 +320,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                 {needTitle(careNeed) || kindLabel(careNeed)}
                             </h2>
                             {needTitle(careNeed) && (
-                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#d8f5e5] text-[#1e6b4e]">
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={kindChipStyle(careNeed.kind || careNeed.care_type)}>
                                     {kindLabel(careNeed)}
                                 </span>
                             )}
                             {careNeed.mothers_helper && (
-                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F8C3B3]/60 text-[#1e6b4e]">
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={kindChipStyle('mothers_helper')}>
                                     Mother's helper
                                 </span>
                             )}
@@ -277,15 +347,67 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                             )}
                         </p>
 
-                        {interestedNames.length > 0 && (
-                            <p className="text-sm text-[#546E5C] mt-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
-                                Interested: <span className="font-semibold text-[#2F3E34]">{interestedNames.join(', ')}</span>
-                            </p>
+                        {/* Sent to / Interested breakout (round 3):
+                            who has it, what state it's in, and the
+                            hands raised on a posted need — actionable
+                            right here. */}
+                        {sentTo.length > 0 && (
+                            <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1">Sent to</p>
+                                {sentTo.map(p => (
+                                    <p key={p.id} className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                                        {p.name}{' '}
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#d8f5e5] text-[#1E6B4E]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
+                                            {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
+                                        </span>
+                                    </p>
+                                ))}
+                            </div>
                         )}
-                        {sentNames.length > 0 && (
-                            <p className="text-sm text-[#546E5C] mt-1" style={{ fontFamily: 'Inter, sans-serif' }}>
-                                Request sent to <span className="font-semibold text-[#2F3E34]">{sentNames.join(', ')}</span>
-                            </p>
+                        {interests.filter(r => r.status === 'pending').length > 0 && (
+                            <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1">Interested</p>
+                                {interests.filter(r => r.status === 'pending').map(row => (
+                                    <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-1">
+                                        <span className="text-sm font-semibold text-[#2F3E34]">{row.name}</span>
+                                        <button
+                                            type="button"
+                                            disabled={sendingId === row.caregiverId}
+                                            onClick={() => sendToInterested(row)}
+                                            className="px-3 py-1.5 rounded-full bg-[#1E6B4E] text-white text-[11px] font-bold hover:bg-[#155a3e] transition-colors disabled:opacity-50"
+                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                        >
+                                            {sendingId === row.caregiverId ? 'Sending…' : 'Send request'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setInterestStatus(row.caregiverId, 'dismissed')}
+                                            className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors"
+                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                        >
+                                            Dismiss
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {interests.filter(r => r.status === 'dismissed').length > 0 && (
+                            <div className="mt-2" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C]/70 m-0 mb-1">Dismissed</p>
+                                {interests.filter(r => r.status === 'dismissed').map(row => (
+                                    <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-0.5">
+                                        <span className="text-sm text-[#546E5C]">{row.name}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setInterestStatus(row.caregiverId, 'pending')}
+                                            className="text-[12px] font-bold text-[#1E6B4E] underline"
+                                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                        >
+                                            Restore
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
                         )}
                     </div>
                 </div>
@@ -434,7 +556,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete }: CareNeedCardProps) 
                                                 </div>
                                                 {person.confirmed ? (
                                                     <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#d8f5e5] text-[#1E6B4E] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
-                                                        Sit confirmed
+                                                        Care confirmed
                                                     </span>
                                                 ) : person.sent ? (
                                                     <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#F9E3D2] text-[#17573F] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>

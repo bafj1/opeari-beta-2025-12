@@ -6,9 +6,12 @@ import { useViewer } from '../hooks/useViewer';
 import {
     childrenDisplay,
     describeNeedSchedule,
+    formatDateLong,
+    formatTime12,
+    jobHeading,
+    kindChipStyle,
     kindLabel,
     memberLabel,
-    needTitle,
     rateText,
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
@@ -180,7 +183,9 @@ export default function JobDetail() {
     }
 
     const isOwner = need.member_id === myId;
-    const title = needTitle(need);
+    // Heading: the family's title, or "Babysitter for Kit" — never the
+    // bare schedule (Date and Time are their own rows below).
+    const heading = jobHeading(need);
     // Post-accept, kidLine comes from the family's kids rows; before
     // that, the need's own captured display line (names + ages).
     const children = kidLine || childrenDisplay(need);
@@ -193,13 +198,23 @@ export default function JobDetail() {
         .trim();
     const neighborhood = family?.privacy_show_location ? family?.neighborhood : null;
 
-    // No "When" row: the schedule already leads the card (as the
-    // heading, or directly under the title) — repeating it verbatim
-    // in the rows was a duplication the review caught.
+    // Titled sections (round 3): Date and Time are separate rows. The
+    // date part is the schedule with the times stripped; for a one-time
+    // need the full long date reads better.
+    const datePart = (need.duration_type || 'one-time').toLowerCase() === 'one-time' && need.start_date
+        ? formatDateLong(need.start_date)
+        : describeNeedSchedule({ ...need, start_time: null, end_time: null });
+    const timePart = need.start_time && need.end_time
+        ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
+        : need.start_time
+            ? formatTime12(need.start_time)
+            : null;
     const rows: { label: string; value: string }[] = [
         { label: 'Family', value: family ? memberLabel(family) : 'A family' },
     ];
     if (children) rows.push({ label: 'Children', value: children });
+    if (datePart) rows.push({ label: 'Date', value: datePart });
+    if (timePart) rows.push({ label: 'Time', value: timePart });
     if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
     if (rate) rows.push({ label: 'Rate', value: rate });
 
@@ -213,11 +228,11 @@ export default function JobDetail() {
 
                 <section style={{ ...cardStyle, marginTop: 16 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                        <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                        <span style={{ ...kindChipStyle(need.kind || need.care_type), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                             {kindLabel(need)}
                         </span>
                         {need.mothers_helper && (
-                            <span style={{ background: '#F8C3B3', color: '#17573F', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                            <span style={{ ...kindChipStyle('mothers_helper'), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                 Mother's helper
                             </span>
                         )}
@@ -229,13 +244,11 @@ export default function JobDetail() {
                     </div>
 
                     <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1E6B4E', margin: '0 0 6px', lineHeight: 1.3 }}>
-                        {title || schedule}
+                        {heading}
                     </h1>
-                    {title && (
-                        <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
-                            {schedule}
-                        </p>
-                    )}
+                    <p style={{ fontSize: 14.5, fontWeight: 600, color: '#546E5C', margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
+                        {schedule}
+                    </p>
 
                     <div style={{ fontFamily: 'Inter, sans-serif' }}>
                         {rows.map(r => (
@@ -250,9 +263,25 @@ export default function JobDetail() {
                             </div>
                         )}
                         <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
-                            The address and home details are shared on the sit page once you accept.
+                            The address and home details are shared on the care page once you accept.
                         </p>
                     </div>
+
+                    {!isOwner && family && (
+                        <div style={{ marginTop: 18 }}>
+                            <Link
+                                to={`/messages?to=${family.id}`}
+                                style={{
+                                    display: 'inline-block', background: '#fff', color: '#1E6B4E',
+                                    border: '2px solid #8BD7C7', fontSize: 13, fontWeight: 700,
+                                    padding: '10px 20px', borderRadius: 50, textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Message {family.first_name || 'the family'}
+                            </Link>
+                        </div>
+                    )}
 
                     <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
                         {isOwner ? (
@@ -271,7 +300,7 @@ export default function JobDetail() {
                                 </span>
                                 {sitId && (
                                     <Link to={`/sits/${sitId}`} style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
-                                        Open sit
+                                        View care details
                                     </Link>
                                 )}
                             </div>

@@ -171,7 +171,7 @@ export function durationBadgeLabel(durationType: string | null | undefined): str
         case 'temporary':
         case 'short-term': return 'Short-term';
         case 'regular':
-        case 'ongoing': return 'Weekly';
+        case 'ongoing': return 'Recurring';
         case 'backup': return 'Backup care';
         default: return 'One-time';
     }
@@ -203,6 +203,8 @@ export function describeNeedSchedule(need: {
     days_needed?: string[] | null;
     start_time?: string | null;
     end_time?: string | null;
+    cadence?: string | null;
+    recur_count?: number | null;
 }): string {
     const times = need.start_time && need.end_time
         ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
@@ -218,8 +220,25 @@ export function describeNeedSchedule(need: {
                 return idx >= 0 ? `${DAY_NAMES[idx]}s` : null;
             })
             .filter(Boolean) as string[];
-        const dayPart = days.length > 0 ? `Weekly · ${days.join(', ')}` : 'Weekly';
-        return [dayPart, times].filter(Boolean).join(' • ');
+        // The stored cadence (round 3) is honored: monthly reads as
+        // "Monthly · on the 29th", every-2-weeks as "Every 2 weeks ·
+        // Sundays"; legacy rows without a cadence stay "Weekly · …".
+        const cadence = (need.cadence || '').toLowerCase();
+        let dayPart: string;
+        if (cadence === 'monthly' && need.start_date) {
+            const dom = Number(need.start_date.split('-')[2]) || 1;
+            dayPart = `Monthly · on the ${dom}${ordinalSuffix(dom)}`;
+        } else if (cadence === 'biweekly') {
+            dayPart = days.length > 0 ? `Every 2 weeks · ${days.join(', ')}` : 'Every 2 weeks';
+        } else {
+            dayPart = days.length > 0 ? `Weekly · ${days.join(', ')}` : 'Weekly';
+        }
+        const tail = need.recur_count
+            ? `${need.recur_count} times`
+            : need.end_date
+                ? `until ${formatDateBare(need.end_date)}`
+                : '';
+        return [dayPart, tail, times].filter(Boolean).join(' • ');
     }
     if ((type === 'temporary' || type === 'short-term') && need.start_date && need.end_date && need.end_date !== need.start_date) {
         const range = `${formatDateBare(need.start_date)} – ${formatDateBare(need.end_date)}`;
@@ -273,3 +292,147 @@ export function speaksText(languages: string[] | null | undefined): string {
     return t ? `Speaks ${t}` : '';
 }
 
+
+// ── Round-3 helpers ──────────────────────────────────────────────────
+
+export function ordinalSuffix(n: number): string {
+    const s = ['th', 'st', 'nd', 'rd'];
+    const v = n % 100;
+    return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+// Nap codes → human: "1_nap" → "1 nap", "2_naps" → "2 naps",
+// "no_nap" → "No nap". Unknown codes get their underscores spaced.
+export function napLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    const key = code.trim().toLowerCase();
+    if (key === '1_nap') return '1 nap';
+    if (key === '2_naps') return '2 naps';
+    if (key === 'no_nap' || key === 'no_naps') return 'No nap';
+    const spaced = key.replace(/_/g, ' ').trim();
+    return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : '';
+}
+
+// Weight bands render with units: "15-30" → "15–30 lbs".
+export function weightLabel(range: string | null | undefined): string {
+    if (!range) return '';
+    const t = range.trim();
+    if (!t) return '';
+    if (/lb/i.test(t)) return t;
+    return `${t.replace(/\s*-\s*/, '–')} lbs`;
+}
+
+// Age for display: months ONLY under 12 months ("8 months old"),
+// otherwise whole years ("2 years old", "1 year old"). Computed from
+// the birthday so it never goes stale the way a stored string does.
+export function ageLabelFromKid(kid: { birthday?: string | null }): string | null {
+    if (!kid.birthday) return null;
+    const birth = new Date(`${kid.birthday}T12:00:00`);
+    if (Number.isNaN(birth.getTime())) return null;
+    const now = new Date();
+    let months = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+    if (now.getDate() < birth.getDate()) months -= 1;
+    if (months < 0) return null;
+    if (months < 12) return months === 1 ? '1 month old' : `${months} months old`;
+    const years = Math.floor(months / 12);
+    return years === 1 ? '1 year old' : `${years} years old`;
+}
+
+// "Leaving the house" — the family brief's outing scope (round 3).
+export const LEAVING_HOUSE_OPTIONS: { value: string; label: string }[] = [
+    { value: 'stay_home', label: 'Stay home' },
+    { value: 'walks_nearby', label: 'Walks nearby' },
+    { value: 'park_beach', label: 'Park or beach' },
+    { value: 'driving_ok', label: 'Driving OK' },
+];
+
+export function leavingHouseLabel(value: string | null | undefined): string {
+    if (!value) return '';
+    const found = LEAVING_HOUSE_OPTIONS.find(o => o.value === value);
+    return found ? found.label : '';
+}
+
+// Kind chip tones (round 3): Babysitter green, Nanny coral with dark
+// green text, Mother's helper warm neutral. Used by the editor and by
+// cards/detail so the chip looks identical everywhere.
+export function kindChipStyle(kind: string | null | undefined): { background: string; color: string } {
+    const key = (kind || '').toLowerCase();
+    if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
+    if (key === 'mothers_helper' || key === 'mothers-helper') return { background: '#F9E3D2', color: '#17573F' };
+    return { background: '#d8f5e5', color: '#1E6B4E' };
+}
+
+// First child named on a need ("Kit" from "Kit (2 yrs), Sam (4 yrs)").
+export function firstChildName(need: { children_display?: string | null }): string | null {
+    const display = (need.children_display || '').split(',')[0]?.trim();
+    if (!display) return null;
+    const name = display.replace(/\s*\(.*\)\s*$/, '').trim().split(/\s+/)[0];
+    return name || null;
+}
+
+// Card/detail heading: the family's title, else "Babysitter for Kit",
+// else the kind alone. Never the bare schedule.
+export function jobHeading(need: {
+    title?: string | null;
+    name?: string | null;
+    kind?: string | null;
+    care_type?: string | null;
+    children_display?: string | null;
+}): string {
+    const title = (need.title || need.name || '').trim();
+    if (title) return title;
+    const child = firstChildName(need);
+    const kind = kindLabel(need);
+    return child ? `${kind} for ${child}` : kind;
+}
+
+// ── Add to calendar (.ics) ───────────────────────────────────────────
+
+function icsStamp(date: string, time: string): string {
+    const d = date.replace(/-/g, '');
+    const t = `${time.slice(0, 5).replace(':', '')}00`;
+    return `${d}T${t}`;
+}
+
+function icsEscape(text: string): string {
+    return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+export function buildIcs(opts: {
+    uid?: string;
+    title: string;
+    date: string; // YYYY-MM-DD
+    startTime: string; // HH:MM
+    endTime: string; // HH:MM
+    location?: string | null;
+    description?: string | null;
+}): string {
+    const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Opeari//Care//EN',
+        'BEGIN:VEVENT',
+        `UID:${opts.uid ? `${opts.uid}@opeari.com` : `${Date.now()}-${Math.random().toString(36).slice(2)}@opeari.com`}`,
+        `DTSTAMP:${icsStamp(new Date().toISOString().slice(0, 10), new Date().toTimeString().slice(0, 5))}`,
+        `DTSTART:${icsStamp(opts.date, opts.startTime)}`,
+        `DTEND:${icsStamp(opts.date, opts.endTime)}`,
+        `SUMMARY:${icsEscape(opts.title)}`,
+    ];
+    if (opts.location) lines.push(`LOCATION:${icsEscape(opts.location)}`);
+    if (opts.description) lines.push(`DESCRIPTION:${icsEscape(opts.description)}`);
+    lines.push('END:VEVENT', 'END:VCALENDAR');
+    return lines.join('\r\n');
+}
+
+export function downloadIcs(filename: string, ics: string): void {
+    if (typeof document === 'undefined') return;
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

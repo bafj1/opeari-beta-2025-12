@@ -50,7 +50,7 @@ export default function Connections() {
           return;
         }
 
-        const [{ data: members, error: memErr }, { data: sits }] = await Promise.all([
+        const [{ data: members, error: memErr }, { data: sits }, { data: cgProfiles }] = await Promise.all([
           supabase
             .from('members')
             .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio')
@@ -59,9 +59,20 @@ export default function Connections() {
             .from('sits')
             .select('family_member_id, caregiver_member_id, status')
             .or(`family_member_id.eq.${myId},caregiver_member_id.eq.${myId}`),
+          supabase
+            .from('caregiver_profiles')
+            .select('member_id, hourly_rate')
+            .in('member_id', connectedIds),
         ]);
 
         if (memErr) throw memErr;
+
+        // Caregiver rate per member — caregiver cards show role ·
+        // neighborhood · rate, never a looking-for line (round 3).
+        const rateById = new Map<string, number>();
+        (cgProfiles || []).forEach(p => {
+          if (p.hourly_rate != null) rateById.set(p.member_id, Number(p.hourly_rate));
+        });
 
         // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
         const rank = new Map<string, number>();
@@ -72,7 +83,8 @@ export default function Connections() {
           if (!rank.has(other) || r < (rank.get(other) as number)) rank.set(other, r);
         });
 
-        const sorted = [...(members || [])].sort((a, b) => {
+        const withRates = (members || []).map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null }));
+        const sorted = [...withRates].sort((a, b) => {
           const ra = rank.get(a.id) ?? 2;
           const rb = rank.get(b.id) ?? 2;
           if (ra !== rb) return ra - rb;
@@ -172,7 +184,9 @@ export default function Connections() {
 
                   <div className="text-xs text-[#546E5C] leading-relaxed mb-3" style={{ fontFamily: 'Inter, sans-serif' }}>
                     {member.neighborhood && member.privacy_show_location && <p className="m-0">{member.neighborhood}</p>}
-                    {looking && <p className="m-0">{looking}</p>}
+                    {(member.role === 'caregiver' || member.role === 'both')
+                      ? (member.cgRate != null && <p className="m-0">${member.cgRate}/hr</p>)
+                      : (looking && <p className="m-0">{looking}</p>)}
                   </div>
 
                   <div className="mt-auto flex gap-2">

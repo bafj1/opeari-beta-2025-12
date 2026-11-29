@@ -17,6 +17,7 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     const { user } = useAuth();
     const { viewer } = useViewer();
     const [copied, setCopied] = useState(false);
+    const [copiedMsg, setCopiedMsg] = useState(false);
 
     const member = viewer?.member;
     if (!user || !member || member.id !== user.id) return null;
@@ -25,19 +26,36 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
 
     const inviteLink = `https://opeari.com/invite?code=${code}`;
 
-    const handleCopy = async () => {
+    // Role-aware share text (round 3): parents invite families into
+    // their village; caregivers invite peers to find work.
+    const isCaregiver = member.role === 'caregiver' || member.role === 'both';
+    const shareMessage = isCaregiver
+        ? 'I find childcare work through Opeari. You should too.'
+        : "I'm using Opeari to find and manage childcare — join my village.";
+
+    const copyText = async (text: string) => {
         try {
-            await navigator.clipboard.writeText(inviteLink);
+            await navigator.clipboard.writeText(text);
         } catch {
             const input = document.createElement('input');
-            input.value = inviteLink;
+            input.value = text;
             document.body.appendChild(input);
             input.select();
             document.execCommand('copy');
             document.body.removeChild(input);
         }
+    };
+
+    const handleCopy = async () => {
+        await copyText(inviteLink);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
+    };
+
+    const handleCopyMessage = async () => {
+        await copyText(`${shareMessage} ${inviteLink}`);
+        setCopiedMsg(true);
+        setTimeout(() => setCopiedMsg(false), 2000);
     };
 
     return (
@@ -51,6 +69,19 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
             <p className="text-[13px] text-[#546E5C] leading-relaxed" style={{ margin: '6px 0 12px' }}>
                 Opeari is invite-only — everyone here was invited by someone who knows them. Your link carries your referral.
             </p>
+            <div className="bg-[#f0faf4] border border-[#8bd7c7]/20 rounded-lg px-3 py-2.5 mb-3 flex items-start gap-2">
+                <p className="flex-1 min-w-0 text-[13px] text-[#2F3E34] leading-relaxed m-0">
+                    “{shareMessage}”
+                </p>
+                <button
+                    type="button"
+                    onClick={handleCopyMessage}
+                    className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                >
+                    {copiedMsg ? (<><Check className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy message + link</>)}
+                </button>
+            </div>
             <div className="flex items-center gap-2">
                 <span className="flex-1 min-w-0 text-xs text-[#1e6b4e] bg-[#f0faf4] px-3 py-2 rounded-lg truncate border border-[#8bd7c7]/20">
                     {inviteLink}

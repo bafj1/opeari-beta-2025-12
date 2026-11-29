@@ -2,12 +2,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Calendar,
-    Globe,
     RefreshCw,
     Link2,
     Check,
-    Loader2,
-    X
+    Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import SettingsCard from './SettingsCard';
@@ -210,103 +208,6 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
     const isWeekendsSelected = WEEKEND_DAYS.every(d => selectedDays.includes(d));
 
 
-    // Upcoming Events Logic
-    const [upcomingEvents, setUpcomingEvents] = useState<any[]>([]);
-    const [showAddEvent, setShowAddEvent] = useState(false);
-    const [newEvent, setNewEvent] = useState({
-        event_type: '',
-        start_date: '',
-        end_date: '',
-        start_time: '',
-        end_time: '',
-        name: '',
-        notes: '',
-    });
-
-    const resetNewEvent = () => setNewEvent({
-        event_type: '', start_date: '', end_date: '', start_time: '', end_time: '', name: '', notes: ''
-    });
-
-    const fetchUpcomingEvents = async () => {
-        if (!viewer?.user?.id) return;
-
-        const { data, error } = await supabase
-            .from('care_needs')
-            .select('*')
-            .eq('member_id', viewer.user.id)
-            .eq('duration_type', 'one-time')
-            .gte('start_date', new Date().toISOString().split('T')[0])
-            .order('start_date', { ascending: true })
-            .limit(10);
-
-        if (!error && data) {
-            setUpcomingEvents(data);
-        }
-    };
-
-    useEffect(() => {
-        fetchUpcomingEvents();
-    }, [viewer?.user?.id]);
-
-    const handleSaveEvent = async () => {
-        if (!viewer?.user?.id || !newEvent.start_date || !newEvent.event_type) return;
-
-        try {
-            const { error } = await supabase
-                .from('care_needs')
-                .insert({
-                    member_id: viewer.user.id,
-                    care_type: newEvent.event_type,
-                    duration_type: 'one-time',
-                    name: newEvent.name || null,
-                    start_date: newEvent.start_date,
-                    end_date: newEvent.end_date || newEvent.start_date,
-                    start_time: newEvent.start_time || null,
-                    end_time: newEvent.end_time || null,
-                    notes_for_caregiver: newEvent.notes || null,
-                    days_needed: [],
-                    is_active: true,
-                    status: 'open',
-                    area_bucket: 'local', // Required for NOT NULL constraint
-                    visibility: 'village_only'
-                });
-
-            if (error) throw error;
-
-            // Refresh events
-            await fetchUpcomingEvents();
-            setShowAddEvent(false);
-            resetNewEvent();
-        } catch (err) {
-            console.error('Error saving event:', err);
-        }
-    };
-
-    const deleteEvent = async (id: string) => {
-        try {
-            const { error } = await supabase
-                .from('care_needs')
-                .delete()
-                .eq('id', id);
-
-            if (error) throw error;
-            await fetchUpcomingEvents();
-        } catch (err) {
-            console.error('Error deleting event:', err);
-        }
-    };
-
-    const eventTypeLabel = (type: string) => {
-        switch (type) {
-            case 'date-night': return 'Date Night';
-            case 'travel': return 'Travel';
-            case 'appointment': return 'Appointment';
-            case 'party': return 'Party/Event';
-            case 'other': return 'Other';
-            default: return type;
-        }
-    };
-
     return (
         <div className="space-y-6 pb-8 max-w-4xl">
 
@@ -340,7 +241,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                 ) : (
                     <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
                         <h3 className="text-base font-bold text-[#1e6b4e] mb-1">Weekly Availability</h3>
-                        <p className="text-xs text-[#546E5C] mb-4">{isCaregiver ? 'Select the days and times you are typically available to sit.' : 'Select the days and times you typically need care.'}</p>
+                        <p className="text-xs text-[#546E5C] mb-4">{isCaregiver ? 'Select the days and times you are typically available for care.' : 'Select the days and times you typically need care.'}</p>
 
                         {/* Day Selector */}
                         <div className="mb-5">
@@ -497,196 +398,6 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                 )}
             </div>
 
-            {/* === UPCOMING EVENTS === */}
-            {!isCaregiver && (
-                <div className="mt-6">
-                    <div className="flex items-center justify-between mb-3">
-                        <div>
-                            <h3 className="text-lg font-bold text-[#1e6b4e]">Upcoming Events</h3>
-                            <p className="text-xs text-[#546E5C]">One-time care needs — date nights, travel, appointments</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setShowAddEvent(true)}
-                            className="px-4 py-2 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-1.5"
-                        >
-                            <span className="text-lg leading-none">+</span>
-                            Add Event
-                        </button>
-                    </div>
-
-                    {/* Add Event Form */}
-                    {showAddEvent && (
-                        <div className="mb-4 mt-3 p-4 bg-[#d8f5e5]/20 rounded-xl border border-[#8bd7c7]/30 animate-fade-in">
-                            <div className="grid grid-cols-2 gap-3 mb-3">
-                                {/* Event Type */}
-                                <div className="col-span-2">
-                                    <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">What's the occasion?</label>
-                                    <div className="flex flex-wrap gap-2">
-                                        {[
-                                            { value: 'date-night', label: 'Date Night' },
-                                            { value: 'travel', label: 'Travel' },
-                                            { value: 'appointment', label: 'Appointment' },
-                                            { value: 'party', label: 'Party/Event' },
-                                            { value: 'other', label: 'Other' },
-                                        ].map(type => (
-                                            <button
-                                                key={type.value}
-                                                type="button"
-                                                onClick={() => setNewEvent({ ...newEvent, event_type: type.value })}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${newEvent.event_type === type.value
-                                                    ? 'bg-[#1e6b4e] text-white'
-                                                    : 'bg-white border border-[#8bd7c7]/30 text-[#546E5C] hover:border-[#8bd7c7]'
-                                                    }`}
-                                            >
-                                                {type.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Date Range */}
-                                <div>
-                                    <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">Start Date</label>
-                                    <input
-                                        type="date"
-                                        value={newEvent.start_date}
-                                        onChange={(e) => setNewEvent({ ...newEvent, start_date: e.target.value })}
-                                        min={new Date().toISOString().split('T')[0]}
-                                        className="w-full px-3 py-2 border border-[#8bd7c7]/30 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">
-                                        End Date <span className="font-normal text-[#546E5C]">(optional)</span>
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={newEvent.end_date || ''}
-                                        onChange={(e) => setNewEvent({ ...newEvent, end_date: e.target.value })}
-                                        min={newEvent.start_date || new Date().toISOString().split('T')[0]}
-                                        className="w-full px-3 py-2 border border-[#8bd7c7]/30 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                    />
-                                </div>
-
-                                {/* Optional name */}
-                                <div className="col-span-2">
-                                    <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">Name (optional)</label>
-                                    <input
-                                        type="text"
-                                        value={newEvent.name || ''}
-                                        onChange={(e) => setNewEvent({ ...newEvent, name: e.target.value })}
-                                        placeholder="e.g., Anniversary dinner"
-                                        className="w-full px-3 py-2 border border-[#8bd7c7]/30 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                    />
-                                </div>
-
-                                {/* Time range */}
-                                <div>
-                                    <TimePicker label="From" value={newEvent.start_time} onChange={(v) => setNewEvent({ ...newEvent, start_time: v })} />
-                                </div>
-                                <div>
-                                    <TimePicker label="To" value={newEvent.end_time} onChange={(v) => setNewEvent({ ...newEvent, end_time: v })} />
-                                </div>
-
-                                {/* Notes */}
-                                <div className="col-span-2">
-                                    <label className="block text-xs font-semibold text-[#1e6b4e] mb-1">
-                                        Notes <span className="font-normal text-[#546E5C]">(optional)</span>
-                                    </label>
-                                    <textarea
-                                        value={newEvent.notes || ''}
-                                        onChange={(e) => setNewEvent({ ...newEvent, notes: e.target.value })}
-                                        placeholder="e.g., Kids bedtime is 8pm, need someone comfortable with dogs"
-                                        rows={2}
-                                        maxLength={500}
-                                        className="w-full px-3 py-2 border border-[#8bd7c7]/30 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] resize-none"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="flex justify-end gap-2">
-                                <button
-                                    onClick={() => setShowAddEvent(false)}
-                                    className="px-4 py-2 text-sm text-[#546E5C] hover:text-[#1e6b4e]"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handleSaveEvent}
-                                    disabled={!newEvent.start_date || !newEvent.event_type}
-                                    className="px-4 py-2 bg-[#1e6b4e] text-white rounded-full text-sm font-semibold hover:bg-[#155a3e] disabled:opacity-50 transition-colors"
-                                >
-                                    Save Event
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Events List */}
-                    {upcomingEvents.length === 0 ? (
-                        <div className="border-2 border-dashed border-[#8bd7c7]/30 rounded-xl p-6 text-center">
-                            <Calendar className="w-8 h-8 text-[#8bd7c7] mx-auto mb-2" />
-                            <p className="text-sm text-[#546E5C] mb-1">No upcoming events</p>
-                            <p className="text-xs text-[#546E5C]/70">
-                                Add a date night, trip, or special occasion when you'll need care
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="space-y-3">
-                            {upcomingEvents.map(event => (
-                                <div key={event.id} className="flex items-center justify-between p-4 bg-white rounded-xl border border-[#8bd7c7]/10 shadow-sm animate-fade-in">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${event.care_type === 'date-night' ? 'bg-[#F8C3B3]/40 text-[#1e6b4e]' :
-                                            event.care_type === 'travel' ? 'bg-[#8bd7c7]/30 text-[#1e6b4e]' :
-                                                event.care_type === 'appointment' ? 'bg-[#F9E3D2] text-[#1e6b4e]' :
-                                                    'bg-[#d8f5e5] text-[#1e6b4e]'
-                                            }`}>
-                                            {event.care_type === 'date-night' ? (
-                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                                                </svg>
-                                            ) : event.care_type === 'travel' ? (
-                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                                                </svg>
-                                            ) : (
-                                                <Calendar className="w-5 h-5" />
-                                            )}
-                                        </div>
-                                        <div>
-                                            <p className="text-sm font-semibold text-[#1e6b4e]">
-                                                {event.name || eventTypeLabel(event.care_type)}
-                                            </p>
-                                            <p className="text-xs text-[#546E5C]">
-                                                {new Date(event.start_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}
-                                                {event.end_date && event.end_date !== event.start_date && (
-                                                    <> – {new Date(event.end_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</>
-                                                )}
-                                                {event.start_time && event.end_time && (
-                                                    <> · {formatTimeDisplay(event.start_time)} – {formatTimeDisplay(event.end_time)}</>
-                                                )}
-                                            </p>
-                                            {event.notes_for_caregiver && (
-                                                <p className="text-xs text-[#546E5C]/70 mt-0.5 italic line-clamp-1">
-                                                    {event.notes_for_caregiver}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => deleteEvent(event.id)}
-                                        className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
-                                    >
-                                        <X className="w-4 h-4 text-gray-400" />
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
             {/* === CALENDAR INTEGRATION === */}
             <SettingsCard title="Calendar Integration" description="Connect your calendar to automatically sync your availability" icon={Link2}>
                 <div className="flex flex-wrap gap-3">
@@ -704,33 +415,9 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                 </p>
             </SettingsCard>
 
-            {/* === TIMEZONE & NOTIFICATIONS === */}
+            {/* === NOTIFICATIONS === */}
             <SettingsCard>
                 <div className="space-y-6">
-                    {/* Timezone */}
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Globe className="w-5 h-5" style={{ color: '#1E6B4E' }} />
-                            <span className="font-bold" style={{ color: '#1E6B4E' }}>Timezone</span>
-                        </div>
-                        <select
-                            value={formData.timezone || 'PT'}
-                            onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
-                            className="px-4 py-2 bg-white rounded-2xl font-semibold focus:outline-none"
-                            style={{
-                                border: '2px solid rgba(139,215,199,0.3)',
-                                color: '#1E6B4E',
-                            }}
-                        >
-                            <option value="ET">Eastern Time (ET)</option>
-                            <option value="CT">Central Time (CT)</option>
-                            <option value="MT">Mountain Time (MT)</option>
-                            <option value="PT">Pacific Time (PT)</option>
-                        </select>
-                    </div>
-
-                    <div style={{ height: '1px', backgroundColor: 'rgba(139,215,199,0.2)' }} />
-
                     {/* Schedule Notification — Custom Toggle */}
                     <div style={{
                         display: 'flex',
@@ -803,7 +490,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
             <div className="flex justify-end gap-3 pt-4 border-t border-[#8bd7c7]/10">
                 <div className="flex-1 flex items-center">
                     <p className="text-xs text-gray-400 italic">
-                        Note: Schedule grid saves automatically. Use this button for Timezone & Notification settings.
+                        Note: Schedule grid saves automatically. Use this button for Notification settings.
                     </p>
                 </div>
                 <button

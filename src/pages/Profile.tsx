@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { availabilityDaysOf, formatTime12, speaksText } from '../lib/sitHelpers';
+import { availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
 
 // --- Shared Components ---
 
@@ -72,6 +72,23 @@ function CollapsedEmptyState({ label, linkText, link }: { label: string, linkTex
   );
 }
 
+// Section Edit link (round 3): every profile section, in your own
+// view, deep-links to the exact Settings panel where that fact lives.
+function EditLink({ to }: { to: string }) {
+  return (
+    <Link to={to} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
+  );
+}
+
+function SectionTitleWithEdit({ children, to, show }: { children: React.ReactNode, to: string, show: boolean }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <SectionTitle>{children}</SectionTitle>
+      {show && <EditLink to={to} />}
+    </div>
+  );
+}
+
 function CheckItem({ checked, label }: { checked: boolean, label: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 0' }}>
@@ -111,6 +128,8 @@ export default function Profile() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'own' | 'public'>('own');
   const [connectionCount, setConnectionCount] = useState(0);
+  const [endorsementCount, setEndorsementCount] = useState(0);
+  const [hasKids, setHasKids] = useState(false);
   const [isOwnProfile, setIsOwnProfile] = useState(true);
 
   useEffect(() => {
@@ -193,19 +212,37 @@ export default function Profile() {
         const profId = targetId ?? user.id;
         const { data: cp } = await supabase
           .from('caregiver_profiles')
-          .select('languages')
+          .select('languages, hourly_rate')
           .eq('user_id', profId)
           .maybeSingle();
-        if (cp?.languages && cp.languages.length > 0) {
+        if (cp && ((cp.languages && cp.languages.length > 0) || cp.hourly_rate != null)) {
           setProfile((prev: any) => {
             if (!prev) return prev;
             const merged = [...(prev.languages || [])];
-            for (const l of cp.languages as string[]) {
+            for (const l of (cp.languages as string[] | null) || []) {
               if (!merged.some((x: string) => x.toLowerCase() === l.toLowerCase())) merged.push(l);
             }
-            return { ...prev, languages: merged };
+            return { ...prev, languages: merged, cgRate: cp.hourly_rate ?? prev.cgRate ?? null };
           });
         }
+      } catch { /* additive only */ }
+
+      // Endorsement count + children existence — the truthful inputs
+      // to the Profile Strength checklist (round 3).
+      try {
+        const profId = targetId ?? user.id;
+        const { count } = await supabase
+          .from('endorsements')
+          .select('id', { count: 'exact', head: true })
+          .eq('recipient_id', profId)
+          .eq('is_visible', true);
+        setEndorsementCount(count || 0);
+        const { data: kidRows } = await supabase
+          .from('kids')
+          .select('id')
+          .eq('family_id', profId)
+          .limit(1);
+        setHasKids(!!(kidRows && kidRows.length > 0));
       } catch { /* additive only */ }
 
       setLoading(false);
@@ -232,20 +269,37 @@ export default function Profile() {
     );
   }
 
-  // Completeness Calculation. Suggestions are role-aware: a caregiver
-  // is never prompted to add children info (that prompt belongs to
-  // parents); parents and parent-caregivers still get it.
+  const p = profile;
+
+  // Availability days from the one canonical derivation (stored
+  // schedule first, then availability_days) — the same source the
+  // public profile view uses, so the two views cannot disagree.
+  const availDays = availabilityDaysOf(p);
+
+  // Completeness Calculation (round 3 rebuild): the checklist is the
+  // fields matching actually uses — photo, bio, languages, rate and
+  // availability for caregivers, endorsements, children info for
+  // parents — and every missing item links to its real editor. (The
+  // old list linked "Set care preferences" to a parked panel and
+  // counted a phone number and social links, which matching ignores.)
+  // Suggestions are role-aware: a caregiver-only profile is never
+  // prompted to add children info.
   const isCaregiverOnly = profile.role === 'caregiver';
+  const isCaregiverRole = profile.role === 'caregiver' || profile.role === 'both';
   const fields = [
-    { done: !!profile.avatar_url, label: "Add a profile photo", link: "/settings#profile" },
-    { done: !!profile.bio && profile.bio.length > 10, label: "Write your bio", link: "/settings#profile" },
-    { done: profile.languages?.length > 0, label: "Add languages", link: "/settings#profile" },
-    ...(!isCaregiverOnly
-      ? [{ done: profile.children_age_groups?.length > 0, label: "Add children info", link: "/settings#profile" }]
+    { done: !!profile.avatar_url, label: "Add a profile photo", link: "/settings?tab=profile" },
+    { done: !!profile.bio && profile.bio.length > 10, label: "Write your bio", link: "/settings?tab=profile" },
+    { done: profile.languages?.length > 0, label: "Add languages", link: "/settings?tab=profile" },
+    ...(isCaregiverRole
+      ? [
+          { done: (profile as any).cgRate != null, label: "Set your hourly rate", link: "/settings?tab=profile" },
+          { done: availDays.length > 0, label: "Set your availability", link: "/settings?tab=schedule" },
+        ]
       : []),
-    { done: !!profile.phone, label: "Add phone number", link: "/settings#profile" },
-    { done: profile.care_types?.length > 0, label: "Set care preferences", link: "/settings#matching" },
-    { done: !!profile.instagram_handle || !!profile.linkedin_url, label: "Add social links", link: "/settings#profile" },
+    { done: endorsementCount > 0, label: "Get an endorsement", link: "/settings?tab=reviews" },
+    ...(!isCaregiverOnly
+      ? [{ done: hasKids || profile.children_age_groups?.length > 0, label: "Add children info", link: "/settings?tab=children" }]
+      : []),
   ];
   const completed = fields.filter(f => f.done).length;
   const pct = Math.round((completed / fields.length) * 100);
@@ -257,13 +311,6 @@ export default function Profile() {
     if (role === 'both') return 'Parent & Caregiver';
     return 'Member';
   };
-
-  const p = profile;
-
-  // Availability days from the one canonical derivation (stored
-  // schedule first, then availability_days) — the same source the
-  // public profile view uses, so the two views cannot disagree.
-  const availDays = availabilityDaysOf(p);
 
   // Filter stats for public view
   const statsDataRaw = [
@@ -474,7 +521,7 @@ export default function Profile() {
                 )}
               </div>
               {viewMode === 'own' && (
-                <Link to="/settings" style={{
+                <Link to="/care-needs" style={{
                   backgroundColor: '#8bd7c7', color: '#1E6B4E',
                   padding: '8px 18px', borderRadius: '8px', fontWeight: 600,
                   border: 'none', cursor: 'pointer', fontSize: '13px', fontFamily: 'Comfortaa',
@@ -495,16 +542,10 @@ export default function Profile() {
                   }}>
                     <div>
                       <div style={{ fontWeight: 600, color: '#1E6B4E', fontSize: '15px', marginBottom: '4px' }}>
-                        {(need.name === 'mothers-helper' ? "Mother's Helper" : need.name) || need.care_type || 'Care Need'}
+                        {needTitle(need) || kindLabel(need)}
                       </div>
                       <div style={{ color: '#546E5C', fontSize: '13px', marginTop: '3px' }}>
-                        {need.days_needed?.length > 0
-                          ? need.days_needed.map((d: string) => d.charAt(0).toUpperCase() + d.slice(1, 3)).join(", ")
-                          : "Flexible"
-                        }
-                        {" · "}
-                        {need.duration_type === 'ongoing' ? 'Ongoing' : 'Short-term'}
-                        {need.start_time && need.end_time && ` · ${need.start_time.slice(0, 5)} - ${need.end_time.slice(0, 5)}`}
+                        {describeNeedSchedule(need)}
                       </div>
                     </div>
                     <Tag variant={need.status === 'covered' ? 'green' : need.status === 'open' ? 'pink' : 'gray'}>
@@ -527,7 +568,7 @@ export default function Profile() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <SectionTitle>Availability</SectionTitle>
             {viewMode === 'own' && (
-              <Link to="/settings" style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
+              <Link to="/settings?tab=schedule" style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
             )}
           </div>
           <div className="profile-availability" style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
@@ -594,7 +635,7 @@ export default function Profile() {
                   <SectionTitle>Profile Strength</SectionTitle>
                   {pct < 100 && (
                     <p style={{ color: '#546E5C', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
-                      Complete profiles get 5x more connections from families in your area.
+                      A complete profile helps your village know what to expect.
                     </p>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -628,9 +669,9 @@ export default function Profile() {
                   boxShadow: '0 1px 4px rgba(0,0,0,0.06)', overflow: 'hidden',
                 }}>
                   {[
-                    { label: 'References', action: 'Request an endorsement', link: '/settings#reviews', visible: true },
+                    { label: 'References', action: 'Request an endorsement', link: '/settings?tab=reviews', visible: true },
                     // Only show "What I Can Offer" if NOT family
-                    { label: 'What I Can Offer', action: 'Add what you can offer', link: '/settings#matching', visible: p.role !== 'family' },
+                    { label: 'What I Can Offer', action: 'Add what you can offer', link: '/settings?tab=profile', visible: p.role !== 'family' },
                   ].filter(item => item.visible).map((item, i, arr) => (
                     <div key={item.label} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -647,10 +688,10 @@ export default function Profile() {
 
                 {/* 3. Preferences (Full Width) */}
                 <Card>
-                  <SectionTitle>Preferences</SectionTitle>
+                  <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Preferences</SectionTitleWithEdit>
                   <CheckItem checked={!!p.comfortable_with_pets} label="Comfortable with pets" />
                   <CheckItem checked={!!p.smoke_free_required} label="Smoke-free environment" />
-                  <CheckItem checked={!!p.willing_to_travel} label="Open to travel sits (trips with a family)" />
+                  <CheckItem checked={!!p.willing_to_travel} label="Open to travel for care (trips with a family)" />
                   <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                 </Card>
 
@@ -663,7 +704,7 @@ export default function Profile() {
                 {/* 5. Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitle>Social Connections</SectionTitle>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -695,7 +736,7 @@ export default function Profile() {
                   </Card>
                 ) : (
                   // Collapsed Social
-                  <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings#profile" />
+                  <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
                 )}
               </div>
             )
@@ -714,7 +755,7 @@ export default function Profile() {
                   (showOfferSection) && (
                     (p.support_offered?.length > 0) ? (
                       <Card>
-                        <SectionTitle>What I Can Offer</SectionTitle>
+                        <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>What I Can Offer</SectionTitleWithEdit>
                         <p style={{ color: '#546E5C', fontSize: '13px', margin: '0 0 12px 0' }}>
                           Ways I can help other families in the village
                         </p>
@@ -727,7 +768,7 @@ export default function Profile() {
                     ) : (
                       // Own view and empty checked by showOfferSection
                       viewMode === 'own' && (
-                        <CollapsedEmptyState label="What I Can Offer" linkText="Add what you can offer" link="/settings#matching" />
+                        <CollapsedEmptyState label="What I Can Offer" linkText="Add what you can offer" link="/settings?tab=profile" />
                       )
                     )
                   )
@@ -737,21 +778,21 @@ export default function Profile() {
                     for parents; a caregiver-only profile never sees it. */}
                 {(p.children_age_groups?.length > 0) ? (
                   <Card>
-                    <SectionTitle>Children</SectionTitle>
+                    <SectionTitleWithEdit to="/settings?tab=children" show={viewMode === 'own'}>Children</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {p.children_age_groups.map((a: string) => <Tag key={a} variant="pink">{a.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</Tag>)}
                     </div>
                   </Card>
                 ) : (
                   viewMode === 'own' && p.role !== 'caregiver' && (
-                    <CollapsedEmptyState label="Children" linkText="Add children info" link="/settings#profile" />
+                    <CollapsedEmptyState label="Children" linkText="Add children info" link="/settings?tab=profile" />
                   )
                 )}
 
                 {/* Card C: Languages */}
                 {(p.languages?.length > 0) ? (
                   <Card>
-                    <SectionTitle>Languages</SectionTitle>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Languages</SectionTitleWithEdit>
                     <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '0 0 10px 0', fontFamily: 'Inter, sans-serif' }}>
                       {speaksText(p.languages)}
                     </p>
@@ -761,13 +802,13 @@ export default function Profile() {
                   </Card>
                 ) : (
                   viewMode === 'own' && (
-                    <CollapsedEmptyState label="Languages" linkText="Add languages" link="/settings#profile" />
+                    <CollapsedEmptyState label="Languages" linkText="Add languages" link="/settings?tab=profile" />
                   )
                 )}
 
                 {/* Card D: References (Placeholder) */}
                 {(viewMode === 'own') && (
-                  <CollapsedEmptyState label="References" linkText="Request an endorsement" link="/settings#reviews" />
+                  <CollapsedEmptyState label="References" linkText="Request an endorsement" link="/settings?tab=reviews" />
                 )}
 
               </div>
@@ -781,7 +822,7 @@ export default function Profile() {
                     <SectionTitle>Profile Strength</SectionTitle>
                     {pct < 100 && (
                       <p style={{ color: '#546E5C', fontSize: '12px', margin: '0 0 12px 0', lineHeight: 1.4 }}>
-                        Complete profiles get 5x more connections from families in your area.
+                        A complete profile helps your village know what to expect.
                       </p>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -818,10 +859,10 @@ export default function Profile() {
 
                   return (
                     <Card>
-                      <SectionTitle>Preferences</SectionTitle>
+                      <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Preferences</SectionTitleWithEdit>
                       <CheckItem checked={!!p.comfortable_with_pets} label="Comfortable with pets" />
                       <CheckItem checked={!!p.smoke_free_required} label="Smoke-free environment" />
-                      <CheckItem checked={!!p.willing_to_travel} label="Open to travel sits (trips with a family)" />
+                      <CheckItem checked={!!p.willing_to_travel} label="Open to travel for care (trips with a family)" />
                       <CheckItem checked={!!p.available_overnight} label="Available overnight" />
                       {(p.role === 'caregiver' || p.role === 'both') && (
                         <CheckItem checked={!!p.transportation_required} label="Has own transportation" />
@@ -839,7 +880,7 @@ export default function Profile() {
                 {/* Card H: Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitle>Social Connections</SectionTitle>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -872,7 +913,7 @@ export default function Profile() {
                 ) : (
                   // Collapsed when empty in own view
                   viewMode === 'own' && (
-                    <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings#profile" />
+                    <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
                   )
                 )}
 

@@ -1,0 +1,621 @@
+import React, { useMemo } from 'react';
+import TimePicker from '../common/TimePicker';
+import type { CareNeed } from '../../types/careNeed';
+import { formatTime12, kindChipStyle } from '../../lib/sitHelpers';
+
+/**
+ * The ONE care-need editor (round 3): the create flow and the Edit Care
+ * Need modal both render this component, so the two can never drift
+ * apart again. Fields: title, kind chips (Babysitter / Nanny /
+ * Mother's helper), Once-or-Recurring frequency with a
+ * Google-Calendar-style cadence + end choice, compact 12-hour time
+ * pickers, children, "Suggested rate for this job", share-with, notes.
+ *
+ * Storage mapping (no schema change for frequency): Once → 'one-time',
+ * legacy date-range rows → 'temporary', Recurring → 'regular' + the
+ * new cadence / recur_count columns. Legacy stored values map in and
+ * out without data loss.
+ */
+
+export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper';
+export type EditorMode = 'once' | 'range' | 'recurring';
+export type EditorCadence = 'weekly' | 'biweekly' | 'monthly' | 'custom';
+
+export interface CareNeedDraft {
+    title: string;
+    kind: EditorKind;
+    mode: EditorMode;
+    cadence: EditorCadence;
+    recurDays: string[]; // weekday codes for cadence 'custom'
+    endMode: 'date' | 'count';
+    recurCount: number;
+    startDate: string; // YYYY-MM-DD
+    endDate: string; // YYYY-MM-DD ('' = none)
+    startTime: string; // HH:MM 24h
+    endTime: string;
+    selectedKids: string[]; // kid ids; [] = no specific children named
+    rate: string;
+    shareWithId: string; // '' = nobody
+    notes: string;
+}
+
+export interface EditorKid {
+    id: string;
+    name: string;
+}
+
+export interface EditorConnection {
+    id: string;
+    name: string;
+    role: string | null;
+}
+
+const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_LABELS: Record<string, string> = {
+    mon: 'M', tue: 'T', wed: 'W', thu: 'T', fri: 'F', sat: 'S', sun: 'S',
+};
+const DAY_FULL: Record<string, string> = {
+    mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays',
+    fri: 'Fridays', sat: 'Saturdays', sun: 'Sundays',
+};
+
+export function todayStr(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function emptyDraft(kidIds: string[]): CareNeedDraft {
+    return {
+        title: '',
+        kind: 'babysitter',
+        mode: 'once',
+        cadence: 'weekly',
+        recurDays: [],
+        endMode: 'date',
+        recurCount: 8,
+        startDate: todayStr(),
+        endDate: '',
+        startTime: '09:00',
+        endTime: '17:00',
+        selectedKids: kidIds,
+        rate: '',
+        shareWithId: '',
+        notes: '',
+    };
+}
+
+/** Map a stored care_needs row into the editor model. */
+export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft {
+    const dt = (need.duration_type || 'one-time').toLowerCase();
+    const mode: EditorMode = dt === 'temporary' || dt === 'short-term'
+        ? 'range'
+        : dt === 'regular' || dt === 'ongoing' || dt === 'backup'
+            ? 'recurring'
+            : 'once';
+    const days = (need.days_needed || []).map((d) => String(d).toLowerCase().slice(0, 3));
+    let cadence: EditorCadence = 'weekly';
+    const stored = (need.cadence || '').toLowerCase();
+    if (stored === 'weekly' || stored === 'biweekly' || stored === 'monthly' || stored === 'custom') {
+        cadence = stored as EditorCadence;
+    } else if (mode === 'recurring' && days.length > 1) {
+        cadence = 'custom';
+    }
+    // care_type 'mothers-helper' was historically stored as a modifier
+    // on 'babysitter'; both spellings map to the one chip.
+    const ct = (need.care_type || '').toLowerCase();
+    const kind: EditorKind = need.kind === 'mothers_helper' || ct === 'mothers-helper' || ct === 'mothers_helper'
+        ? 'mothers_helper'
+        : need.kind === 'nanny' || ct === 'nanny'
+            ? 'nanny'
+            : 'babysitter';
+    // The legacy "Children: …" line inside notes is redundant with the
+    // structured children selection — strip it for display.
+    const notes = (need.notes_for_caregiver || '')
+        .split('\n')
+        .filter((line) => !/^Children:\s*/.test(line.trim()))
+        .join('\n')
+        .trim();
+    return {
+        title: need.name || '',
+        kind,
+        mode,
+        cadence,
+        recurDays: cadence === 'custom' ? days : [],
+        endMode: need.recur_count ? 'count' : 'date',
+        recurCount: need.recur_count || 8,
+        startDate: need.start_date || todayStr(),
+        endDate: need.end_date || '',
+        startTime: (need.start_time || '09:00').slice(0, 5),
+        endTime: (need.end_time || '17:00').slice(0, 5),
+        selectedKids: allKidIds,
+        rate: need.hourly_rate != null ? String(need.hourly_rate) : '',
+        shareWithId: need.co_parent_member_id || '',
+        notes,
+    };
+}
+
+/** Map the editor model back to a care_needs payload. */
+export function draftToPayload(
+    draft: CareNeedDraft,
+    kidsById: Map<string, EditorKid>,
+): Record<string, unknown> {
+    const weekdayOfStart = (() => {
+        const d = new Date(`${draft.startDate}T12:00:00`);
+        return DAY_CODES[(d.getDay() + 6) % 7];
+    })();
+    let daysNeeded: string[] = [];
+    let cadence: string | null = null;
+    let recurCount: number | null = null;
+    let endDate: string | null = null;
+    let durationType = 'one-time';
+    if (draft.mode === 'range') {
+        durationType = 'temporary';
+        endDate = draft.endDate || null;
+    } else if (draft.mode === 'recurring') {
+        durationType = 'regular';
+        cadence = draft.cadence;
+        if (draft.cadence === 'custom') daysNeeded = draft.recurDays;
+        else if (draft.cadence === 'weekly' || draft.cadence === 'biweekly') daysNeeded = [weekdayOfStart];
+        if (draft.endMode === 'count') recurCount = Math.max(1, draft.recurCount || 1);
+        else endDate = draft.endDate || null;
+    }
+    const titleText = draft.title.trim() || null;
+    const childrenDisplay = draft.selectedKids
+        .map((id) => kidsById.get(id)?.name)
+        .filter(Boolean)
+        .join(', ');
+    const rateNum = draft.rate.trim() === '' ? null : Number(draft.rate);
+    return {
+        // Both title columns are written: different surfaces read
+        // different ones (name on the editor/cards, title in
+        // needTitle) — one value, no drift.
+        name: titleText,
+        title: titleText,
+        kind: draft.kind,
+        care_type: draft.kind === 'nanny' ? 'nanny' : 'babysitter',
+        // The mothers-helper sub-role: kind carries it, and the
+        // boolean column the cards/detail read is kept in step.
+        mothers_helper: draft.kind === 'mothers_helper',
+        duration_type: durationType,
+        cadence,
+        recur_count: recurCount,
+        days_needed: daysNeeded,
+        start_date: draft.startDate,
+        end_date: endDate,
+        start_time: draft.startTime,
+        end_time: draft.endTime,
+        hourly_rate: rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
+        children_display: childrenDisplay || null,
+        co_parent_member_id: draft.shareWithId || null,
+        notes_for_caregiver: draft.notes.trim() || null,
+    };
+}
+
+export interface DraftErrors {
+    dateError: string | null;
+    endError: string | null;
+    durationError: string | null;
+    leadError: string | null;
+}
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+export function validateDraft(draft: CareNeedDraft): DraftErrors {
+    const errors: DraftErrors = { dateError: null, endError: null, durationError: null, leadError: null };
+    const today = todayStr();
+    if (draft.startDate && draft.startDate < today) {
+        errors.dateError = 'That date has already passed — pick a day coming up.';
+    }
+    if ((draft.mode === 'range' || (draft.mode === 'recurring' && draft.endMode === 'date'))
+        && draft.endDate && draft.endDate < draft.startDate) {
+        errors.endError = 'The end date is before the start date.';
+    }
+    const [sh, sm] = draft.startTime.split(':').map(Number);
+    const [eh, em] = draft.endTime.split(':').map(Number);
+    const startMins = sh * 60 + sm;
+    const endMins = eh * 60 + em;
+    if (endMins - startMins < 60) {
+        errors.durationError = `Care needs to run at least 1 hour — right now that's ${formatTime12(draft.startTime)} to ${formatTime12(draft.endTime)}.`;
+    }
+    // The 1-hour lead rule (round 2): a same-day need can't start
+    // within the hour — a sitter needs time to get there.
+    if (!errors.dateError && draft.startDate === today) {
+        const startAt = new Date(`${draft.startDate}T${draft.startTime}:00`);
+        if (startAt.getTime() - Date.now() < ONE_HOUR_MS) {
+            errors.leadError = 'Care needs at least an hour\u2019s notice — pick a start time at least an hour from now.';
+        }
+    }
+    return errors;
+}
+
+export function draftIsComplete(draft: CareNeedDraft): boolean {
+    const e = validateDraft(draft);
+    return !e.dateError && !e.endError && !e.durationError && !e.leadError;
+}
+
+const labelStyle: React.CSSProperties = {
+    display: 'block',
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: '0.06em',
+    textTransform: 'uppercase',
+    color: '#5b6f63',
+    margin: '0 0 8px',
+};
+
+const inputStyle: React.CSSProperties = {
+    width: '100%',
+    minWidth: 0,
+    boxSizing: 'border-box',
+    padding: '10px 12px',
+    borderRadius: 12,
+    border: '1px solid #E8DDD3',
+    fontSize: 15,
+    color: '#234434',
+    background: '#fff',
+};
+
+const errorStyle: React.CSSProperties = {
+    margin: '6px 0 0',
+    fontSize: 13,
+    lineHeight: 1.45,
+    color: '#9C4A1F',
+};
+
+function chipRow<T extends string>(
+    options: { value: T; label: string }[],
+    value: T,
+    onPick: (v: T) => void,
+): React.ReactNode {
+    return (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {options.map((opt) => {
+                const active = opt.value === value;
+                return (
+                    <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onPick(opt.value)}
+                        style={{
+                            padding: '8px 14px',
+                            borderRadius: 999,
+                            border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                            background: active ? '#1E6B4E' : '#fff',
+                            color: active ? '#FFFAF5' : '#5b6f63',
+                            fontSize: 14,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                        }}
+                    >
+                        {opt.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+interface CareNeedEditorProps {
+    draft: CareNeedDraft;
+    onChange: (draft: CareNeedDraft) => void;
+    kids: EditorKid[];
+    connections: EditorConnection[];
+    /** The legacy date-range mode only appears when editing a row that
+     *  already stores it — new needs are Once or Recurring. */
+    allowRange?: boolean;
+    idPrefix?: string;
+}
+
+const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
+    draft,
+    onChange,
+    kids,
+    connections,
+    allowRange = false,
+    idPrefix = 'cne',
+}) => {
+    const set = (patch: Partial<CareNeedDraft>) => onChange({ ...draft, ...patch });
+    const errors = useMemo(() => validateDraft(draft), [draft]);
+
+    const family = connections.filter((c) => (c.role || '').toLowerCase() === 'family');
+    const others = connections.filter((c) => (c.role || '').toLowerCase() !== 'family');
+
+    const kindOptions: { value: EditorKind; label: string }[] = [
+        { value: 'babysitter', label: 'Babysitter' },
+        { value: 'nanny', label: 'Nanny' },
+        { value: 'mothers_helper', label: "Mother's helper" },
+    ];
+
+    const toggleRecurDay = (code: string) => {
+        const has = draft.recurDays.includes(code);
+        set({ recurDays: has ? draft.recurDays.filter((d) => d !== code) : [...draft.recurDays, code] });
+    };
+
+    const toggleKid = (id: string) => {
+        const has = draft.selectedKids.includes(id);
+        set({ selectedKids: has ? draft.selectedKids.filter((k) => k !== id) : [...draft.selectedKids, id] });
+    };
+
+    return (
+        <div style={{ display: 'grid', gap: 16 }}>
+            <div>
+                <label htmlFor={`${idPrefix}-title`} style={labelStyle}>Title (optional)</label>
+                <input
+                    id={`${idPrefix}-title`}
+                    type="text"
+                    value={draft.title}
+                    onChange={(e) => set({ title: e.target.value })}
+                    placeholder="Date night, Summer nanny…"
+                    style={inputStyle}
+                />
+            </div>
+
+            <div>
+                <span style={labelStyle}>What kind of care?</span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {kindOptions.map((opt) => {
+                        const active = draft.kind === opt.value;
+                        const tones = kindChipStyle(opt.value);
+                        return (
+                            <button
+                                key={opt.value}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => set({ kind: opt.value })}
+                                style={{
+                                    padding: '7px 13px',
+                                    borderRadius: 999,
+                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                    background: active ? tones.background : '#fff',
+                                    color: active ? tones.color : '#5b6f63',
+                                    fontSize: 13.5,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                {opt.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div>
+                <span style={labelStyle}>How often?</span>
+                {chipRow(
+                    [
+                        { value: 'once' as EditorMode, label: 'Once' },
+                        ...(allowRange ? [{ value: 'range' as EditorMode, label: 'Date range' }] : []),
+                        { value: 'recurring' as EditorMode, label: 'Recurring' },
+                    ],
+                    draft.mode,
+                    (mode) => set({ mode }),
+                )}
+            </div>
+
+            {draft.mode === 'recurring' && (
+                <>
+                    <div>
+                        <span style={labelStyle}>Repeats</span>
+                        {chipRow(
+                            [
+                                { value: 'weekly' as EditorCadence, label: 'Weekly' },
+                                { value: 'biweekly' as EditorCadence, label: 'Every 2 weeks' },
+                                { value: 'monthly' as EditorCadence, label: 'Monthly' },
+                                { value: 'custom' as EditorCadence, label: 'Custom days' },
+                            ],
+                            draft.cadence,
+                            (cadence) => set({ cadence }),
+                        )}
+                        {draft.cadence === 'weekly' && (
+                            <p style={{ margin: '8px 0 0', fontSize: 13, color: '#5b6f63' }}>
+                                Every week on {DAY_FULL[DAY_CODES[(new Date(`${draft.startDate}T12:00:00`).getDay() + 6) % 7]]}.
+                            </p>
+                        )}
+                        {draft.cadence === 'custom' && (
+                            <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                                {DAY_CODES.map((code) => {
+                                    const active = draft.recurDays.includes(code);
+                                    return (
+                                        <button
+                                            key={code}
+                                            type="button"
+                                            aria-pressed={active}
+                                            aria-label={DAY_FULL[code]}
+                                            onClick={() => toggleRecurDay(code)}
+                                            style={{
+                                                width: 36,
+                                                height: 36,
+                                                borderRadius: '50%',
+                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                                background: active ? '#1E6B4E' : '#fff',
+                                                color: active ? '#FFFAF5' : '#5b6f63',
+                                                fontSize: 13,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            {DAY_LABELS[code]}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                    <div>
+                        <span style={labelStyle}>Ends</span>
+                        {chipRow(
+                            [
+                                { value: 'date' as const, label: 'On a date' },
+                                { value: 'count' as const, label: 'After a number of times' },
+                            ],
+                            draft.endMode,
+                            (endMode) => set({ endMode }),
+                        )}
+                        {draft.endMode === 'count' && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={52}
+                                    value={draft.recurCount}
+                                    onChange={(e) => set({ recurCount: parseInt(e.target.value || '1', 10) || 1 })}
+                                    aria-label="Number of times"
+                                    style={{ ...inputStyle, width: 90 }}
+                                />
+                                <span style={{ fontSize: 14, color: '#5b6f63' }}>times</span>
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
+
+            <div
+                style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
+                    gap: 12,
+                }}
+            >
+                <div style={{ minWidth: 0 }}>
+                    <label htmlFor={`${idPrefix}-start`} style={labelStyle}>
+                        {draft.mode === 'once' ? 'Date' : 'Starts'}
+                    </label>
+                    <input
+                        id={`${idPrefix}-start`}
+                        type="date"
+                        value={draft.startDate}
+                        onChange={(e) => set({ startDate: e.target.value })}
+                        style={inputStyle}
+                    />
+                </div>
+                {(draft.mode === 'range' || (draft.mode === 'recurring' && draft.endMode === 'date')) && (
+                    <div style={{ minWidth: 0 }}>
+                        <label htmlFor={`${idPrefix}-end`} style={labelStyle}>Ends</label>
+                        <input
+                            id={`${idPrefix}-end`}
+                            type="date"
+                            value={draft.endDate}
+                            onChange={(e) => set({ endDate: e.target.value })}
+                            style={inputStyle}
+                        />
+                    </div>
+                )}
+            </div>
+            {errors.dateError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.dateError}</p>}
+            {errors.endError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.endError}</p>}
+
+            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+                <div>
+                    <label htmlFor={`${idPrefix}-from`} style={labelStyle}>From</label>
+                    <TimePicker id={`${idPrefix}-from`} value={draft.startTime} onChange={(v) => set({ startTime: v })} />
+                </div>
+                <div>
+                    <label htmlFor={`${idPrefix}-to`} style={labelStyle}>To</label>
+                    <TimePicker id={`${idPrefix}-to`} value={draft.endTime} onChange={(v) => set({ endTime: v })} />
+                </div>
+            </div>
+            {errors.durationError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.durationError}</p>}
+            {errors.leadError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.leadError}</p>}
+
+            {kids.length > 0 && (
+                <div>
+                    <span style={labelStyle}>Which children?</span>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {kids.map((kid) => {
+                            const active = draft.selectedKids.includes(kid.id);
+                            return (
+                                <button
+                                    key={kid.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => toggleKid(kid.id)}
+                                    style={{
+                                        padding: '8px 14px',
+                                        borderRadius: 999,
+                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                        background: active ? '#E9F6F0' : '#fff',
+                                        color: '#234434',
+                                        fontSize: 14,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    {kid.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            <div>
+                <label htmlFor={`${idPrefix}-rate`} style={labelStyle}>Suggested rate for this job</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: 220 }}>
+                    <span style={{ fontSize: 15, color: '#5b6f63', fontWeight: 700 }}>$</span>
+                    <input
+                        id={`${idPrefix}-rate`}
+                        type="number"
+                        min={0}
+                        step="0.50"
+                        inputMode="decimal"
+                        value={draft.rate}
+                        onChange={(e) => set({ rate: e.target.value })}
+                        placeholder="25"
+                        style={inputStyle}
+                    />
+                    <span style={{ fontSize: 14, color: '#5b6f63' }}>/hr</span>
+                </div>
+                <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                    A starting point — your sitter sees it before they accept.
+                </p>
+            </div>
+
+            {connections.length > 0 && (
+                <div>
+                    <label htmlFor={`${idPrefix}-share`} style={labelStyle}>Also share with (optional)</label>
+                    <select
+                        id={`${idPrefix}-share`}
+                        value={draft.shareWithId}
+                        onChange={(e) => set({ shareWithId: e.target.value })}
+                        style={inputStyle}
+                    >
+                        <option value="">Just me</option>
+                        {family.length > 0 && (
+                            <optgroup label="Share with family">
+                                {family.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </optgroup>
+                        )}
+                        {others.length > 0 && (
+                            <optgroup label="Others">
+                                {others.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </optgroup>
+                        )}
+                    </select>
+                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                        They see everything for this booking — the details, the updates, the summary.
+                    </p>
+                </div>
+            )}
+
+            <div>
+                <label htmlFor={`${idPrefix}-notes`} style={labelStyle}>Anything your sitter should know? (optional)</label>
+                <textarea
+                    id={`${idPrefix}-notes`}
+                    value={draft.notes}
+                    onChange={(e) => set({ notes: e.target.value })}
+                    rows={3}
+                    placeholder="Allergies, routines, house quirks — the full details unlock once they accept."
+                    style={{ ...inputStyle, resize: 'vertical' }}
+                />
+            </div>
+        </div>
+    );
+};
+
+export default CareNeedEditor;

@@ -282,6 +282,11 @@ export default function Settings() {
     setMessage(null);
   };
 
+  // Availability is a caregiver concept (round 3): parents don't have
+  // a weekly availability to publish, so the section is hidden for
+  // them entirely — nav item and panel alike.
+  const isCaregiver = viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both' || !!viewer?.caregiverProfile;
+
   const renderPanel = () => {
     if (loading) return null; // Or a spinner
 
@@ -293,7 +298,9 @@ export default function Settings() {
       case 'home':
         return <HomeDetailsPanel />;
       case 'schedule':
-        return <SchedulePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
+        return isCaregiver
+          ? <SchedulePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />
+          : <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
 
       case 'notifications':
         return <NotificationsPanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
@@ -347,7 +354,7 @@ export default function Settings() {
       <Helmet>
         <title>Settings | Opeari</title>
       </Helmet>
-      <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange}>
+      <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange} hideSchedule={!isCaregiver}>
       {message && (
         <div className={`mb-6 p-4 rounded-[20px] flex items-center gap-3 animate-fade-in ${message.type === 'success' ? 'bg-green-50 text-green-800 border border-green-100' : 'bg-red-50 text-red-800 border border-red-100'}`}>
           <span className="font-semibold text-sm">{message.text}</span>
