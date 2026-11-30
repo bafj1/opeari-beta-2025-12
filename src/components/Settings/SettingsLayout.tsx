@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HOME_PAGE_BACKGROUND } from '../Dashboard/homeChrome';
+import { HOME_PAGE_BACKGROUND, GroupBandHeading } from '../Dashboard/homeChrome';
 import {
     ChevronLeft,
     User,
@@ -116,13 +116,20 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                 <div className="flex flex-col lg:flex-row gap-6">
                     {/* Sidebar Navigation - Desktop */}
                     <aside className="hidden lg:block lg:w-64 flex-shrink-0">
-                        <div className="bg-white border-2 border-[#8bd7c7]/30 rounded-[20px] p-4 shadow-sm sticky top-6">
+                        {/* Settings facelift (round 11): the rail card
+                            takes the keepsake depth — 24px radius, a
+                            full mint border, the green-tinted shadow —
+                            and each group heading becomes the band. */}
+                        <div
+                            className="p-4 sticky top-6"
+                            style={{ background: '#fff', borderRadius: 24, border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}
+                        >
                             <nav className="space-y-6">
                                 {sections.map((section) => (
                                     <div key={section.title}>
-                                        <h3 className="text-xs font-bold text-[#546E5C] mb-2 px-3 uppercase tracking-wide">
-                                            {section.title}
-                                        </h3>
+                                        <div className="mb-2">
+                                            <GroupBandHeading>{section.title}</GroupBandHeading>
+                                        </div>
                                         <ul className="space-y-1">
                                             {section.items.map((item) => {
                                                 const Icon = item.icon;
@@ -132,9 +139,10 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                                                         <button
                                                             onClick={() => onTabChange(item.id)}
                                                             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[15px] transition-all text-left ${isActive
-                                                                ? 'bg-[#8bd7c7]/20 text-[#1e6b4e] font-semibold'
+                                                                ? 'font-semibold'
                                                                 : 'text-[#546E5C] hover:bg-[#8bd7c7]/10 hover:text-[#1e6b4e]'
                                                                 }`}
+                                                            style={isActive ? { background: '#e8f5f0', color: '#17573F' } : undefined}
                                                         >
                                                             <Icon className="w-4 h-4 flex-shrink-0" />
                                                             <span className="text-sm">{item.label}</span>
@@ -168,8 +176,9 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                                             onClick={() => onChipTap?.(chip.id)}
                                             className={`flex-shrink-0 px-3.5 py-2 rounded-full text-sm transition-all ${isActive
                                                 ? 'bg-[#1e6b4e] text-white font-semibold'
-                                                : 'bg-white border border-[#8bd7c7]/50 text-[#1e6b4e] font-medium'
+                                                : 'font-medium'
                                                 }`}
+                                            style={isActive ? undefined : { background: '#e8f5f0', color: '#17573F', border: '1px solid rgba(139, 215, 199, 0.45)' }}
                                             aria-current={isActive ? 'true' : undefined}
                                         >
                                             {chip.label}
@@ -184,9 +193,9 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                     <nav className="lg:hidden" aria-label="Settings sections">
                         {sections.map((section) => (
                             <div key={section.title} className="mb-3">
-                                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#546E5C] mb-1.5 px-1">
-                                    {section.title}
-                                </h3>
+                                <div className="mb-2">
+                                    <GroupBandHeading>{section.title}</GroupBandHeading>
+                                </div>
                                 <div className="flex flex-wrap gap-2">
                                     {section.items.map((item) => {
                                         const Icon = item.icon;
@@ -197,8 +206,9 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                                                 onClick={() => onTabChange(item.id)}
                                                 className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-sm transition-all ${isActive
                                                     ? 'bg-[#1e6b4e] text-white font-semibold'
-                                                    : 'bg-white border border-[#8bd7c7]/50 text-[#1e6b4e] font-medium'
+                                                    : 'font-medium'
                                                     }`}
+                                                style={isActive ? undefined : { background: '#e8f5f0', color: '#17573F', border: '1px solid rgba(139, 215, 199, 0.45)' }}
                                                 aria-current={isActive ? 'page' : undefined}
                                             >
                                                 <Icon className="w-4 h-4 flex-shrink-0" />

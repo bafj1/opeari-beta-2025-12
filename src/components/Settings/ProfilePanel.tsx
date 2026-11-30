@@ -33,13 +33,32 @@ interface ProfilePanelProps {
     formData: any;
     setFormData: (data: any) => void;
     saving: boolean;
-    onSave: () => void;
+    onSave: () => Promise<void> | void;
 }
 
 export default function ProfilePanel({ formData, setFormData, saving, onSave }: ProfilePanelProps) {
     const { viewer } = useViewer();
     const [uploading, setUploading] = useState(false);
     const [saved, setSaved] = useState(false);
+    // Settings facelift (round 11) — the double-save fix: the
+    // Caregiver Details section registers its save here, and this
+    // form's ONE submit fires the shared save and then the
+    // section's payload, so a single "Save Profile" tap persists
+    // the union of both field sets. sectionSaving covers the
+    // section leg so the button stays in its Saving state until
+    // both writes have landed.
+    const caregiverSaverRef = useRef<(() => Promise<void>) | null>(null);
+    const [sectionSaving, setSectionSaving] = useState(false);
+
+    const handleSubmit = async () => {
+        setSectionSaving(true);
+        try {
+            await onSave();
+            await caregiverSaverRef.current?.();
+        } finally {
+            setSectionSaving(false);
+        }
+    };
     const [relOtherOpen, setRelOtherOpen] = useState(false);
     const [showAllInterests, setShowAllInterests] = useState(false);
     const prevSaving = useRef(saving);
@@ -214,7 +233,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
     };
 
     return (
-        <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="space-y-8 animate-fade-in max-w-4xl">
+        <form onSubmit={(e) => { e.preventDefault(); void handleSubmit(); }} className="space-y-8 animate-fade-in max-w-4xl">
 
             {/* SECTION 1: ROLE SELECTOR */}
             <div className="mb-6">
@@ -952,7 +971,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
             </div>
 
             {/* SECTION 9: CAREGIVER SPECIFIC PROFILE */}
-            {viewer?.member?.role === 'caregiver' && <CaregiverProfileSection />}
+            {viewer?.member?.role === 'caregiver' && <CaregiverProfileSection saverRef={caregiverSaverRef} />}
 
             {/* One save pattern everywhere (build #22): a plain
                 end-of-form bar. This used to be sticky, floating over
@@ -960,11 +979,11 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
             <div className="bg-white/95 pt-4 pb-2 -mx-1 px-1 border-t border-[#8bd7c7]/10">
                 <button
                     type="submit"
-                    disabled={saving || uploading}
+                    disabled={saving || uploading || sectionSaving}
                     className="w-full py-3 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#174f3a] disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                    style={{ fontFamily: 'Comfortaa, sans-serif', boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)' }}
                 >
-                    {saving ? (
+                    {(saving || sectionSaving) ? (
                         <>
                             <Loader2 className="w-4 h-4 animate-spin" />
                             Saving...

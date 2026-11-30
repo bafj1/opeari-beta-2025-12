@@ -20,7 +20,7 @@ import SchedulePanel from '../components/Settings/SchedulePanel';
 import PrivacyPanel from '../components/Settings/PrivacyPanel';
 import FeedbackPanel from '../components/Settings/FeedbackPanel';
 import ReviewsPanel from '../components/Settings/ReviewsPanel';
-import { HOME_CARD_SOFT, SectionHeading } from '../components/Dashboard/homeChrome';
+import { GroupBandHeading } from '../components/Dashboard/homeChrome';
 
 export default function Settings() {
   const { viewer, refresh } = useViewer();
@@ -463,14 +463,19 @@ export default function Settings() {
               if (groupSections.length === 0) return null;
               return (
                 <div key={group.heading} className="flex flex-col gap-3">
-                  <SectionHeading>{group.heading}</SectionHeading>
+                  {/* Settings facelift (round 11): group headings are
+                      the keepsake band, and the section shells take
+                      the full keepsake card depth (24px radius, mint
+                      border, the green-tinted shadow) instead of the
+                      softer home-row treatment. */}
+                  <GroupBandHeading>{group.heading}</GroupBandHeading>
                   {groupSections.map(section => {
                     const open = openSections.has(section.id);
                     return (
                       <section
                         key={section.id}
                         id={`settings-section-${section.id}`}
-                        style={{ ...HOME_CARD_SOFT, scrollMarginTop: 118, overflow: 'hidden' }}
+                        style={{ background: '#fff', borderRadius: 24, border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', scrollMarginTop: 118, overflow: 'hidden' }}
                       >
                         <button
                           type="button"

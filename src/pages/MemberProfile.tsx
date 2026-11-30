@@ -11,6 +11,7 @@ import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, des
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import RatingAggregate from '../components/sits/RatingAggregate'
 import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
+import { AGE_GROUPS } from '../lib/constants/careConstants'
 
 
 type Schedule = Record<string, string[]>
@@ -57,8 +58,20 @@ interface MemberData {
   // rate + transportation + experience belong in the top block, in
   // the Bambino order — identity, trust, rate, chips, bio last).
   cg_rate?: number | null
+  // Profile notation pilot (2026-11-30): the child basis of the
+  // rate, from caregiver_profiles.rate_basis_children (migration
+  // 20261129001600 — not yet applied to the live DB, so this is
+  // undefined/null until it ships; the rate then renders bare,
+  // never annotated with an assumed basis).
+  cg_rate_basis_children?: number | null
   transportation?: string | null
   years_experience?: string | null
+  // Profile notation pilot: the structured experience facts that
+  // feed the Experience card (caregiver_profiles columns that
+  // already exist live: age_groups, certifications, education).
+  cg_age_groups?: string[]
+  cg_certifications?: string[]
+  cg_education?: string | null
 
   // Aliases from Prod Schema
   situation: string
@@ -129,6 +142,40 @@ const PROFILE_CARD_INNER: CSSProperties = {
 }
 const TALLY_WASH = '#e8f5f0'
 const PEACH_WASH = 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)'
+
+// Profile notation pilot: caregiver_profiles.certifications is a
+// jsonb column written over the years as plain strings ('cpr',
+// 'CPR / First Aid') and as { name } objects. Normalize both shapes
+// to display labels (the same job IncomingInterests' normalizer
+// does for its list; kept local rather than coupled to that file).
+const CERT_DISPLAY_LABELS: Record<string, string> = {
+  cpr: 'CPR Certified',
+  first_aid: 'First Aid',
+  ece: 'Early Childhood Ed',
+  driver: 'Safe Driver',
+  background_check: 'Background Check',
+  infant_care: 'Infant Care',
+  newborn_care: 'Newborn Care',
+  special_needs: 'Special Needs Training',
+  lifeguard: 'Water Safety / Lifeguard',
+  water_safety: 'Water Safety / Lifeguard',
+}
+function normalizeCertifications(raw: any): string[] {
+  if (!raw) return []
+  const values: any[] = Array.isArray(raw) ? raw : [raw]
+  const labels: string[] = []
+  for (const v of values) {
+    const name = typeof v === 'string' ? v : (v && typeof v === 'object' ? v.name : null)
+    if (!name || typeof name !== 'string') continue
+    const trimmed = name.trim()
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase().replace(/[\s/]+/g, '_')
+    const label = CERT_DISPLAY_LABELS[key]
+      || (trimmed.includes(' ') || trimmed.includes('/') ? trimmed : trimmed.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()))
+    if (!labels.includes(label)) labels.push(label)
+  }
+  return labels
+}
 
 // Colors
 const COLORS = {
@@ -538,7 +585,7 @@ export default function MemberProfile() {
         try {
           const { data: prof } = await supabase
             .from('caregiver_profiles')
-            .select('languages, hourly_rate, transportation, years_experience')
+            .select('languages, hourly_rate, transportation, years_experience, age_groups, education, certifications')
             .eq('user_id', dataToUse.id)
             .maybeSingle();
           if (prof) {
@@ -555,8 +602,32 @@ export default function MemberProfile() {
             }
             fullMember.transportation = prof.transportation || null;
             fullMember.years_experience = prof.years_experience || null;
+            // Profile notation pilot: structured experience facts
+            // for the Experience card (existing live columns).
+            fullMember.cg_age_groups = Array.isArray(prof.age_groups) ? prof.age_groups : [];
+            fullMember.cg_certifications = normalizeCertifications(prof.certifications);
+            fullMember.cg_education = prof.education || null;
           }
         } catch { /* caregiver_profiles is additive only */ }
+
+        // Profile notation pilot: the rate's child basis lives on a
+        // column the live DB does not have yet (migration
+        // 20261129001600), so it gets its OWN best-effort query —
+        // folding it into the select above would fail that whole
+        // fetch on a pre-migration database and take the rate,
+        // languages and experience down with it. Missing column →
+        // no row → the rate simply renders without an annotation.
+        try {
+          const { data: basisRow } = await supabase
+            .from('caregiver_profiles')
+            .select('rate_basis_children')
+            .eq('user_id', dataToUse.id)
+            .maybeSingle();
+          const basis = (basisRow as any)?.rate_basis_children;
+          if (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) {
+            fullMember.cg_rate_basis_children = basis;
+          }
+        } catch { /* basis is annotation only */ }
       }
 
       // Profile pilot: completed care sessions in this member's role
@@ -904,11 +975,23 @@ export default function MemberProfile() {
     if (member.has_transportation) return 'Has transportation';
     return null;
   })();
-  const experienceLabel = (() => {
+  // Profile notation pilot: experience moved OUT of the chip row
+  // into its own card (below). Years render prominently there — a
+  // bare number or range ("6", "10+", "5-10") gets the tally tile;
+  // free-text years ("Former preschool aide") headline the card.
+  const yearsDisplay = (() => {
     const y = (member.years_experience || '').trim();
     if (!y) return null;
-    return /^\d+\+?$/.test(y) ? `${y} years of experience` : y;
+    if (/^\d+\+?$/.test(y)) return { big: y as string | null, caption: y === '1' ? 'year of experience' : 'years of experience', text: null as string | null };
+    if (/^\d+\s*-\s*\d+$/.test(y)) return { big: y.replace(/\s*-\s*/g, '–'), caption: 'years of experience', text: null as string | null };
+    return { big: null as string | null, caption: '', text: y as string | null };
   })();
+  const ageGroupLabels = (member.cg_age_groups || [])
+    .map(v => AGE_GROUPS.find(g => g.value === v)?.label || v.replace(/_/g, ' '))
+    .filter(Boolean);
+  const certificationLabels = member.cg_certifications || [];
+  const educationText = (member.cg_education || '').trim();
+  const hasExperienceCard = isCaregiver && (!!yearsDisplay || ageGroupLabels.length > 0 || certificationLabels.length > 0 || !!educationText);
 
   return (
     <>
@@ -1027,7 +1110,9 @@ export default function MemberProfile() {
                   )}
                   {isCaregiver && member.cg_rate != null && (
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
-                      ${member.cg_rate}/hr
+                      ${member.cg_rate}/hr{member.cg_rate_basis_children
+                        ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}> · for {member.cg_rate_basis_children} {member.cg_rate_basis_children === 1 ? 'child' : 'children'}</span>
+                        : null}
                     </p>
                   )}
                   {/* Build #21: session-rating aggregate — renders
@@ -1054,10 +1139,13 @@ export default function MemberProfile() {
             {/* Content */}
             <div style={{ padding: '20px 24px 24px' }}>
 
-              {/* Structured chips — languages, transportation,
-                  experience as scannable facts under the trust block
-                  (profile pilot; the bio comes last). */}
-              {((member.languages && member.languages.length > 0) || transportLabel || experienceLabel) && (
+              {/* Structured chips — languages and transportation as
+                  scannable facts under the trust block (profile
+                  pilot; the bio comes last). Experience used to ride
+                  here as a chip too; the notation pilot moved it
+                  into the Experience card below, so the years live
+                  in exactly one place. */}
+              {((member.languages && member.languages.length > 0) || transportLabel) && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                   {(member.languages || []).map((lang: string) => (
                     <span key={lang} style={TALLY_CHIP}>
@@ -1069,11 +1157,6 @@ export default function MemberProfile() {
                     <span style={TALLY_CHIP}>
                       <Car style={{ width: 13, height: 13 }} />
                       {transportLabel}
-                    </span>
-                  )}
-                  {experienceLabel && (
-                    <span style={TALLY_CHIP}>
-                      {experienceLabel}
                     </span>
                   )}
                 </div>
@@ -1092,6 +1175,58 @@ export default function MemberProfile() {
                   </div>
                 ))}
               </div>
+
+              {/* Experience — the notation pilot's card: the years
+                  that used to be one chip among three, promoted to
+                  a keepsake tally tile, with the structured facts
+                  she recorded (age groups she cares for,
+                  certifications, education) beside it. Her long-form
+                  words still live in About, last, per the pilot
+                  order — this card is the facts, not the bio. */}
+              {hasExperienceCard && (
+                <div style={{ ...PROFILE_CARD_INNER, padding: 24, marginBottom: 16 }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, margin: '0 0 14px' }}>Experience</h3>
+                  <div style={{ display: 'flex', gap: 14, alignItems: 'stretch', flexWrap: 'wrap' }}>
+                    {yearsDisplay?.big && (
+                      <div style={{ minWidth: 96, textAlign: 'center', padding: '14px 12px', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                        <div style={{ fontSize: 27, fontWeight: 700, color: COLORS.primary, fontFamily: 'Comfortaa, sans-serif', lineHeight: 1.1 }}>{yearsDisplay.big}</div>
+                        <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600, marginTop: 4 }}>{yearsDisplay.caption}</div>
+                      </div>
+                    )}
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      {yearsDisplay?.text && (
+                        <p style={{ fontSize: 14.5, fontWeight: 700, color: COLORS.primary, margin: '2px 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>{yearsDisplay.text}</p>
+                      )}
+                      {ageGroupLabels.length > 0 && (
+                        <div style={{ marginBottom: (certificationLabels.length > 0 || educationText) ? 12 : 0 }}>
+                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 6px' }}>Cares for</p>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {ageGroupLabels.map(label => (
+                              <span key={label} style={TALLY_CHIP}>{label}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {certificationLabels.length > 0 && (
+                        <div style={{ marginBottom: educationText ? 12 : 0 }}>
+                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 6px' }}>Certifications & training</p>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {certificationLabels.map(label => (
+                              <span key={label} style={TALLY_CHIP}>{label}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {educationText && (
+                        <div>
+                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 4px' }}>Education</p>
+                          <p style={{ fontSize: 13.5, color: '#2d3a35', margin: 0, fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>{educationText}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Care History — connected only, real data (build #22) */}
               {isConnected && (

@@ -113,6 +113,41 @@ export function CardBand({ tone = 'green', title, children }: { tone?: 'green' |
 }
 
 /**
+ * A group heading as a keepsake band — flat deep green with the
+ * band's soft circles, a white Comfortaa title. Settings facelift
+ * (round 11): the Settings groups (Your account / Your care /
+ * Notifications / Support) get the band treatment in the desktop
+ * rail and the mobile stack alike, so a group heading in Settings
+ * is the same object as a band on Home and Profile. Deliberately
+ * separate from SectionHeading: the homes keep their gradient-bar
+ * marker; this is the group-level band.
+ */
+export function GroupBandHeading({ children }: { children: ReactNode }) {
+    return (
+        <div
+            style={{
+                position: 'relative', overflow: 'hidden',
+                background: '#1E6B4E', borderRadius: 16,
+                padding: '10px 16px',
+                display: 'flex', alignItems: 'center', gap: 8,
+            }}
+        >
+            <div aria-hidden="true" style={{ position: 'absolute', width: 72, height: 72, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -40, right: -16 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 44, height: 44, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -24, right: 44 }} />
+            <span
+                style={{
+                    position: 'relative',
+                    fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 15,
+                    lineHeight: 1.3, letterSpacing: 0.2, color: '#fff',
+                }}
+            >
+                {children}
+            </span>
+        </div>
+    );
+}
+
+/**
  * Section heading for home: a small mint-to-coral gradient bar beside
  * a Comfortaa green title — the same marker on every home section so
  * the page reads as one designed surface.
