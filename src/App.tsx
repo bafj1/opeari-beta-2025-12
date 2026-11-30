@@ -39,6 +39,8 @@ const Login = lazy(() => import('./pages/Login'));
 const Invite = lazy(() => import('./pages/Invite'));
 const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
+// PILOT ONLY (v1-rebuild preview): fictional-data care-page design pilot — never merge to main as-is.
+const PilotCarePage = lazy(() => import('./pages/PilotCarePage'));
 
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
@@ -156,6 +158,7 @@ function App() {
                 <Route path="/accessibility" element={<Accessibility />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/waitlist" element={<Waitlist />} />
+                <Route path="/pilot-care-page" element={<PilotCarePage />} />
                 <Route path="/invite" element={<Invite />} />
                 <Route path="/invite/:token" element={<EventInvite />} />
               </Route>
