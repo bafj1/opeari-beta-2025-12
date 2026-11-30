@@ -14,6 +14,7 @@ import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
+import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
 
 // ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -336,6 +337,9 @@ export default function SitPage() {
     const [caregiver, setCaregiver] = useState<any | null>(null);
     const [kids, setKids] = useState<any[]>([]);
     const [updates, setUpdates] = useState<any[]>([]);
+    // Per-update hearts (build #50) — loaded for the whole booking at
+    // once and grouped by update at render.
+    const [updateReactions, setUpdateReactions] = useState<UpdateReactionRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
 
@@ -395,6 +399,16 @@ export default function SitPage() {
         })();
         return () => { active = false; };
     }, []);
+
+    const loadUpdateReactions = useCallback(async () => {
+        if (!id) return;
+        const { data } = await supabase
+            .from('update_reactions')
+            .select('id, sit_update_id, author_member_id, kind, created_at')
+            .eq('sit_id', id)
+            .order('created_at', { ascending: true });
+        if (data) setUpdateReactions(data as UpdateReactionRow[]);
+    }, [id]);
 
     const loadAll = useCallback(async () => {
         if (!id) return;
@@ -493,8 +507,10 @@ export default function SitPage() {
             }
         }
 
+        await loadUpdateReactions();
+
         setLoading(false);
-    }, [id]);
+    }, [id, loadUpdateReactions]);
 
     useEffect(() => {
         loadAll();
@@ -1519,6 +1535,26 @@ export default function SitPage() {
                                     ) : u.body ? (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{u.body}</p>
                                     ) : null}
+                                    {(isFamilySide || isCaregiver) && myId && (
+                                        <UpdateReaction
+                                            sitId={sit.id}
+                                            sitUpdateId={u.id}
+                                            reactions={updateReactions.filter(r => r.sit_update_id === u.id)}
+                                            myId={myId}
+                                            canReact={isFamilySide}
+                                            isCaregiver={isCaregiver}
+                                            caregiverMemberId={sit.caregiver_member_id}
+                                            myFirstName={viewer?.member?.first_name || 'A parent'}
+                                            updateLabel={(KIND_LABELS[u.kind] || 'note').toLowerCase()}
+                                            childFirstName={firstChildName(sit.children_names)}
+                                            whenLabel={describeSitWhen(sit)}
+                                            knownFirstNames={{
+                                                ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
+                                                ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
+                                            }}
+                                            onChanged={loadUpdateReactions}
+                                        />
+                                    )}
                                 </div>
                                 );
                             })}
