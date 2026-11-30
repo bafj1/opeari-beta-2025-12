@@ -185,7 +185,7 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                                     <Link
-                                        to={`/sits/${sit.id}`}
+                                        to={sit.status === 'completed' ? `/sits/${sit.id}#summary` : `/sits/${sit.id}`}
                                         style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
                                     >
                                         {sit.status === 'completed' ? 'View summary' : 'View care details'}

@@ -132,6 +132,29 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
     const hasMealHighlight = data.highlights.some(h => h.kind === 'meal');
     const hasNapHighlight = data.highlights.some(h => h.kind === 'nap');
 
+    // ── The day at a glance (build #42) ─────────────────────────
+    // Report-card tallies, borrowed from the daily-report apps:
+    // friendly counts derived from the day's own updates, so a
+    // parent gets the shape of the day before reading a word.
+    // Stored meal/nap text stands in when the feed carries no
+    // highlight of that kind (the same fallback the rows below use).
+    const countKind = (kind: string) => data.highlights.filter(h => h.kind === kind).length;
+    const mealCount = countKind('meal');
+    const napCount = countKind('nap');
+    const activityCount = countKind('activity');
+    const diaperCount = countKind('diaper');
+    const tallies: string[] = [];
+    if (mealCount > 0) tallies.push(mealCount === 1 ? '1 meal' : `${mealCount} meals`);
+    else if (data.mealsText) tallies.push('Meals');
+    if (napCount > 0) tallies.push(napCount === 1 ? 'Nap' : `${napCount} naps`);
+    else if (data.napText) tallies.push('Nap');
+    if (activityCount > 0) tallies.push(activityCount === 1 ? '1 activity' : `${activityCount} activities`);
+    if (diaperCount > 0) tallies.push(diaperCount === 1 ? '1 diaper change' : `${diaperCount} diaper changes`);
+    if (data.photos.length > 0) tallies.push(data.photos.length === 1 ? '1 photo' : `${data.photos.length} photos`);
+
+    const heroPhoto = data.photos[0] || null;
+    const restPhotos = data.photos.slice(1);
+
     return (
         <article id="summary-keepsake" style={cardStyle} aria-label="Care summary">
             <style>{PRINT_CSS}</style>
@@ -160,34 +183,63 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
             </header>
 
             <div style={{ padding: '24px 28px 28px', background: '#FFFAF5' }}>
-                {/* ── Photos, featured first ────────────────────── */}
-                {data.photos.length > 0 && (
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: data.photos.length > 1 ? '1fr 1fr' : '1fr',
-                        gap: 10,
-                        marginBottom: 22,
-                    }}>
-                        {data.photos.map((photo, i) => (
-                            <figure key={i} style={{ margin: 0, gridColumn: data.photos.length > 1 && i === 0 ? '1 / -1' : undefined }}>
-                                <img
-                                    src={photo.url}
-                                    alt={photo.caption || `A photo from the day with ${data.childNames}`}
-                                    style={{
-                                        width: '100%',
-                                        aspectRatio: data.photos.length > 1 && i === 0 ? '16 / 10' : '4 / 3',
-                                        objectFit: 'cover',
-                                        borderRadius: 16,
-                                        display: 'block',
-                                    }}
-                                />
-                                {photo.caption && (
-                                    <figcaption style={{ fontSize: 12.5, color: '#546E5C', marginTop: 6, lineHeight: 1.5 }}>
-                                        {photo.caption}
-                                    </figcaption>
-                                )}
-                            </figure>
+                {/* ── The day at a glance (build #42) ───────────── */}
+                {tallies.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }} aria-label="The day at a glance">
+                        {tallies.map(t => (
+                            <span key={t} style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                {t}
+                            </span>
                         ))}
+                    </div>
+                )}
+
+                {/* ── Photos: the first one is the hero, the rest
+                       ride in a row beneath it (build #42) ─────── */}
+                {heroPhoto && (
+                    <div style={{ marginBottom: 22 }}>
+                        <figure style={{ margin: 0 }}>
+                            <img
+                                src={heroPhoto.url}
+                                alt={heroPhoto.caption || `A photo from the day with ${data.childNames}`}
+                                style={{
+                                    width: '100%',
+                                    aspectRatio: '4 / 3',
+                                    objectFit: 'cover',
+                                    borderRadius: 18,
+                                    display: 'block',
+                                }}
+                            />
+                            {heroPhoto.caption && (
+                                <figcaption style={{ fontSize: 12.5, color: '#546E5C', marginTop: 6, lineHeight: 1.5 }}>
+                                    {heroPhoto.caption}
+                                </figcaption>
+                            )}
+                        </figure>
+                        {restPhotos.length > 0 && (
+                            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                                {restPhotos.map((photo, i) => (
+                                    <figure key={i} style={{ margin: 0, flex: '1 1 0', minWidth: 0 }}>
+                                        <img
+                                            src={photo.url}
+                                            alt={photo.caption || `A photo from the day with ${data.childNames}`}
+                                            style={{
+                                                width: '100%',
+                                                aspectRatio: '1 / 1',
+                                                objectFit: 'cover',
+                                                borderRadius: 14,
+                                                display: 'block',
+                                            }}
+                                        />
+                                        {photo.caption && (
+                                            <figcaption style={{ fontSize: 12, color: '#546E5C', marginTop: 5, lineHeight: 1.45 }}>
+                                                {photo.caption}
+                                            </figcaption>
+                                        )}
+                                    </figure>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 )}
 
