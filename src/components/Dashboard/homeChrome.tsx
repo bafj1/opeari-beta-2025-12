@@ -110,6 +110,71 @@ export function HaloAvatar({ src, name, size = 48 }: { src?: string | null; name
 }
 
 /**
+ * Button hierarchy for the homes (Home v2 pilot, Round 8 item 9):
+ * exactly ONE filled dark-green primary per screen — the screen's
+ * main action. Everything inside a card (Read the summary, Book
+ * again, View care details) uses the secondary mint style, so two
+ * dark greens never compete on the same screen again.
+ */
+export const HOME_BUTTON_PRIMARY: CSSProperties = {
+    display: 'inline-block',
+    background: '#1E6B4E', color: '#fff',
+    fontSize: 13.5, fontWeight: 700,
+    padding: '12px 24px', borderRadius: 50,
+    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+    textDecoration: 'none',
+    fontFamily: 'Comfortaa, sans-serif',
+    textAlign: 'center',
+};
+
+export const HOME_BUTTON_SECONDARY: CSSProperties = {
+    display: 'inline-block',
+    background: '#E9F6F0', color: '#1E6B4E',
+    border: '1px solid #8BD7C7',
+    fontSize: 13.5, fontWeight: 700,
+    padding: '11px 22px', borderRadius: 50,
+    textDecoration: 'none',
+    fontFamily: 'Comfortaa, sans-serif',
+    textAlign: 'center',
+};
+
+/**
+ * The slim hero (Home v2 pilot): the same deep-green gradient and
+ * soft palette circles as HomeHero, at a fraction of the height —
+ * a greeting line and the date, not a billboard. The hero used to
+ * spend the best real estate on the screen saying hello; the
+ * state-aware card below it is the screen now.
+ */
+export function HomeHeroSlim({ eyebrow, title }: { eyebrow: string; title: ReactNode }) {
+    return (
+        <section
+            style={{
+                position: 'relative', overflow: 'hidden',
+                background: 'linear-gradient(135deg, #155A3E 0%, #1E6B4E 48%, #3CA370 100%)',
+                borderRadius: 20,
+                padding: '16px 20px',
+                color: '#fff',
+                boxShadow: '0 8px 22px rgba(30, 107, 78, 0.18)',
+            }}
+        >
+            <div aria-hidden="true" style={{ position: 'absolute', right: -30, top: -52, width: 110, height: 110, borderRadius: '50%', background: 'rgba(139, 215, 199, 0.28)' }} />
+            <div aria-hidden="true" style={{ position: 'absolute', right: 58, bottom: -60, width: 84, height: 84, borderRadius: '50%', background: 'rgba(248, 195, 179, 0.24)' }} />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25, fontFamily: 'Comfortaa, sans-serif' }}>
+                    {title}
+                </span>
+                <span style={{
+                    fontSize: 11, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase',
+                    color: 'rgba(255, 255, 255, 0.82)', fontFamily: 'Comfortaa, sans-serif',
+                }}>
+                    {eyebrow}
+                </span>
+            </div>
+        </section>
+    );
+}
+
+/**
  * The home hero band: deep green gradient (green-dark through the
  * brand green to the lighter green the old platform's hero used),
  * soft palette circles in the corners for the old platform's warmth,

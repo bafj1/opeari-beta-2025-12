@@ -11,12 +11,60 @@ import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
-import { HOME_CARD, HOME_PAGE_BACKGROUND, HomeHero, SectionHeading, heroDateLine } from '../homeChrome';
+import {
+    HOME_BUTTON_PRIMARY, HOME_BUTTON_SECONDARY, HOME_CARD, HOME_PAGE_BACKGROUND,
+    HaloAvatar, HomeHeroSlim, SectionHeading, heroDateLine,
+} from '../homeChrome';
 
 // Family home. Build #22: the header, search, bell and messages live
 // in the ONE app header (components/common/Header) — this page used
 // to render a second, private header with its own notification state
 // (non-clickable rows, a bell count that merged two different counts).
+//
+// Home v2 pilot (2026-11-29, round 9 item 6): the home is STATE-AWARE.
+// The old home answered "what happened"; this one answers "what's
+// next". One featured card, resolved in priority order:
+//   1. care happening now  → a live mini-feed of the latest updates
+//   2. care coming up      → the next confirmed booking, with the
+//                            care-details readiness state
+//   3. most recent care    → the summary card PLUS "Book {sitter}
+//                            again" — the repeat-booking move
+//   4. none of the above   → the friendly empty state
+// The greeting hero is slim now (a line, not a billboard), and the
+// button hierarchy is one filled dark-green primary per screen:
+// "Add a childcare need" stands alone under the featured card, and
+// every in-card action uses the secondary mint style.
+
+type HomeState =
+    | { kind: 'live'; sit: any }
+    | { kind: 'next'; sit: any }
+    | { kind: 'done'; sit: any }
+    | { kind: 'empty' };
+
+// Mini-feed kind chips — the same labels and palette the care page
+// feed uses (SitPage KIND_LABELS / KIND_CHIP_STYLES), so an update
+// reads identically here and there.
+const MINI_KIND_LABELS: Record<string, string> = {
+    arrival: 'Arrival', photo: 'Photo', meal: 'Meal', nap: 'Nap',
+    activity: 'Activity', diaper: 'Diaper', note: 'Note', summary: 'Summary',
+};
+const MINI_KIND_STYLES: Record<string, React.CSSProperties> = {
+    meal: { background: '#1E6B4E', color: '#fff' },
+    nap: { background: '#8BD7C7', color: '#17573F' },
+    activity: { background: '#F8C3B3', color: '#17573F' },
+    diaper: { background: '#F9E3D2', color: '#17573F' },
+    photo: { background: '#fff', color: '#1E6B4E', border: '1.5px solid #1E6B4E' },
+    note: { background: '#EEF3F0', color: '#546E5C' },
+    arrival: { background: '#d8f5e5', color: '#1E6B4E' },
+    summary: { background: '#1E6B4E', color: '#fff' },
+};
+
+function formatUpdateTime(iso: string): string {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
 export default function FamilyDashboard() {
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const { viewer } = useViewer();
@@ -37,23 +85,21 @@ export default function FamilyDashboard() {
         return () => { active = false; };
     }, []);
 
-    // ── My booking ────────────────────────────────────────────────────
-    // Once a sitter accepts, the booking lives in the sits table — the
-    // single source of truth the sitter's home and the care page read
-    // too. This card renders that same row: sitter, date, times,
-    // children, status.
-    //
-    // Build #22: (a) ordering is SOONEST upcoming first (date, then
-    // start time) — it used to be latest-created, so an older booking
-    // could hide a nearer one; (b) when nothing is upcoming, the card
-    // falls back to the most recent COMPLETED care — the "Most recent
-    // care" trophy whose heading existed but could never render,
-    // because the old query filtered completed bookings out.
-    const [mySit, setMySit] = useState<any | null>(null);
-    const [mySitSitterName, setMySitSitterName] = useState('');
-    const [mySitSitterAvatar, setMySitSitterAvatar] = useState<string | null>(null);
+    // ── The featured booking ──────────────────────────────────────
+    // Once a sitter accepts, the booking lives in the sits table —
+    // the single source of truth the sitter's home and the care page
+    // read too. Resolution order: a booking in progress (or a
+    // confirmed one whose window covers right now) is LIVE; else the
+    // soonest confirmed booking is NEXT; else the most recent
+    // completed care is the trophy.
+    const [homeState, setHomeState] = useState<HomeState>({ kind: 'empty' });
+    const [sitterName, setSitterName] = useState('');
+    const [sitterFirst, setSitterFirst] = useState('');
+    const [sitterAvatar, setSitterAvatar] = useState<string | null>(null);
+    const [liveUpdates, setLiveUpdates] = useState<any[]>([]);
+    const [careDetailsReady, setCareDetailsReady] = useState<boolean | null>(null);
 
-    const fetchMySit = useCallback(async () => {
+    const fetchHome = useCallback(async () => {
         if (!effectiveUserId) return;
         const now = new Date();
         const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -65,9 +111,27 @@ export default function FamilyDashboard() {
             .gte('sit_date', todayIso)
             .order('sit_date', { ascending: true })
             .order('start_time', { ascending: true })
-            .limit(1);
-        let row = upcoming && upcoming.length > 0 ? upcoming[0] : null;
-        if (!row) {
+            .limit(5);
+        const rows = (upcoming as any[]) || [];
+
+        const inWindowNow = (s: any) => {
+            if (s.sit_date !== todayIso || !s.start_time || !s.end_time) return false;
+            const start = new Date(`${s.sit_date}T${s.start_time}`);
+            const end = new Date(`${s.sit_date}T${s.end_time}`);
+            return !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end > start && now >= start && now <= end;
+        };
+        const live = rows.find((s) => s.status === 'in_progress') || rows.find(inWindowNow) || null;
+        const next = live ? null : rows[0] || null;
+
+        let state: HomeState;
+        let row: any = null;
+        if (live) {
+            state = { kind: 'live', sit: live };
+            row = live;
+        } else if (next) {
+            state = { kind: 'next', sit: next };
+            row = next;
+        } else {
             const { data: done } = await supabase
                 .from('sits')
                 .select('*')
@@ -77,32 +141,75 @@ export default function FamilyDashboard() {
                 .order('created_at', { ascending: false })
                 .limit(1);
             row = done && done.length > 0 ? done[0] : null;
+            state = row ? { kind: 'done', sit: row } : { kind: 'empty' };
         }
-        setMySit(row);
-        if (row) {
-            const { data: sitter } = await supabase
-                .from('members')
-                .select('first_name, last_name, avatar_url')
-                .eq('id', row.caregiver_member_id)
-                .single();
-            if (sitter) {
-                const first = (sitter.first_name || '').trim();
-                const initial = (sitter.last_name || '').trim().charAt(0);
-                setMySitSitterName(first && initial ? `${first} ${initial}.` : first || 'Your sitter');
-                setMySitSitterAvatar(sitter.avatar_url || null);
-            }
+        setHomeState(state);
+        if (!row) return;
+
+        // Sitter identity for the card. The display name prefers the
+        // sitter's goes-by name (Profile pilot) — read best-effort in
+        // its own query so a database without the preferred_name
+        // column yet just falls back to the first name.
+        const { data: sitter } = await supabase
+            .from('members')
+            .select('first_name, last_name, avatar_url')
+            .eq('id', row.caregiver_member_id)
+            .single();
+        let goesBy: string | null = null;
+        const { data: pref } = await supabase
+            .from('members')
+            .select('preferred_name')
+            .eq('id', row.caregiver_member_id)
+            .maybeSingle();
+        if (pref && typeof (pref as any).preferred_name === 'string' && (pref as any).preferred_name.trim()) {
+            goesBy = (pref as any).preferred_name.trim();
+        }
+        if (sitter) {
+            const first = (sitter.first_name || '').trim();
+            const initial = (sitter.last_name || '').trim().charAt(0);
+            const displayFirst = goesBy || first;
+            setSitterFirst(displayFirst || 'your sitter');
+            setSitterName(displayFirst && initial ? `${displayFirst} ${initial}.` : displayFirst || 'Your sitter');
+            setSitterAvatar(sitter.avatar_url || null);
+        }
+
+        // Live mini-feed: the newest few updates from the care page's
+        // own table, newest first.
+        if (state.kind === 'live') {
+            const { data: ups } = await supabase
+                .from('sit_updates')
+                .select('id, kind, body, occurred_at, created_at')
+                .eq('sit_id', row.id)
+                .order('created_at', { ascending: false })
+                .limit(3);
+            setLiveUpdates((ups as any[]) || []);
+        } else {
+            setLiveUpdates([]);
+        }
+
+        // Care-details readiness for the next-up card: the details a
+        // sitter works from are the family's children rows. Only the
+        // family owner is asked — a co-parent viewer isn't the one
+        // who maintains them, and their read may be scoped anyway.
+        if (state.kind === 'next' && row.family_member_id === effectiveUserId) {
+            const { data: kidRows } = await supabase
+                .from('kids')
+                .select('id')
+                .eq('user_id', row.family_member_id);
+            setCareDetailsReady(((kidRows as any[]) || []).length > 0);
+        } else {
+            setCareDetailsReady(null);
         }
     }, [effectiveUserId]);
 
     useEffect(() => {
         if (!effectiveUserId) return;
-        fetchMySit();
-        const onFocus = () => fetchMySit();
+        fetchHome();
+        const onFocus = () => fetchHome();
         window.addEventListener('focus', onFocus);
         return () => window.removeEventListener('focus', onFocus);
-    }, [effectiveUserId, fetchMySit]);
+    }, [effectiveUserId, fetchHome]);
 
-    // V2 helper: greeting based on time
     const getGreeting = () => {
         const h = new Date().getHours();
         if (h < 12) return 'Good morning';
@@ -110,8 +217,19 @@ export default function FamilyDashboard() {
         return 'Good evening';
     };
 
-    const myStars = mySit ? (mySit.family_member_id === effectiveUserId || mySit.co_parent_member_id === effectiveUserId ? mySit.family_stars : null) : null;
-    const isTrophy = !!mySit && mySit.status === 'completed';
+    const sit = homeState.kind === 'empty' ? null : homeState.sit;
+    const myStars = sit ? (sit.family_member_id === effectiveUserId || sit.co_parent_member_id === effectiveUserId ? sit.family_stars : null) : null;
+    const isTrophy = homeState.kind === 'done';
+
+    const sitterLine = (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 8px' }}>
+            <HaloAvatar src={sitterAvatar} name={sitterName || 'S'} size={48} />
+            <p style={{ fontSize: 16, color: '#2F3E34', lineHeight: 1.4, margin: 0 }}>
+                <strong>{sitterName || 'Your sitter'}</strong>
+                {sit?.children_names ? <span style={{ color: '#546E5C', fontSize: 14 }}> for {sit.children_names}</span> : ''}
+            </p>
+        </div>
+    );
 
     return (
         // Facelift pilot (V2 Build B): no min-height of its own — the
@@ -126,20 +244,18 @@ export default function FamilyDashboard() {
             {/* ========== V1 MAIN CONTENT ========== */}
             <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 44px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
-                {/* ── HERO (greeting only) ── */}
-                <HomeHero
+                {/* ── SLIM HERO (greeting line + date) ── */}
+                <HomeHeroSlim
                     eyebrow={heroDateLine()}
                     title={<>{getGreeting()}, {viewer?.member?.first_name || 'there'}</>}
                 />
 
-                {/* ── UPCOMING CARE / MOST RECENT CARE ──
-                    The featured card of the home: a mint-to-coral
-                    gradient border sets it apart from the plainer
-                    section cards below. In the trophy state (most
-                    recent care, completed) the fill warms to a soft
-                    peach wash and a Completed pill joins the heading,
-                    so a finished day of care reads as a moment, not
-                    as another list row. */}
+                {/* ── THE FEATURED CARD (state-aware) ──
+                    A mint-to-coral gradient border sets it apart from
+                    the plainer section cards below. In the trophy
+                    state the fill warms to a soft peach wash and a
+                    Completed pill joins the heading, so a finished
+                    day of care reads as a moment, not a list row. */}
                 <section
                     style={{
                         ...HOME_CARD,
@@ -151,7 +267,7 @@ export default function FamilyDashboard() {
                 >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                         <SectionHeading sub>
-                            {isTrophy ? 'Most recent care' : 'Upcoming care'}
+                            {homeState.kind === 'live' ? 'Happening now' : isTrophy ? 'Most recent care' : 'Upcoming care'}
                         </SectionHeading>
                         {isTrophy && (
                             <span
@@ -166,101 +282,156 @@ export default function FamilyDashboard() {
                                 Completed
                             </span>
                         )}
+                        {homeState.kind === 'live' && (
+                            <span
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                                    background: '#E9F6F0', color: '#17573F', border: '1px solid #8BD7C7',
+                                    fontSize: 11.5, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif', marginBottom: 4,
+                                }}
+                            >
+                                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: '#1E6B4E' }} />
+                                Live
+                            </span>
+                        )}
                     </div>
-                    {mySit ? (
+
+                    {sit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 8px' }}>
-                                {mySitSitterAvatar ? (
-                                    <img
-                                        src={mySitSitterAvatar}
-                                        alt=""
-                                        style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: '2px solid #8BD7C7', flexShrink: 0, boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.14)' }}
-                                    />
-                                ) : (
-                                    <span style={{
-                                        width: 48, height: 48, borderRadius: '50%', flexShrink: 0,
-                                        background: '#d8f5e5', color: '#1E6B4E',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        fontWeight: 700, fontSize: 18, fontFamily: 'Comfortaa, sans-serif',
-                                        boxShadow: '0 0 0 4px #EAF3EE, 0 4px 10px rgba(30, 107, 78, 0.10)',
-                                    }}>
-                                        {(mySitSitterName || 'S').charAt(0)}
-                                    </span>
-                                )}
-                                <p style={{ fontSize: 16, color: '#2F3E34', lineHeight: 1.4, margin: 0 }}>
-                                    <strong>{mySitSitterName || 'Your sitter'}</strong>
-                                    {mySit.children_names ? <span style={{ color: '#546E5C', fontSize: 14 }}> for {mySit.children_names}</span> : ''}
-                                </p>
-                            </div>
+                            {sitterLine}
                             <p style={{ fontSize: 15, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 6px' }}>
-                                {describeSitWhen(mySit)}
+                                {describeSitWhen(sit)}
                             </p>
-                            {mySit.status === 'completed' && myStars ? (
-                                <p style={{ fontSize: 14.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    You rated it <span style={{ color: STAR_COLOR, letterSpacing: 2, fontSize: 15 }}>{'★'.repeat(myStars)}{'☆'.repeat(Math.max(0, 5 - myStars))}</span>
-                                </p>
-                            ) : null}
-                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
-                                {mySit.status === 'completed'
-                                    ? 'Completed — the summary is on the care page.'
-                                    : mySit.status === 'in_progress'
-                                        ? 'Happening now — updates are on the care page.'
-                                        : 'Confirmed — the care details, the updates and the summary live on the care page.'}
-                            </p>
-                            <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <Link
-                                    to={`/sits/${mySit.id}`}
-                                    style={{
-                                        display: 'inline-block',
-                                        background: '#1E6B4E', color: '#fff',
-                                        fontSize: 13, fontWeight: 700,
-                                        padding: '12px 24px', borderRadius: 50,
-                                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
-                                        textDecoration: 'none',
-                                        fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    {mySit.status === 'completed' ? 'Read the summary' : 'View care details'}
-                                </Link>
-                                <Link
-                                    to="/plan"
-                                    style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
-                                >
-                                    Add a childcare need
-                                </Link>
-                                {(mySit.status === 'confirmed' || mySit.status === 'in_progress') && mySit.scheduled_date && mySit.start_time && mySit.end_time && (
-                                    <button
-                                        type="button"
-                                        onClick={() => downloadIcs('opeari-care.ics', buildIcs({
-                                            title: `Childcare — ${mySit.children_names || 'care'}`,
-                                            date: mySit.scheduled_date,
-                                            startTime: mySit.start_time,
-                                            endTime: mySit.end_time,
-                                        }))}
-                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer', textDecoration: 'underline' }}
-                                    >
-                                        Add to calendar
-                                    </button>
-                                )}
-                            </div>
-                            {mySit.status === 'completed' && (
-                                <div style={{ marginTop: 14 }}>
-                                    <ShareCareWith
-                                        compact
-                                        sitId={mySit.id}
-                                        familyMemberId={mySit.family_member_id}
-                                        caregiverMemberId={mySit.caregiver_member_id}
-                                        coParentMemberId={mySit.co_parent_member_id}
-                                        onShared={() => fetchMySit()}
-                                    />
-                                </div>
+
+                            {homeState.kind === 'live' && (
+                                <>
+                                    {liveUpdates.length > 0 ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '10px 0 16px' }}>
+                                            {liveUpdates.map((u) => (
+                                                <div key={u.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
+                                                    <span
+                                                        style={{
+                                                            ...(MINI_KIND_STYLES[u.kind] || MINI_KIND_STYLES.note),
+                                                            fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 50,
+                                                            fontFamily: 'Comfortaa, sans-serif', flexShrink: 0, marginTop: 1,
+                                                        }}
+                                                    >
+                                                        {MINI_KIND_LABELS[u.kind] || 'Note'}
+                                                    </span>
+                                                    <span style={{ fontSize: 13.5, color: '#2F3E34', lineHeight: 1.45, minWidth: 0 }}>
+                                                        {(u.body || '').trim() || 'Photo shared'}
+                                                        <span style={{ color: '#546E5C', fontSize: 12 }}> · {formatUpdateTime(u.occurred_at || u.created_at)}</span>
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
+                                            Care is underway — updates will appear here as {sitterFirst} posts them.
+                                        </p>
+                                    )}
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <Link to={`/sits/${sit.id}`} style={HOME_BUTTON_SECONDARY}>
+                                            Open the care page
+                                        </Link>
+                                    </div>
+                                </>
                             )}
-                            {effectiveUserId && (mySit.status === 'confirmed' || mySit.status === 'in_progress') && (
+
+                            {homeState.kind === 'next' && (
+                                <>
+                                    {careDetailsReady !== null && (
+                                        <div style={{ margin: '2px 0 10px' }}>
+                                            {careDetailsReady ? (
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: 5,
+                                                        background: '#E9F6F0', color: '#17573F', border: '1px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
+                                                        fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    <Check style={{ width: 13, height: 13 }} />
+                                                    Care details ready
+                                                </span>
+                                            ) : (
+                                                <Link
+                                                    to="/settings?tab=home"
+                                                    style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: 5,
+                                                        background: '#FFF7F0', color: '#17573F', border: '1px solid #F8C3B3',
+                                                        fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
+                                                        fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none',
+                                                    }}
+                                                >
+                                                    Add the care details
+                                                </Link>
+                                            )}
+                                        </div>
+                                    )}
+                                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
+                                        Confirmed — the care details, the updates and the summary live on the care page.
+                                    </p>
+                                    <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <Link to={`/sits/${sit.id}`} style={HOME_BUTTON_SECONDARY}>
+                                            View care details
+                                        </Link>
+                                        {sit.scheduled_date && sit.start_time && sit.end_time && (
+                                            <button
+                                                type="button"
+                                                onClick={() => downloadIcs('opeari-care.ics', buildIcs({
+                                                    title: `Childcare — ${sit.children_names || 'care'}`,
+                                                    date: sit.scheduled_date,
+                                                    startTime: sit.start_time,
+                                                    endTime: sit.end_time,
+                                                }))}
+                                                style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer', textDecoration: 'underline' }}
+                                            >
+                                                Add to calendar
+                                            </button>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+
+                            {homeState.kind === 'done' && (
+                                <>
+                                    {myStars ? (
+                                        <p style={{ fontSize: 14.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
+                                            You rated it <span style={{ color: STAR_COLOR, letterSpacing: 2, fontSize: 15 }}>{'★'.repeat(myStars)}{'☆'.repeat(Math.max(0, 5 - myStars))}</span>
+                                        </p>
+                                    ) : null}
+                                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
+                                        Completed — the summary is on the care page.
+                                    </p>
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <Link to={`/sits/${sit.id}#summary`} style={HOME_BUTTON_SECONDARY}>
+                                            Read the summary
+                                        </Link>
+                                        <Link to={`/plan?sitter=${sit.caregiver_member_id}`} style={HOME_BUTTON_SECONDARY}>
+                                            Book {sitterFirst} again
+                                        </Link>
+                                    </div>
+                                    <div style={{ marginTop: 14 }}>
+                                        <ShareCareWith
+                                            compact
+                                            sitId={sit.id}
+                                            familyMemberId={sit.family_member_id}
+                                            caregiverMemberId={sit.caregiver_member_id}
+                                            coParentMemberId={sit.co_parent_member_id}
+                                            onShared={() => fetchHome()}
+                                        />
+                                    </div>
+                                </>
+                            )}
+
+                            {effectiveUserId && (homeState.kind === 'live' || homeState.kind === 'next') && (
                                 <SitConfirmBar
-                                    sit={mySit as ConfirmableSit}
+                                    sit={sit as ConfirmableSit}
                                     myId={effectiveUserId}
-                                    otherFirstName={(mySitSitterName || 'your sitter').split(/\s+/)[0]}
-                                    onChanged={() => fetchMySit()}
+                                    otherFirstName={sitterFirst}
+                                    onChanged={() => fetchHome()}
                                 />
                             )}
                         </div>
@@ -274,23 +445,24 @@ export default function FamilyDashboard() {
                             <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
                                 When care is confirmed, everything for it lives here — the care details, the updates, the summary.
                             </p>
-                            <Link
-                                to="/plan"
-                                style={{
-                                    display: 'inline-block',
-                                    background: '#1E6B4E', color: '#fff',
-                                    fontSize: 13, fontWeight: 700,
-                                    padding: '12px 24px', borderRadius: 50,
-                                    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
-                                    textDecoration: 'none',
-                                    fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
+                            <Link to="/plan" style={HOME_BUTTON_PRIMARY}>
                                 Add a childcare need
                             </Link>
                         </div>
                     )}
                 </section>
+
+                {/* ── THE ONE PRIMARY (states with a featured booking):
+                    a single filled dark-green action for the screen,
+                    standing on its own under the featured card — the
+                    Build #34 placement, kept. In the empty state the
+                    primary lives inside the card above instead, so it
+                    never appears twice. ── */}
+                {sit && (
+                    <Link to="/plan" style={{ ...HOME_BUTTON_PRIMARY, display: 'block', width: '100%' }}>
+                        Add a childcare need
+                    </Link>
+                )}
 
                 {/* ── INTERESTED IN YOUR NEEDS (hands raised on my open
                     needs — the action inbox for expressed interest;

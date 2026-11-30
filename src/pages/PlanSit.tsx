@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import CareNeedEditor, {
@@ -11,7 +11,6 @@ import CareNeedEditor, {
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
 import { memberLabel } from '../lib/sitHelpers';
-import { fetchHouseholdCoMemberIds } from '../lib/household';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 
@@ -42,6 +41,15 @@ const initials = (name: string) =>
 
 const PlanSit: React.FC = () => {
     const { user } = useAuth();
+    // Home v2 pilot: "Book {sitter} again" on the home's most-recent
+    // card lands here as /plan?sitter=<memberId>. Once the sitter
+    // list loads, that sitter's card is preselected below — the
+    // parent still fills in the new date and time, and can tap a
+    // different card to change their mind. Applied once, on arrival.
+    const [searchParams] = useSearchParams();
+    const preselectSitterId = searchParams.get('sitter');
+    const preselectApplied = useRef(false);
+    const [fromBookAgain, setFromBookAgain] = useState(false);
     const [draft, setDraft] = useState<CareNeedDraft>(() => emptyDraft([]));
     const [kids, setKids] = useState<EditorKid[]>([]);
     const [connections, setConnections] = useState<EditorConnection[]>([]);
@@ -94,12 +102,9 @@ const PlanSit: React.FC = () => {
                     r.requester_id === user.id ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length === 0) return;
-            const [memberRes, cgRes, householdIds] = await Promise.all([
+            const [memberRes, cgRes] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
-                // Build #29: household co-members default to Full
-                // access in the share picker.
-                fetchHouseholdCoMemberIds(user.id),
             ]);
             if (cancelled) return;
             const rateById = new Map(
@@ -110,7 +115,6 @@ const PlanSit: React.FC = () => {
                 id: String(m.id),
                 name: memberLabel(m as never),
                 role: (m.role as string) || null,
-                inHousehold: householdIds.has(String(m.id)),
             })));
             setSitters(memberRows.map((m) => {
                 const role = String(m.role || '');
@@ -127,6 +131,21 @@ const PlanSit: React.FC = () => {
         })();
         return () => { cancelled = true; };
     }, [user?.id]);
+
+    // Apply the "Book again" preselection exactly once, when the
+    // sitter list first contains the requested sitter. If that sitter
+    // is a friend rather than a caregiver, open the friends toggle too
+    // so the preselected card is actually visible.
+    useEffect(() => {
+        if (preselectApplied.current || !preselectSitterId || sitters.length === 0) return;
+        const match = sitters.find((s) => s.id === preselectSitterId);
+        if (!match) return;
+        preselectApplied.current = true;
+        if (!match.isCaregiver) setIncludeFriends(true);
+        setChosenId(match.id);
+        setPostToVillage(false);
+        setFromBookAgain(true);
+    }, [preselectSitterId, sitters]);
 
     const visibleSitters = useMemo(
         () => sitters.filter((s) => s.isCaregiver || includeFriends),
@@ -288,6 +307,12 @@ const PlanSit: React.FC = () => {
                     <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
                         Pick one of your caregivers — or post it to your village and let them come to you.
                     </p>
+
+                    {fromBookAgain && chosen && (
+                        <p style={{ background: '#E9F6F0', border: '1px solid #8BD7C7', color: '#17573F', fontSize: 13.5, fontWeight: 600, borderRadius: 12, padding: '10px 14px', margin: '0 0 14px', lineHeight: 1.5 }}>
+                            Booking again with {chosen.name} — their card is picked below. Add the new date and time above, or tap someone else to change it.
+                        </p>
+                    )}
 
                     {sitters.length === 0 ? (
                         <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: 0 }}>

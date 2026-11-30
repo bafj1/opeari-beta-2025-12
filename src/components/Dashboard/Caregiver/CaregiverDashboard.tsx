@@ -5,7 +5,7 @@ import { useViewer } from '../../../hooks/useViewer';
 import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
-import { HOME_PAGE_BACKGROUND, HomeHero, heroDateLine } from '../homeChrome';
+import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 
 // Caregiver home. Build #22: the header, search, bell and messages
 // live in the ONE app header (components/common/Header) — this page
@@ -49,11 +49,13 @@ export default function CaregiverDashboard() {
             {/* ── V1 CONTENT ────────────────────────────────────────────── */}
             <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 44px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
-                {/* ── HERO (greeting only) — always renders: the greeting
+                {/* ── SLIM HERO (greeting line + date) — Home v2 pilot:
+                    same treatment as the family home, a fraction of
+                    the old band's height. Always renders: the greeting
                     falls back to the same default name the rest of the
                     page uses instead of an empty green band while the
                     member row loads. ─────────────────────────────────── */}
-                <HomeHero
+                <HomeHeroSlim
                     eyebrow={heroDateLine()}
                     title={<>Welcome back, {firstName}</>}
                 />
