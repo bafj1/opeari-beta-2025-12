@@ -16,6 +16,7 @@ import {
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
+import { connectedThroughLabel, distanceWords } from '../lib/distance';
 
 // ── Job detail (the opportunity view) ──────────────────────────────────
 // What a caregiver sees when they tap a request: the whole opportunity
@@ -24,6 +25,16 @@ import { sendCareEventEmail } from '../lib/notifications';
 // accepting, as designed. Actions mirror the home cards exactly (the
 // shared respondToCareRequest), or "I'm interested" for an open need
 // from a connection that wasn't sent directly.
+//
+// Community mode (build #45): when the base row is not readable —
+// the need was posted to the community and this caregiver is not a
+// connection of the family — the page renders from the staged
+// preview RPC instead: date, time, neighborhood, children's first
+// names and ages, the family's first name + last initial, distance
+// in words and the friends-of-friends path when one exists. No
+// notes, no family rate, no message door: "I'm interested" is the
+// only action, and the full detail unlocks when the family picks
+// her and the send path ensures the connection (build #38).
 
 const cardStyle: React.CSSProperties = {
     background: '#fff', borderRadius: 20,
@@ -55,6 +66,7 @@ export default function JobDetail() {
     const myId = viewer?.member?.id as string | undefined;
 
     const [need, setNeed] = useState<any | null>(null);
+    const [preview, setPreview] = useState<any | null>(null);
     const [family, setFamily] = useState<any | null>(null);
     const [interest, setInterest] = useState<string | null>(null);
     const [hasDirectRequest, setHasDirectRequest] = useState(false);
@@ -72,17 +84,32 @@ export default function JobDetail() {
             .select('*')
             .eq('id', needId)
             .maybeSingle();
-        if (!needRow) { setLoading(false); return; }
-        setNeed(needRow);
+
+        // Community fallback (build #45): no base row for this viewer
+        // — try the staged preview. Eligibility (approved caregiver,
+        // travel distance, test-account match) is enforced inside
+        // the RPC; no row back means this job is not hers to see.
+        let prev: any | null = null;
+        if (!needRow) {
+            const { data: prevRows } = await supabase.rpc('community_need_preview', { p_need_id: needId });
+            prev = (prevRows as any[])?.[0] || null;
+            if (!prev) { setLoading(false); return; }
+            setPreview(prev);
+        } else {
+            setNeed(needRow);
+        }
+        const ownerId = needRow ? needRow.member_id : prev.parent_id;
 
         // Rate fallback (build #26): a posted or invite-path need may
         // carry no rate — directed sends back-fill it from the
         // sitter's profile, these paths never do. The caregiver
         // viewing this job still has her own profile rate; surface it
         // as hers rather than leaving the money fact blank.
-        // Render-time only — nothing is written onto the need.
-        if ((needRow.hourly_rate === null || needRow.hourly_rate === undefined || needRow.hourly_rate === '')
-            && needRow.member_id !== myId) {
+        // Render-time only — nothing is written onto the need. In
+        // community mode the family's rate is never part of the
+        // preview, so the fallback always applies there.
+        if (((needRow && (needRow.hourly_rate === null || needRow.hourly_rate === undefined || needRow.hourly_rate === '')) || prev)
+            && ownerId !== myId) {
             const { data: profile } = await supabase
                 .from('caregiver_profiles')
                 .select('hourly_rate, first_name, last_name')
@@ -97,7 +124,7 @@ export default function JobDetail() {
         const { data: fam } = await supabase
             .from('members_preview')
             .select('id, first_name, last_initial, neighborhood, privacy_show_location')
-            .eq('id', needRow.member_id)
+            .eq('id', ownerId)
             .single();
         if (fam) setFamily(fam);
 
@@ -113,7 +140,7 @@ export default function JobDetail() {
             const { data: kids } = await supabase
                 .from('kids')
                 .select('first_name, name, birthday, birth_year')
-                .eq('user_id', needRow.member_id);
+                .eq('user_id', ownerId);
             if (kids && kids.length > 0) {
                 const parts = kids
                     .map(k => {
@@ -152,33 +179,48 @@ export default function JobDetail() {
     };
 
     const expressInterest = async () => {
-        if (!need || busy) return;
+        // In community mode the interest targets the preview's need:
+        // the same interest_requests row + parent notification as the
+        // connection path writes (build #45).
+        const target = need || (preview ? {
+            id: needId,
+            member_id: preview.parent_id,
+            duration_type: preview.duration_type,
+            start_date: preview.start_date,
+            end_date: preview.end_date,
+            days_needed: preview.days_needed,
+            cadence: preview.cadence,
+            recur_count: preview.recur_count,
+            start_time: preview.start_time,
+            end_time: preview.end_time,
+        } : null);
+        if (!target || busy) return;
         setBusy(true);
         try {
             const { error } = await supabase
                 .from('interest_requests')
                 .upsert(
-                    { request_id: need.id, caregiver_id: myId, status: 'pending' },
+                    { request_id: target.id, caregiver_id: myId, status: 'pending' },
                     { onConflict: 'request_id,caregiver_id' }
                 );
             if (error) throw error;
             const me = viewer?.member;
             await supabase.from('notifications').insert({
-                user_id: need.member_id,
+                user_id: target.member_id,
                 type: 'care_need',
                 title: 'Interest in your childcare need',
-                body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(need)}.`,
+                body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(target)}.`,
                 from_user_id: myId,
-                care_need_id: need.id,
-                link: `/care-needs#need-${need.id}`,
+                care_need_id: target.id,
+                link: `/care-needs#need-${target.id}`,
             });
             // And email the parent (build #22).
             sendCareEventEmail({
                 kind: 'care_interest',
-                recipientId: need.member_id,
+                recipientId: target.member_id,
                 senderName: me ? memberLabel(me) : 'A sitter',
-                detailText: describeNeedSchedule(need),
-                needId: need.id,
+                detailText: describeNeedSchedule(target),
+                needId: target.id,
             }).catch(() => { /* best-effort */ });
             setInterest('pending');
         } catch (err) {
@@ -196,7 +238,7 @@ export default function JobDetail() {
         );
     }
 
-    if (!need) {
+    if (!need && !preview) {
         return (
             <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
                 <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
@@ -211,32 +253,64 @@ export default function JobDetail() {
         );
     }
 
-    const isOwner = need.member_id === myId;
+    // Display source: the base row when this viewer may read it, else
+    // the staged community preview (build #45) — same shape for the
+    // fields both carry, with the private ones (title, notes, family
+    // rate) absent by construction.
+    const previewMode = !need && !!preview;
+    const src: any = need || {
+        id: needId,
+        member_id: preview.parent_id,
+        kind: preview.kind,
+        care_type: preview.care_type,
+        mothers_helper: preview.mothers_helper,
+        duration_type: preview.duration_type,
+        start_date: preview.start_date,
+        end_date: preview.end_date,
+        days_needed: preview.days_needed,
+        cadence: preview.cadence,
+        recur_count: preview.recur_count,
+        start_time: preview.start_time,
+        end_time: preview.end_time,
+        children_display: preview.children_display,
+        status: preview.need_status,
+        hourly_rate: null,
+        notes_for_caregiver: null,
+        title: null,
+    };
+    const viaLabel = previewMode
+        ? connectedThroughLabel({ first_name: preview.via_first_name, last_initial: preview.via_last_initial })
+        : null;
+    const distance = previewMode ? distanceWords(preview.distance_miles) : null;
+
+    const isOwner = src.member_id === myId;
     // Heading: the family's title, or "Babysitter for Kit" — never the
     // bare schedule (Date and Time are their own rows below).
-    const heading = jobHeading(need);
+    const heading = jobHeading(src);
     // Post-accept, kidLine comes from the family's kids rows; before
     // that, the need's own captured display line (names + ages).
-    const children = kidLine || childrenDisplay(need);
-    const schedule = describeNeedSchedule(need);
-    const rate = rateText(need.hourly_rate);
-    const familyNotes = (need.notes_for_caregiver || '')
+    const children = kidLine || childrenDisplay(src);
+    const schedule = describeNeedSchedule(src);
+    const rate = rateText(src.hourly_rate);
+    const familyNotes = previewMode ? '' : (src.notes_for_caregiver || '')
         .split('\n')
         .filter((line: string) => !/^Children:\s*/.test(line.trim()))
         .join('\n')
         .trim();
-    const neighborhood = family?.privacy_show_location ? family?.neighborhood : null;
+    const neighborhood = previewMode
+        ? (preview.neighborhood || null)
+        : (family?.privacy_show_location ? family?.neighborhood : null);
 
     // Titled sections (round 3): Date and Time are separate rows. The
     // date part is the schedule with the times stripped; for a one-time
     // need the full long date reads better.
-    const datePart = (need.duration_type || 'one-time').toLowerCase() === 'one-time' && need.start_date
-        ? formatDateLong(need.start_date)
-        : describeNeedSchedule({ ...need, start_time: null, end_time: null });
-    const timePart = need.start_time && need.end_time
-        ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
-        : need.start_time
-            ? formatTime12(need.start_time)
+    const datePart = (src.duration_type || 'one-time').toLowerCase() === 'one-time' && src.start_date
+        ? formatDateLong(src.start_date)
+        : describeNeedSchedule({ ...src, start_time: null, end_time: null });
+    const timePart = src.start_time && src.end_time
+        ? `${formatTime12(src.start_time)} – ${formatTime12(src.end_time)}`
+        : src.start_time
+            ? formatTime12(src.start_time)
             : null;
     const rows: { label: string; value: string }[] = [
         { label: 'Family', value: family ? memberLabel(family) : 'A family' },
@@ -245,6 +319,7 @@ export default function JobDetail() {
     if (datePart) rows.push({ label: 'Date', value: datePart });
     if (timePart) rows.push({ label: 'Time', value: timePart });
     if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
+    if (distance) rows.push({ label: 'Distance', value: distance });
     if (rate) rows.push({ label: 'Rate', value: rate });
     else if (sitterRate) rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
 
@@ -258,10 +333,10 @@ export default function JobDetail() {
 
                 <section style={{ ...cardStyle, marginTop: 16 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                        <span style={{ ...kindChipStyle(need.kind || need.care_type), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                            {kindLabel(need)}
+                        <span style={{ ...kindChipStyle(src.kind || src.care_type), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                            {kindLabel(src)}
                         </span>
-                        {need.mothers_helper && (
+                        {src.mothers_helper && (
                             <span style={{ ...kindChipStyle('mothers_helper'), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                 Mother's helper
                             </span>
@@ -279,6 +354,11 @@ export default function JobDetail() {
                     <p style={{ fontSize: 14.5, fontWeight: 600, color: '#546E5C', margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
                         {schedule}
                     </p>
+                    {viaLabel && (
+                        <p style={{ fontSize: 13, fontWeight: 600, color: '#1E6B4E', margin: '-8px 0 14px', fontFamily: 'Inter, sans-serif' }}>
+                            {viaLabel}
+                        </p>
+                    )}
 
                     <div style={{ fontFamily: 'Inter, sans-serif' }}>
                         {rows.map(r => (
@@ -293,13 +373,15 @@ export default function JobDetail() {
                             </div>
                         )}
                         <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
-                            {interest === 'accepted' || done === 'accepted' || sitId
-                                ? 'The address and home details are on the care page.'
-                                : 'The address and home details are shared on the care page once you accept.'}
+                            {previewMode
+                                ? 'The family sees your interest and chooses who to send the full request to. The address and home details unlock on the care page once you accept.'
+                                : interest === 'accepted' || done === 'accepted' || sitId
+                                    ? 'The address and home details are on the care page.'
+                                    : 'The address and home details are shared on the care page once you accept.'}
                         </p>
                     </div>
 
-                    {!isOwner && family && (
+                    {!isOwner && family && !previewMode && (
                         <div style={{ marginTop: 18 }}>
                             <Link
                                 to={`/messages?to=${family.id}`}
@@ -316,7 +398,7 @@ export default function JobDetail() {
                     )}
 
                     <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
-                        {need.status === 'filled' && !sitId && interest !== 'accepted' ? (
+                        {src.status === 'filled' && !sitId && interest !== 'accepted' ? (
                             // Filled needs (build #22): the booking is
                             // made and completed — no respond actions.
                             <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
@@ -342,7 +424,7 @@ export default function JobDetail() {
                                     </Link>
                                 )}
                             </div>
-                        ) : hasDirectRequest ? (
+                        ) : hasDirectRequest && !previewMode ? (
                             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                                 <button
                                     type="button"

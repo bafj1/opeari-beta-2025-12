@@ -5,6 +5,7 @@ import { useViewer } from '../../../hooks/useViewer';
 import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
+import CommunityRequests from './CommunityRequests';
 
 // Caregiver home. Build #22: the header, search, bell and messages
 // live in the ONE app header (components/common/Header) — this page
@@ -62,6 +63,10 @@ export default function CaregiverDashboard() {
 
                 {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}
                 {effectiveUserId && <ConnectionRequests userId={effectiveUserId} />}
+
+                {/* ── COMMUNITY REQUESTS NEAR YOU (build #45: needs posted
+                    to the community, staged previews only, hidden when empty) ── */}
+                {effectiveUserId && <CommunityRequests userId={effectiveUserId} />}
 
                 {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
                 <PastSits role="caregiver" hideWhenEmpty />

@@ -24,6 +24,7 @@ import {
     type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { resendCareRequestForNeed, sendCareRequestForNeed } from '../../lib/careRequests';
+import { connectedThroughLabel, distanceWords } from '../../lib/distance';
 
 interface CareNeedCardProps {
     careNeed: CareNeed;
@@ -116,6 +117,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         firstName: string;
         role: string;
         hourlyRate: string | null;
+        // Priority context (build #45): connections first, then
+        // friends-of-friends with the path in words, then community;
+        // distance in words when both zips are known.
+        tier: number;
+        viaLabel: string | null;
+        distance: number | null;
     }
     const [interests, setInterests] = useState<InterestRow[]>([]);
     // Resend (nudge) state for the Sent-to breakout (build #38).
@@ -265,30 +272,45 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             .eq('request_id', careNeed.id);
         if (!data || data.length === 0) { setInterests([]); return; }
         const ids = data.map(i => i.caregiver_id);
-        const [{ data: members }, { data: profiles }] = await Promise.all([
+        const [{ data: members }, { data: profiles }, { data: contexts }] = await Promise.all([
             supabase.from('members_preview').select('id, first_name, last_initial, role, is_test').in('id', ids),
             supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
+            // Priority context (build #45), computed server-side.
+            supabase.rpc('interest_context_for_parent', { p_need_ids: [careNeed.id] }),
         ]);
         // Test accounts never surface to real members (build #22).
         const visibleMembers = (members || []).filter(m => !m.is_test);
         const byId = new Map(visibleMembers.map(m => [m.id, m]));
         const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
-        setInterests(
-            data
-                .map(i => {
-                    const m = byId.get(i.caregiver_id) as any;
-                    if (!m) return null;
-                    return {
-                        caregiverId: i.caregiver_id,
-                        status: i.status,
-                        name: memberLabel(m),
-                        firstName: (m.first_name || '').trim(),
-                        role: m.role || 'caregiver',
-                        hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
-                    } as InterestRow;
-                })
-                .filter(Boolean) as InterestRow[]
+        const contextByCaregiver = new Map(
+            ((contexts as any[]) || []).map(c => [c.caregiver_id, c]),
         );
+        const rows = data
+            .map(i => {
+                const m = byId.get(i.caregiver_id) as any;
+                if (!m) return null;
+                const ctx = contextByCaregiver.get(i.caregiver_id);
+                return {
+                    caregiverId: i.caregiver_id,
+                    status: i.status,
+                    name: memberLabel(m),
+                    firstName: (m.first_name || '').trim(),
+                    role: m.role || 'caregiver',
+                    hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
+                    tier: ctx?.tier ?? 3,
+                    viaLabel: connectedThroughLabel(ctx ? { first_name: ctx.via_first_name, last_initial: ctx.via_last_initial } : null),
+                    distance: ctx?.distance_miles ?? null,
+                } as InterestRow;
+            })
+            .filter(Boolean) as InterestRow[];
+        // Pending hands in priority order: connections, then
+        // friends-of-friends, then community — nearest first.
+        rows.sort((a, b) =>
+            ((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1))
+            || (a.tier - b.tier)
+            || ((a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)),
+        );
+        setInterests(rows);
     }, [careNeed.id]);
 
     useEffect(() => { fetchInterested(); }, [fetchInterested]);
@@ -386,9 +408,10 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                 connectedIds.add(c.requester_id === ownerId ? c.recipient_id : c.requester_id);
             });
             // The other doors into this request: she is the co-parent,
-            // or the posting itself is open and visible to caregivers.
+            // or the posting itself is open and visible to caregivers
+            // (a community posting opens the staged preview to her).
             const openVisible = (careNeed.status || 'open') === 'open'
-                && (careNeed.visibility === 'public' || careNeed.visibility === 'caregivers');
+                && (careNeed.visibility === 'public' || careNeed.visibility === 'caregivers' || careNeed.visibility === 'community');
             setSentTo(
                 ids
                     .map(id => {
@@ -486,6 +509,35 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         setShareAccess(level);
         setShareChangeOpen(false);
         onShareAccessChange?.(careNeed.id, level);
+    };
+
+    // Audience (build #45): who can discover this need. The creator
+    // (or an edit/full co-parent) can widen an open need to the
+    // community or pull it back to the village at any time — one
+    // column, saved on tap, same pattern as the share level above.
+    const [audience, setAudience] = useState<'village' | 'community'>(
+        careNeed.visibility === 'community' ? 'community' : 'village',
+    );
+    const [audienceSaving, setAudienceSaving] = useState(false);
+    const [audienceError, setAudienceError] = useState(false);
+    useEffect(() => {
+        setAudience(careNeed.visibility === 'community' ? 'community' : 'village');
+    }, [careNeed.visibility]);
+    const changeAudience = async (next: 'village' | 'community') => {
+        if (next === audience || audienceSaving) return;
+        setAudienceSaving(true);
+        setAudienceError(false);
+        const { error } = await supabase
+            .from('care_needs')
+            .update({ visibility: next === 'community' ? 'community' : 'village_only' })
+            .eq('id', careNeed.id);
+        setAudienceSaving(false);
+        if (error) {
+            console.error('Error changing audience:', error);
+            setAudienceError(true);
+            return;
+        }
+        setAudience(next);
     };
 
     const handleSend = async (person: Person) => {
@@ -747,6 +799,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                 {interests.filter(r => r.status === 'pending').map(row => (
                                     <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-1">
                                         <span className="text-sm font-semibold text-[#2F3E34]">{row.name}</span>
+                                        {(row.viaLabel || row.tier === 1 || distanceWords(row.distance)) && (
+                                            <span className="text-xs font-semibold text-[#1E6B4E]">
+                                                {[row.tier === 1 ? 'Your connection' : row.viaLabel, distanceWords(row.distance)].filter(Boolean).join(' · ')}
+                                            </span>
+                                        )}
                                         {!canSend ? (
                                             <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F9E3D2] text-[#17573F]">
                                                 Interested
@@ -942,6 +999,53 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             {/* ── Find sitters / your people for this event ── */}
             {canSend && isOpen && !isExpired && (
                 <div className="mt-3">
+                    {/* Audience (build #45): village is the default;
+                        community widens discovery to approved
+                        caregivers nearby, through the staged preview
+                        only. */}
+                    <div className="mb-3">
+                        <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            Who can find this request
+                        </p>
+                        <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="Who can find this request">
+                            {([
+                                { key: 'village', label: 'My village' },
+                                { key: 'community', label: 'Community' },
+                            ] as const).map(opt => {
+                                const active = audience === opt.key;
+                                return (
+                                    <button
+                                        key={opt.key}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        disabled={audienceSaving}
+                                        onClick={() => changeAudience(opt.key)}
+                                        className="px-4 py-2 rounded-full text-[13px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1 disabled:opacity-50"
+                                        style={{
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                            background: active ? '#1E6B4E' : '#fff',
+                                            color: active ? '#fff' : '#1E6B4E',
+                                            border: active ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
+                                        }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[13px] text-[#546E5C] leading-relaxed mt-1.5 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            {audience === 'community'
+                                ? 'Approved caregivers near you can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s first names and ages \u2014 nothing else until you accept.'
+                                : 'Only your village \u2014 the people you send it to and your connections \u2014 can see this request.'}
+                        </p>
+                        {audienceError && (
+                            <p className="text-[13px] text-[#9C4A1F] mt-1 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                That change could not be saved. Please try again.
+                            </p>
+                        )}
+                    </div>
+
                     <div className="flex items-center gap-2 flex-wrap">
                         <button
                             type="button"

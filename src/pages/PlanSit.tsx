@@ -22,7 +22,11 @@ import { ageInMonths } from '../lib/playIdeas';
  * modal uses). Step 2 picks who it goes to: connected caregivers as
  * photo cards (friends only behind an explicit toggle), or "Post to my
  * village instead" — the need goes out to every connected caregiver
- * with one notification each and surfaces in their requests.
+ * with one notification each and surfaces in their requests — or
+ * "Post to the community instead" (build #45): the need is written
+ * with visibility 'community', nobody is notified, and approved
+ * caregivers near the family discover it through the staged preview
+ * in their "Community requests near you" section.
  *
  * The insert writes children_display at creation (round-2 contract) so
  * the sitter sees names + ages BEFORE accepting, and a 'care_need'
@@ -50,9 +54,11 @@ const PlanSit: React.FC = () => {
     const [chosenId, setChosenId] = useState<string | null>(null);
     const [includeFriends, setIncludeFriends] = useState(false);
     const [postToVillage, setPostToVillage] = useState(false);
+    const [postToCommunity, setPostToCommunity] = useState(false);
     const [sending, setSending] = useState(false);
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [posted, setPosted] = useState(false);
+    const [postedCommunity, setPostedCommunity] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -146,7 +152,7 @@ const PlanSit: React.FC = () => {
     };
 
     const complete = draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0);
-    const canSubmit = complete && !sending && (postToVillage || !!chosenId);
+    const canSubmit = complete && !sending && (postToVillage || postToCommunity || !!chosenId);
 
     const handleSubmit = async () => {
         if (!user?.id || !canSubmit) return;
@@ -157,7 +163,18 @@ const PlanSit: React.FC = () => {
             const payload = draftToPayload(draft, kidsById);
             const { data: need, error: insertError } = await supabase
                 .from('care_needs')
-                .insert({ ...payload, member_id: user.id, status: 'open', is_active: true, area_bucket: 'local' })
+                .insert({
+                    ...payload,
+                    member_id: user.id,
+                    status: 'open',
+                    is_active: true,
+                    area_bucket: 'local',
+                    // Audience (build #45): a community posting is
+                    // discoverable by approved caregivers nearby
+                    // through the staged preview only; everything
+                    // else stays village_only, as before.
+                    visibility: postToCommunity ? 'community' : 'village_only',
+                })
                 .select('id')
                 .single();
             if (insertError || !need) throw insertError || new Error('Could not save the need.');
@@ -182,7 +199,13 @@ const PlanSit: React.FC = () => {
                 .eq('id', need.id)
                 .single();
 
-            if (postToVillage) {
+            if (postToCommunity) {
+                // Community posting (build #45): nobody is notified.
+                // The need is discoverable in eligible caregivers'
+                // "Community requests near you" browsing, and hands
+                // come back through the interest flow.
+                setPostedCommunity(true);
+            } else if (postToVillage) {
                 const caregivers = sitters.filter((s) => s.isCaregiver);
                 for (const c of caregivers) {
                     await sendCareRequestForNeed({
@@ -243,18 +266,20 @@ const PlanSit: React.FC = () => {
         }
     };
 
-    if (sentTo || posted) {
+    if (sentTo || posted || postedCommunity) {
         return (
             <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
                 <div style={{ maxWidth: 560, margin: '0 auto', padding: '48px 20px', textAlign: 'center' }}>
                     <div style={{ fontSize: 44 }} aria-hidden="true">✓</div>
                     <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 26, margin: '12px 0 8px' }}>
-                        {posted ? 'Posted to your village' : `Request sent to ${sentTo}`}
+                        {postedCommunity ? 'Posted to the community' : posted ? 'Posted to your village' : `Request sent to ${sentTo}`}
                     </h1>
                     <p style={{ color: '#5b6f63', lineHeight: 1.6, margin: '0 0 24px' }}>
-                        {posted
-                            ? 'Your connected caregivers can see it in their requests and let you know if they can help.'
-                            : 'They will see it in their requests and can accept or decline. You will get a notification either way.'}
+                        {postedCommunity
+                            ? 'Approved caregivers near you can see it and let you know they are interested. You will get a notification when someone raises a hand, and you choose who to send the request to.'
+                            : posted
+                                ? 'Your connected caregivers can see it in their requests and let you know if they can help.'
+                                : 'They will see it in their requests and can accept or decline. You will get a notification either way.'}
                     </p>
                     <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                         <Link
@@ -307,13 +332,31 @@ const PlanSit: React.FC = () => {
                         Who should this go to?
                     </h2>
                     <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
-                        Pick one of your caregivers — or post it to your village and let them come to you.
+                        Pick one of your caregivers — or post it and let them come to you.
                     </p>
 
                     {sitters.length === 0 ? (
-                        <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: 0 }}>
-                            You have no connections yet. Once you connect with a caregiver, they will appear here.
-                        </p>
+                        <>
+                            <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: '0 0 14px' }}>
+                                You have no connections yet. Once you connect with a caregiver, they will appear here — or post this to the community now.
+                            </p>
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={postToCommunity}
+                                    onChange={(e) => setPostToCommunity(e.target.checked)}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                />
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                        Post to the community
+                                    </span>
+                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                        Approved caregivers near you can say they are interested. They see the date, time, neighborhood, and your children&apos;s first names and ages — nothing else until you accept.
+                                    </span>
+                                </span>
+                            </label>
+                        </>
                     ) : (
                         <>
                             {!sitters.some((s) => s.isCaregiver) && (
@@ -329,7 +372,7 @@ const PlanSit: React.FC = () => {
                                             key={s.id}
                                             type="button"
                                             aria-pressed={active}
-                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); }}
+                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); setPostToCommunity(false); }}
                                             style={{
                                                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7,
                                                 padding: '14px 8px 12px', borderRadius: 16, cursor: 'pointer',
@@ -371,16 +414,12 @@ const PlanSit: React.FC = () => {
                                 </label>
                             )}
 
-                            <p style={{ fontSize: 13, color: '#8a9a90', margin: '12px 0 0' }}>
-                                Browse sitters — coming soon. For now, requests go to people already in your village.
-                            </p>
-
-                            <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 16, paddingTop: 16 }}>
+                            <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 16, paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
                                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"
                                         checked={postToVillage}
-                                        onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) setChosenId(null); }}
+                                        onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToCommunity(false); } }}
                                         style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
                                     />
                                     <span>
@@ -389,6 +428,22 @@ const PlanSit: React.FC = () => {
                                         </span>
                                         <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
                                             No one person in mind — every caregiver you are connected with gets notified and can let you know they are interested.
+                                        </span>
+                                    </span>
+                                </label>
+                                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={postToCommunity}
+                                        onChange={(e) => { setPostToCommunity(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToVillage(false); } }}
+                                        style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                    />
+                                    <span>
+                                        <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                            Post to the community instead
+                                        </span>
+                                        <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                            Approved caregivers near you can say they are interested. They see the date, time, neighborhood, and your children&apos;s first names and ages — nothing else until you accept.
                                         </span>
                                     </span>
                                 </label>
@@ -410,7 +465,7 @@ const PlanSit: React.FC = () => {
                             fontSize: 16, fontWeight: 700, cursor: canSubmit ? 'pointer' : 'not-allowed',
                         }}
                     >
-                        {sending ? 'Sending…' : postToVillage ? 'Post to my village' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
+                        {sending ? 'Sending…' : postToCommunity ? 'Post to the community' : postToVillage ? 'Post to my village' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
                     </button>
                     {!complete && (
                         <p style={{ fontSize: 13, color: '#8a9a90', margin: '10px 0 0', textAlign: 'center' }}>
