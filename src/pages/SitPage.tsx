@@ -9,7 +9,6 @@ import {
     formatTime12, leavingHouseLabel, memberLabel, napLabel, sitStatusLabel, weightLabel,
 } from '../lib/sitHelpers';
 import { activityById, bandsForKids } from '../lib/playIdeas';
-import { sendCareEventEmail } from '../lib/notifications';
 import InvitePrompt from '../components/common/InvitePrompt';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
@@ -764,19 +763,14 @@ export default function SitPage() {
             'Your care summary is ready',
             `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
         );
-        // Email both parents too (care-event mail via Resend).
-        const sitterName = caregiver ? memberLabel(caregiver) : 'Your sitter';
-        for (const parentId of [sit.family_member_id, sit.co_parent_member_id]) {
-            if (parentId && parentId !== myId) {
-                sendCareEventEmail({
-                    recipientId: parentId,
-                    kind: 'sit_summary',
-                    senderName: sitterName,
-                    detailText: `${describeSitWhen(sit)}${sit.children_names ? ` — for ${sit.children_names}` : ''}.`,
-                    sitId: sit.id,
-                });
-            }
-        }
+        // The summary emails to both parents are sent server-side
+        // (build #41): a database trigger on the completion
+        // transition above calls the send-summary-email function,
+        // which loads the booking on the service role. They used to
+        // be fired from here, un-awaited, carrying the sitter's own
+        // access token — dead on any stale session since build #27's
+        // auth gate, which is how a full care day ended with the
+        // summary stored and both parent emails silently lost.
         setSavingSummary(false);
         loadAll();
     };
