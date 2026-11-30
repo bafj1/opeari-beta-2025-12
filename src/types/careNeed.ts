@@ -28,6 +28,10 @@ export interface CareNeed {
     // Build #29: what the share lets the co-parent do — 'view'
     // (default), 'edit' or 'full'. Set by the creator, enforced by RLS.
     co_parent_access?: 'view' | 'edit' | 'full' | null;
+    // Build #49: overnight is a modifier, not a kind — the flag plus
+    // the suggested flat rate for the night.
+    overnight?: boolean | null;
+    overnight_rate?: number | string | null;
 
     // Legacy / optional fields for backward compatibility
     area_bucket?: string | null;

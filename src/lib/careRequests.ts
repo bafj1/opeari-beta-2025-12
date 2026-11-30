@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
+import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, overnightRateText, rateText } from './sitHelpers';
 import { sendCareEventEmail } from './notifications';
 
 // Event-first send flow: a family sends a request for an EXISTING care
@@ -10,10 +10,14 @@ import { sendCareEventEmail } from './notifications';
 // structured children (names + ages from the need's captured display,
 // never a parse of the free-text notes), the schedule, and the rate.
 //
-// Rate defaulting lives here too: a need with no rate yet, sent to a
-// sitter who has a profile rate, adopts that rate — it is written back
-// onto the need (the sender owns the need, so the update is theirs to
-// make) and stated in the request the sitter sees.
+// Rate handling lives here too (build #49): the sitter sets her
+// rate, so a directed send never writes a rate onto the need. When
+// the need carries no rate of its own, the request the sitter sees
+// states HER profile rate — looked up for display only, never
+// persisted. The job page and care page render the same fallback
+// (build #26), so the money fact reads identically everywhere while
+// care_needs.hourly_rate stays the family's suggestion and nothing
+// more.
 //
 // The notification deep-links to the job detail (/jobs/<needId>) —
 // never to a home page — and the sitter also gets an email: discovery
@@ -40,6 +44,8 @@ export interface CareNeedLite {
     children_display?: string | null;
     title?: string | null;
     hourly_rate?: number | string | null;
+    overnight?: boolean | null;
+    overnight_rate?: number | string | null;
 }
 
 export async function sendCareRequestForNeed(args: {
@@ -49,28 +55,6 @@ export async function sendCareRequestForNeed(args: {
     recipientId: string;
 }): Promise<{ error: string | null }> {
     let need = args.need;
-
-    // Rate defaulting (single home — build #22). Only for recipients
-    // with a caregiver profile; friends helping out don't carry a rate.
-    if (need.hourly_rate === null || need.hourly_rate === undefined || need.hourly_rate === '') {
-        try {
-            const { data: profile } = await supabase
-                .from('caregiver_profiles')
-                .select('hourly_rate')
-                .eq('user_id', args.recipientId)
-                .maybeSingle();
-            const profileRate = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
-            if (isFinite(profileRate) && profileRate > 0) {
-                await supabase
-                    .from('care_needs')
-                    .update({ hourly_rate: profileRate })
-                    .eq('id', need.id);
-                need = { ...need, hourly_rate: profileRate };
-            }
-        } catch {
-            // Defaulting is a nicety — never block the send on it.
-        }
-    }
 
     // Readability guard (build #38): the job page reads the need
     // through the connection-gated policy, so a request sent to
@@ -115,7 +99,25 @@ async function writeCareRequestNotification(
     const kids = childrenDisplay(need) || 'the kids';
     const schedule = describeNeedSchedule(need);
     const reqTitle = needTitle(need);
-    const rate = rateText(need.hourly_rate);
+    // The rate the sitter reads (build #49): an overnight stay speaks
+    // in its flat rate; otherwise the need's own suggestion; when the
+    // need carries neither, HER profile rate — display only, looked
+    // up here and never written onto the need (the sitter sets her
+    // rate; build #26 renders the same fallback on the job page).
+    let rate = need.overnight ? overnightRateText(need.overnight_rate) : rateText(need.hourly_rate);
+    if (!rate) {
+        try {
+            const { data: profile } = await supabase
+                .from('caregiver_profiles')
+                .select('hourly_rate')
+                .eq('user_id', args.recipientId)
+                .maybeSingle();
+            const profileRate = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
+            if (isFinite(profileRate) && profileRate > 0) rate = rateText(profileRate);
+        } catch {
+            // The rate line is a nicety — never block the send on it.
+        }
+    }
     const body = `${memberLabel(args.familyName)} sent you a childcare request for ${kids}${schedule ? ` — ${schedule}` : ''}${rate ? ` · ${rate}` : ''}.`;
     const { error } = await supabase.from('notifications').insert({
         user_id: args.recipientId,

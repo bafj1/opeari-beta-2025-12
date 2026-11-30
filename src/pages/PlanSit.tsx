@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import CareNeedEditor, {
@@ -10,7 +10,7 @@ import CareNeedEditor, {
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
-import { accessLevelEmailLine, childrenNamesOnly, describeNeedSchedule, memberLabel } from '../lib/sitHelpers';
+import { accessLevelEmailLine, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel } from '../lib/sitHelpers';
 import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
@@ -19,14 +19,18 @@ import { ageInMonths } from '../lib/playIdeas';
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
  * Step 1 is the shared CareNeedEditor (the same component the Edit
- * modal uses). Step 2 picks who it goes to: connected caregivers as
- * photo cards (friends only behind an explicit toggle), or "Post to my
- * village instead" — the need goes out to every connected caregiver
- * with one notification each and surfaces in their requests — or
- * "Post to the community instead" (build #45): the need is written
- * with visibility 'community', nobody is notified, and approved
- * caregivers near the family discover it through the staged preview
- * in their "Community requests near you" section.
+ * modal uses). Step 2 (build #49) asks the two questions a parent
+ * actually has: "Have someone in mind?" — connected caregivers as
+ * photo cards (friends only behind an explicit toggle), or inviting
+ * someone new, which saves the need and lands on its card where the
+ * invite is created — and "No one in mind?" — "Post to my village
+ * instead", where the need goes out to every connected caregiver
+ * with one notification each and surfaces in their requests, or
+ * "Post to the community instead" (build #45), where the need is
+ * written with visibility 'community', nobody is notified, and
+ * approved caregivers near the family discover it through the staged
+ * preview in their "Community requests near you" section (the radius
+ * follows the kind of care, build #49).
  *
  * The insert writes children_display at creation (round-2 contract) so
  * the sitter sees names + ages BEFORE accepting, and a 'care_need'
@@ -47,6 +51,7 @@ const initials = (name: string) =>
 
 const PlanSit: React.FC = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
     const [draft, setDraft] = useState<CareNeedDraft>(() => emptyDraft([]));
     const [kids, setKids] = useState<EditorKid[]>([]);
     const [connections, setConnections] = useState<EditorConnection[]>([]);
@@ -55,6 +60,10 @@ const PlanSit: React.FC = () => {
     const [includeFriends, setIncludeFriends] = useState(false);
     const [postToVillage, setPostToVillage] = useState(false);
     const [postToCommunity, setPostToCommunity] = useState(false);
+    // Build #49: "invite someone new" — the invite itself is created
+    // on the saved need's card (the flow that already exists), so
+    // this mode just saves the need and lands there.
+    const [inviteNew, setInviteNew] = useState(false);
     const [sending, setSending] = useState(false);
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [posted, setPosted] = useState(false);
@@ -101,14 +110,24 @@ const PlanSit: React.FC = () => {
                     r.requester_id === user.id ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length === 0) return;
-            const [memberRes, cgRes, householdIds] = await Promise.all([
+            const [memberRes, cgRes, householdIds, pastSharesRes] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
                 // Build #29: household co-members default to Full
                 // access in the share picker.
                 fetchHouseholdCoMemberIds(user.id),
+                // Build #49: people this parent has shared care with
+                // before — the share picker's one-tap shortlist.
+                supabase
+                    .from('care_needs')
+                    .select('co_parent_member_id')
+                    .eq('member_id', user.id)
+                    .not('co_parent_member_id', 'is', null),
             ]);
             if (cancelled) return;
+            const sharedBeforeIds = new Set(
+                ((pastSharesRes.data as Record<string, unknown>[]) || []).map((r) => String(r.co_parent_member_id)),
+            );
             const rateById = new Map(
                 ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.user_id), r.hourly_rate as number | null]),
             );
@@ -118,6 +137,7 @@ const PlanSit: React.FC = () => {
                 name: memberLabel(m as never),
                 role: (m.role as string) || null,
                 inHousehold: householdIds.has(String(m.id)),
+                sharedBefore: sharedBeforeIds.has(String(m.id)),
             })));
             setSitters(memberRows.map((m) => {
                 const role = String(m.role || '');
@@ -143,16 +163,30 @@ const PlanSit: React.FC = () => {
 
     const chosen = sitters.find((s) => s.id === chosenId) || null;
 
-    // Rate defaulting is NOT done here anymore (build #22): it lives
-    // inside sendCareRequestForNeed, so every send path — this form,
-    // the need card, the interest inbox — defaults the same way.
+    // Build #49: sending to ONE specific sitter who has a profile
+    // rate settles the rate in the editor — her rate, shown as text,
+    // no editable field (the sitter sets her rate). Posting, or a
+    // sitter with no rate on file, keeps the suggestion field.
+    const chosenRateNum = chosen ? Number(chosen.rate) : NaN;
+    const rateContext = chosen && !postToVillage && !postToCommunity && !inviteNew
+        && isFinite(chosenRateNum) && chosenRateNum > 0
+        ? { sitterFirstName: chosen.name.split(/\s+/)[0] || chosen.name, sitterRate: chosenRateNum }
+        : null;
+
+    // Rate defaulting is NOT done here (build #22, reworked #49):
+    // a direct send to a rated sitter leaves the need's rate NULL —
+    // her profile rate is the term, stated in the request and
+    // rendered by the job/care pages (build #26). If the parent
+    // typed a suggestion before picking her, it is set aside here
+    // so what was shown ("her rate, nothing to fill in") is what
+    // gets saved.
 
     const handleDraft = (next: CareNeedDraft) => {
         setDraft(next);
     };
 
     const complete = draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0);
-    const canSubmit = complete && !sending && (postToVillage || postToCommunity || !!chosenId);
+    const canSubmit = complete && !sending && (postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
         if (!user?.id || !canSubmit) return;
@@ -161,6 +195,7 @@ const PlanSit: React.FC = () => {
         try {
             const kidsById = new Map(kids.map((k) => [k.id, k]));
             const payload = draftToPayload(draft, kidsById);
+            if (rateContext) payload.hourly_rate = null;
             const { data: need, error: insertError } = await supabase
                 .from('care_needs')
                 .insert({
@@ -199,6 +234,7 @@ const PlanSit: React.FC = () => {
                 .eq('id', need.id)
                 .single();
 
+            let goInvite = false;
             if (postToCommunity) {
                 // Community posting (build #45): nobody is notified.
                 // The need is discoverable in eligible caregivers'
@@ -237,6 +273,11 @@ const PlanSit: React.FC = () => {
                     });
                 }
                 setSentTo(chosen.name);
+            } else if (inviteNew) {
+                // Build #49: nothing is sent yet — the need is saved
+                // and the parent lands on its card, where the invite
+                // is created and tied to this request.
+                goInvite = true;
             }
 
             // Build #30: the shared-with person also gets an EMAIL —
@@ -257,6 +298,11 @@ const PlanSit: React.FC = () => {
                     accessText: accessLevelEmailLine(draft.shareAccess),
                     householdName: offer?.householdName ?? null,
                 });
+            }
+
+            if (goInvite) {
+                navigate(`/care-needs#need-${need.id}`);
+                return;
             }
         } catch (err) {
             console.error('Error creating care need:', err);
@@ -307,6 +353,37 @@ const PlanSit: React.FC = () => {
         );
     }
 
+    // Build #49: the "invite someone new" choice in the
+    // "Have someone in mind?" path — a toggle like the posting
+    // choices: picking it clears the other targets, and submitting
+    // saves the need and lands on its card to create the invite.
+    const inviteNewButton = (
+        <div style={{ marginTop: 14 }}>
+            <button
+                type="button"
+                aria-pressed={inviteNew}
+                onClick={() => {
+                    if (!inviteNew) { setChosenId(null); setPostToVillage(false); setPostToCommunity(false); }
+                    setInviteNew(!inviteNew);
+                }}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 8,
+                    padding: '10px 16px', borderRadius: 999, cursor: 'pointer',
+                    border: inviteNew ? '2px solid #1E6B4E' : '2px dashed #8BD7C7',
+                    background: inviteNew ? '#E9F6F0' : '#fff',
+                    color: '#1E6B4E', fontSize: 14, fontWeight: 700,
+                }}
+            >
+                Invite someone new
+            </button>
+            {inviteNew && (
+                <p style={{ color: '#5b6f63', fontSize: 13.5, lineHeight: 1.5, margin: '8px 0 0' }}>
+                    We will save this need and take you to its card, where you create the invite — the request waits for them there.
+                </p>
+            )}
+        </div>
+    );
+
     return (
         <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 16px 64px' }}>
@@ -324,38 +401,24 @@ const PlanSit: React.FC = () => {
                         kids={kids}
                         connections={connections}
                         idPrefix="plan"
+                        rateContext={rateContext}
                     />
                 </div>
 
                 <div style={{ background: '#fff', border: '1px solid #F0E7DC', borderRadius: 20, padding: 20 }}>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
-                        Who should this go to?
+                        Have someone in mind?
                     </h2>
                     <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
-                        Pick one of your caregivers — or post it and let them come to you.
+                        Send it straight to one of your caregivers — or invite someone new.
                     </p>
 
                     {sitters.length === 0 ? (
                         <>
-                            <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: '0 0 14px' }}>
-                                You have no connections yet. Once you connect with a caregiver, they will appear here — or post this to the community now.
+                            <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: 0 }}>
+                                You have no connections yet. Once you connect with a caregiver, they will appear here — or invite someone new, or post it below.
                             </p>
-                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-                                <input
-                                    type="checkbox"
-                                    checked={postToCommunity}
-                                    onChange={(e) => setPostToCommunity(e.target.checked)}
-                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
-                                />
-                                <span>
-                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
-                                        Post to the community
-                                    </span>
-                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                        Approved caregivers near you can say they are interested. They see the date, time, neighborhood, and your children&apos;s first names and ages — nothing else until you accept.
-                                    </span>
-                                </span>
-                            </label>
+                            {inviteNewButton}
                         </>
                     ) : (
                         <>
@@ -372,7 +435,7 @@ const PlanSit: React.FC = () => {
                                             key={s.id}
                                             type="button"
                                             aria-pressed={active}
-                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); setPostToCommunity(false); }}
+                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); setPostToCommunity(false); setInviteNew(false); }}
                                             style={{
                                                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7,
                                                 padding: '14px 8px 12px', borderRadius: 16, cursor: 'pointer',
@@ -414,42 +477,52 @@ const PlanSit: React.FC = () => {
                                 </label>
                             )}
 
-                            <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 16, paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={postToVillage}
-                                        onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToCommunity(false); } }}
-                                        style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
-                                    />
-                                    <span>
-                                        <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
-                                            Post to my village instead
-                                        </span>
-                                        <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                            No one person in mind — every caregiver you are connected with gets notified and can let you know they are interested.
-                                        </span>
-                                    </span>
-                                </label>
-                                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={postToCommunity}
-                                        onChange={(e) => { setPostToCommunity(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToVillage(false); } }}
-                                        style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
-                                    />
-                                    <span>
-                                        <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
-                                            Post to the community instead
-                                        </span>
-                                        <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                            Approved caregivers near you can say they are interested. They see the date, time, neighborhood, and your children&apos;s first names and ages — nothing else until you accept.
-                                        </span>
-                                    </span>
-                                </label>
-                            </div>
+                            {inviteNewButton}
                         </>
                     )}
+
+                    <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 18, paddingTop: 16 }}>
+                        <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
+                            No one in mind?
+                        </h2>
+                        <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
+                            Post it instead — to your village, or to the wider community of approved caregivers.
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={postToVillage}
+                                    onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToCommunity(false); setInviteNew(false); } }}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                />
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                        Post to my village instead
+                                    </span>
+                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                        No one person in mind — every caregiver you are connected with gets notified and can let you know they are interested.
+                                    </span>
+                                </span>
+                            </label>
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={postToCommunity}
+                                    onChange={(e) => { setPostToCommunity(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToVillage(false); setInviteNew(false); } }}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                />
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                        Post to the community instead
+                                    </span>
+                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and your children&apos;s first names and ages — nothing else until you accept.
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
 
                     {error && (
                         <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '16px 0 0' }}>{error}</p>
@@ -465,7 +538,7 @@ const PlanSit: React.FC = () => {
                             fontSize: 16, fontWeight: 700, cursor: canSubmit ? 'pointer' : 'not-allowed',
                         }}
                     >
-                        {sending ? 'Sending…' : postToCommunity ? 'Post to the community' : postToVillage ? 'Post to my village' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
+                        {sending ? 'Sending…' : postToCommunity ? 'Post to the community' : postToVillage ? 'Post to my village' : inviteNew ? 'Save and invite someone new' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
                     </button>
                     {!complete && (
                         <p style={{ fontSize: 13, color: '#8a9a90', margin: '10px 0 0', textAlign: 'center' }}>

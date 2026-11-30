@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { useViewer } from '../../hooks/useViewer';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +22,10 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     // member can edit it before copying (build #33). Per-send only;
     // nothing is saved.
     const [editedMessage, setEditedMessage] = useState<string | null>(null);
+    // Build #49: the message box grows to fit the whole draft — a
+    // fixed row count clipped the end of the message ("…join my
+    // village" cut off) at phone widths.
+    const messageRef = useRef<HTMLTextAreaElement | null>(null);
 
     const member = viewer?.member;
     if (!user || !member || member.id !== user.id) return null;
@@ -58,6 +62,16 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
 
     const messageText = editedMessage ?? `${shareMessage} ${inviteLink}`;
 
+    // Auto-grow (build #49): size the box to its content on every
+    // change, so the entire message is always visible — no inner
+    // scrolling, no clipped last line.
+    useEffect(() => {
+        const el = messageRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [messageText]);
+
     const handleCopyMessage = async () => {
         await copyText(messageText);
         setCopiedMsg(true);
@@ -77,11 +91,12 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
             </p>
             <div className="bg-[#f0faf4] border border-[#8bd7c7]/20 rounded-lg px-3 py-2.5 mb-3 flex items-start gap-2">
                 <textarea
+                    ref={messageRef}
                     value={messageText}
                     onChange={(e) => setEditedMessage(e.target.value)}
                     rows={3}
                     aria-label="Message to send with your invite link"
-                    className="flex-1 min-w-0 text-[13px] text-[#2F3E34] leading-relaxed bg-transparent border-none resize-none focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded-md p-1"
+                    className="flex-1 min-w-0 text-[14.5px] text-[#2F3E34] leading-relaxed bg-transparent border-none resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded-md p-1"
                 />
                 <button
                     type="button"
