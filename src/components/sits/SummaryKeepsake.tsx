@@ -31,6 +31,27 @@ import type { CSSProperties } from 'react';
 // the in-app care page passes it (tap a photo to see it full size
 // and save it); the public share page does not, so a shared summary
 // stays view-only, exactly as before.
+//
+// Build #46: the public share page rendered SMALL on an Android
+// phone (founder report, 2026-11-29). Diagnosis: there is no
+// transform, zoom or viewport defect in the share path — the app
+// shell carries width=device-width and the card is width:100% —
+// but the keepsake's ONE type/padding scale is a desktop scale:
+// 10.5px kind chips, 12px tallies, 12.5px times and captions, 14px
+// body text, and 28px of card padding inside the page's own
+// padding, so on a 360–412px phone the text column narrows to
+// ~272px and the whole artifact reads shrunk. In-app the same card
+// sits inside the care page's phone-native chrome, so it reads as
+// a designed inset; on the bare share page the card IS the page,
+// and its small scale becomes the page's scale. The shareLayout
+// prop (public page only) adds the phone-first screen rules below:
+// at <=640px the card's padding tightens and every text size steps
+// up to a phone reading size. In-app rendering is untouched — the
+// rules only match under .sk-share, which only the share page
+// sets. (A phone browser in a wide-viewport/desktop mode shrinks
+// any page the same way; no page code can override that setting,
+// but at a correct scale the share page is now unmistakably
+// phone-sized.)
 
 export interface SummaryHighlight {
     time: string;
@@ -211,6 +232,34 @@ const PRINT_CSS = `
 }
 `;
 
+// ── Phone-first screen layout for the public share page (build
+// #46) ───────────────────────────────────────────────────────────
+// Screen-only and scoped to .sk-share (set only by the share page
+// via the shareLayout prop), so the in-app card and the print
+// layout are both untouched. Same hook pattern as the print rules:
+// the sk-* classes exist so these overrides can reach the card's
+// inline styles with !important.
+const SHARE_LAYOUT_CSS = `
+@media screen and (max-width: 640px) {
+  #summary-keepsake.sk-share .sk-band { padding: 26px 20px 22px !important; }
+  #summary-keepsake.sk-share .sk-body { padding: 20px 20px 24px !important; }
+  #summary-keepsake.sk-share .sk-title { font-size: 29px !important; }
+  #summary-keepsake.sk-share .sk-meta { font-size: 15px !important; line-height: 1.55 !important; }
+  #summary-keepsake.sk-share .sk-tally { font-size: 13px !important; padding: 7px 13px !important; }
+  #summary-keepsake.sk-share .sk-caption { font-size: 13px !important; }
+  #summary-keepsake.sk-share .sk-mood-chip { font-size: 14px !important; padding: 8px 15px !important; }
+  #summary-keepsake.sk-share .sk-hl-time { font-size: 13.5px !important; }
+  #summary-keepsake.sk-share .sk-hl-chip { font-size: 12px !important; padding: 3px 10px !important; }
+  #summary-keepsake.sk-share .sk-highlight-text { font-size: 15.5px !important; line-height: 1.65 !important; }
+  #summary-keepsake.sk-share .sk-stored { font-size: 15.5px !important; }
+  #summary-keepsake.sk-share .sk-quote { padding: 16px 18px !important; }
+  #summary-keepsake.sk-share .sk-quote-text { font-size: 15.5px !important; line-height: 1.65 !important; }
+  #summary-keepsake.sk-share .sk-quote-cite { font-size: 13px !important; }
+  #summary-keepsake.sk-share .sk-thanks-title { font-size: 20px !important; }
+  #summary-keepsake.sk-share .sk-thanks-sub { font-size: 14px !important; }
+}
+`;
+
 const cardStyle: CSSProperties = {
     background: '#fff',
     borderRadius: 24,
@@ -256,7 +305,7 @@ function KeepsakePhoto({ photo, index, onPhotoClick, imgClassName, imgStyle, alt
     );
 }
 
-export default function SummaryKeepsake({ data, onPhotoClick }: { data: CareSummaryData; onPhotoClick?: (index: number) => void }) {
+export default function SummaryKeepsake({ data, onPhotoClick, shareLayout }: { data: CareSummaryData; onPhotoClick?: (index: number) => void; shareLayout?: boolean }) {
     const hasMealHighlight = data.highlights.some(h => h.kind === 'meal');
     const hasNapHighlight = data.highlights.some(h => h.kind === 'nap');
 
@@ -284,8 +333,8 @@ export default function SummaryKeepsake({ data, onPhotoClick }: { data: CareSumm
     const restPhotos = data.photos.slice(1);
 
     return (
-        <article id="summary-keepsake" className="summary-print" style={cardStyle} aria-label="Care summary">
-            <style>{PRINT_CSS}</style>
+        <article id="summary-keepsake" className={shareLayout ? 'summary-print sk-share' : 'summary-print'} style={cardStyle} aria-label="Care summary">
+            <style>{PRINT_CSS}{SHARE_LAYOUT_CSS}</style>
 
             {/* ── Header band ─────────────────────────────────── */}
             <header className="sk-band" style={bandStyle}>

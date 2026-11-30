@@ -42,7 +42,7 @@ interface SharedPayload {
 
 const pillButton = {
     background: '#1E6B4E', color: '#fff', border: 'none',
-    fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+    fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
     boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
     fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer',
 } as const;
@@ -90,7 +90,7 @@ export default function SharedSummary() {
     }, [token]);
 
     return (
-        <div style={{ minHeight: '100vh', background: '#FFFAF5', padding: '28px 16px 44px', boxSizing: 'border-box' }}>
+        <div style={{ minHeight: '100vh', background: '#FFFAF5', padding: '28px 10px 44px', boxSizing: 'border-box' }}>
             <Helmet>
                 <title>A Care Summary | Opeari</title>
                 <meta name="robots" content="noindex, nofollow" />
@@ -120,7 +120,11 @@ export default function SharedSummary() {
 
             {state === 'ready' && data && (
                 <>
-                    <SummaryKeepsake data={data} />
+                    {/* shareLayout (build #46): on phones the card
+                        gets the phone-first type/padding scale —
+                        this page is read on phones, so the card is
+                        sized for the phone, not the desktop. */}
+                    <SummaryKeepsake data={data} shareLayout />
                     <div className="summary-no-print" style={{ maxWidth: 560, margin: '18px auto 0', display: 'flex', justifyContent: 'center' }}>
                         <button type="button" onClick={() => window.print()} style={pillButton}>
                             Save as PDF
@@ -133,10 +137,10 @@ export default function SharedSummary() {
                                 Made with Opeari
                             </span>
                         </p>
-                        <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px' }}>
+                        <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px' }}>
                             Every family needs a village. Opeari builds yours.
                         </p>
-                        <Link to="/waitlist" style={{ color: '#1E6B4E', fontWeight: 700, fontSize: 13.5 }}>
+                        <Link to="/waitlist" style={{ color: '#1E6B4E', fontWeight: 700, fontSize: 14 }}>
                             Join the waitlist
                         </Link>
                     </footer>
