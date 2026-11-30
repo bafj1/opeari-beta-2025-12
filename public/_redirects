@@ -11,6 +11,11 @@
 # --- Functions passthrough ---
 /.netlify/functions/* /.netlify/functions/:splat 200
 
+# --- Summary share-card image (build #43) ---
+# A designed brand PNG (never a child's photo), served by the
+# og-image function because the repo pipeline is text-only.
+/og-summary.png /.netlify/functions/og-image 200
+
 # --- Shared summary link previews (build #43) ---
 # The function returns the app shell with per-summary Open Graph
 # tags injected, so a pasted share link unfurls as that summary —

@@ -15,7 +15,8 @@ import { handler as sharedSummaryHandler } from './shared-summary.js';
 //   og:description — one warm line composed from the same curated
 //                    payload the page itself loads: the day, the
 //                    tallies, and whether the sitter left a note.
-//   og:image       — /og-summary.png, a static designed brand card.
+//   og:image       — /og-summary.png, a designed brand card
+//                    (served by the og-image function).
 //                    Deliberately NOT one of the day's photos:
 //                    platform preview caches must never hold a
 //                    child's image.
