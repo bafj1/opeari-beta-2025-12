@@ -519,6 +519,22 @@ export default function SitPage() {
         setSummaryDraft(composeSummary(updates, sit.arrived_at));
     }, [updates, sit, summaryEdited]);
 
+    // Deep link to the summary (build #42): "Read the summary"
+    // lands here with #summary in the URL, but the section only
+    // exists once the booking has loaded — so scroll when it
+    // first appears, and only once per page view, so later data
+    // refreshes never yank the reader back to the top.
+    const summaryScrolledRef = useRef(false);
+    useEffect(() => {
+        if (summaryScrolledRef.current) return;
+        if (!sit || loading) return;
+        if (window.location.hash !== '#summary') return;
+        const el = document.getElementById('summary');
+        if (!el) return;
+        summaryScrolledRef.current = true;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [sit, loading]);
+
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
@@ -1029,6 +1045,108 @@ export default function SitPage() {
         }));
     };
 
+    // ── The summary block (build #42) ─────────────────────────
+    // On a completed day the keepsake IS the headline: this block
+    // renders directly under the page header (see the return
+    // below), and the updates feed and care details follow as
+    // the supporting record. It is also the deep-link target
+    // for every "Read the summary" button — id="summary", with
+    // scroll-margin-top clearing the sticky header. During
+    // active care it renders nothing, so the live day keeps its
+    // feed-first order exactly as before.
+    const summarySection = hasSummary ? (
+        <div id="summary" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
+            {/* The keepsake (build #39): the summary as a
+                shareable card — the same component the
+                public share page renders. */}
+            <SummaryKeepsake data={summaryData} />
+            <section style={cardStyle} className="summary-no-print">
+                <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>Share this summary</h2>
+                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 12px' }}>
+                        {shareUrl
+                            ? 'Anyone with this link can see the summary above — the photos, the highlights, and the thank-you. Your address, care details, and contact information are never included.'
+                            : 'Private — only you and the people on this care can see this. The parent can also create a link to share just this summary — the photos and highlights, never your address, care details, or contact information.'}
+                    </p>
+                    {isFamily && (
+                        shareUrl ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={shareUrl}
+                                    aria-label="Share link for this summary"
+                                    onFocus={e => e.target.select()}
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #8BD7C7', borderRadius: 12,
+                                        padding: '10px 12px', fontSize: 12.5, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', background: '#FFFAF5',
+                                    }}
+                                />
+                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={copyShareLink}
+                                        style={{ ...pillButton, cursor: 'pointer' }}
+                                    >
+                                        Copy link
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={revokeShareLink}
+                                        disabled={shareBusy}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: shareBusy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        Turn off sharing
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={createShareLink}
+                                disabled={shareBusy}
+                                style={{ ...pillButton, cursor: shareBusy ? 'wait' : 'pointer' }}
+                            >
+                                Share this summary
+                            </button>
+                        )
+                    )}
+                    {shareNote && (
+                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
+                    )}
+                    <div style={{ marginTop: 14 }}>
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            style={{
+                                background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            Save as PDF
+                        </button>
+                    </div>
+                </div>
+                <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 18, paddingTop: 16 }}>
+                    <ShareCareWith
+                        sitId={sit.id}
+                        familyMemberId={sit.family_member_id}
+                        caregiverMemberId={sit.caregiver_member_id}
+                        coParentMemberId={sit.co_parent_member_id}
+                        onShared={loadAll}
+                    />
+                </div>
+            </section>
+        </div>
+    ) : null;
+
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
@@ -1140,6 +1258,12 @@ export default function SitPage() {
                         </div>
                     )}
                 </section>
+
+                {/* ── SUMMARY (build #42): a completed day opens with
+                    its summary — the feed and care details below are
+                    the supporting record. Nothing renders here
+                    during active care. ─────────────────────────── */}
+                {summarySection}
 
                 {/* ── EMERGENCY CONTACT BAR (active care only) ──────
                     Build #22, Part D.10: during care, reaching the
@@ -1671,99 +1795,8 @@ export default function SitPage() {
                     )}
                 </section>
 
-                {/* ── SUMMARY / END CARE ─────────────────────────────── */}
-                {hasSummary ? (
-                    <>
-                        {/* The keepsake (build #39): the summary as a
-                            shareable card — the same component the
-                            public share page renders. */}
-                        <SummaryKeepsake data={summaryData} />
-                        <section style={cardStyle} className="summary-no-print">
-                            <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                                <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>Share this summary</h2>
-                                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 12px' }}>
-                                    {shareUrl
-                                        ? 'Anyone with this link can see the summary above — the photos, the highlights, and the thank-you. Your address, care details, and contact information are never included.'
-                                        : 'Private — only you and the people on this care can see this. The parent can also create a link to share just this summary — the photos and highlights, never your address, care details, or contact information.'}
-                                </p>
-                                {isFamily && (
-                                    shareUrl ? (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                            <input
-                                                type="text"
-                                                readOnly
-                                                value={shareUrl}
-                                                aria-label="Share link for this summary"
-                                                onFocus={e => e.target.select()}
-                                                style={{
-                                                    width: '100%', boxSizing: 'border-box',
-                                                    border: '2px solid #8BD7C7', borderRadius: 12,
-                                                    padding: '10px 12px', fontSize: 12.5, color: '#2F3E34',
-                                                    fontFamily: 'Inter, sans-serif', background: '#FFFAF5',
-                                                }}
-                                            />
-                                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                                                <button
-                                                    type="button"
-                                                    onClick={copyShareLink}
-                                                    style={{ ...pillButton, cursor: 'pointer' }}
-                                                >
-                                                    Copy link
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={revokeShareLink}
-                                                    disabled={shareBusy}
-                                                    style={{
-                                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                                        cursor: shareBusy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                    }}
-                                                >
-                                                    Turn off sharing
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={createShareLink}
-                                            disabled={shareBusy}
-                                            style={{ ...pillButton, cursor: shareBusy ? 'wait' : 'pointer' }}
-                                        >
-                                            Share this summary
-                                        </button>
-                                    )
-                                )}
-                                {shareNote && (
-                                    <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
-                                )}
-                                <div style={{ marginTop: 14 }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => window.print()}
-                                        style={{
-                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        Save as PDF
-                                    </button>
-                                </div>
-                            </div>
-                            <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 18, paddingTop: 16 }}>
-                                <ShareCareWith
-                                    sitId={sit.id}
-                                    familyMemberId={sit.family_member_id}
-                                    caregiverMemberId={sit.caregiver_member_id}
-                                    coParentMemberId={sit.co_parent_member_id}
-                                    onShared={loadAll}
-                                />
-                            </div>
-                        </section>
-                    </>
-                ) : canRunSit ? (
+                {/* ── END CARE (the summary itself renders under the header — build #42) ── */}
+                {!hasSummary && canRunSit ? (
                     <section style={cardStyle} id="end-care">
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End care</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>

@@ -264,7 +264,7 @@ export default function FamilyDashboard() {
                             </p>
                             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <Link
-                                    to={`/sits/${mySit.id}`}
+                                    to={mySit.status === 'completed' ? `/sits/${mySit.id}#summary` : `/sits/${mySit.id}`}
                                     style={{
                                         display: 'inline-block',
                                         background: '#1E6B4E', color: '#fff',
