@@ -228,6 +228,9 @@ const CARE_TYPE_LABELS: Record<string, string> = {
     'trusted_babysitter': 'Trusted babysitter',
     'mothers-helper': "Mother's helper",
     'mothers_helper': "Mother's helper",
+    'au_pair': 'Au pair',
+    'aupair': 'Au pair',
+    'au-pair': 'Au pair',
     'overnight': 'Overnight care',
     'nanny-share': 'Nanny share',
     'nanny_share': 'Nanny share',
@@ -390,6 +393,7 @@ export function describeNeedSchedule(need: {
 // never a kind.
 export function kindLabel(need: { kind?: string | null; care_type?: string | null }): string {
     if (need.kind === 'nanny') return 'Nanny';
+    if (need.kind === 'au_pair') return 'Au pair';
     if (need.kind === 'babysitter') return 'Babysitter';
     return careTypeLabel(need.care_type);
 }
@@ -488,13 +492,42 @@ export function leavingHouseLabel(value: string | null | undefined): string {
 }
 
 // Kind chip tones (round 3): Babysitter green, Nanny coral with dark
-// green text, Mother's helper warm neutral. Used by the editor and by
-// cards/detail so the chip looks identical everywhere.
+// green text, Mother's helper warm neutral. Au pair (build #49) takes
+// the solid mint. 'overnight' keeps the warm tone for legacy rows —
+// from build #49 overnight is a modifier flag, not a kind.
 export function kindChipStyle(kind: string | null | undefined): { background: string; color: string } {
     const key = (kind || '').toLowerCase();
     if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
+    if (key === 'au_pair' || key === 'aupair' || key === 'au-pair') return { background: '#8BD7C7', color: '#17573F' };
     if (key === 'mothers_helper' || key === 'mothers-helper' || key === 'overnight') return { background: '#F9E3D2', color: '#17573F' };
     return { background: '#d8f5e5', color: '#1E6B4E' };
+}
+
+// "$100 for the night" — the overnight modifier's flat rate (build
+// #49), or null when no flat rate was suggested.
+export function overnightRateText(rate: number | string | null | undefined): string | null {
+    if (rate === null || rate === undefined || rate === '') return null;
+    const n = Number(rate);
+    if (!isFinite(n) || n <= 0) return null;
+    return `$${Number.isInteger(n) ? n : n.toFixed(2)} for the night`;
+}
+
+// Community radius by kind (build #49) — the client mirror of the
+// database's community_radius_miles_for(), used only for copy. The
+// RPCs enforce the real gate server-side.
+export function communityRadiusMiles(kind: string | null | undefined): number | null {
+    const key = (kind || '').toLowerCase();
+    if (key === 'au_pair' || key === 'aupair' || key === 'au-pair') return null; // no practical radius
+    if (key === 'nanny') return 20;
+    return 10;
+}
+
+// The radius in words for posting copy: "within about 10 miles", or
+// the au-pair phrasing when distance is not the gate.
+export function communityRadiusWords(kind: string | null | undefined): string {
+    const miles = communityRadiusMiles(kind);
+    if (miles === null) return 'wherever they live — live-in care is matched on fit, not distance';
+    return `within about ${miles} miles`;
 }
 
 // First child named on a need ("Kit" from "Kit, 2" / "Kit (2 yrs)").

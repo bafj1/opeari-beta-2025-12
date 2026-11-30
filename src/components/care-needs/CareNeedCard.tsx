@@ -9,6 +9,7 @@ import {
     accessLevelLabel,
     accessLevelSentence,
     childrenDisplay,
+    communityRadiusWords,
     coParentAccessOf,
     describeNeedSchedule,
     durationBadgeLabel,
@@ -18,6 +19,7 @@ import {
     languagesText,
     memberLabel,
     needTitle,
+    overnightRateText,
     pickerChipLabel,
     rateText,
     CO_PARENT_ACCESS_LEVELS,
@@ -652,6 +654,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         }
     };
     const durationType = careNeed.duration_type || 'one-time';
+    // The money line (build #49): an overnight stay speaks in its
+    // flat rate; anything else in the hourly suggestion (or nothing —
+    // a direct send to a rated sitter leaves the rate NULL and her
+    // profile rate is the term, shown on the job and care pages).
+    const rateLabel = careNeed.overnight
+        ? overnightRateText(careNeed.overnight_rate)
+        : rateText(careNeed.hourly_rate);
 
     // Shared view (build #28): the posting's own details, the way the
     // family wrote them — children as captured on the request, and
@@ -688,6 +697,14 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                     Mother's helper
                                 </span>
                             )}
+                            {careNeed.overnight && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium inline-flex items-center gap-1" style={{ backgroundColor: '#1E6B4E', color: '#FFFAF5' }}>
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                        <path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z" fill="currentColor" />
+                                    </svg>
+                                    Overnight stay
+                                </span>
+                            )}
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
                                 {durationBadgeLabel(durationType, careNeed.start_date, careNeed.end_date)}
                             </span>
@@ -706,8 +723,8 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         {/* The human schedule leads — never a raw enum word. */}
                         <p className="text-[15px] font-bold text-[#1E6B4E] leading-snug" style={{ fontFamily: 'Inter, sans-serif' }}>
                             {describeNeedSchedule(careNeed)}
-                            {rateText(careNeed.hourly_rate) && (
-                                <span className="text-[#546E5C] font-semibold"> · {rateText(careNeed.hourly_rate)}</span>
+                            {rateLabel && (
+                                <span className="text-[#546E5C] font-semibold"> · {rateLabel}</span>
                             )}
                         </p>
 
@@ -1036,7 +1053,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         </div>
                         <p className="text-[13px] text-[#546E5C] leading-relaxed mt-1.5 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
                             {audience === 'community'
-                                ? 'Approved caregivers near you can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s first names and ages \u2014 nothing else until you accept.'
+                                ? `Approved caregivers ${communityRadiusWords(careNeed.kind || careNeed.care_type)} can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s first names and ages \u2014 nothing else until you accept.`
                                 : 'Only your village \u2014 the people you send it to and your connections \u2014 can see this request.'}
                         </p>
                         {audienceError && (

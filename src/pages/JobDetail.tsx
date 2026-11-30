@@ -12,6 +12,7 @@ import {
     kindChipStyle,
     kindLabel,
     memberLabel,
+    overnightRateText,
     rateText,
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
@@ -100,11 +101,13 @@ export default function JobDetail() {
         }
         const ownerId = needRow ? needRow.member_id : prev.parent_id;
 
-        // Rate fallback (build #26): a posted or invite-path need may
-        // carry no rate — directed sends back-fill it from the
-        // sitter's profile, these paths never do. The caregiver
-        // viewing this job still has her own profile rate; surface it
-        // as hers rather than leaving the money fact blank.
+        // Rate fallback (build #26, reworked #49): a need may carry
+        // no rate — a direct send to a rated sitter deliberately
+        // leaves it NULL now (her profile rate is the term; nothing
+        // is written onto the need), and posted or invite-path needs
+        // may never have had one. The caregiver viewing this job
+        // still has her own profile rate; surface it as hers rather
+        // than leaving the money fact blank.
         // Render-time only — nothing is written onto the need. In
         // community mode the family's rate is never part of the
         // preview, so the fallback always applies there.
@@ -320,6 +323,12 @@ export default function JobDetail() {
     if (timePart) rows.push({ label: 'Time', value: timePart });
     if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
     if (distance) rows.push({ label: 'Distance', value: distance });
+    // Overnight stay (build #49): the full-row view only — the
+    // staged community preview never carries the flag or the flat
+    // rate, so previewMode skips this by construction.
+    if (!previewMode && src.overnight) {
+        rows.push({ label: 'Overnight stay', value: overnightRateText(src.overnight_rate) || 'Flat rate for the night' });
+    }
     if (rate) rows.push({ label: 'Rate', value: rate });
     else if (sitterRate) rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
 
