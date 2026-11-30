@@ -76,6 +76,22 @@ function formatUpdateTime(iso: string): string {
     return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+// The parents' "last viewed" stamp for the share link (build #53):
+// "Mon 4:12 PM" within the week, "today 4:12 PM" the same day, and
+// a plain date once it is older than that.
+function formatShareLastViewed(iso: string): string {
+    const dt = new Date(iso);
+    const time = dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const now = new Date();
+    if (dt.toDateString() === now.toDateString()) return `today ${time}`;
+    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const daysAgo = Math.round((startOfDay(now) - startOfDay(dt)) / 86400000);
+    if (daysAgo > 0 && daysAgo < 7) {
+        return `${dt.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`;
+    }
+    return `${dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${time}`;
+}
+
 // An update's display time: when it happened (occurred_at, set when
 // the sitter adjusts the time) over when it was posted.
 function effectiveTime(u: any): string {
@@ -385,6 +401,14 @@ export default function SitPage() {
     const [shareBusy, setShareBusy] = useState(false);
     const [shareNote, setShareNote] = useState<string | null>(null);
 
+    // Share-link views (build #53): how many times the public
+    // summary link has been opened, and when last. Read from
+    // sit_summary_share_stats — a parents-only table (RLS lets the
+    // booking's creator and co-parent read it; the sitter cannot),
+    // loaded separately below so a missing row can never fail the
+    // page: no row simply means "not opened yet."
+    const [shareStats, setShareStats] = useState<{ view_count: number; last_viewed_at: string | null } | null>(null);
+
     // Photo saving (build #44): which keepsake photo is open in the
     // full-size viewer, if any. The day's photos are the family's to
     // keep — tapping one in the keepsake opens it here, with a save
@@ -571,6 +595,28 @@ export default function SitPage() {
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
     const isFamilySide = isFamily || isCoParent;
+
+    // Share-link views (build #53): parents only — the count is
+    // their distribution signal ("did anyone open it?"), so the
+    // fetch happens only for the family side and only while a
+    // share link is live. The sitter never sees it.
+    useEffect(() => {
+        if (!sit?.id || !sit.summary_share_token || !isFamilySide) {
+            setShareStats(null);
+            return;
+        }
+        let active = true;
+        (async () => {
+            const { data } = await supabase
+                .from('sit_summary_share_stats')
+                .select('view_count, last_viewed_at')
+                .eq('sit_id', sit.id)
+                .maybeSingle();
+            if (active) setShareStats(data ?? { view_count: 0, last_viewed_at: null });
+        })();
+        return () => { active = false; };
+    }, [sit?.id, sit?.summary_share_token, isFamilySide]);
+
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? 'Family' : 'Sitter';
 
@@ -1021,6 +1067,16 @@ export default function SitPage() {
         ? `${window.location.origin}/shared-summary/${sit.summary_share_token}`
         : null;
 
+    // The parents' view line for the live link (build #53): has
+    // anyone opened it, how often, and when last. Rendered only for
+    // the family side, only while a link exists, and only once the
+    // stats have loaded (no flicker of a wrong "not opened yet").
+    const shareStatsLine = (isFamilySide && shareUrl && shareStats)
+        ? (shareStats.view_count === 0
+            ? 'Shared link not opened yet.'
+            : `Shared link viewed ${shareStats.view_count} ${shareStats.view_count === 1 ? 'time' : 'times'}${shareStats.last_viewed_at ? ` · last viewed ${formatShareLastViewed(shareStats.last_viewed_at)}` : ''}`)
+        : null;
+
     const createShareLink = async () => {
         if (!sit || shareBusy) return;
         setShareBusy(true);
@@ -1199,6 +1255,9 @@ export default function SitPage() {
                     )}
                     {shareNote && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
+                    )}
+                    {shareStatsLine && (
+                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareStatsLine}</p>
                     )}
                     <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                         <button

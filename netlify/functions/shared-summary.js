@@ -22,6 +22,30 @@ const headers = {
     'Cache-Control': 'no-store',
 };
 
+// Build #53: view tracking. A payload fetch counts as a view of
+// the share link ONLY when a person plausibly opened it:
+//   - the token resolved to a real booking (invalid or revoked
+//     tokens return 404 above the counting call and count nothing);
+//   - the call is NOT the link-preview path — shared-summary-meta
+//     invokes this handler in-process to compose Open Graph tags
+//     and tags its event with `opeariInternal`; an iMessage or
+//     social unfurl is not a person reading the summary;
+//   - the fetching user agent does not identify as a bot, crawler
+//     or preview renderer (and a fetch with no user agent at all
+//     is a script, not a browser).
+// The count itself is one atomic increment through the
+// record_summary_share_view RPC (service-role only). Nothing about
+// the viewer is recorded — no IP, no user agent, no identity: the
+// parents learn THAT the link was opened, never who opened it.
+const BOT_UA_PATTERN = /(bot|crawler|spider|crawling|facebookexternalhit|slackbot|slack-imgproxy|whatsapp|discordbot|telegrambot|linkedinbot|pinterest|embedly|preview|headless|phantom|python-requests|python-urllib|curl|wget|go-http-client|okhttp|axios|node-fetch)/i;
+
+function countsAsView(event) {
+    if (event.opeariInternal) return false;
+    const ua = (event.headers || {})['user-agent'] || (event.headers || {})['User-Agent'] || '';
+    if (!ua) return false;
+    return !BOT_UA_PATTERN.test(ua);
+}
+
 function formatTime12(time) {
     if (!time) return '';
     const [hStr, mStr] = time.split(':');
@@ -70,6 +94,17 @@ export const handler = async (event) => {
 
         if (bookingError || !booking) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'This shared summary is not available.' }) };
+        }
+
+        // Build #53: the token resolved to a real summary — record
+        // the view for the parents (see countsAsView for what does
+        // and does not count). A tracking failure must never break
+        // the share page, so errors are logged and swallowed. The
+        // payload below gains no new keys: the count never leaves
+        // through this public path.
+        if (countsAsView(event)) {
+            const { error: viewError } = await supabase.rpc('record_summary_share_view', { p_sit_id: booking.id });
+            if (viewError) console.error('shared-summary: view recording failed:', viewError);
         }
 
         const { data: caregiver } = await supabase

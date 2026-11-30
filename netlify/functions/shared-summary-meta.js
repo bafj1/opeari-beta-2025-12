@@ -163,6 +163,10 @@ export const handler = async (event) => {
             httpMethod: 'GET',
             queryStringParameters: { token },
             headers: {},
+            // Build #53: this in-process lookup composes the link
+            // preview; it is not a person opening the summary, so
+            // the payload handler must not count it as a view.
+            opeariInternal: 'summary-meta',
         });
         if (res.statusCode === 200) payload = JSON.parse(res.body);
     } catch (err) {
