@@ -69,6 +69,7 @@ const CareNeeds = lazy(() => import('./pages/CareNeeds'));
 const PlanSit = lazy(() => import('./pages/PlanSit'));
 const HouseholdInvite = lazy(() => import('./pages/HouseholdInvite'));
 const SitPage = lazy(() => import('./pages/SitPage'));
+const SharedSummary = lazy(() => import('./pages/SharedSummary'));
 const JobDetail = lazy(() => import('./pages/JobDetail'));
 const InviteFriends = lazy(() => import('./pages/InviteFriends'));
 // const NannyShare = lazy(() => import('./pages/NannyShare'));
@@ -119,6 +120,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/plan$/, title: 'Add a Childcare Need | Opeari' },
   { pattern: /^\/jobs\//, title: 'Job Details | Opeari' },
   { pattern: /^\/sits\//, title: 'Care Details | Opeari' },
+  { pattern: /^\/shared-summary\//, title: 'A Care Summary | Opeari' },
   { pattern: /^\/calendar$/, title: 'Calendar | Opeari' },
   { pattern: /^\/posts$/, title: 'Village Posts | Opeari' },
   { pattern: /^\/notifications$/, title: 'Notifications | Opeari' },
@@ -170,6 +172,10 @@ function App() {
               <Route path="/signin" element={<Navigate to="/login" replace />} />
               <Route path="/request-link" element={<RequestNewLink />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
+              {/* Public shared care summary (build #39): no login —
+                  the parent-created token is the key, and the payload
+                  is curated server-side. */}
+              <Route path="/shared-summary/:token" element={<SharedSummary />} />
 
               {/* ONBOARDING ROUTES */}
               <Route element={
