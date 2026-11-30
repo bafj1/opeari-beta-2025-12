@@ -177,7 +177,11 @@ export default function Connections() {
             placeholder="Search your village by name..."
             aria-label="Search your village by name"
             className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-[#8bd7c7] focus:border-[#1e6b4e] focus:outline-none text-sm text-[#2F3E34] placeholder:text-[#546E5C]/70 shadow-sm"
-            style={{ fontFamily: 'Inter, sans-serif' }}
+            // paddingLeft inline on purpose: a global input rule in
+            // the legacy stylesheet overrides the pl-11 utility and
+            // crowded the search icon (found in the pilot screenshot
+            // pass, measured at 16px instead of 44px).
+            style={{ fontFamily: 'Inter, sans-serif', paddingLeft: 44 }}
           />
         </div>
 

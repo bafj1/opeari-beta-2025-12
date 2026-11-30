@@ -481,6 +481,11 @@ export default function MemberProfile() {
         linkedin_handle: dataToUse.linkedin_handle,
         facebook_handle: dataToUse.facebook_handle,
         privacy_show_full_name: dataToUse.privacy_show_full_name,
+        // Profile pilot fix: privacy_show_location was never copied
+        // into the constructed member object, so the neighborhood
+        // line in the hero could never render even when the member
+        // had location sharing on. Copy it like its sibling flag.
+        privacy_show_location: dataToUse.privacy_show_location,
         support_offered: dataToUse.support_offered || [],
 
         // Avatar
