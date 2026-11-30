@@ -1,26 +1,48 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { isChunkLoadError, reloadOnceForChunkError } from '../../lib/chunkReload';
 
 interface Props {
     children: ReactNode;
+    pathname: string;
 }
 
 interface State {
     hasError: boolean;
+    errorPathname: string | null;
 }
 
-class RouteErrorBoundary extends Component<Props, State> {
+class RouteErrorBoundaryInner extends Component<Props, State> {
     public state: State = {
-        hasError: false
+        hasError: false,
+        errorPathname: null
     };
 
-    public static getDerivedStateFromError(_: Error): State {
+    public static getDerivedStateFromError(_: Error): Partial<State> {
         return { hasError: true };
+    }
+
+    public static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+        // Reset once the user navigates away from the route that failed,
+        // so one bad page cannot poison the rest of the session. Only the
+        // error state clears — the children are not remounted.
+        if (state.hasError && state.errorPathname !== null && state.errorPathname !== props.pathname) {
+            return { hasError: false, errorPathname: null };
+        }
+        return null;
     }
 
     public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         if (import.meta.env.DEV) {
             console.error('Route Error:', error);
             console.error('Component Stack:', errorInfo.componentStack);
+        }
+        this.setState({ errorPathname: this.props.pathname });
+        // A route chunk that vanished in a deploy (a stale tab) heals
+        // with one guarded reload. If the guard blocks the reload, the
+        // error screen below stays up instead of looping.
+        if (isChunkLoadError(error)) {
+            reloadOnceForChunkError();
         }
     }
 
@@ -44,4 +66,13 @@ class RouteErrorBoundary extends Component<Props, State> {
     }
 }
 
-export default RouteErrorBoundary;
+// The boundary is rendered inside the Router (see App.tsx); this wrapper
+// feeds it the current pathname so it can reset itself on navigation.
+export default function RouteErrorBoundary({ children }: { children: ReactNode }) {
+    const { pathname } = useLocation();
+    return (
+        <RouteErrorBoundaryInner pathname={pathname}>
+            {children}
+        </RouteErrorBoundaryInner>
+    );
+}
