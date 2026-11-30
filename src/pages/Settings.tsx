@@ -20,6 +20,7 @@ import SchedulePanel from '../components/Settings/SchedulePanel';
 import PrivacyPanel from '../components/Settings/PrivacyPanel';
 import FeedbackPanel from '../components/Settings/FeedbackPanel';
 import ReviewsPanel from '../components/Settings/ReviewsPanel';
+import { HOME_CARD_SOFT, SectionHeading } from '../components/Dashboard/homeChrome';
 
 export default function Settings() {
   const { viewer, refresh } = useViewer();
@@ -309,18 +310,30 @@ export default function Settings() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Settings pilot (2026-11-29): the stack is grouped the way the
+  // More page and the desktop rail are grouped — Your account /
+  // Your care / Notifications / Support — instead of one long flat
+  // list of eleven sections. The chip row keeps the flat list (it is
+  // a jump index, ordered to match the stack's reading order).
   const stackSections: { id: string; label: string }[] = [
     { id: 'profile', label: 'Profile' },
+    { id: 'account', label: 'Account' },
+    { id: 'privacy', label: 'Privacy' },
     { id: 'children', label: 'Children' },
     { id: 'home', label: 'Home Details' },
     ...(isCaregiver ? [{ id: 'schedule', label: 'Availability' }] : []),
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'account', label: 'Account' },
     { id: 'history', label: 'History' },
-    { id: 'privacy', label: 'Privacy' },
     { id: 'reviews', label: 'Endorsements' },
+    { id: 'notifications', label: 'Notifications' },
     { id: 'safety', label: 'Safety' },
     { id: 'feedback', label: 'Feedback' },
+  ];
+
+  const stackGroups: { heading: string; ids: string[] }[] = [
+    { heading: 'Your account', ids: ['profile', 'account', 'privacy'] },
+    { heading: 'Your care', ids: ['children', 'home', 'schedule', 'history', 'reviews'] },
+    { heading: 'Notifications', ids: ['notifications'] },
+    { heading: 'Support', ids: ['safety', 'feedback'] },
   ];
 
   const [openSections, setOpenSections] = useState<Set<string>>(() => new Set([activeTab]));
@@ -444,34 +457,42 @@ export default function Settings() {
               <span className="font-semibold text-sm">{message.text}</span>
             </div>
           )}
-          <div className="flex flex-col gap-3 pb-10">
-            {stackSections.map(section => {
-              const open = openSections.has(section.id);
+          <div className="flex flex-col gap-7 pb-10">
+            {stackGroups.map(group => {
+              const groupSections = stackSections.filter(s => group.ids.includes(s.id));
+              if (groupSections.length === 0) return null;
               return (
-                <section
-                  key={section.id}
-                  id={`settings-section-${section.id}`}
-                  style={{ scrollMarginTop: 118 }}
-                  className="bg-white rounded-2xl border border-[#8bd7c7]/40 shadow-sm overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleSection(section.id)}
-                    aria-expanded={open}
-                    className="w-full flex items-center justify-between px-5 py-4 text-left"
-                  >
-                    <span className="font-comfortaa font-bold text-[#1e6b4e] text-[15px]">{section.label}</span>
-                    <ChevronDown
-                      className={`w-5 h-5 text-[#1e6b4e] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {open && (
-                    <div className="px-2 pb-4 sm:px-3">
-                      {panelFor(section.id)}
-                    </div>
-                  )}
-                </section>
+                <div key={group.heading} className="flex flex-col gap-3">
+                  <SectionHeading>{group.heading}</SectionHeading>
+                  {groupSections.map(section => {
+                    const open = openSections.has(section.id);
+                    return (
+                      <section
+                        key={section.id}
+                        id={`settings-section-${section.id}`}
+                        style={{ ...HOME_CARD_SOFT, scrollMarginTop: 118, overflow: 'hidden' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSection(section.id)}
+                          aria-expanded={open}
+                          className="w-full flex items-center justify-between px-5 py-4 text-left"
+                        >
+                          <span className="font-comfortaa font-bold text-[#1e6b4e] text-[15px]">{section.label}</span>
+                          <ChevronDown
+                            className={`w-5 h-5 text-[#1e6b4e] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {open && (
+                          <div className="px-2 pb-4 sm:px-3">
+                            {panelFor(section.id)}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
               );
             })}
           </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { HOME_PAGE_BACKGROUND } from '../Dashboard/homeChrome';
 import {
     ChevronLeft,
     User,
@@ -43,35 +44,40 @@ interface SettingsLayoutProps {
     children: React.ReactNode;
 }
 
+// Settings pilot (2026-11-29): the groups now speak the same
+// language as the More page — Your account / Your care /
+// Notifications / Support — so a member who learned the groups in
+// More finds the same groups here. Same sections, same labels,
+// same order of ideas; only the grouping changed.
 const navSections: NavSection[] = [
     {
-        title: 'SETTINGS',
+        title: 'Your account',
         items: [
             { id: 'profile', label: 'Profile', icon: User },
-            { id: 'children', label: 'Children', icon: Baby },
-            { id: 'home', label: 'Home Details', icon: Home },
-            { id: 'schedule', label: 'Availability', icon: Calendar },
+            { id: 'account', label: 'Account', icon: Lock },
+            { id: 'privacy', label: 'Privacy', icon: Eye },
         ],
     },
     {
-        title: 'MY ACCOUNT',
+        title: 'Your care',
         items: [
-            { id: 'notifications', label: 'Notifications', icon: Bell },
-            { id: 'account', label: 'Account', icon: Lock },
+            { id: 'children', label: 'Children', icon: Baby },
+            { id: 'home', label: 'Home Details', icon: Home },
+            { id: 'schedule', label: 'Availability', icon: Calendar },
             { id: 'history', label: 'History', icon: History },
-            { id: 'privacy', label: 'Privacy', icon: Eye },
             { id: 'reviews', label: 'Endorsements', icon: Star },
         ],
     },
     {
-        title: 'SAFETY',
+        title: 'Notifications',
         items: [
-            { id: 'safety', label: 'Safety', icon: Shield },
+            { id: 'notifications', label: 'Notifications', icon: Bell },
         ],
     },
     {
-        title: 'SUPPORT',
+        title: 'Support',
         items: [
+            { id: 'safety', label: 'Safety', icon: Shield },
             { id: 'feedback', label: 'Share Feedback', icon: MessageSquare },
         ],
     },
@@ -92,7 +98,7 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
     // own viewer load finished). The list now renders the same groups
     // regardless of role or active tab.
     return (
-        <div className="min-h-screen bg-gradient-to-b from-[#e8f5f1] to-white">
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
                 {/* Header */}
                 <div className="mb-6 sm:mb-8">
@@ -103,7 +109,7 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
                         <ChevronLeft className="w-4 h-4" />
                         <span className="text-sm font-medium">Back to Home</span>
                     </Link>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-[#1e6b4e] mb-2">Settings</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-[#1e6b4e] mb-2" style={{ fontFamily: 'Comfortaa, sans-serif' }}>Settings</h1>
                     <p className="text-sm sm:text-base text-[#546E5C]">Manage your account and preferences</p>
                 </div>
 
