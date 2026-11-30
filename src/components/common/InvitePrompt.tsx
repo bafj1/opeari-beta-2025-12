@@ -27,19 +27,42 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     // village" cut off) at phone widths.
     const messageRef = useRef<HTMLTextAreaElement | null>(null);
 
+    // Build #52 (hotfix): every hook in this component must run
+    // unconditionally, BEFORE the gate below. The viewer resolves
+    // asynchronously — member is null on the first render and arrives
+    // a beat later — so a hook placed after the early returns changes
+    // the hook count between renders, React throws "Rendered more
+    // hooks than during the previous render", and the route error
+    // boundary traps every signed-in page (build #49's auto-grow
+    // effect shipped below the returns and did exactly that). The
+    // gate-dependent values are therefore computed here with
+    // member-safe fallbacks; the effect no-ops while the textarea is
+    // not rendered (its ref stays null behind the gate).
     const member = viewer?.member;
-    if (!user || !member || member.id !== user.id) return null;
-    const code = member.referral_code || member.id.slice(0, 8);
-    if (!code) return null;
-
-    const inviteLink = `https://opeari.com/invite?code=${code}`;
+    const code = member ? member.referral_code || member.id.slice(0, 8) : null;
+    const inviteLink = code ? `https://opeari.com/invite?code=${code}` : '';
 
     // Role-aware share text (round 3): parents invite families into
     // their village; caregivers invite peers to find work.
-    const isCaregiver = member.role === 'caregiver' || member.role === 'both';
+    const isCaregiver = member?.role === 'caregiver' || member?.role === 'both';
     const shareMessage = isCaregiver
         ? 'I find childcare work through Opeari. You should too.'
         : "I'm using Opeari to find and manage childcare — join my village.";
+
+    const messageText = editedMessage ?? `${shareMessage} ${inviteLink}`;
+
+    // Auto-grow (build #49): size the box to its content on every
+    // change, so the entire message is always visible — no inner
+    // scrolling, no clipped last line.
+    useEffect(() => {
+        const el = messageRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [messageText]);
+
+    if (!user || !member || member.id !== user.id) return null;
+    if (!code) return null;
 
     const copyText = async (text: string) => {
         try {
@@ -59,18 +82,6 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
-
-    const messageText = editedMessage ?? `${shareMessage} ${inviteLink}`;
-
-    // Auto-grow (build #49): size the box to its content on every
-    // change, so the entire message is always visible — no inner
-    // scrolling, no clipped last line.
-    useEffect(() => {
-        const el = messageRef.current;
-        if (!el) return;
-        el.style.height = 'auto';
-        el.style.height = `${el.scrollHeight}px`;
-    }, [messageText]);
 
     const handleCopyMessage = async () => {
         await copyText(messageText);
