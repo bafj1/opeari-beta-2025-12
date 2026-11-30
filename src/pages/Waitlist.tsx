@@ -303,7 +303,7 @@ export default function Waitlist() {
 
 
   // Shared input styles
-  const inputClass = "w-full px-3.5 py-2.5 border border-[#c8e6d9] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
+  const inputClass = "w-full px-3.5 py-2.5 border border-[#8BD7C7] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
   const labelClass = "block text-[0.7rem] font-bold mb-1.5 text-[#527a6a] uppercase tracking-wide"
 
   return (
@@ -352,14 +352,14 @@ export default function Waitlist() {
 
 
           {/* Trust Badges */}
-          <div className="flex flex-wrap justify-center gap-2 gap-x-4 border-t border-[#c8e6d9] pt-4 max-w-[420px] mx-auto">
+          <div className="flex flex-wrap justify-center gap-2 gap-x-4 border-t border-[#8BD7C7] pt-4 max-w-[420px] mx-auto">
             {[
               { icon: <polyline points="20 6 9 17 4 12" />, text: 'Childcare coordination, made easy' },
               { icon: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>, text: 'Private, trusted connections' },
               { icon: <><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>, text: 'Flexible schedules that fit your life' }
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-2 font-semibold text-[0.85rem] p-1.5 px-2.5 rounded-lg transition-all hover:text-[#154a36] hover:font-bold group">
-                <div className="w-7 h-7 bg-[#d8f5e5] rounded-full flex items-center justify-center flex-shrink-0 transition-all group-hover:scale-110 group-hover:shadow-[0_0_16px_rgba(30,107,78,0.2)]">
+                <div className="w-7 h-7 bg-[#e8f5f0] rounded-full flex items-center justify-center flex-shrink-0 transition-all group-hover:scale-110 group-hover:shadow-[0_0_16px_rgba(30,107,78,0.2)]">
                   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 stroke-[#1e6b4e] fill-none stroke-[2.5]" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     {item.icon}
                   </svg>
@@ -373,7 +373,7 @@ export default function Waitlist() {
         </div>
 
         {/* Form Card */}
-        <div className="bg-white p-6 rounded-3xl shadow-[0_4px_24px_rgba(30,107,78,0.08)] border border-white/80 max-md:p-5 max-md:rounded-[20px]">
+        <div className="bg-white p-6 rounded-3xl shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] max-md:p-5 max-md:rounded-[24px]">
           {error && (
             <div
               ref={errorRef}
@@ -539,8 +539,8 @@ export default function Waitlist() {
                       <div className={`border rounded-xl p-3 px-1 text-center transition-all h-full flex flex-col items-center justify-center min-h-[110px]
                         peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
                         ${userType === role.value
-                          ? 'border-[#1e6b4e] border-2 bg-[#d8f5e5] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
-                          : 'border-[#c8e6d9] bg-white'}`}
+                          ? 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
+                          : 'border-[#8BD7C7] bg-white'}`}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true" className={`w-[24px] h-[24px] mb-1.5 stroke-[1.5] fill-none ${userType === role.value ? 'stroke-[#1e6b4e]' : 'stroke-[#527a6a]'}`} strokeLinecap="round" strokeLinejoin="round">
                           {role.icon}

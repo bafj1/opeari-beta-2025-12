@@ -468,7 +468,7 @@ export function kindChipStyle(kind: string | null | undefined): { background: st
     const key = (kind || '').toLowerCase();
     if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
     if (key === 'mothers_helper' || key === 'mothers-helper' || key === 'overnight') return { background: '#F9E3D2', color: '#17573F' };
-    return { background: '#d8f5e5', color: '#1E6B4E' };
+    return { background: '#e8f5f0', color: '#17573F' };
 }
 
 // First child named on a need ("Kit" from "Kit, 2" / "Kit (2 yrs)").

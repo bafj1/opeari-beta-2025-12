@@ -16,6 +16,7 @@ import {
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
+import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 
 // ── Job detail (the opportunity view) ──────────────────────────────────
 // What a caregiver sees when they tap a request: the whole opportunity
@@ -26,9 +27,9 @@ import { sendCareEventEmail } from '../lib/notifications';
 // from a connection that wasn't sent directly.
 
 const cardStyle: React.CSSProperties = {
-    background: '#fff', borderRadius: 20,
+    background: '#fff', borderRadius: 24,
     border: '1px solid #8BD7C7',
-    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
+    boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', padding: 24,
 };
 
 function kidAgeLabel(kid: any): string | null {
@@ -190,7 +191,7 @@ export default function JobDetail() {
 
     if (loading) {
         return (
-            <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading the job…</p>
             </div>
         );
@@ -198,7 +199,7 @@ export default function JobDetail() {
 
     if (!need) {
         return (
-            <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+            <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
                 <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
                     <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
                     <section style={{ ...cardStyle, marginTop: 16 }}>
@@ -249,7 +250,7 @@ export default function JobDetail() {
     else if (sitterRate) rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
 
     return (
-        <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+        <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
                 <title>Job Details | Opeari</title>
             </Helmet>
@@ -333,7 +334,7 @@ export default function JobDetail() {
                             </p>
                         ) : interest === 'accepted' || done === 'accepted' ? (
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                     Confirmed
                                 </span>
                                 {sitId && (
@@ -351,7 +352,7 @@ export default function JobDetail() {
                                     style={{
                                         background: '#1E6B4E', color: '#fff', border: 'none',
                                         fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
-                                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                        boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
                                         cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
@@ -371,7 +372,7 @@ export default function JobDetail() {
                                 </button>
                             </div>
                         ) : interest === 'pending' ? (
-                            <span style={{ background: '#d8f5e5', color: '#1E6B4E', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                            <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                 Interest sent
                             </span>
                         ) : (
@@ -382,7 +383,7 @@ export default function JobDetail() {
                                 style={{
                                     background: '#1E6B4E', color: '#fff', border: 'none',
                                     fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
-                                    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                    boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
                                     cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >

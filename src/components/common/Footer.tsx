@@ -23,7 +23,7 @@ export default function Footer() {
     const pageHasOwnInvite = pathname.startsWith('/connections') || pathname.startsWith('/sits')
 
     return (
-        <footer className="bg-[#fffaf5] border-t border-[#e8e4de]">
+        <footer className="bg-[#fffaf5] border-t border-[#8BD7C7]/50">
             <div className="max-w-6xl mx-auto px-6 py-8">
                 {/* Signed-in members carry the invite — Opeari is invite-only. */}
                 {user && inApp && !pageHasOwnInvite && (

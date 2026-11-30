@@ -96,6 +96,11 @@ export default function Settings() {
         privacy_show_full_name: viewer.member.privacy_show_full_name ?? true,
         privacy_show_location: viewer.member.privacy_show_location ?? true,
         privacy_show_phone: viewer.member.privacy_show_phone ?? false,
+        // Socials opt-in (fix bundle 2026-11-30): hidden by default.
+        // The column arrives with migration 20261130000200, which
+        // ships in this same bundle; until both land, this reads
+        // undefined and initializes off.
+        privacy_show_socials: viewer.member.privacy_show_socials ?? false,
         privacy_appear_in_search: viewer.member.privacy_appear_in_search ?? true,
 
         // Village Intent (Members - Shared)
@@ -219,6 +224,10 @@ export default function Settings() {
         'privacy_show_full_name',
         'privacy_show_location',
         'privacy_show_phone',
+        // Ships together with migration 20261130000200 (same bundle):
+        // the column must exist before this whitelist entry is live,
+        // or profile saves fail on the missing column.
+        'privacy_show_socials',
         'privacy_appear_in_search',
         // Social Fields
         'instagram_handle',

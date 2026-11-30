@@ -38,7 +38,7 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
     return (
         <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-0 md:p-6" style={{ fontFamily: "'Comfortaa', sans-serif" }}>
 
-            <div className="w-full max-w-6xl md:h-[min(800px,90vh)] bg-white md:rounded-3xl md:shadow-[0_25px_50px_-12px_rgba(30,107,78,0.25)] overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-0">
+            <div className="w-full max-w-6xl md:h-[min(800px,90vh)] bg-white md:rounded-3xl md:border md:border-[#8BD7C7] md:shadow-[0_25px_50px_-12px_rgba(30,107,78,0.25)] overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-0">
 
                 {/* LEFT PANEL */}
                 <div className="hidden md:flex md:w-[40%] bg-opeari-bg flex-col items-center justify-center p-8 text-center relative transition-all duration-500 border-none">
@@ -66,7 +66,14 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
                         />
                     </div>
 
-                    <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 pt-8 md:p-12 focus:outline-none" tabIndex={-1}>
+                    {/* Mobile top padding clears the fixed, transparent
+                        onboarding header (wordmark + Sign out, ~76px).
+                        pt-8 let the step heading slide underneath it —
+                        the wordmark struck through "What brings you to
+                        Opeari?" at 360/412px (visual audit 2026-11-30).
+                        On md+ the card is centered inside page padding,
+                        so md:p-12 keeps the original inset. */}
+                    <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 pt-24 md:p-12 focus:outline-none" tabIndex={-1}>
                         <div className="max-w-xl mx-auto space-y-8 min-h-[50vh]">
                             {/* Mobile Step 1 Illustration - Only show on relevant steps if needed, or keeping generic for now */}
                             {step === 1 && (

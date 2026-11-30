@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { useViewer } from '../hooks/useViewer';
 import MessageModal from '../components/Dashboard/NorthStar/MessageModal';
 
@@ -165,24 +166,24 @@ export default function MessagesInbox() {
     };
 
     return (
-        <div className="min-h-screen pb-20" style={{ background: '#fffaf5' }}>
+        <div className="min-h-screen pb-20" style={{ background: HOME_PAGE_BACKGROUND }}>
             <Helmet>
                 <title>Messages | Opeari</title>
             </Helmet>
             <div className="max-w-4xl mx-auto px-4 py-8">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-serif text-[#1e6b4e] mb-2">Messages</h1>
+                    <h1 className="text-3xl font-display text-[#1e6b4e] mb-2">Messages</h1>
                     <p className="text-[#546E5C]">Your conversations</p>
                 </div>
 
                 {loading ? (
                     <div className="space-y-4">
                         {[1, 2, 3].map(i => (
-                            <div key={i} className="h-24 bg-white/50 rounded-2xl animate-pulse" />
+                            <div key={i} className="h-24 bg-white/60 rounded-[24px] border border-[#8BD7C7]/50 animate-pulse" />
                         ))}
                     </div>
                 ) : conversations.length === 0 ? (
-                    <div className="bg-white rounded-2xl p-8 text-center border border-[#8bd7c7]/30 shadow-sm">
+                    <div className={`${PEACH_CARD_CLASS} p-8 text-center`}>
                         <p className="text-[#546E5C] font-medium">No conversations yet.</p>
                         <p className="text-sm text-[#546E5C] mt-1">Connect with members in the Village to start chatting!</p>
                     </div>
@@ -206,15 +207,15 @@ export default function MessagesInbox() {
                                 <button
                                     key={conv.id}
                                     onClick={() => handleOpenMessage(conv.otherMemberId, conv.otherName)}
-                                    className="w-full bg-white active:scale-[0.99] transition-all rounded-2xl p-4 flex items-center gap-4 text-left shadow-sm group"
+                                    className="w-full bg-white active:scale-[0.99] transition-all rounded-[24px] p-4 flex items-center gap-4 text-left shadow-[0_6px_20px_rgba(30,107,78,0.10)] group"
                                     style={{
                                         borderLeft: hasUnread ? '3px solid #F8C3B3' : '3px solid transparent',
-                                        border: '1px solid rgba(139,215,199,0.2)',
+                                        border: '1px solid #8BD7C7',
                                         borderLeftWidth: 3,
                                         borderLeftColor: hasUnread ? '#F8C3B3' : 'transparent',
                                     }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 4px 16px rgba(30,107,78,0.1)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 10px 32px rgba(30,107,78,0.14)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.boxShadow = '0 6px 20px rgba(30,107,78,0.10)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                                 >
                                     {/* Avatar */}
                                     <div className="relative">
@@ -222,10 +223,10 @@ export default function MessagesInbox() {
                                             <img
                                                 src={conv.otherAvatar}
                                                 alt={conv.otherName}
-                                                className="w-12 h-12 rounded-full object-cover border border-gray-100"
+                                                className="w-12 h-12 rounded-full object-cover border border-[#8BD7C7]"
                                             />
                                         ) : (
-                                            <div className="w-12 h-12 rounded-full bg-[#d8f5e5] flex items-center justify-center border border-gray-100">
+                                            <div className="w-12 h-12 rounded-full bg-[#e8f5f0] flex items-center justify-center border border-[#8BD7C7]">
                                                 <span className="text-lg font-bold text-[#1e6b4e]">{initial}</span>
                                             </div>
                                         )}

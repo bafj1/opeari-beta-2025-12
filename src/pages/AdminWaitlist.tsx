@@ -236,7 +236,7 @@ export default function AdminWaitlist() {
             case 'family': return <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">Find Care</span>
             case 'caregiver': return <span className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold">Give Care</span>
             case 'both': return <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-bold">Both</span>
-            default: return <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs">{role}</span>
+            default: return <span className="px-2 py-1 bg-[#EAF3EE] text-[#546E5C] rounded-full text-xs">{role}</span>
         }
     }
 
@@ -244,7 +244,7 @@ export default function AdminWaitlist() {
     const formatReferral = (source?: string, name?: string) => {
         if (!source && !name) {
             return (
-                <span className="text-gray-400 bg-gray-100 px-2 py-1 rounded text-xs font-medium">
+                <span className="text-[#546E5C] bg-[#EAF3EE] px-2 py-1 rounded text-xs font-medium">
                     No referral
                 </span>
             )
@@ -253,7 +253,7 @@ export default function AdminWaitlist() {
         // Handle "No Referral" explicit value if DB stores it that way
         if (source === 'no_referral' || source === '') {
             return (
-                <span className="text-gray-400 bg-gray-100 px-2 py-1 rounded text-xs font-medium">
+                <span className="text-[#546E5C] bg-[#EAF3EE] px-2 py-1 rounded text-xs font-medium">
                     No referral
                 </span>
             )
@@ -356,7 +356,7 @@ export default function AdminWaitlist() {
                                     <>
                                         <tr
                                             key={entry.id}
-                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-gray-50 opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''}`}
+                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-[#e8f5f0] opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''}`}
                                             onClick={() => toggleRow(entry.id)}
                                         >
                                             <td className="p-4 text-opeari-heading font-bold">#{entry.position}</td>
@@ -399,7 +399,7 @@ export default function AdminWaitlist() {
                                                     <div className="flex justify-end gap-2 items-center">
                                                         <button
                                                             onClick={() => handleReset(entry)}
-                                                            className="text-[10px] font-bold text-gray-400 hover:text-gray-600 border border-gray-200 hover:border-gray-300 px-2 py-1 rounded transition-colors"
+                                                            className="text-[10px] font-bold text-[#546E5C] hover:text-[#1E6B4E] border border-[#8BD7C7] hover:border-[#8BD7C7] px-2 py-1 rounded transition-colors"
                                                             title="Reset to Pending"
                                                         >
                                                             Reset
@@ -416,7 +416,7 @@ export default function AdminWaitlist() {
                                                     <div className="flex justify-end gap-2 items-center">
                                                         <button
                                                             onClick={() => handleReset(entry)}
-                                                            className="text-[10px] font-bold text-gray-400 hover:text-gray-600 border border-gray-200 hover:border-gray-300 px-2 py-1 rounded transition-colors"
+                                                            className="text-[10px] font-bold text-[#546E5C] hover:text-[#1E6B4E] border border-[#8BD7C7] hover:border-[#8BD7C7] px-2 py-1 rounded transition-colors"
                                                             title="Reset to Pending"
                                                         >
                                                             Reset
@@ -435,7 +435,7 @@ export default function AdminWaitlist() {
                                                             <h4 className="font-bold text-opeari-heading mb-2 uppercase tracking-wider text-xs">Application Details</h4>
                                                             <div className="mb-2">
                                                                 <span className="text-opeari-text-secondary inline-block w-20">Timeline:</span>
-                                                                <span className={`font-medium ${!entry.looking_for ? 'text-gray-400 italic' : ''}`}>
+                                                                <span className={`font-medium ${!entry.looking_for ? 'text-[#546E5C] italic' : ''}`}>
                                                                     {entry.looking_for || 'Not provided'}
                                                                 </span>
                                                             </div>
@@ -446,7 +446,7 @@ export default function AdminWaitlist() {
                                                                         "{entry.why_join}"
                                                                     </p>
                                                                 ) : (
-                                                                    <span className="text-gray-400 italic text-xs">Not provided</span>
+                                                                    <span className="text-[#546E5C] italic text-xs">Not provided</span>
                                                                 )}
                                                             </div>
                                                         </div>
@@ -459,7 +459,7 @@ export default function AdminWaitlist() {
                                                                         View LinkedIn Profile
                                                                     </a>
                                                                 ) : (
-                                                                    <div className="text-gray-400 italic flex items-center gap-1">
+                                                                    <div className="text-[#546E5C] italic flex items-center gap-1">
                                                                         <svg className="w-4 h-4 opacity-50" fill="currentColor" viewBox="0 0 24 24"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.239-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.784 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" /></svg>
                                                                         No LinkedIn provided
                                                                     </div>
@@ -473,20 +473,20 @@ export default function AdminWaitlist() {
                                                                 )}
 
                                                                 {entry.phone && (
-                                                                    <div className="flex items-center gap-1 font-medium mt-1 text-gray-700">
+                                                                    <div className="flex items-center gap-1 font-medium mt-1 text-[#17573F]">
                                                                         <span className="text-xl">📞</span> <a href={`tel:${entry.phone}`} className="hover:underline">{entry.phone}</a>
                                                                     </div>
                                                                 )}
                                                             </div>
-                                                            <div className="mt-4"><span className="text-opeari-text-secondary">Referral ID:</span> <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded select-all">{entry.id.split('-')[0]}...</span></div>
+                                                            <div className="mt-4"><span className="text-opeari-text-secondary">Referral ID:</span> <span className="font-mono text-xs bg-[#EAF3EE] px-2 py-1 rounded select-all">{entry.id.split('-')[0]}...</span></div>
                                                         </div>
                                                         <div>
                                                             <h4 className="font-bold text-opeari-heading mb-2 uppercase tracking-wider text-xs">Admin Actions</h4>
                                                             <div className="flex flex-col gap-2">
-                                                                <button onClick={() => handleApprove(entry)} className="text-left px-3 py-2 bg-gray-50 hover:bg-green-50 text-green-700 rounded transition-colors text-xs font-bold border border-transparent hover:border-green-200">
+                                                                <button onClick={() => handleApprove(entry)} className="text-left px-3 py-2 bg-[#e8f5f0] hover:bg-green-50 text-green-700 rounded transition-colors text-xs font-bold border border-transparent hover:border-green-200">
                                                                     Currently: {entry.status ? entry.status.toUpperCase() : 'PENDING'}
                                                                 </button>
-                                                                <div className="text-xs text-gray-400 mt-2">
+                                                                <div className="text-xs text-[#546E5C] mt-2">
                                                                     Joined: {new Date(entry.created_at).toLocaleString()}
                                                                 </div>
                                                                 {entry.converted_at && (

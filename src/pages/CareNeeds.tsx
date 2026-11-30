@@ -6,8 +6,9 @@ import { CareNeedCard } from '../components/care-needs/CareNeedCard';
 import { CareNeedForm } from '../components/care-needs/CareNeedForm';
 import { supabase } from '../lib/supabase';
 import { coParentAccessOf, type CoParentAccess } from '../lib/sitHelpers';
-import { Plus, Calendar } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { CareNeed } from '../types/careNeed';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
 
 export default function CareNeedsPage() {
     const { viewer } = useViewer();
@@ -124,7 +125,7 @@ export default function CareNeedsPage() {
 
     return (
         <>
-            <div className="min-h-screen bg-[#f0faf4]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+            <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
                 <div className="max-w-3xl mx-auto px-4 py-8" style={{ paddingTop: '100px' }}>
 
                     {/* Page Header */}
@@ -141,7 +142,7 @@ export default function CareNeedsPage() {
                                 setEditingNeed(null);
                                 setShowForm(true);
                             }}
-                            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
+                            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-[0_6px_16px_rgba(30,107,78,0.28)] self-start"
                         >
                             <Plus className="w-4 h-4" />
                             Add a childcare need
@@ -165,7 +166,7 @@ export default function CareNeedsPage() {
                     {isLoading ? (
                         <div className="space-y-4">
                             {[1, 2].map(i => (
-                                <div key={i} className="animate-pulse bg-white rounded-[20px] h-32 border border-gray-100" />
+                                <div key={i} className="animate-pulse bg-white rounded-[24px] h-32 border border-[#8BD7C7]" />
                             ))}
                         </div>
                     ) : careNeeds.length > 0 ? (
@@ -175,7 +176,7 @@ export default function CareNeedsPage() {
                                     <div
                                         key={need.id}
                                         id={`need-${need.id}`}
-                                        className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                        className="scroll-mt-32 rounded-[24px] transition-shadow duration-500"
                                         style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
                                     >
                                         <CareNeedCard
@@ -192,13 +193,13 @@ export default function CareNeedsPage() {
                             </div>
                             {careNeeds.some(n => n.status === 'filled') && (
                                 <>
-                                    <h2 className="text-base font-bold text-[#546E5C] mt-10 mb-4">Filled requests</h2>
+                                    <div className="mt-10 mb-4"><SectionHeading>Filled requests</SectionHeading></div>
                                     <div className="space-y-4" style={{ opacity: 0.85 }}>
                                         {careNeeds.filter(n => n.status === 'filled').map(need => (
                                             <div
                                                 key={need.id}
                                                 id={`need-${need.id}`}
-                                                className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                                className="scroll-mt-32 rounded-[24px] transition-shadow duration-500"
                                                 style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
                                             >
                                                 <CareNeedCard
@@ -217,9 +218,9 @@ export default function CareNeedsPage() {
                             )}
                         </>
                     ) : sharedLoading || sharedNeeds.length > 0 ? null : (
-                        <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
-                            <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
-                                <Calendar className="w-8 h-8 text-[#1e6b4e]" />
+                        <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
+                            <div className="flex justify-center mb-4">
+                                <PearDisc size={56} />
                             </div>
                             <h2 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h2>
                             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
@@ -240,7 +241,7 @@ export default function CareNeedsPage() {
                         its creator chose, shown on the card itself. */}
                     {!sharedLoading && sharedNeeds.length > 0 && (
                         <div className="mt-10">
-                            <h2 className="text-base font-bold text-[#1e6b4e] mb-1">Shared with you</h2>
+                            <SectionHeading>Shared with you</SectionHeading>
                             <p className="text-sm text-[#546E5C] mb-4">
                                 Requests your family shared with you. Each card shows what that share lets you do.
                             </p>
@@ -251,7 +252,7 @@ export default function CareNeedsPage() {
                                         <div
                                             key={need.id}
                                             id={`need-${need.id}`}
-                                            className="scroll-mt-32 rounded-[20px] transition-shadow duration-500"
+                                            className="scroll-mt-32 rounded-[24px] transition-shadow duration-500"
                                             style={highlightId === need.id ? { boxShadow: '0 0 0 3px #F8C3B3, 0 8px 24px rgba(30,107,78,0.12)' } : undefined}
                                         >
                                             <CareNeedCard

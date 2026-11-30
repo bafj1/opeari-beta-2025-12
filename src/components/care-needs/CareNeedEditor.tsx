@@ -281,7 +281,7 @@ const inputStyle: React.CSSProperties = {
     boxSizing: 'border-box',
     padding: '10px 12px',
     borderRadius: 12,
-    border: '1px solid #E8DDD3',
+    border: '1px solid #8BD7C7',
     fontSize: 15,
     color: '#234434',
     background: '#fff',
@@ -312,7 +312,7 @@ function chipRow<T extends string>(
                         style={{
                             padding: '8px 14px',
                             borderRadius: 999,
-                            border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                            border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                             background: active ? '#1E6B4E' : '#fff',
                             color: active ? '#FFFAF5' : '#5b6f63',
                             fontSize: 14,
@@ -427,7 +427,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                 style={{
                                     padding: '7px 13px',
                                     borderRadius: 999,
-                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                     background: active ? tones.background : '#fff',
                                     color: active ? tones.color : '#5b6f63',
                                     fontSize: 13.5,
@@ -489,7 +489,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                                 width: 36,
                                                 height: 36,
                                                 borderRadius: '50%',
-                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                                 background: active ? '#1E6B4E' : '#fff',
                                                 color: active ? '#FFFAF5' : '#5b6f63',
                                                 fontSize: 13,
@@ -595,7 +595,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                     style={{
                                         padding: '8px 14px',
                                         borderRadius: 999,
-                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                         background: active ? '#E9F6F0' : '#fff',
                                         color: '#234434',
                                         fontSize: 14,
@@ -636,7 +636,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                     style={{
                                         padding: '8px 14px',
                                         borderRadius: 999,
-                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                        border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                         background: active ? '#F8C3B3' : '#fff',
                                         color: '#234434',
                                         fontSize: 13.5,
@@ -738,7 +738,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                                 textAlign: 'left',
                                                 padding: '10px 12px',
                                                 borderRadius: 12,
-                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                                 background: active ? '#E9F6F0' : '#fff',
                                                 cursor: 'pointer',
                                             }}

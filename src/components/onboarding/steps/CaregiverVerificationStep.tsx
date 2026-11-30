@@ -48,7 +48,7 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
 
             <div className="space-y-4">
                 <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-gray-700">References</h3>
+                    <h3 className="font-bold text-[#17573F]">References</h3>
                     <button
                         onClick={addReferral}
                         className="text-sm font-bold text-[#1e6b4e] hover:text-[#16503a] flex items-center gap-1"
@@ -58,17 +58,17 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
                 </div>
 
                 {referrals.length === 0 && (
-                    <div className="text-center p-8 border-2 border-dashed border-gray-200 rounded-xl text-gray-400">
+                    <div className="text-center p-8 border-2 border-dashed border-[#8BD7C7] rounded-xl text-[#546E5C]">
                         <p className="text-sm">No references added yet.</p>
                         <button onClick={addReferral} className="mt-2 text-[#1e6b4e] font-bold text-sm underline">Add your first reference</button>
                     </div>
                 )}
 
                 {referrals.map((ref, idx) => (
-                    <div key={idx} className="p-4 border border-gray-200 rounded-xl space-y-3 relative bg-white">
+                    <div key={idx} className="p-4 border border-[#8BD7C7] rounded-xl space-y-3 relative bg-white">
                         <button
                             onClick={() => removeReferral(idx)}
-                            className="absolute top-3 right-3 text-gray-400 hover:text-red-500"
+                            className="absolute top-3 right-3 text-[#546E5C] hover:text-red-500"
                         >
                             <X size={16} />
                         </button>
@@ -88,7 +88,7 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
                                     <select
                                         value={ref.relation}
                                         onChange={(e) => updateReferral(idx, 'relation', e.target.value)}
-                                        className="w-full px-4 py-3 border border-opeari-border/50 rounded-xl focus:ring-2 focus:ring-opeari-green focus:outline-none focus:border-transparent transition-all text-gray-700 appearance-none bg-white"
+                                        className="w-full px-4 py-3 border border-opeari-border/50 rounded-xl focus:ring-2 focus:ring-opeari-green focus:outline-none focus:border-transparent transition-all text-[#17573F] appearance-none bg-white"
                                     >
                                         <option value="" disabled>Select relationship...</option>
                                         <option value="Previous Employer">Previous Employer</option>
@@ -97,7 +97,7 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
                                         <option value="Teacher / Professor">Teacher / Professor</option>
                                         <option value="Other">Other</option>
                                     </select>
-                                    <div className="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-gray-400">
+                                    <div className="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-[#546E5C]">
                                         <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" fillRule="evenodd"></path></svg>
                                     </div>
                                 </div>
@@ -134,7 +134,7 @@ export default function CaregiverVerificationStep({ data, updateData }: Caregive
                 ))}
             </div>
 
-            <p className="text-xs text-gray-400 text-center mt-4">
+            <p className="text-xs text-[#546E5C] text-center mt-4">
                 There are no checks to wait for — your references speak for you.
             </p>
         </div>

@@ -203,7 +203,7 @@ const FAQ = () => {
                             Request Invite
                         </Link>
                         <a
-                            href="mailto:breada@opeari.com"
+                            href="mailto:support@opeari.com"
                             aria-label="Email Opeari"
                             className="bg-white text-[#1e6b4e] border border-[#1e6b4e]/20 px-8 py-3 rounded-full font-bold hover:bg-[#f0f9f6] transition-colors"
                         >

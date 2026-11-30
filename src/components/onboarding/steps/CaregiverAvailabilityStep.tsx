@@ -23,7 +23,7 @@ export default function CaregiverAvailabilityStep({ data, updateData }: Caregive
 
             {/* Availability Type */}
             <div className="space-y-4">
-                <label className="text-sm font-semibold text-gray-700">General Availability <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">General Availability <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-1 gap-3">
                     {AVAILABILITY_TYPES.map(type => (
                         <button
@@ -31,11 +31,11 @@ export default function CaregiverAvailabilityStep({ data, updateData }: Caregive
                             onClick={() => updateData('availabilityType', type.id)}
                             className={`p-4 rounded-xl border text-left transition-all ${data.availabilityType === type.id
                                 ? 'border-[#1e6b4e] bg-[#f0faf4] ring-1 ring-[#1e6b4e]'
-                                : 'border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50'
+                                : 'border-[#8BD7C7] hover:border-[#8BD7C7] bg-white hover:bg-[#e8f5f0]'
                                 }`}
                         >
-                            <div className="font-semibold text-gray-900">{type.label}</div>
-                            <div className="text-sm text-gray-500">{type.desc}</div>
+                            <div className="font-semibold text-[#1E6B4E]">{type.label}</div>
+                            <div className="text-sm text-[#546E5C]">{type.desc}</div>
                         </button>
                     ))}
                 </div>
@@ -43,11 +43,11 @@ export default function CaregiverAvailabilityStep({ data, updateData }: Caregive
 
             {/* Schedule Notes */}
             <div className="space-y-3">
-                <label className="text-sm font-semibold text-gray-700">Schedule Details or Notes</label>
+                <label className="text-sm font-semibold text-[#17573F]">Schedule Details or Notes</label>
                 <textarea
                     value={data.scheduleNotes}
                     onChange={(e) => updateData('scheduleNotes', e.target.value)}
-                    className="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-opeari-green focus:border-transparent min-h-[80px]"
+                    className="w-full p-3 border border-[#8BD7C7] rounded-xl focus:ring-2 focus:ring-opeari-green focus:border-transparent min-h-[80px]"
                     placeholder="e.g. I'm available Mon/Wed/Fri mornings, but have classes on Tuesdays..."
                 />
             </div>

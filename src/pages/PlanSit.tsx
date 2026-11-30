@@ -13,6 +13,7 @@ import CareNeedEditor, {
 import { memberLabel } from '../lib/sitHelpers';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
+import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
@@ -243,7 +244,7 @@ const PlanSit: React.FC = () => {
 
     if (sentTo || posted) {
         return (
-            <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
+            <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
                 <div style={{ maxWidth: 560, margin: '0 auto', padding: '48px 20px', textAlign: 'center' }}>
                     <div style={{ fontSize: 44 }} aria-hidden="true">✓</div>
                     <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 26, margin: '12px 0 8px' }}>
@@ -269,7 +270,7 @@ const PlanSit: React.FC = () => {
                             style={{
                                 background: '#fff', color: '#1E6B4E', padding: '12px 22px',
                                 borderRadius: 999, fontWeight: 700, textDecoration: 'none',
-                                border: '1px solid #E8DDD3',
+                                border: '1px solid #8BD7C7',
                             }}
                         >
                             Back home
@@ -281,7 +282,7 @@ const PlanSit: React.FC = () => {
     }
 
     return (
-        <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 16px 64px' }}>
                 <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 28, margin: '0 0 6px' }}>
                     Add a childcare need
@@ -290,7 +291,7 @@ const PlanSit: React.FC = () => {
                     Tell us what you need — then choose who it goes to.
                 </p>
 
-                <div style={{ background: '#fff', border: '1px solid #F0E7DC', borderRadius: 20, padding: 20, marginBottom: 18 }}>
+                <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, marginBottom: 18, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                     <CareNeedEditor
                         draft={draft}
                         onChange={handleDraft}
@@ -300,7 +301,7 @@ const PlanSit: React.FC = () => {
                     />
                 </div>
 
-                <div style={{ background: '#fff', border: '1px solid #F0E7DC', borderRadius: 20, padding: 20 }}>
+                <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
                         Who should this go to?
                     </h2>
@@ -379,7 +380,7 @@ const PlanSit: React.FC = () => {
                                 Browse sitters — coming soon. For now, requests go to people already in your village.
                             </p>
 
-                            <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 16, paddingTop: 16 }}>
+                            <div style={{ borderTop: '1px solid #E8F5F0', marginTop: 16, paddingTop: 16 }}>
                                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"

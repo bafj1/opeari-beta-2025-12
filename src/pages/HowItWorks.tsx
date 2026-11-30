@@ -53,7 +53,7 @@ export default function HowItWorks() {
             </section>
 
             {/* Steps */}
-            <section className="px-6 py-16 bg-white border-y border-[#e8e4de]/50">
+            <section className="px-6 py-16 bg-white border-y border-[#8BD7C7]/40">
                 <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16">
                     {steps.map((step) => (
                         <div key={step.number} className="text-center group">

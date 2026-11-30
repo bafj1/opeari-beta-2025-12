@@ -49,11 +49,11 @@ function PainPointCard({ title, variant = 'neutral' }: { title: string, variant?
     coral: 'hover:bg-[#F8C3B3]/10 hover:border-[#F8C3B3]/50',
     mint: 'hover:bg-[#8bd7c7]/10 hover:border-[#8bd7c7]/50',
     yellow: 'hover:bg-[#F9E3D2]/30 hover:border-[#F9E3D2]', // Peach/Yellow tone
-    neutral: 'hover:bg-gray-50 hover:border-[#1E6B4E]/30',
+    neutral: 'hover:bg-[#e8f5f0]/60 hover:border-[#1E6B4E]/30',
   };
 
   return (
-    <div className={`bg-white rounded-xl p-6 border border-[#e8e4de] hover:shadow-lg hover:-translate-y-1 transition-all duration-300 h-full flex items-center justify-center text-center ${hoverStyles[variant]}`}>
+    <div className={`bg-white rounded-[24px] p-6 border border-[#8BD7C7]/60 hover:shadow-[0_10px_32px_rgba(30,107,78,0.14)] hover:-translate-y-1 transition-all duration-300 h-full flex items-center justify-center text-center ${hoverStyles[variant]}`}>
       <p className="text-[#1E6B4E] text-base font-medium">{title}</p>
     </div>
   )
@@ -133,7 +133,7 @@ export default function Home() {
         SECTION 2: PAIN POINTS
         "Sound familiar?"
       */}
-      <section className="py-20 sm:py-24 bg-white/50 border-y border-[#e8e4de]/50">
+      <section className="py-20 sm:py-24 bg-white/50 border-y border-[#8BD7C7]/40">
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Sound familiar?</h2>
@@ -197,7 +197,7 @@ export default function Home() {
         SECTION 4: FEATURES
         "Why families love Opeari"
       */}
-      <section className="py-20 sm:py-24 bg-white border-y border-[#e8e4de]/50">
+      <section className="py-20 sm:py-24 bg-white border-y border-[#8BD7C7]/40">
         <div className="max-w-6xl mx-auto px-6">
           <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-16 text-center">Why families love Opeari</h2>
 

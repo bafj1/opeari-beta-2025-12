@@ -477,7 +477,8 @@ export default function MemberProfile() {
           id, first_name, role, neighborhood, zip_code, bio,
     care_types,
     availability_days, availability_blocks,
-    schedule_flexible, languages, situation, timeline
+    schedule_flexible, languages, situation, timeline,
+    privacy_show_location
       `)
           .eq('id', id)
           .single()
@@ -1082,10 +1083,18 @@ export default function MemberProfile() {
                       <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 10px', borderRadius: 20, background: '#F8C3B3', color: '#17573F', fontFamily: 'Comfortaa, sans-serif' }}>ASAP</span>
                     </div>
                   )}
-                  {member.privacy_show_location && (member.neighborhood || member.zip_code) && (
+                  {/* Neighborhood line — gated by the member's own
+                      privacy_show_location flag (the preview fetch now
+                      selects it, so the stranger view can render the
+                      line Breada approved 2026-11-30). Neighborhood
+                      text ONLY: the old `|| member.zip_code` fallback
+                      could render a raw 5-digit ZIP, which is more
+                      precise than the approved neighborhood/city
+                      line — removed (technical pass 2026-11-30). */}
+                  {member.privacy_show_location && (member.neighborhood || '').trim() && (
                     <p style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: 'rgba(255, 255, 255, 0.88)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
                       <MapPin style={{ width: 13, height: 13, color: '#8BD7C7' }} />
-                      {member.neighborhood || member.zip_code}
+                      {member.neighborhood}
                     </p>
                   )}
                   {/* ONE trust line: counts, plainly — endorsements
@@ -1653,7 +1662,7 @@ export default function MemberProfile() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                 </svg>
                 <p style={{ fontSize: 12, color: COLORS.textMuted, lineHeight: 1.4 }}>
-                  <strong style={{ color: COLORS.primary }}>Connect to unlock full profile:</strong> Detailed schedule, endorsements, contact info, preferences, and more are shared once you connect.
+                  <strong style={{ color: COLORS.primary }}>Connect to unlock full profile:</strong> Detailed schedule, contact info, preferences, and more are shared once you connect.
                 </p>
               </div>
             )}

@@ -26,7 +26,7 @@ export default function AccountStep({ data, updateData, passwordConfirm, setPass
                     placeholder="At least 8 characters"
                     subtext="Password must be at least 8 characters."
                 />
-                <button onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-[34px] text-gray-400">
+                <button onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-[34px] text-[#546E5C]">
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
             </div>

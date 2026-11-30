@@ -175,6 +175,27 @@ export function SectionHeading({ children, sub }: { children: ReactNode; sub?: b
     );
 }
 
+/**
+ * Round 12 (whole-app facelift): the keepsake card treatments as
+ * Tailwind class strings, for the surfaces that are class-styled
+ * rather than inline-styled (Care Needs, My Village, Calendar,
+ * Messages, Notifications, the front door). Same values as HOME_CARD
+ * / HOME_CARD_SOFT / TALLY_CHIP above — one card system, two
+ * spellings, so a class-styled page cannot drift from the homes.
+ */
+export const KEEPSAKE_CARD_CLASS =
+    'bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_10px_32px_rgba(30,107,78,0.14)]';
+
+export const KEEPSAKE_CARD_SOFT_CLASS =
+    'bg-white rounded-[20px] border border-[#8BD7C7] shadow-[0_6px_20px_rgba(30,107,78,0.10),0_1px_4px_rgba(30,107,78,0.05)]';
+
+export const TALLY_CHIP_CLASS = 'bg-[#e8f5f0] text-[#17573F]';
+
+export const PEACH_CARD_CLASS =
+    'rounded-[24px] border border-[#F8C3B3] shadow-[0_10px_32px_rgba(30,107,78,0.10)] bg-[linear-gradient(165deg,#FFF3EC_0%,#FDEFE3_100%)]';
+
+export const PRIMARY_BUTTON_SHADOW_CLASS = 'shadow-[0_6px_16px_rgba(30,107,78,0.28)]';
+
 /** Friendly date line for the hero eyebrow ("Sunday, November 29"). */
 export function heroDateLine(now = new Date()): string {
     return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });

@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
-import { Users, MessageCircle, Loader2, UserPlus, Search } from 'lucide-react';
+import { MessageCircle, Loader2, UserPlus, Search } from 'lucide-react';
 import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
-import { SectionHeading } from '../components/Dashboard/homeChrome';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
 
 // My Village pilot: each section previews at most this many people;
 // a "Show all N" toggle expands the rest in place.
@@ -145,7 +145,7 @@ export default function Connections() {
     // layout already stretches to the viewport, and the old one stacked
     // on top of it, leaving a dead empty band under the last section
     // (same fix the Home pilot applied to the dashboards).
-    <div className="bg-[#FFFAF5]">
+    <div style={{ background: HOME_PAGE_BACKGROUND }}>
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
 
         {/* Page Header */}
@@ -158,7 +158,7 @@ export default function Connections() {
           </div>
           <Link
             to="/invite-friends"
-            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
+            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-[0_6px_16px_rgba(30,107,78,0.28)] self-start"
           >
             <UserPlus className="w-4 h-4" />
             Invite Friends
@@ -225,7 +225,7 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className={`${group.tint} rounded-[20px] border shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col`}
+                  className={`${group.tint} rounded-[24px] border shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-all p-3.5 sm:p-4 flex flex-col`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
@@ -241,7 +241,7 @@ export default function Connections() {
                       <h3 className="text-sm font-bold text-[#1e6b4e] leading-tight truncate">{displayName}</h3>
                       <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${member.role === 'caregiver'
                         ? 'bg-[#F8C3B3]/50 text-[#17573F]'
-                        : 'bg-[#d8f5e5] text-[#1e6b4e]'
+                        : 'bg-[#e8f5f0] text-[#17573F]'
                         }`}>
                         {roleLabel}
                       </span>
@@ -265,7 +265,7 @@ export default function Connections() {
                     </Link>
                     <Link
                       to={`/member/${member.id}`}
-                      className="flex-1 py-1.5 rounded-full border border-[#8bd7c7] text-[11px] font-bold text-[#1e6b4e] text-center hover:bg-[#d8f5e5]/50 transition-colors"
+                      className="flex-1 py-1.5 rounded-full border border-[#8bd7c7] text-[11px] font-bold text-[#1e6b4e] text-center hover:bg-[#e8f5f0] transition-colors"
                     >
                       View Profile
                     </Link>
@@ -279,7 +279,7 @@ export default function Connections() {
                     type="button"
                     onClick={() => toggleSection(group.key)}
                     aria-expanded={expanded}
-                    className="mt-4 mx-auto block px-5 py-2 rounded-full bg-white border border-[#8bd7c7] text-xs font-bold text-[#1e6b4e] hover:bg-[#d8f5e5]/50 transition-colors"
+                    className="mt-4 mx-auto block px-5 py-2 rounded-full bg-white border border-[#8bd7c7] text-xs font-bold text-[#1e6b4e] hover:bg-[#e8f5f0] transition-colors"
                     style={{ fontFamily: 'Inter, sans-serif' }}
                   >
                     {expanded ? 'Show fewer' : `Show all ${group.members.length}`}
@@ -291,9 +291,9 @@ export default function Connections() {
           </>
         ) : query ? (
           /* Search with no matches in the village */
-          <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
-            <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
-              <Search className="w-8 h-8 text-[#1e6b4e]" />
+          <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
+            <div className="flex justify-center mb-4">
+              <PearDisc size={56} />
             </div>
             <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No one matches &ldquo;{searchQuery.trim()}&rdquo;</h3>
             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
@@ -309,9 +309,9 @@ export default function Connections() {
           </div>
         ) : (
           /* Empty State */
-          <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
-            <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
-              <Users className="w-8 h-8 text-[#1e6b4e]" />
+          <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
+            <div className="flex justify-center mb-4">
+              <PearDisc size={56} />
             </div>
             <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No connections yet</h3>
             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">

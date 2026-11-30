@@ -253,7 +253,7 @@ const WhyOpeari = () => {
             </section>
 
             {/* FINAL CTA */}
-            <section className="px-6 py-20 bg-white border-t border-gray-100">
+            <section className="px-6 py-20 bg-white border-t border-[#E8F5F0]">
                 <div className="max-w-3xl mx-auto text-center">
                     <h2 className="text-3xl md:text-4xl font-bold text-[#1e6b4e] mb-4">
                         Ready for calmer childcare?

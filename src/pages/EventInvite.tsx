@@ -83,7 +83,7 @@ export default function EventInvite() {
                 {loading ? (
                     <p style={{ color: '#546E5C', fontSize: 15, textAlign: 'center' }}>Loading your invitation…</p>
                 ) : !preview?.found ? (
-                    <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, padding: 28, textAlign: 'center' }}>
+                    <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 28, textAlign: 'center', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                         <h1 style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 22, color: '#1E6B4E', margin: '0 0 10px' }}>
                             This invite link doesn't look right
                         </h1>
@@ -93,7 +93,7 @@ export default function EventInvite() {
                         <Link to="/" style={{ color: '#1E6B4E', fontWeight: 700, fontSize: 14 }}>Go to Opeari</Link>
                     </div>
                 ) : (
-                    <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, padding: 28, boxShadow: '0 8px 24px rgba(30,107,78,0.10)' }}>
+                    <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 28, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                         <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#546E5C', margin: '0 0 10px' }}>
                             A childcare invitation
                         </p>
@@ -152,7 +152,7 @@ export default function EventInvite() {
                                         background: '#1E6B4E', color: '#fff', border: 'none',
                                         fontSize: 14, fontWeight: 700, padding: '13px 26px', borderRadius: 50,
                                         cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                        boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                        boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
                                     }}
                                 >
                                     Join Opeari to accept

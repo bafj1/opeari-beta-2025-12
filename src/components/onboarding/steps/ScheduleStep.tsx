@@ -15,9 +15,9 @@ export default function ScheduleStep({ data, updateData }: ScheduleStepProps) {
 
             <div
                 onClick={() => updateData('scheduleFlexible', !data.scheduleFlexible)}
-                className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex items-center gap-3 ${data.scheduleFlexible ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-gray-100 hover:border-gray-200 bg-white'}`}
+                className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex items-center gap-3 ${data.scheduleFlexible ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-[#E8F5F0] hover:border-[#8BD7C7] bg-white'}`}
             >
-                <div className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${data.scheduleFlexible ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-gray-300'}`}>
+                <div className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${data.scheduleFlexible ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-[#8BD7C7]'}`}>
                     {data.scheduleFlexible && <Check size={14} className="text-white" />}
                 </div>
                 <div>
@@ -44,7 +44,7 @@ export default function ScheduleStep({ data, updateData }: ScheduleStepProps) {
                                 onChange={(e) => updateData('readyToStart', e.target.checked)}
                                 className="sr-only peer"
                             />
-                            <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all bg-white group-hover:border-[#1e6b4e] ${data.readyToStart ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'border-gray-300'}`}>
+                            <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all bg-white group-hover:border-[#1e6b4e] ${data.readyToStart ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'border-[#8BD7C7]'}`}>
                                 {data.readyToStart && <Check size={14} className="text-white" />}
                             </div>
                         </div>

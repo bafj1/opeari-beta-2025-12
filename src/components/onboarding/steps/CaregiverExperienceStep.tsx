@@ -57,7 +57,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Role Type */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">What is your primary role? <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">What is your primary role? <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-2 gap-2.5">
                     {[
                         { id: 'nanny', label: 'Nanny', icon: Baby },
@@ -78,10 +78,10 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                                 onClick={() => updateData('caregiverRole', role.id)}
                                 className={`p-3 rounded-xl border-2 transition-all flex items-center gap-3 text-left ${isSelected
                                     ? 'border-[#1e6b4e] bg-[#f0faf4] text-[#1e6b4e]'
-                                    : 'border-gray-100 bg-white hover:border-gray-200'
+                                    : 'border-[#E8F5F0] bg-white hover:border-[#8BD7C7]'
                                     }`}
                             >
-                                <Icon size={20} className={isSelected ? 'text-[#1e6b4e]' : 'text-gray-400'} />
+                                <Icon size={20} className={isSelected ? 'text-[#1e6b4e]' : 'text-[#546E5C]'} />
                                 <span className="font-bold text-sm w-full">{role.label}</span>
                             </button>
                         );
@@ -94,18 +94,18 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                         <input
                             type="text"
                             placeholder="Please specify... *Will require verification"
-                            className="w-full p-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1e6b4e] focus:outline-none"
+                            className="w-full p-3 border border-[#8BD7C7] rounded-xl text-sm focus:ring-2 focus:ring-[#1e6b4e] focus:outline-none"
                             autoFocus
                         />
                     </div>
                 )}
 
-                <p className="text-xs text-gray-400 pt-0.5">Choose the role that best describes you. You can add more details later.</p>
+                <p className="text-xs text-[#546E5C] pt-0.5">Choose the role that best describes you. You can add more details later.</p>
             </div>
 
             {/* Secondary Roles */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Also available for: <span className="text-gray-400 font-normal">(Optional)</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Also available for: <span className="text-[#546E5C] font-normal">(Optional)</span></label>
                 <div className="grid grid-cols-2 gap-2.5">
                     {[
                         { id: 'babysitting', label: 'Babysitting', icon: Gamepad2 },
@@ -121,12 +121,12 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                             <button
                                 key={role.id}
                                 onClick={() => toggleArrayItem('secondaryRoles', role.id)}
-                                className={`flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all text-left ${isSelected ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-gray-100 hover:border-gray-200 bg-white'}`}
+                                className={`flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all text-left ${isSelected ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-[#E8F5F0] hover:border-[#8BD7C7] bg-white'}`}
                             >
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${isSelected ? 'bg-[#1e6b4e] text-white' : 'bg-gray-100 text-gray-400'}`}>
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${isSelected ? 'bg-[#1e6b4e] text-white' : 'bg-[#EAF3EE] text-[#546E5C]'}`}>
                                     <Icon size={16} />
                                 </div>
-                                <span className={`text-sm font-medium ${isSelected ? 'text-[#1e6b4e]' : 'text-gray-700'}`}>{role.label}</span>
+                                <span className={`text-sm font-medium ${isSelected ? 'text-[#1e6b4e]' : 'text-[#17573F]'}`}>{role.label}</span>
                             </button>
                         );
                     })}
@@ -135,7 +135,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Years Experience */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Years of Experience <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Years of Experience <span className="text-red-500">*</span></label>
                 <div className="flex flex-wrap gap-2">
                     {YEARS.map(y => (
                         <button
@@ -143,19 +143,19 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                             onClick={() => updateData('yearsExperience', y.id)}
                             className={`px-4 py-2 rounded-full border text-sm font-medium transition-colors ${data.yearsExperience === y.id
                                 ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
+                                : 'bg-white text-[#546E5C] border-[#8BD7C7] hover:border-[#8BD7C7]'
                                 }`}
                         >
                             {y.label}
                         </button>
                     ))}
                 </div>
-                <p className="text-xs text-gray-400">All experience levels are welcome.</p>
+                <p className="text-xs text-[#546E5C]">All experience levels are welcome.</p>
             </div>
 
             {/* Age Groups */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Ages you're comfortable with <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Ages you're comfortable with <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-2 gap-2.5">
                     {AGE_GROUPS.map(g => {
                         const isSelected = data.ageGroups?.includes(g.id);
@@ -163,12 +163,12 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                             <button
                                 key={g.id}
                                 onClick={() => toggleArrayItem('ageGroups', g.id)}
-                                className={`flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all text-left ${isSelected ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-gray-100 hover:border-gray-200 bg-white'}`}
+                                className={`flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all text-left ${isSelected ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-[#E8F5F0] hover:border-[#8BD7C7] bg-white'}`}
                             >
-                                <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-gray-300'}`}>
+                                <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-[#8BD7C7]'}`}>
                                     {isSelected && <Check size={14} className="text-white" />}
                                 </div>
-                                <span className={`text-sm font-medium ${isSelected ? 'text-[#1e6b4e]' : 'text-gray-700'}`}>{g.label}</span>
+                                <span className={`text-sm font-medium ${isSelected ? 'text-[#1e6b4e]' : 'text-[#17573F]'}`}>{g.label}</span>
                             </button>
                         );
                     })}
@@ -177,8 +177,8 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Logistics & Skills */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">
-                    Logistics & Skills <span className="text-gray-400 font-normal">(Select all that apply)</span>
+                <label className="text-sm font-semibold text-[#17573F]">
+                    Logistics & Skills <span className="text-[#546E5C] font-normal">(Select all that apply)</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {[
@@ -207,10 +207,10 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                                 onClick={() => toggleArrayItem('logistics', item.id)}
                                 className={`px-4 py-3 rounded-xl border text-sm font-medium transition-all text-left flex items-center gap-3 ${isSelected
                                     ? 'bg-[#d8f5e5] text-[#1e6b4e] border-[#1e6b4e] shadow-sm'
-                                    : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                                    : 'bg-white text-[#546E5C] border-[#8BD7C7] hover:border-[#8BD7C7] hover:bg-[#e8f5f0]'
                                     }`}
                             >
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${isSelected ? 'bg-[#1e6b4e] text-white' : 'bg-gray-100 text-gray-400'}`}>
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${isSelected ? 'bg-[#1e6b4e] text-white' : 'bg-[#EAF3EE] text-[#546E5C]'}`}>
                                     <Icon size={16} />
                                 </div>
                                 <span className={isSelected ? 'font-bold' : ''}>{item.label}</span>
@@ -222,9 +222,9 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Certifications (Optional) */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">
-                    Certifications <span className="text-gray-400 font-normal">(Optional)</span>
-                    <p className="text-xs text-gray-400 font-normal mt-0.5">Opeari does not run background checks or verify documents — trust here comes from the people who know you.</p>
+                <label className="text-sm font-semibold text-[#17573F]">
+                    Certifications <span className="text-[#546E5C] font-normal">(Optional)</span>
+                    <p className="text-xs text-[#546E5C] font-normal mt-0.5">Opeari does not run background checks or verify documents — trust here comes from the people who know you.</p>
                 </label>
                 <div className="flex flex-wrap gap-2">
                     {CERTS.map(c => {
@@ -235,7 +235,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                                 onClick={() => toggleArrayItem('certifications', c.id)}
                                 className={`px-4 py-2 rounded-full border text-xs font-bold transition-all flex items-center gap-1.5 ${isSelected
                                     ? 'bg-[#1e6b4e] text-white border-[#1e6b4e] shadow-sm'
-                                    : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300 hover:text-gray-700'
+                                    : 'bg-white text-[#546E5C] border-[#8BD7C7] hover:border-[#8BD7C7] hover:text-[#17573F]'
                                     }`}
                             >
                                 {isSelected ? <Check size={14} /> : <Heart size={14} className="opacity-50" />}
@@ -248,7 +248,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Bio */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Brief Bio <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Brief Bio <span className="text-red-500">*</span></label>
                 <div className="relative">
                     <textarea
                         value={data.bio}
@@ -257,10 +257,10 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                                 updateData('bio', e.target.value);
                             }
                         }}
-                        className="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-opeari-green focus:border-transparent min-h-[100px] text-sm"
+                        className="w-full p-3 border border-[#8BD7C7] rounded-xl focus:ring-2 focus:ring-opeari-green focus:border-transparent min-h-[100px] text-sm"
                         placeholder="Tell families a bit about your style, hobbies, or why you love childcare..."
                     />
-                    <div className={`absolute bottom-3 right-3 text-xs font-medium ${data.bio && data.bio.length > BIO_MAX * 0.9 ? 'text-[#E07A5F]' : 'text-gray-400'}`}>
+                    <div className={`absolute bottom-3 right-3 text-xs font-medium ${data.bio && data.bio.length > BIO_MAX * 0.9 ? 'text-[#E07A5F]' : 'text-[#546E5C]'}`}>
                         {data.bio?.length || 0}/{BIO_MAX}
                     </div>
                 </div>
@@ -268,9 +268,9 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Preferred Hourly Rate */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Preferred Hourly Rate</label>
-                <div className="flex items-center border border-gray-200 rounded-xl px-4 py-3 focus-within:ring-2 focus-within:ring-[#1e6b4e] focus-within:border-transparent bg-white">
-                    <span className="text-gray-500 font-bold mr-2 pointer-events-none">$</span>
+                <label className="text-sm font-semibold text-[#17573F]">Preferred Hourly Rate</label>
+                <div className="flex items-center border border-[#8BD7C7] rounded-xl px-4 py-3 focus-within:ring-2 focus-within:ring-[#1e6b4e] focus-within:border-transparent bg-white">
+                    <span className="text-[#546E5C] font-bold mr-2 pointer-events-none">$</span>
                     <input
                         type="text"
                         value={data.hourlyRate || ''}
@@ -279,11 +279,11 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                             updateData('hourlyRate', val);
                         }}
                         placeholder="25"
-                        className="flex-1 outline-none border-none bg-transparent p-0 m-0 focus:ring-0 font-bold text-lg text-gray-800 placeholder:font-normal placeholder:text-gray-300"
+                        className="flex-1 outline-none border-none bg-transparent p-0 m-0 focus:ring-0 font-bold text-lg text-[#1E6B4E] placeholder:font-normal placeholder:text-[#8a9b90]"
                     />
-                    <span className="text-gray-400 text-xs ml-2 pointer-events-none">/hr</span>
+                    <span className="text-[#546E5C] text-xs ml-2 pointer-events-none">/hr</span>
                 </div>
-                <p className="text-xs text-gray-400">This helps match you with families within your range.</p>
+                <p className="text-xs text-[#546E5C]">This helps match you with families within your range.</p>
             </div>
         </div>
     );
