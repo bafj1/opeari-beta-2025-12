@@ -61,10 +61,13 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  // Close mobile menu on resize to desktop
+  // Close mobile menu on resize to desktop. Build #40: the phone /
+  // desktop pattern switch is the md breakpoint (768px), not sm —
+  // large phones and foldables between 640–767px keep the phone
+  // header instead of the squeezed desktop nav.
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth >= 640) {
+      if (window.innerWidth >= 768) {
         setMenuOpen(false)
       }
     }
@@ -200,7 +203,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
               {/* LOGO AREA REMOVED - Preventing Duplicate */}
 
               {/* --- RIGHT SIDE ACTIONS (Desktop) --- */}
-              <div className="hidden sm:flex items-center gap-5">
+              <div className="hidden md:flex items-center gap-5">
                 <nav className="flex items-center gap-2">
                   <Link
                     to="/village"
@@ -335,7 +338,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
 
               {/* Mobile actions + navigation toggle — the same
                   destinations as desktop, one thumb row. */}
-              <div className="sm:hidden flex items-center gap-0.5">
+              <div className="md:hidden flex items-center gap-0.5">
                 <button
                   type="button"
                   aria-label="Search"
@@ -381,7 +384,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                   panel above a dimmed backdrop, padded, nothing of
                   the page bleeding through or clipped at the edge. */}
               {menuOpen && (
-                <div className="sm:hidden">
+                <div className="md:hidden">
                   <div
                     className="fixed inset-0 z-40 bg-[#2F3E34]/45"
                     onClick={() => setMenuOpen(false)}
@@ -499,10 +502,10 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
         ) : (
 
           <nav className="flex items-center gap-3 sm:gap-6">
-            <Link to="/why-opeari" className="hidden sm:block text-[#1E6B4E] text-sm font-medium hover:opacity-70 transition-opacity">
+            <Link to="/why-opeari" className="hidden md:block text-[#1E6B4E] text-sm font-medium hover:opacity-70 transition-opacity">
               Why Opeari
             </Link>
-            <Link to="/faq" className="hidden sm:block text-[#1E6B4E] text-sm font-medium hover:opacity-70 transition-opacity">
+            <Link to="/faq" className="hidden md:block text-[#1E6B4E] text-sm font-medium hover:opacity-70 transition-opacity">
               FAQ
             </Link>
             <Link to="/login" className="text-[#1E6B4E] text-xs sm:text-sm font-medium hover:opacity-70 transition-opacity">

@@ -1001,7 +1001,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                         return (
                                             <div
                                                 key={person.id}
-                                                className="flex items-center gap-3 py-2.5"
+                                                className="flex flex-wrap items-center gap-3 py-2.5"
                                                 style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0', fontFamily: 'Inter, sans-serif' }}
                                             >
                                                 <Link to={`/member/${person.id}`} className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1" aria-label={`View ${person.name}'s profile`}>
