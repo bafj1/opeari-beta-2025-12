@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import { randomBytes } from 'node:crypto';
 
 // Build #41: the end-of-care summary emails, sent from a trusted
 // server-side path.
@@ -29,6 +30,20 @@ import { Resend } from 'resend';
 //     error, logged as one.
 // Build #27's JWT requirement on send-notification-email is
 // untouched; this route is summary-only and secret-gated.
+//
+// Build #43: the email's primary button no longer points at the
+// in-app care page — a co-parent who is not signed in tapped it and
+// hit a sign-in wall, even though the summary itself has a public
+// face. Before sending, this function now ensures the booking has a
+// summary share token (creating one server-side with the service
+// role when none exists — the same idempotent, never-rotate
+// semantics as the create_summary_share RPC; the parent can still
+// revoke it in the app at any time) and makes the public
+// /shared-summary/<token> link the primary CTA, labelled
+// "View the summary". The in-app care page stays as a secondary
+// plain link for the signed-in view. The token step runs only on
+// the send path, after the already-sent check, so a stamped
+// booking is never touched.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -117,7 +132,7 @@ export const handler = async (event) => {
 
         const { data: booking, error: bookingError } = await supabase
             .from('sits')
-            .select('id, status, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time, summary_emails_sent_at')
+            .select('id, status, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time, summary_emails_sent_at, summary_share_token')
             .eq('id', sitId)
             .maybeSingle();
 
@@ -150,11 +165,54 @@ export const handler = async (event) => {
             return { statusCode: 200, headers, body: JSON.stringify({ ok: true, skipped: true, reason: 'no_recipients' }) };
         }
 
+        // Build #43: ensure a summary share token exists so the
+        // email can lead with the no-sign-in public link. Same
+        // semantics as create_summary_share: an existing token is
+        // reused untouched (a link already sent to friends never
+        // rotates); a missing one is created exactly once — the
+        // conditional update only lands while the column is still
+        // NULL, so a race just re-reads the winner's token.
+        let shareToken = booking.summary_share_token || null;
+        if (!shareToken) {
+            const candidate = randomBytes(32).toString('hex');
+            const nowIso = new Date().toISOString();
+            const { data: tokenRow, error: tokenError } = await supabase
+                .from('sits')
+                .update({ summary_share_token: candidate, summary_share_created_at: nowIso, updated_at: nowIso })
+                .eq('id', sitId)
+                .is('summary_share_token', null)
+                .select('summary_share_token')
+                .maybeSingle();
+            if (tokenError) {
+                console.error(`send-summary-email: share-token update FAILED for booking ${sitId} — email will fall back to the in-app link.`, tokenError);
+            }
+            if (tokenRow?.summary_share_token) {
+                shareToken = tokenRow.summary_share_token;
+            } else {
+                const { data: reread } = await supabase
+                    .from('sits')
+                    .select('summary_share_token')
+                    .eq('id', sitId)
+                    .maybeSingle();
+                shareToken = reread?.summary_share_token || null;
+            }
+            if (shareToken) {
+                console.log(`send-summary-email: share token ensured for booking ${sitId} (email CTA uses the public summary link).`);
+            } else {
+                console.error(`send-summary-email: no share token available for booking ${sitId} — email CTA falls back to the in-app care page.`);
+            }
+        }
+
         const subject = 'Your care summary is ready on Opeari';
         const heading = 'Care Summary Ready';
         const bodyHtml = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText}</p>`;
-        const ctaText = 'Read the Summary';
-        const ctaUrl = `${siteUrl}/sits/${booking.id}`;
+        const appUrl = `${siteUrl}/sits/${booking.id}`;
+        const ctaText = 'View the summary';
+        const ctaUrl = shareToken ? `${siteUrl}/shared-summary/${shareToken}` : appUrl;
+        const secondaryHtml = shareToken ? `
+            <p style="text-align: center; margin: 0 0 4px; font-size: 13px; color: #666;">
+                <a href="${appUrl}" style="color: #1E6B4E;">Open the full care page in Opeari</a>
+            </p>` : '';
 
         const results = [];
         let anySent = false;
@@ -200,12 +258,15 @@ export const handler = async (event) => {
             <p style="color: #1E6B4E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">Hey ${recipientName},</p>
             ${bodyHtml}
 
-            <!-- CTA -->
+            <!-- CTA: the public summary link — it just opens, no
+                 sign-in. The in-app care page rides below it as a
+                 plain secondary link. -->
             <div style="text-align: center; margin: 32px 0;">
                 <a href="${ctaUrl}" style="background: #1E6B4E; color: white; padding: 14px 28px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">
                     ${ctaText}
                 </a>
             </div>
+            ${secondaryHtml}
         </div>
 
         <!-- Footer -->

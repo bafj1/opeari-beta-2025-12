@@ -14,6 +14,18 @@ import type { CSSProperties } from 'react';
 //
 // Print: "Save as PDF" is window.print() with the print rules below —
 // only the keepsake prints, brand colors preserved.
+//
+// Build #43: the print layout is its own compact design. The screen
+// card printed at screen size and, on the long care page, the old
+// visibility-only isolation left the whole page in the print flow —
+// a one-card summary came out as seven pages. The print rules now
+// (a) collapse the page around the keepsake (anything that is not
+// the keepsake, inside it, or one of its ancestors leaves the flow),
+// and (b) restyle the card for paper: compact band, smaller type,
+// photos in a single capped-height row, highlights in two columns.
+// A typical day prints on one page; a heavy day on two. The sk-*
+// class names exist only as print hooks — screen styles are inline
+// and unchanged.
 
 export interface SummaryHighlight {
     time: string;
@@ -93,19 +105,104 @@ const PRINT_CSS = `
   @page { margin: 10mm; }
   body * { visibility: hidden; }
   #summary-keepsake, #summary-keepsake * { visibility: visible; }
+  /* Collapse the page around the keepsake: an element prints only if
+     it IS the keepsake, is INSIDE it, or CONTAINS it. Everything else
+     leaves the flow entirely, so the printed length is the card's
+     length — not the care page's. */
+  body *:not(:has(#summary-keepsake)):not(#summary-keepsake):not(#summary-keepsake *) {
+    display: none !important;
+  }
+  .summary-no-print { display: none !important; }
   #summary-keepsake {
-    position: absolute !important;
-    left: 0; top: 0;
+    position: static !important;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     box-shadow: none !important;
+    border-radius: 12px !important;
   }
-  .summary-no-print { display: none !important; }
   #summary-keepsake * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  /* ── Compact print layout (build #43) ─────────────────────── */
+  #summary-keepsake .sk-band {
+    padding: 14px 18px 12px !important;
+    break-inside: avoid;
+  }
+  #summary-keepsake .sk-band-top { margin-bottom: 8px !important; }
+  #summary-keepsake .sk-band-top > span:first-child { width: 34px !important; height: 34px !important; }
+  #summary-keepsake .sk-band-top > span:first-child img { width: 25px !important; height: 25px !important; }
+  #summary-keepsake .sk-eyebrow { font-size: 10.5px !important; }
+  #summary-keepsake .sk-title {
+    font-size: 20px !important;
+    line-height: 1.2 !important;
+    margin-bottom: 4px !important;
+  }
+  #summary-keepsake .sk-meta { font-size: 11px !important; line-height: 1.45 !important; }
+  #summary-keepsake .sk-body { padding: 12px 18px 14px !important; }
+  #summary-keepsake .sk-tallies { margin-bottom: 10px !important; gap: 6px !important; }
+  #summary-keepsake .sk-tally { font-size: 10.5px !important; padding: 4px 9px !important; }
+  /* Photos: one row across the page, height capped — never the
+     full-width screen hero. Every photo is a direct flex child of
+     .sk-photos (the screen layout wraps the hero onto its own
+     line), so the print row is a plain nowrap flex row. */
+  #summary-keepsake .sk-photos {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+    break-inside: avoid;
+  }
+  #summary-keepsake .sk-photos > figure {
+    flex: 1 1 0 !important;
+    min-width: 0;
+  }
+  #summary-keepsake .sk-photos img {
+    height: 40mm !important;
+    width: 100% !important;
+    aspect-ratio: auto !important;
+    border-radius: 10px !important;
+  }
+  #summary-keepsake .sk-caption {
+    font-size: 9px !important;
+    line-height: 1.35 !important;
+    margin-top: 3px !important;
+  }
+  #summary-keepsake .sk-mood { margin-bottom: 10px !important; }
+  #summary-keepsake .sk-mood-chip { font-size: 11px !important; padding: 5px 11px !important; }
+  /* Highlights: two columns, rows never split across them. */
+  #summary-keepsake .sk-highlights {
+    columns: 2;
+    column-gap: 22px;
+    margin-bottom: 2px !important;
+  }
+  #summary-keepsake .sk-highlight { break-inside: avoid; }
+  #summary-keepsake .sk-highlight-body { padding-bottom: 8px !important; }
+  #summary-keepsake .sk-hl-time { font-size: 11px !important; }
+  #summary-keepsake .sk-hl-chip { font-size: 9.5px !important; padding: 2px 7px !important; }
+  #summary-keepsake .sk-highlight-text {
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+  }
+  #summary-keepsake .sk-stored {
+    font-size: 11.5px !important;
+    line-height: 1.5 !important;
+  }
+  #summary-keepsake .sk-quote {
+    margin-top: 10px !important;
+    padding: 10px 12px !important;
+    break-inside: avoid;
+  }
+  #summary-keepsake .sk-quote-text { font-size: 12px !important; line-height: 1.5 !important; }
+  #summary-keepsake .sk-quote-cite { font-size: 10.5px !important; margin-top: 4px !important; }
+  #summary-keepsake .sk-thanks {
+    margin-top: 12px !important;
+    padding: 10px 14px !important;
+    break-inside: avoid;
+  }
+  #summary-keepsake .sk-thanks-title { font-size: 15px !important; }
+  #summary-keepsake .sk-thanks-sub { font-size: 10.5px !important; line-height: 1.45 !important; }
 }
 `;
 
@@ -156,25 +253,25 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
     const restPhotos = data.photos.slice(1);
 
     return (
-        <article id="summary-keepsake" style={cardStyle} aria-label="Care summary">
+        <article id="summary-keepsake" className="summary-print" style={cardStyle} aria-label="Care summary">
             <style>{PRINT_CSS}</style>
 
             {/* ── Header band ─────────────────────────────────── */}
-            <header style={bandStyle}>
+            <header className="sk-band" style={bandStyle}>
                 <div aria-hidden="true" style={{ position: 'absolute', width: 150, height: 150, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -70, right: -40 }} />
                 <div aria-hidden="true" style={{ position: 'absolute', width: 90, height: 90, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -45, right: 70 }} />
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+                <div className="sk-band-top" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
                     <span style={{ background: '#fff', borderRadius: '50%', width: 46, height: 46, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         <img src="/logo.svg" alt="Opeari" style={{ width: 34, height: 34 }} />
                     </span>
-                    <span style={{ fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 13, letterSpacing: 2.5, color: '#8BD7C7', textTransform: 'uppercase' }}>
+                    <span className="sk-eyebrow" style={{ fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 13, letterSpacing: 2.5, color: '#8BD7C7', textTransform: 'uppercase' }}>
                         Care summary
                     </span>
                 </div>
-                <h1 style={{ position: 'relative', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 27, lineHeight: 1.25, color: '#fff', margin: '0 0 8px' }}>
+                <h1 className="sk-title" style={{ position: 'relative', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 27, lineHeight: 1.25, color: '#fff', margin: '0 0 8px' }}>
                     {data.title}
                 </h1>
-                <p style={{ position: 'relative', fontSize: 14, color: '#d8f5e5', margin: 0, lineHeight: 1.6 }}>
+                <p className="sk-meta" style={{ position: 'relative', fontSize: 14, color: '#d8f5e5', margin: 0, lineHeight: 1.6 }}>
                     {data.dateLabel}
                     {data.timeLabel ? <> &middot; {data.timeLabel}</> : null}
                     <br />
@@ -182,12 +279,12 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                 </p>
             </header>
 
-            <div style={{ padding: '24px 28px 28px', background: '#FFFAF5' }}>
+            <div className="sk-body" style={{ padding: '24px 28px 28px', background: '#FFFAF5' }}>
                 {/* ── The day at a glance (build #42) ───────────── */}
                 {tallies.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }} aria-label="The day at a glance">
+                    <div className="sk-tallies" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }} aria-label="The day at a glance">
                         {tallies.map(t => (
-                            <span key={t} style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                            <span key={t} className="sk-tally" style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                 {t}
                             </span>
                         ))}
@@ -195,11 +292,18 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                 )}
 
                 {/* ── Photos: the first one is the hero, the rest
-                       ride in a row beneath it (build #42) ─────── */}
+                       ride in a row beneath it (build #42). One
+                       wrapping flex row (build #43): the hero takes
+                       the full first line, the rest share the next —
+                       the same layout as separate blocks, but every
+                       photo is a direct flex child, which is what
+                       lets the print layout put them all in a
+                       single capped-height row. ─────────────────── */}
                 {heroPhoto && (
-                    <div style={{ marginBottom: 22 }}>
-                        <figure style={{ margin: 0 }}>
+                    <div className="sk-photos" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
+                        <figure style={{ margin: 0, flex: '0 0 100%' }}>
                             <img
+                                className="sk-hero-img"
                                 src={heroPhoto.url}
                                 alt={heroPhoto.caption || `A photo from the day with ${data.childNames}`}
                                 style={{
@@ -211,42 +315,39 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                                 }}
                             />
                             {heroPhoto.caption && (
-                                <figcaption style={{ fontSize: 12.5, color: '#546E5C', marginTop: 6, lineHeight: 1.5 }}>
+                                <figcaption className="sk-caption" style={{ fontSize: 12.5, color: '#546E5C', marginTop: 6, lineHeight: 1.5 }}>
                                     {heroPhoto.caption}
                                 </figcaption>
                             )}
                         </figure>
-                        {restPhotos.length > 0 && (
-                            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-                                {restPhotos.map((photo, i) => (
-                                    <figure key={i} style={{ margin: 0, flex: '1 1 0', minWidth: 0 }}>
-                                        <img
-                                            src={photo.url}
-                                            alt={photo.caption || `A photo from the day with ${data.childNames}`}
-                                            style={{
-                                                width: '100%',
-                                                aspectRatio: '1 / 1',
-                                                objectFit: 'cover',
-                                                borderRadius: 14,
-                                                display: 'block',
-                                            }}
-                                        />
-                                        {photo.caption && (
-                                            <figcaption style={{ fontSize: 12, color: '#546E5C', marginTop: 5, lineHeight: 1.45 }}>
-                                                {photo.caption}
-                                            </figcaption>
-                                        )}
-                                    </figure>
-                                ))}
-                            </div>
-                        )}
+                        {restPhotos.map((photo, i) => (
+                            <figure key={i} style={{ margin: 0, flex: '1 1 0', minWidth: 0 }}>
+                                <img
+                                    className="sk-rest-img"
+                                    src={photo.url}
+                                    alt={photo.caption || `A photo from the day with ${data.childNames}`}
+                                    style={{
+                                        width: '100%',
+                                        aspectRatio: '1 / 1',
+                                        objectFit: 'cover',
+                                        borderRadius: 14,
+                                        display: 'block',
+                                    }}
+                                />
+                                {photo.caption && (
+                                    <figcaption className="sk-caption" style={{ fontSize: 12, color: '#546E5C', marginTop: 5, lineHeight: 1.45 }}>
+                                        {photo.caption}
+                                    </figcaption>
+                                )}
+                            </figure>
+                        ))}
                     </div>
                 )}
 
                 {/* ── Mood ──────────────────────────────────────── */}
                 {data.mood && (
-                    <div style={{ marginBottom: 18 }}>
-                        <span style={{ display: 'inline-block', background: '#F8C3B3', color: '#17573F', fontSize: 12.5, fontWeight: 700, padding: '7px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                    <div className="sk-mood" style={{ marginBottom: 18 }}>
+                        <span className="sk-mood-chip" style={{ display: 'inline-block', background: '#F8C3B3', color: '#17573F', fontSize: 12.5, fontWeight: 700, padding: '7px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                             Mood: {data.mood}
                         </span>
                     </div>
@@ -254,24 +355,24 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
 
                 {/* ── Highlights timeline ───────────────────────── */}
                 {data.highlights.length > 0 && (
-                    <div style={{ marginBottom: 6 }}>
+                    <div className="sk-highlights" style={{ marginBottom: 6 }}>
                         {data.highlights.map((h, i) => (
-                            <div key={i} style={{ display: 'flex', gap: 12 }}>
+                            <div key={i} className="sk-highlight" style={{ display: 'flex', gap: 12 }}>
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: 12 }}>
                                     <span style={{ width: 11, height: 11, borderRadius: '50%', background: DOT_COLORS[h.kind] || '#8BD7C7', marginTop: 4, flexShrink: 0 }} />
                                     {i < data.highlights.length - 1 && (
                                         <span style={{ width: 2, flex: 1, background: '#d8f5e5', marginTop: 3 }} />
                                     )}
                                 </div>
-                                <div style={{ paddingBottom: i < data.highlights.length - 1 ? 16 : 4, minWidth: 0 }}>
+                                <div className="sk-highlight-body" style={{ paddingBottom: i < data.highlights.length - 1 ? 16 : 4, minWidth: 0 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
-                                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1E6B4E' }}>{h.time}</span>
-                                        <span style={{ ...(CHIP_STYLES[h.kind] || CHIP_STYLES.note), fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
+                                        <span className="sk-hl-time" style={{ fontSize: 12.5, fontWeight: 700, color: '#1E6B4E' }}>{h.time}</span>
+                                        <span className="sk-hl-chip" style={{ ...(CHIP_STYLES[h.kind] || CHIP_STYLES.note), fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
                                             {h.label}
                                         </span>
                                     </div>
                                     {h.body && (
-                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{h.body}</p>
+                                        <p className="sk-highlight-text" style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{h.body}</p>
                                     )}
                                 </div>
                             </div>
@@ -282,7 +383,7 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                 {/* ── Stored summary text (when there is no feed to
                        build a timeline from) ──────────────────── */}
                 {data.highlights.length === 0 && data.summaryText && (
-                    <p style={{ fontSize: 14.5, color: '#2F3E34', lineHeight: 1.7, margin: '0 0 14px', whiteSpace: 'pre-wrap' }}>
+                    <p className="sk-stored" style={{ fontSize: 14.5, color: '#2F3E34', lineHeight: 1.7, margin: '0 0 14px', whiteSpace: 'pre-wrap' }}>
                         {data.summaryText}
                     </p>
                 )}
@@ -290,36 +391,36 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                 {/* ── Food / nap rows stored on the booking, when the
                        timeline does not already carry them ─────── */}
                 {data.mealsText && !hasMealHighlight && (
-                    <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 8px' }}>
+                    <p className="sk-stored" style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 8px' }}>
                         <span style={{ color: '#546E5C', fontWeight: 600 }}>Food: </span>{data.mealsText}
                     </p>
                 )}
                 {data.napText && !hasNapHighlight && (
-                    <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 8px' }}>
+                    <p className="sk-stored" style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 8px' }}>
                         <span style={{ color: '#546E5C', fontWeight: 600 }}>Nap: </span>{data.napText}
                     </p>
                 )}
 
                 {/* ── The sitter's closing note ─────────────────── */}
                 {data.closingNote && (
-                    <blockquote style={{ margin: '16px 0 0', background: '#fff', border: '1px solid #F8C3B3', borderRadius: 16, padding: '14px 16px' }}>
-                        <p style={{ fontSize: 14.5, color: '#2F3E34', lineHeight: 1.65, margin: 0 }}>
+                    <blockquote className="sk-quote" style={{ margin: '16px 0 0', background: '#fff', border: '1px solid #F8C3B3', borderRadius: 16, padding: '14px 16px' }}>
+                        <p className="sk-quote-text" style={{ fontSize: 14.5, color: '#2F3E34', lineHeight: 1.65, margin: 0 }}>
                             &ldquo;{data.closingNote}&rdquo;
                         </p>
-                        <cite style={{ display: 'block', fontStyle: 'normal', fontSize: 12.5, color: '#546E5C', marginTop: 6 }}>
+                        <cite className="sk-quote-cite" style={{ display: 'block', fontStyle: 'normal', fontSize: 12.5, color: '#546E5C', marginTop: 6 }}>
                             — {data.sitterFirstName}
                         </cite>
                     </blockquote>
                 )}
 
                 {/* ── Thank-you ─────────────────────────────────── */}
-                <div style={{ marginTop: 22, background: '#FFF3EC', borderRadius: 16, padding: '18px 20px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+                <div className="sk-thanks" style={{ marginTop: 22, background: '#FFF3EC', borderRadius: 16, padding: '18px 20px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
                     <div aria-hidden="true" style={{ position: 'absolute', width: 70, height: 70, borderRadius: '50%', background: '#8BD7C7', opacity: 0.3, top: -35, left: -20 }} />
                     <div aria-hidden="true" style={{ position: 'absolute', width: 54, height: 54, borderRadius: '50%', background: '#F8C3B3', opacity: 0.45, bottom: -27, right: -12 }} />
-                    <p style={{ position: 'relative', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 19, color: '#1E6B4E', margin: '0 0 4px' }}>
+                    <p className="sk-thanks-title" style={{ position: 'relative', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 19, color: '#1E6B4E', margin: '0 0 4px' }}>
                         Thank you, {data.sitterFirstName}.
                     </p>
-                    <p style={{ position: 'relative', fontSize: 13, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                    <p className="sk-thanks-sub" style={{ position: 'relative', fontSize: 13, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
                         For the updates, the photos, and a day so well cared for.
                     </p>
                 </div>

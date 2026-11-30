@@ -11,5 +11,12 @@
 # --- Functions passthrough ---
 /.netlify/functions/* /.netlify/functions/:splat 200
 
+# --- Shared summary link previews (build #43) ---
+# The function returns the app shell with per-summary Open Graph
+# tags injected, so a pasted share link unfurls as that summary —
+# not the generic homepage card. Browsers get the same shell and
+# the SPA behaves exactly as before.
+/shared-summary/* /.netlify/functions/shared-summary-meta 200
+
 # --- SPA fallback LAST ---
 /* /index.html 200
