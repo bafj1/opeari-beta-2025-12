@@ -66,7 +66,7 @@ const WhyOpeari = () => {
                             { title: 'Parent-led', desc: 'Simple tools to coordinate care with people you already trust.', icon: <Smile className="w-6 h-6 text-[#1e6b4e]" /> },
                             { title: 'By parents, for parents', desc: 'Supporting how families help each other, making it easier to do well.', icon: <Shield className="w-6 h-6 text-[#1e6b4e]" /> }
                         ].map((item, i) => (
-                            <div key={i} className="w-full md:w-[calc(33.33%-1.5rem)] min-w-[300px] bg-white p-6 rounded-2xl border border-transparent hover:-translate-y-0.5 hover:shadow-lg hover:border-[#8bd7c7] transition-all duration-300 group">
+                            <div key={i} className="w-full md:w-[calc(33.33%-1.5rem)] min-w-0 md:min-w-[300px] bg-white p-6 rounded-2xl border border-transparent hover:-translate-y-0.5 hover:shadow-lg hover:border-[#8bd7c7] transition-all duration-300 group">
                                 <div className="mb-4 bg-[#fffaf5] w-12 h-12 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
                                     {item.icon}
                                 </div>
