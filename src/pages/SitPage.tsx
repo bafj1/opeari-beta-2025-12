@@ -12,7 +12,8 @@ import { activityById, bandsForKids } from '../lib/playIdeas';
 import InvitePrompt from '../components/common/InvitePrompt';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
-import SummaryKeepsake, { summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
+import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
+import SummaryReactions from '../components/sits/SummaryReactions';
 
 // ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -380,6 +381,12 @@ export default function SitPage() {
     const [shareBusy, setShareBusy] = useState(false);
     const [shareNote, setShareNote] = useState<string | null>(null);
 
+    // Photo saving (build #44): which keepsake photo is open in the
+    // full-size viewer, if any. The day's photos are the family's to
+    // keep — tapping one in the keepsake opens it here, with a save
+    // action of its own.
+    const [photoViewer, setPhotoViewer] = useState<number | null>(null);
+
     useEffect(() => {
         let active = true;
         (async () => {
@@ -533,6 +540,16 @@ export default function SitPage() {
         summaryScrolledRef.current = true;
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, [sit, loading]);
+
+    // The full-size photo viewer (build #44) closes on Escape.
+    useEffect(() => {
+        if (photoViewer === null) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setPhotoViewer(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [photoViewer]);
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
@@ -1039,6 +1056,36 @@ export default function SitPage() {
         }));
     };
 
+    // ── Save the day's photos (build #44) ─────────────────────
+    // The storage URLs the page already loads carry the day's
+    // photos; adding the download parameter asks storage to hand
+    // the file over as a download (with a filename) instead of a
+    // preview, and the anchor's own download attribute covers the
+    // browsers that honor it directly.
+    const photoDownloadHref = (url: string, index: number) => {
+        const name = `opeari-care-photo-${index + 1}.jpg`;
+        return url.includes('?') ? `${url}&download=${name}` : `${url}?download=${name}`;
+    };
+    // "Save photos" walks the day's photos one anchor click at a
+    // time, spaced so the browser treats them as separate saves.
+    // Honest limit: some mobile browsers (Safari especially) may
+    // only honor the first programmatic download — which is why
+    // every photo also opens full size with its own Save photo
+    // action. That per-photo path is the guaranteed one.
+    const saveAllPhotos = async () => {
+        for (let i = 0; i < summaryData.photos.length; i++) {
+            const a = document.createElement('a');
+            a.href = photoDownloadHref(summaryData.photos[i].url, i);
+            a.download = `opeari-care-photo-${i + 1}.jpg`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (i < summaryData.photos.length - 1) {
+                await new Promise(resolve => setTimeout(resolve, 400));
+            }
+        }
+    };
+
     // ── The summary block (build #42) ─────────────────────────
     // On a completed day the keepsake IS the headline: this block
     // renders directly under the page header (see the return
@@ -1052,8 +1099,31 @@ export default function SitPage() {
         <div id="summary" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
             {/* The keepsake (build #39): the summary as a
                 shareable card — the same component the
-                public share page renders. */}
-            <SummaryKeepsake data={summaryData} />
+                public share page renders. In-app its photos are
+                tappable (build #44): each opens full size with
+                a save action. The public page passes no handler
+                and stays view-only. */}
+            <SummaryKeepsake data={summaryData} onPhotoClick={setPhotoViewer} />
+            {/* React to the sitter (build #44): the summary's
+                answer — a heart and a thank-you note from the
+                family side, seen by the sitter right here. */}
+            {sit.status === 'completed' && (
+                <SummaryReactions
+                    sitId={sit.id}
+                    myId={myId}
+                    isFamilySide={isFamilySide}
+                    isCaregiver={isCaregiver}
+                    caregiverMemberId={sit.caregiver_member_id}
+                    caregiverFirstName={caregiver?.first_name || 'your sitter'}
+                    myFirstName={viewer?.member?.first_name || 'A parent'}
+                    childFirstName={firstChildName(sit.children_names)}
+                    whenLabel={describeSitWhen(sit)}
+                    knownNames={{
+                        ...(family ? { [sit.family_member_id]: memberLabel(family) } : {}),
+                        ...(caregiver ? { [sit.caregiver_member_id]: memberLabel(caregiver) } : {}),
+                    }}
+                />
+            )}
             <section style={cardStyle} className="summary-no-print">
                 <div style={{ fontFamily: 'Inter, sans-serif' }}>
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>Share this summary</h2>
@@ -1114,7 +1184,7 @@ export default function SitPage() {
                     {shareNote && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
                     )}
-                    <div style={{ marginTop: 14 }}>
+                    <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                         <button
                             type="button"
                             onClick={() => window.print()}
@@ -1126,7 +1196,25 @@ export default function SitPage() {
                         >
                             Save as PDF
                         </button>
+                        {summaryData.photos.length >= 2 && (
+                            <button
+                                type="button"
+                                onClick={saveAllPhotos}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                    fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Save photos
+                            </button>
+                        )}
                     </div>
+                    {summaryData.photos.length >= 2 && (
+                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>
+                            Saving several photos at once works best on a computer — on a phone, tap any photo in the summary to open it and save it from there.
+                        </p>
+                    )}
                 </div>
                 <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 18, paddingTop: 16 }}>
                     <ShareCareWith
@@ -1964,6 +2052,100 @@ export default function SitPage() {
                     </section>
                 )}
             </div>
+
+            {/* ── Full-size photo viewer (build #44) ─────────────
+                A keepsake photo, opened: the photo itself, its
+                caption, and its own Save photo action — the
+                guaranteed per-photo save path on any phone. */}
+            {photoViewer !== null && summaryData.photos[photoViewer] && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Photo from the day, full size"
+                    onClick={() => setPhotoViewer(null)}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 1000,
+                        background: 'rgba(23, 87, 63, 0.95)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                        padding: 20, boxSizing: 'border-box',
+                    }}
+                >
+                    <img
+                        src={summaryData.photos[photoViewer].url}
+                        alt={summaryData.photos[photoViewer].caption || 'A photo from the day'}
+                        onClick={e => e.stopPropagation()}
+                        style={{
+                            maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain',
+                            borderRadius: 16, boxShadow: '0 18px 48px rgba(0, 0, 0, 0.35)',
+                            background: '#FFFAF5',
+                        }}
+                    />
+                    {summaryData.photos[photoViewer].caption && (
+                        <p style={{ color: '#FFFAF5', fontSize: 14, lineHeight: 1.6, margin: '16px 0 0', textAlign: 'center', fontFamily: 'Inter, sans-serif', maxWidth: 480 }}>
+                            {summaryData.photos[photoViewer].caption}
+                        </p>
+                    )}
+                    <p style={{ color: '#8BD7C7', fontSize: 12.5, fontWeight: 700, margin: '10px 0 0', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.4 }}>
+                        {photoViewer + 1} of {summaryData.photos.length}
+                    </p>
+                    <div
+                        onClick={e => e.stopPropagation()}
+                        style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 18 }}
+                    >
+                        {summaryData.photos.length > 1 && (
+                            <button
+                                type="button"
+                                aria-label="Previous photo"
+                                onClick={() => setPhotoViewer((photoViewer - 1 + summaryData.photos.length) % summaryData.photos.length)}
+                                style={{
+                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                &larr;
+                            </button>
+                        )}
+                        <a
+                            href={photoDownloadHref(summaryData.photos[photoViewer].url, photoViewer)}
+                            download={`opeari-care-photo-${photoViewer + 1}.jpg`}
+                            style={{
+                                ...pillButton, textDecoration: 'none',
+                                display: 'inline-flex', alignItems: 'center',
+                                background: '#FFFAF5', color: '#1E6B4E',
+                                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+                            }}
+                        >
+                            Save photo
+                        </a>
+                        {summaryData.photos.length > 1 && (
+                            <button
+                                type="button"
+                                aria-label="Next photo"
+                                onClick={() => setPhotoViewer((photoViewer + 1) % summaryData.photos.length)}
+                                style={{
+                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                &rarr;
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setPhotoViewer(null)}
+                            style={{
+                                background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                fontSize: 13, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
+                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
