@@ -356,9 +356,16 @@ export default function Profile() {
   // Spec: "If public view, only show stats with real numeric values." (Done above)
   const showStatsBar = visibleStats.length > 0;
 
-  // Helper for Offer Section visibility
-  const hasOffers = p.support_offered?.length > 0;
-  const showOfferSection = !((p.role === 'family') && !hasOffers) && (viewMode === 'own' || hasOffers);
+  // Profile pilot: "What I Can Offer" is removed from the profile —
+  // it belongs to the parked shared-care concept and returns with
+  // it, as structured chips on a connections-only card if it ever
+  // does. The members.support_offered column is untouched.
+
+  // "Goes by" — the preferred name headlines the profile when set
+  // (members.preferred_name; undefined until the pilot migration
+  // ships, so this falls back to first_name today).
+  const displayFirst = (p.preferred_name || '').trim() || p.first_name;
+  const hasPreferredName = !!(p.preferred_name || '').trim() && (p.preferred_name || '').trim() !== p.first_name;
 
   return (
     <div style={{ backgroundColor: '#fffaf5', minHeight: '100vh', fontFamily: 'Comfortaa, sans-serif', paddingBottom: '48px' }}>
@@ -453,9 +460,16 @@ export default function Profile() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', width: '100%', flexWrap: 'wrap', gap: '12px' }}>
                       <div>
                         <h1 style={{ fontSize: '26px', fontWeight: 700, color: '#1E6B4E', margin: 0 }}>
-                          {p.first_name} {p.privacy_show_full_name ? (p.last_name?.[0] || "") + "." : ""}
+                          {displayFirst} {p.privacy_show_full_name ? (p.last_name?.[0] || "") + "." : ""}
                           {viewMode === 'own' && <span style={{ color: '#9CA3AF', fontSize: '16px', fontWeight: 400, marginLeft: '8px' }}>(You)</span>}
                         </h1>
+                        {hasPreferredName && (
+                          <p style={{ color: '#546E5C', fontSize: '13px', margin: '4px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                            {viewMode === 'own'
+                              ? `You go by ${p.preferred_name.trim()}`
+                              : `${p.first_name} ${p.last_name ? `${p.last_name[0]}.` : ''} · goes by ${p.preferred_name.trim()}`}
+                          </p>
+                        )}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'inherit' }}>
                           <span style={{
                             backgroundColor: p.role === 'caregiver' ? '#8bd7c7' : '#1E6B4E',
@@ -665,8 +679,7 @@ export default function Profile() {
         {(() => {
           const hasLeftData =
             profileKids.length > 0 ||
-            (p.languages?.length > 0) ||
-            (p.support_offered?.length > 0);
+            (p.languages?.length > 0);
 
           const useSingleColStack = viewMode === 'own' && !hasLeftData;
 
@@ -714,8 +727,6 @@ export default function Profile() {
                 }}>
                   {[
                     { label: 'References', action: 'Request an endorsement', link: '/settings?tab=reviews', visible: true },
-                    // Only show "What I Can Offer" if NOT family
-                    { label: 'What I Can Offer', action: 'Add what you can offer', link: '/settings?tab=profile', visible: p.role !== 'family' },
                   ].filter(item => item.visible).map((item, i, arr) => (
                     <div key={item.label} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -792,31 +803,9 @@ export default function Profile() {
               {/* LEFT COLUMN */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
-                {/* Card A: What I Can Offer */}
-                {/* Logic: Show if own view, OR (public view AND non-family-only role AND has data) */}
-                {/* "What I Can Offer" section if role is 'family' (only show for 'caregiver' or 'both') */}
-                {((viewMode === 'own') || (p.role !== 'family' && p.support_offered?.length > 0)) && (
-                  (showOfferSection) && (
-                    (p.support_offered?.length > 0) ? (
-                      <Card>
-                        <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>What I Can Offer</SectionTitleWithEdit>
-                        <p style={{ color: '#546E5C', fontSize: '13px', margin: '0 0 12px 0' }}>
-                          Ways I can help other families in the village
-                        </p>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {p.support_offered.map((t: string) => (
-                            <Tag key={t} variant="teal">{t}</Tag>
-                          ))}
-                        </div>
-                      </Card>
-                    ) : (
-                      // Own view and empty checked by showOfferSection
-                      viewMode === 'own' && (
-                        <CollapsedEmptyState label="What I Can Offer" linkText="Add what you can offer" link="/settings?tab=profile" />
-                      )
-                    )
-                  )
-                )}
+                {/* Card A was "What I Can Offer" — removed in the
+                    profile pilot (parked shared-care field; the
+                    support_offered column itself is untouched). */}
 
                 {/* Card B: Children — real kids from the kids table
                     (names + ages), never the members age-band fields.

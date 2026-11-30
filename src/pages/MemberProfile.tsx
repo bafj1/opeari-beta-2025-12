@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, speaksText } from '../lib/sitHelpers'
+import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import RatingAggregate from '../components/sits/RatingAggregate'
 
@@ -40,12 +40,24 @@ interface MemberData {
   id: string
   first_name: string
   last_name?: string
+  // Profile pilot: the "goes by" name (members.preferred_name, from
+  // migration 20261129001500 — not yet applied to the live DB, so
+  // this is undefined until it ships; every read falls back to
+  // first_name).
+  preferred_name?: string
   role: string
   neighborhood: string
   zip_code: string
   bio: string
   privacy_show_full_name?: boolean
   privacy_show_location?: boolean
+
+  // Caregiver facts merged from caregiver_profiles (profile pilot:
+  // rate + transportation + experience belong in the top block, in
+  // the Bambino order — identity, trust, rate, chips, bio last).
+  cg_rate?: number | null
+  transportation?: string | null
+  years_experience?: string | null
 
   // Aliases from Prod Schema
   situation: string
@@ -126,7 +138,11 @@ export default function MemberProfile() {
   const [mutualCount, setMutualCount] = useState(0)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null)
   const [endorsementCount, setEndorsementCount] = useState(0)
-  const [avgRating, setAvgRating] = useState(0)
+  // Profile pilot: the trust line's second count (completed care
+  // sessions in this member's role) and the inviter, when a referral
+  // record exists.
+  const [completedSessions, setCompletedSessions] = useState(0)
+  const [invitedByName, setInvitedByName] = useState<string | null>(null)
   const [endorsements, setEndorsements] = useState<any[]>([])
   const [careNeeds, setCareNeeds] = useState<any[]>([])
   const [showEndorseForm, setShowEndorseForm] = useState(false)
@@ -204,17 +220,9 @@ export default function MemberProfile() {
       signals.push({ icon: 'baby', label: `Both have ${label} `, type: 'match' });
     }
 
-    // 4. Shared support offered
-    const mySupport = my.support_offered || [];
-    const theirSupport = (their as any).support_offered || [];
-    if (Array.isArray(mySupport) && Array.isArray(theirSupport)) {
-      const sharedSupport = mySupport.filter((s: string) =>
-        theirSupport.some((t: string) => t.toLowerCase() === s.toLowerCase())
-      );
-      if (sharedSupport.length > 0) {
-        signals.push({ icon: 'handshake', label: `Both offer ${sharedSupport[0].toLowerCase()} `, type: 'match' });
-      }
-    }
+    // (The old "shared support offered" signal is gone with the
+    // profile pilot: "What I can offer" is a parked shared-care
+    // field and no longer surfaces anywhere on profiles.)
 
     // 5. Care type alignment
     const myCareTypes = my.care_types || [];
@@ -438,6 +446,7 @@ export default function MemberProfile() {
       const fullMember: MemberData = {
         id: dataToUse.id,
         first_name: dataToUse.first_name || 'Family',
+        preferred_name: dataToUse.preferred_name || undefined,
         last_name: dataToUse.last_name || '',
         role: dataToUse.role || 'family',
         neighborhood: dataToUse.neighborhood || '',
@@ -497,23 +506,71 @@ export default function MemberProfile() {
         home_notes: dataToUse.home_notes,
       }
 
-      // Caregiver languages also live on caregiver_profiles — merge
-      // them in so the profile shows everything she set.
+      // Caregiver facts also live on caregiver_profiles — merge them
+      // in so the profile shows everything she set: languages, and
+      // (profile pilot) the rate, transportation and experience that
+      // now render in the top block.
       if ((dataToUse.role === 'caregiver' || dataToUse.role === 'both')) {
         try {
           const { data: prof } = await supabase
             .from('caregiver_profiles')
-            .select('languages')
+            .select('languages, hourly_rate, transportation, years_experience')
             .eq('user_id', dataToUse.id)
             .maybeSingle();
-          if (prof?.languages && prof.languages.length > 0) {
-            const merged = [...(fullMember.languages || [])];
-            for (const l of prof.languages as string[]) {
-              if (!merged.some(x => x.toLowerCase() === l.toLowerCase())) merged.push(l);
+          if (prof) {
+            if (prof.languages && prof.languages.length > 0) {
+              const merged = [...(fullMember.languages || [])];
+              for (const l of prof.languages as string[]) {
+                if (!merged.some(x => x.toLowerCase() === l.toLowerCase())) merged.push(l);
+              }
+              fullMember.languages = merged;
             }
-            fullMember.languages = merged;
+            if (prof.hourly_rate != null && prof.hourly_rate !== '') {
+              const rate = Number(prof.hourly_rate);
+              if (!Number.isNaN(rate)) fullMember.cg_rate = rate;
+            }
+            fullMember.transportation = prof.transportation || null;
+            fullMember.years_experience = prof.years_experience || null;
           }
         } catch { /* caregiver_profiles is additive only */ }
+      }
+
+      // Profile pilot: completed care sessions in this member's role
+      // (the trust line's second count) — sits where they were the
+      // caregiver, or the family/co-parent, with status completed.
+      try {
+        const { count } = await supabase
+          .from('sits')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'completed')
+          .or(`caregiver_member_id.eq.${dataToUse.id},family_member_id.eq.${dataToUse.id},co_parent_member_id.eq.${dataToUse.id}`);
+        setCompletedSessions(count || 0);
+      } catch { /* trust line simply omits the count */ }
+
+      // Profile pilot: "Invited by" — sourced from the referral
+      // record (caregiver_referrals) when one exists for a caregiver.
+      // Best-effort: no row (or no read access) renders no line.
+      if (dataToUse.role === 'caregiver' || dataToUse.role === 'both') {
+        try {
+          const { data: referral } = await supabase
+            .from('caregiver_referrals')
+            .select('referrer_id, created_at')
+            .eq('caregiver_id', dataToUse.id)
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle();
+          if (referral?.referrer_id) {
+            const { data: referrer } = await supabase
+              .from('members_preview')
+              .select('first_name, last_name')
+              .eq('id', referral.referrer_id)
+              .maybeSingle();
+            if (referrer?.first_name) {
+              const initial = (referrer.last_name || '').trim().charAt(0);
+              setInvitedByName(initial ? `${referrer.first_name} ${initial}.` : referrer.first_name);
+            }
+          }
+        } catch { /* additive only */ }
       }
 
       setMember(fullMember)
@@ -544,10 +601,6 @@ export default function MemberProfile() {
           .limit(5);
         if (endorseData) {
           setEndorsementCount(endorseData.length);
-          const ratings = endorseData.filter((e: any) => e.rating).map((e: any) => e.rating as number);
-          if (ratings.length > 0) {
-            setAvgRating(Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10);
-          }
           setEndorsements(endorseData);
         }
       } catch { /* endorsements table might not exist yet */ }
@@ -811,6 +864,31 @@ export default function MemberProfile() {
 
   const signals = computeCompatibility() || [];
 
+  // Socials privacy (standing rule, 2026-11-29): social links render
+  // ONLY for an accepted connection or the profile's owner. The
+  // preview tier never even fetches the handles; this gate is the
+  // explicit second lock on the connected tier.
+  const isSelf = !!user && user.id === member.id;
+  const canSeeSocials = isConnected || isSelf;
+
+  // Profile pilot: the structured chips that sit under the rate —
+  // languages and transportation as scannable facts, not prose.
+  const transportLabel = (() => {
+    const t = (member.transportation || '').trim();
+    if (t && t !== 'none') {
+      if (t === 'own_car') return 'Own car';
+      const human = t.replace(/_/g, ' ');
+      return human.charAt(0).toUpperCase() + human.slice(1);
+    }
+    if (member.has_transportation) return 'Has transportation';
+    return null;
+  })();
+  const experienceLabel = (() => {
+    const y = (member.years_experience || '').trim();
+    if (!y) return null;
+    return /^\d+\+?$/.test(y) ? `${y} years of experience` : y;
+  })();
+
   return (
     <>
       {toast && (
@@ -858,36 +936,66 @@ export default function MemberProfile() {
                   )}
                 </div>
 
-                {/* Name + meta */}
+                {/* Name + meta — profile pilot order (Bambino, per
+                    the UX inspo report): photo → name → neighborhood
+                    → ONE trust line → invited by → rate → chips, with
+                    the bio LAST (bottom of the page for caregivers). */}
                 <div style={{ flex: 1 }}>
                   <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: COLORS.primary, fontFamily: 'Comfortaa, sans-serif' }}>
                     {(() => {
+                      const displayFirst = (member.preferred_name || '').trim() || member.first_name;
                       const isParentOnly = member.role === 'parent' || member.role === 'family';
                       const hasChildren = member.kids && member.kids.length > 0;
-                      if (isParentOnly && hasChildren) return `${member.first_name}'s Family`;
+                      if (isParentOnly && hasChildren) return `${displayFirst}'s Family`;
                       const lastInitial = member.last_name ? `${member.last_name[0]}.` : '';
                       const lastNameDisplay = member.privacy_show_full_name ? (member.last_name || '') : lastInitial;
-                      return `${member.first_name} ${lastNameDisplay}`.trim();
+                      return `${displayFirst} ${lastNameDisplay}`.trim();
                     })()}
                   </h1>
+                  {/* The record name stays visible when a "goes by"
+                      name headlines the profile — the family who
+                      referred her knows both. */}
+                  {(member.preferred_name || '').trim() && member.preferred_name!.trim() !== member.first_name && (
+                    <p style={{ fontSize: 12, color: COLORS.textMuted, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      {member.first_name}{member.last_name ? ` ${member.last_name[0]}.` : ''} · goes by {member.preferred_name!.trim()}
+                    </p>
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 10px', borderRadius: 20, background: badgeBg, color: accentDark }}>
                       {isCaregiver ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : 'Parent'}
                     </span>
-                    {member.privacy_show_location && (member.neighborhood || member.zip_code) && (
-                      <span style={{ fontSize: 12, color: COLORS.textMuted }}>{member.neighborhood || member.zip_code}</span>
-                    )}
                     {member.timeline === 'asap' && (
                       <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 20, background: '#FEF3C7', color: '#92400E' }}>ASAP</span>
                     )}
                   </div>
-                  {endorsementCount > 0 && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
-                      <Star className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B]" />
-                      <span style={{ fontSize: 12, color: COLORS.textMuted, fontWeight: 600 }}>
-                        {endorsementCount} endorsement{endorsementCount !== 1 ? 's' : ''}{avgRating > 0 ? ` · ${avgRating} avg` : ''}
-                      </span>
-                    </div>
+                  {member.privacy_show_location && (member.neighborhood || member.zip_code) && (
+                    <p style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: COLORS.textMuted, margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      <MapPin style={{ width: 13, height: 13, color: COLORS.primary }} />
+                      {member.neighborhood || member.zip_code}
+                    </p>
+                  )}
+                  {/* ONE trust line: counts, plainly — endorsements
+                      and completed care sessions. No average: a
+                      single endorsement used to render as a "5.0
+                      avg", which dressed one data point up as a
+                      rating. */}
+                  {(endorsementCount > 0 || completedSessions > 0) && (
+                    <p style={{ fontSize: 12.5, color: COLORS.textMuted, fontWeight: 600, margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      {[
+                        endorsementCount > 0 ? `${endorsementCount} endorsement${endorsementCount !== 1 ? 's' : ''}` : null,
+                        completedSessions > 0 ? `${completedSessions} care session${completedSessions !== 1 ? 's' : ''} completed` : null,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                  {invitedByName && (
+                    <p style={{ fontSize: 12.5, color: COLORS.textMuted, margin: '4px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      Invited by {invitedByName}
+                    </p>
+                  )}
+                  {isCaregiver && member.cg_rate != null && (
+                    <p style={{ fontSize: 15, fontWeight: 700, color: COLORS.primary, margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
+                      ${member.cg_rate}/hr
+                    </p>
                   )}
                   {/* Build #21: session-rating aggregate — renders
                       only at 5+ completed sessions with reflections. */}
@@ -912,6 +1020,31 @@ export default function MemberProfile() {
 
             {/* Content */}
             <div style={{ padding: '20px 24px 24px' }}>
+
+              {/* Structured chips — languages, transportation,
+                  experience as scannable facts under the trust block
+                  (profile pilot; the bio comes last). */}
+              {((member.languages && member.languages.length > 0) || transportLabel || experienceLabel) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+                  {(member.languages || []).map((lang: string) => (
+                    <span key={lang} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                      <Globe style={{ width: 13, height: 13 }} />
+                      Speaks {lang.charAt(0).toUpperCase() + lang.slice(1).toLowerCase()}
+                    </span>
+                  ))}
+                  {transportLabel && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                      <Car style={{ width: 13, height: 13 }} />
+                      {transportLabel}
+                    </span>
+                  )}
+                  {experienceLabel && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                      {experienceLabel}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Quick stats row */}
               <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
@@ -963,8 +1096,11 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Bio — dedicated About section */}
-              {member.bio && (
+              {/* Bio — dedicated About section. Parent profiles are
+                  a light reassurance card, so About stays up here;
+                  for caregivers the pilot order puts the bio LAST
+                  (it renders at the bottom of the page instead). */}
+              {member.bio && !isCaregiver && (
                 <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginBottom: 16, border: `2px solid ${COLORS.mintDark}20` }}>
                   <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
                   <p style={{
@@ -1354,23 +1490,9 @@ export default function MemberProfile() {
           {/* ===== CONNECTED-ONLY SECTIONS ===== */}
           {isConnected && (
             <>
-              {/* Languages */}
-              {member.languages && member.languages.length > 0 && (
-                <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Languages</h3>
-                  <p style={{ fontSize: 13.5, color: '#2F3E34', margin: '0 0 12px', fontFamily: 'Inter, sans-serif' }}>
-                    {speaksText(member.languages)}
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {member.languages.map((lang: string) => (
-                      <div key={lang} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 20, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15`, fontSize: 13, color: COLORS.textMuted }}>
-                        <Globe style={{ width: 14, height: 14, color: COLORS.primary }} />
-                        {lang.charAt(0).toUpperCase() + lang.slice(1).toLowerCase()}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {/* Languages used to render as its own card here; the
+                  profile pilot folds them into the structured chips
+                  under the hero (same data, one place). */}
 
               {/* Preferences & Lifestyle */}
               {(() => {
@@ -1493,30 +1615,35 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Social / Contact */}
-              {(member.instagram_handle || member.linkedin_handle || member.facebook_handle) && (
-                <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Connect Elsewhere</h3>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    {member.instagram_handle && (
-                      <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
-                        Instagram: @{member.instagram_handle}
-                      </a>
-                    )}
-                    {member.linkedin_handle && (
-                      <a href={member.linkedin_handle.startsWith('http') ? member.linkedin_handle : `https://linkedin.com/in/${member.linkedin_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
-                        LinkedIn: {member.linkedin_handle.replace(/^https?:\/\/(www\.)?linkedin\.com\/in\//i, '')}
-                      </a>
-                    )}
-                    {member.facebook_handle && (
-                      <a href={member.facebook_handle.startsWith('http') ? member.facebook_handle : `https://facebook.com/${member.facebook_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
-                        Facebook: {member.facebook_handle.replace(/^https?:\/\/(www\.)?facebook\.com\//i, '')}
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
             </>
+          )}
+
+          {/* Social / Contact — connections and the owner only
+              (socials privacy rule, 2026-11-29). This card used to
+              sit inside the connected-only block, which also hid it
+              from the owner viewing their own member page; the gate
+              is now explicit: isConnected || isSelf. */}
+          {canSeeSocials && (member.instagram_handle || member.linkedin_handle || member.facebook_handle) && (
+            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Connect Elsewhere</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {member.instagram_handle && (
+                  <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                    Instagram: @{member.instagram_handle}
+                  </a>
+                )}
+                {member.linkedin_handle && (
+                  <a href={member.linkedin_handle.startsWith('http') ? member.linkedin_handle : `https://linkedin.com/in/${member.linkedin_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                    LinkedIn: {member.linkedin_handle.replace(/^https?:\/\/(www\.)?linkedin\.com\/in\//i, '')}
+                  </a>
+                )}
+                {member.facebook_handle && (
+                  <a href={member.facebook_handle.startsWith('http') ? member.facebook_handle : `https://facebook.com/${member.facebook_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                    Facebook: {member.facebook_handle.replace(/^https?:\/\/(www\.)?facebook\.com\//i, '')}
+                  </a>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Endorsement Form */}
@@ -1651,6 +1778,21 @@ export default function MemberProfile() {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* About — LAST for caregivers (profile pilot order:
+              identity → trust → rate → chips → what others say →
+              her own words). Parents render About up in the main
+              card instead; this block is caregiver-only. */}
+          {isCaregiver && member.bio && (
+            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
+              <p style={{ fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0, fontFamily: 'Comfortaa, cursive' }}>
+                {member.bio.startsWith('Looking for:')
+                  ? `Looking for ${humanizeCareType(member.bio.replace('Looking for: ', '').trim())}`
+                  : member.bio}
+              </p>
             </div>
           )}
 

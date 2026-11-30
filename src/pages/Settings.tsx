@@ -62,6 +62,13 @@ export default function Settings() {
         // Profile (Members)
         first_name: viewer.member.first_name || '',
         last_name: viewer.member.last_name || '',
+        // Profile pilot: the "goes by" name. viewer.member has no
+        // preferred_name until migration 20261129001500 ships, so
+        // this initializes empty today. It is deliberately NOT in
+        // dbSafeFields below: writing a column the live DB does not
+        // have yet would fail the whole profile save. Add it to
+        // dbSafeFields when the migration is applied.
+        preferred_name: viewer.member.preferred_name || '',
         avatar_url: viewer.member.avatar_url || '',
         phone: viewer.member.phone || '',
         zip_code: viewer.member.zip_code || '',

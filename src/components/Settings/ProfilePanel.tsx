@@ -487,6 +487,29 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                     />
                 </div>
 
+                {/* Row 1b: Goes by — the preferred name that headlines
+                    the profile (profile pilot). Wired to
+                    members.preferred_name from migration
+                    20261129001500, which is NOT yet applied to the live
+                    DB: the field holds its value in the form today and
+                    starts persisting the moment the migration ships
+                    (Settings.tsx keeps it out of the save whitelist
+                    until then, so saves cannot fail on the missing
+                    column). */}
+                <div className="col-span-1 md:col-span-2">
+                    <label className={labelClass}>Goes By (Optional)</label>
+                    <input
+                        type="text"
+                        value={formData.preferred_name || ''}
+                        onChange={(e) => setFormData({ ...formData, preferred_name: e.target.value })}
+                        className={inputClass}
+                        placeholder="The name people actually call you — e.g. Marie"
+                    />
+                    <p className="text-xs text-[#546E5C] mt-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        Shown on your profile instead of your first name. Your full name stays on your record.
+                    </p>
+                </div>
+
                 {/* Row 2: Phone */}
                 <div className="col-span-1 md:col-span-2">
                     <label className={labelClass}>Phone Number</label>
@@ -754,7 +777,16 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                                         const updated = isSelected
                                             ? current.filter((s: string) => s !== interest)
                                             : [...current, interest];
-                                        setFormData({ ...formData, interests: updated, support_offered: updated });
+                                        // Profile pilot: interests write
+                                        // ONLY interests now. This editor
+                                        // used to dual-write support_offered
+                                        // (the "What I can offer" field) —
+                                        // that field is parked with
+                                        // shared care and has no editor
+                                        // until it returns. The read
+                                        // fallback above still surfaces
+                                        // legacy values as interests.
+                                        setFormData({ ...formData, interests: updated });
                                     }}
                                     className={`px-4 py-2 rounded-full text-sm font-medium border-2 transition-colors ${isSelected
                                         ? 'bg-[#d8f5e5] border-[#8bd7c7] text-[#1e6b4e] font-semibold'
