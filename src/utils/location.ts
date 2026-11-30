@@ -33,6 +33,7 @@ export function normalizeVisibility(visibility: string | null | undefined): stri
     const v = raw.toLowerCase().replace(/[-\s]/g, '_');
 
     if (v === 'village_only') return 'Village only';
+    if (v === 'community') return 'Community';
     if (v === 'public') return 'Public';
 
     // Fail closed for any unknown values
