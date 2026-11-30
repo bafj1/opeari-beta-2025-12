@@ -125,7 +125,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
             style={{
                 background: '#fff', borderRadius: 24,
                 border: '1px solid #F8C3B3',
-                boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)', padding: 24,
+                boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', padding: 24,
             }}
         >
             <SectionHeading sub>

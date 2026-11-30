@@ -149,10 +149,10 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     opacity: isTrophy ? 1 : 0.88,
                                     ...(isTrophy ? {
                                         background: 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)',
-                                        borderRadius: 16,
+                                        borderRadius: 18,
                                         marginTop: 8,
                                         marginBottom: 4,
-                                        boxShadow: '0 6px 18px rgba(30, 107, 78, 0.07)',
+                                        boxShadow: '0 8px 22px rgba(30, 107, 78, 0.10)',
                                     } : {}),
                                 }}
                             >

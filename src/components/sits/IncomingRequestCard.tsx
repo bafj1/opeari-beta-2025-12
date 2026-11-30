@@ -15,7 +15,7 @@ import {
 } from '../../lib/sitHelpers';
 import { respondToCareRequest } from '../../lib/sitActions';
 import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
-import { HOME_CARD, SectionHeading } from '../Dashboard/homeChrome';
+import { HOME_CARD, PearDisc, SectionHeading } from '../Dashboard/homeChrome';
 
 // ── Incoming sit requests (shared) ─────────────────────────────────────
 // A family's request arrives as a notification (type 'care_need') whose
@@ -310,9 +310,9 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                 <div
                                     key={item.notificationId}
                                     style={{
-                                        border: '1.5px solid #F8C3B3', borderRadius: 16,
-                                        background: '#FFF8F4', padding: '16px 18px',
-                                        boxShadow: '0 4px 14px rgba(30, 107, 78, 0.06)',
+                                        border: '1.5px solid #F8C3B3', borderRadius: 18,
+                                        background: '#FFF8F4', padding: '18px 20px',
+                                        boxShadow: '0 8px 22px rgba(30, 107, 78, 0.10)',
                                     }}
                                 >
                                     <Link
@@ -360,7 +360,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                             style={{
                                                 background: '#1E6B4E', color: '#fff', border: 'none',
                                                 fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
-                                                boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+                                                boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
                                                 cursor: busy ? 'wait' : 'pointer',
                                                 fontFamily: 'Comfortaa, sans-serif',
                                             }}
@@ -422,7 +422,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     </Link>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{
-                            display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
+                            display: 'inline-block', background: '#e8f5f0', color: '#17573F',
                             fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
                             fontFamily: 'Comfortaa, sans-serif',
                         }}>
@@ -475,7 +475,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{
-                            display: 'inline-block', background: '#d8f5e5', color: '#1E6B4E',
+                            display: 'inline-block', background: '#e8f5f0', color: '#17573F',
                             fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
                             fontFamily: 'Comfortaa, sans-serif',
                         }}>
@@ -492,10 +492,12 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
             ) : pendings.length === 0 ? (
                 <div
                     style={{
-                        background: '#FFF7F0', border: '1px solid #F8C3B3', borderRadius: 16,
-                        padding: '16px 18px', fontFamily: 'Inter, sans-serif',
+                        background: '#FFF3EC', border: '1px solid #F8C3B3', borderRadius: 18,
+                        padding: '18px 20px', fontFamily: 'Inter, sans-serif',
+                        display: 'flex', gap: 14, alignItems: 'flex-start',
                     }}
                 >
+                    <PearDisc size={40} />
                     <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                         When a family confirms care with you, it lives here — the brief, the updates, the summary.
                     </p>

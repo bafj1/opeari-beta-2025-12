@@ -12,8 +12,8 @@ import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
-    HOME_BUTTON_PRIMARY, HOME_BUTTON_SECONDARY, HOME_CARD, HOME_PAGE_BACKGROUND,
-    HaloAvatar, HomeHeroSlim, SectionHeading, heroDateLine,
+    HOME_BUTTON_PRIMARY, HOME_BUTTON_SECONDARY, HOME_PAGE_BACKGROUND, TALLY_CHIP,
+    CardBand, HaloAvatar, HomeHeroSlim, PearDisc, heroDateLine,
 } from '../homeChrome';
 
 // Family home. Build #22: the header, search, bell and messages live
@@ -251,31 +251,36 @@ export default function FamilyDashboard() {
                 />
 
                 {/* ── THE FEATURED CARD (state-aware) ──
-                    A mint-to-coral gradient border sets it apart from
-                    the plainer section cards below. In the trophy
-                    state the fill warms to a soft peach wash and a
-                    Completed pill joins the heading, so a finished
-                    day of care reads as a moment, not a list row. */}
+                    Visual facelift (round 10): the card now opens
+                    with a KEEPSAKE BAND — flat deep green with the
+                    summary band's soft circles, the heading in white
+                    Comfortaa and the one status pill beside it — and
+                    the body rests on warm white, the keepsake's body
+                    ground. In the trophy state the band and body warm
+                    to the peach thank-you wash and the Completed pill
+                    turns coral, so a finished day of care reads as a
+                    moment, not a list row. */}
                 <section
                     style={{
-                        ...HOME_CARD,
-                        border: '1.5px solid transparent',
-                        background: isTrophy
-                            ? 'linear-gradient(165deg, #ffffff 0%, #FFF8F1 58%, #FDEFE3 100%) padding-box, linear-gradient(100deg, #F8C3B3 0%, #8BD7C7 100%) border-box'
-                            : 'linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(100deg, #8BD7C7 0%, #F8C3B3 100%) border-box',
+                        background: '#fff',
+                        borderRadius: 24,
+                        border: '1px solid #8BD7C7',
+                        boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)',
+                        overflow: 'hidden',
                     }}
                 >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-                        <SectionHeading sub>
-                            {homeState.kind === 'live' ? 'Happening now' : isTrophy ? 'Most recent care' : 'Upcoming care'}
-                        </SectionHeading>
+                    <CardBand
+                        tone={isTrophy ? 'peach' : 'green'}
+                        title={homeState.kind === 'live' ? 'Happening now' : isTrophy ? 'Most recent care' : 'Upcoming care'}
+                    >
                         {isTrophy && (
                             <span
                                 style={{
+                                    position: 'relative',
                                     display: 'inline-flex', alignItems: 'center', gap: 5,
                                     background: '#F8C3B3', color: '#17573F',
-                                    fontSize: 11.5, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
-                                    fontFamily: 'Comfortaa, sans-serif', marginBottom: 4,
+                                    fontSize: 11.5, fontWeight: 700, padding: '5px 12px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
                                 <Check style={{ width: 13, height: 13 }} />
@@ -285,18 +290,20 @@ export default function FamilyDashboard() {
                         {homeState.kind === 'live' && (
                             <span
                                 style={{
+                                    position: 'relative',
                                     display: 'inline-flex', alignItems: 'center', gap: 6,
-                                    background: '#E9F6F0', color: '#17573F', border: '1px solid #8BD7C7',
-                                    fontSize: 11.5, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
-                                    fontFamily: 'Comfortaa, sans-serif', marginBottom: 4,
+                                    background: '#8BD7C7', color: '#17573F',
+                                    fontSize: 11.5, fontWeight: 700, padding: '5px 12px', borderRadius: 50,
+                                    fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
                                 <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: '#1E6B4E' }} />
                                 Live
                             </span>
                         )}
-                    </div>
+                    </CardBand>
 
+                    <div style={{ padding: '22px 24px 24px', background: isTrophy ? 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)' : '#FFFAF5' }}>
                     {sit ? (
                         <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             {sitterLine}
@@ -344,14 +351,7 @@ export default function FamilyDashboard() {
                                     {careDetailsReady !== null && (
                                         <div style={{ margin: '2px 0 10px' }}>
                                             {careDetailsReady ? (
-                                                <span
-                                                    style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                                                        background: '#E9F6F0', color: '#17573F', border: '1px solid #8BD7C7',
-                                                        fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
-                                                        fontFamily: 'Comfortaa, sans-serif',
-                                                    }}
-                                                >
+                                                <span style={{ ...TALLY_CHIP }}>
                                                     <Check style={{ width: 13, height: 13 }} />
                                                     Care details ready
                                                 </span>
@@ -360,8 +360,8 @@ export default function FamilyDashboard() {
                                                     to="/settings?tab=home"
                                                     style={{
                                                         display: 'inline-flex', alignItems: 'center', gap: 5,
-                                                        background: '#FFF7F0', color: '#17573F', border: '1px solid #F8C3B3',
-                                                        fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
+                                                        background: '#FFF3EC', color: '#17573F', border: '1px solid #F8C3B3',
+                                                        fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50,
                                                         fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none',
                                                     }}
                                                 >
@@ -438,18 +438,22 @@ export default function FamilyDashboard() {
                     ) : (
                         <div
                             style={{
-                                background: '#FFF7F0', border: '1px solid #F8C3B3', borderRadius: 16,
-                                padding: '18px 20px', fontFamily: 'Inter, sans-serif',
+                                background: '#FFF3EC', border: '1px solid #F8C3B3', borderRadius: 18,
+                                padding: '20px', fontFamily: 'Inter, sans-serif',
                             }}
                         >
-                            <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 16px' }}>
-                                When care is confirmed, everything for it lives here — the care details, the updates, the summary.
-                            </p>
+                            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', margin: '0 0 16px' }}>
+                                <PearDisc size={40} />
+                                <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
+                                    When care is confirmed, everything for it lives here — the care details, the updates, the summary.
+                                </p>
+                            </div>
                             <Link to="/plan" style={HOME_BUTTON_PRIMARY}>
                                 Add a childcare need
                             </Link>
                         </div>
                     )}
+                    </div>
                 </section>
 
                 {/* ── THE ONE PRIMARY (states with a featured booking):

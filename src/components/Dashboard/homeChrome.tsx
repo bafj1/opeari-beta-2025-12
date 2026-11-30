@@ -9,17 +9,29 @@ import type { CSSProperties, ReactNode } from 'react';
 // #1E6B4E, green-dark #155A3E, Mint #8BD7C7, Coral #F8C3B3, Peach
 // #F9E3D2, Warm White #FFFAF5 — warmth comes from green-tinted soft
 // shadows, rounder corners and tint washes, never new colors.
+//
+// Visual facelift pilot (2026-11-29, round 10): the Build B chrome
+// changed the homes' STRUCTURE but held the surface close to the old
+// platform, and the founder's verdict was "they all look exactly the
+// same." This pass carries the CARE SUMMARY KEEPSAKE's visual language
+// (SummaryKeepsake — the one screen she called "SO much better")
+// across the homes: the flat deep-green band with its soft mint and
+// coral circles, the white pear disc, the mint eyebrow over a
+// Comfortaa title, the keepsake's own card shadow, its tally chips
+// (#e8f5f0 on #17573F), and its peach thank-you wash (#FFF3EC) for
+// warm moments and empty states. Skin only — structure, behavior and
+// copy are exactly the pilot's.
 
 /** Soft warm wash at the top of the home page, fading into warm white. */
 export const HOME_PAGE_BACKGROUND =
-    'linear-gradient(180deg, rgba(139, 215, 199, 0.13) 0px, rgba(249, 227, 210, 0.12) 300px, #FFFAF5 560px)';
+    'linear-gradient(180deg, rgba(139, 215, 199, 0.17) 0px, rgba(249, 227, 210, 0.15) 320px, #FFFAF5 600px)';
 
-/** The standard home card: white, 24px radius, mint border, warm shadow. */
+/** The standard home card: white, 24px radius, mint border, the keepsake's shadow. */
 export const HOME_CARD: CSSProperties = {
     background: '#fff',
     borderRadius: 24,
     border: '1px solid #8BD7C7',
-    boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)',
+    boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)',
     padding: 24,
 };
 
@@ -28,8 +40,77 @@ export const HOME_CARD_SOFT: CSSProperties = {
     background: '#fff',
     borderRadius: 20,
     border: '1px solid #8BD7C7',
-    boxShadow: '0 6px 18px rgba(30, 107, 78, 0.07), 0 1px 4px rgba(30, 107, 78, 0.04)',
+    boxShadow: '0 6px 20px rgba(30, 107, 78, 0.10), 0 1px 4px rgba(30, 107, 78, 0.05)',
 };
+
+/**
+ * The pear disc — the keepsake band's brand moment: the Opeari pear
+ * on a white disc. One per surface moment (hero, an empty state),
+ * never a repeating bullet.
+ */
+export function PearDisc({ size = 44 }: { size?: number }) {
+    return (
+        <span
+            aria-hidden="true"
+            style={{
+                background: '#fff', borderRadius: '50%', flexShrink: 0,
+                width: size, height: size,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                boxShadow: '0 4px 12px rgba(30, 107, 78, 0.18)',
+            }}
+        >
+            <img src="/logo.svg" alt="" style={{ width: Math.round(size * 0.74), height: Math.round(size * 0.74) }} />
+        </span>
+    );
+}
+
+/**
+ * The keepsake's tally chip: pale green wash, deep-green Comfortaa
+ * text — the "day at a glance" pill, reused for status facts on the
+ * featured home card so a fact reads the same here as in a summary.
+ */
+export const TALLY_CHIP: CSSProperties = {
+    display: 'inline-flex', alignItems: 'center', gap: 5,
+    background: '#e8f5f0', color: '#17573F',
+    fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50,
+    fontFamily: 'Comfortaa, sans-serif',
+};
+
+/**
+ * A keepsake band for the top of the featured card: flat deep green
+ * with the summary band's soft circles (mint at 0.25, coral at 0.35),
+ * or — for the completed/trophy state — the peach thank-you wash
+ * with green text. The band carries the card's heading and its one
+ * status pill; the card body below it rests on warm white (or, in the
+ * trophy state, the soft peach gradient).
+ */
+export function CardBand({ tone = 'green', title, children }: { tone?: 'green' | 'peach'; title: ReactNode; children?: ReactNode }) {
+    const peach = tone === 'peach';
+    return (
+        <div
+            style={{
+                position: 'relative', overflow: 'hidden',
+                background: peach ? 'linear-gradient(165deg, #FFF3EC 0%, #FDEFE3 100%)' : '#1E6B4E',
+                padding: '16px 24px',
+                display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+            }}
+        >
+            <div aria-hidden="true" style={{ position: 'absolute', width: 110, height: 110, borderRadius: '50%', background: '#8BD7C7', opacity: peach ? 0.35 : 0.25, top: -58, right: -28 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 64, height: 64, borderRadius: '50%', background: '#F8C3B3', opacity: peach ? 0.5 : 0.35, bottom: -34, right: 58 }} />
+            <span
+                style={{
+                    position: 'relative',
+                    fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 17,
+                    lineHeight: 1.3, letterSpacing: 0.2,
+                    color: peach ? '#1E6B4E' : '#fff',
+                }}
+            >
+                {title}
+            </span>
+            {children}
+        </div>
+    );
+}
 
 /**
  * Section heading for home: a small mint-to-coral gradient bar beside
@@ -51,6 +132,7 @@ export function SectionHeading({ children, sub }: { children: ReactNode; sub?: b
                 style={{
                     width: 5, height: 20, borderRadius: 50, flexShrink: 0,
                     background: 'linear-gradient(180deg, #8BD7C7 0%, #F8C3B3 100%)',
+                    boxShadow: '0 2px 6px rgba(30, 107, 78, 0.18)',
                 }}
             />
             {children}
@@ -73,6 +155,7 @@ export function heroDateLine(now = new Date()): string {
 export const FEATURED_CARD: CSSProperties = {
     border: '1.5px solid transparent',
     background: 'linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(100deg, #8BD7C7 0%, #F8C3B3 100%) border-box',
+    boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)',
 };
 
 /**
@@ -119,9 +202,9 @@ export function HaloAvatar({ src, name, size = 48 }: { src?: string | null; name
 export const HOME_BUTTON_PRIMARY: CSSProperties = {
     display: 'inline-block',
     background: '#1E6B4E', color: '#fff',
-    fontSize: 13.5, fontWeight: 700,
-    padding: '12px 24px', borderRadius: 50,
-    boxShadow: '0 4px 12px rgba(30, 107, 78, 0.2)',
+    fontSize: 14, fontWeight: 700,
+    padding: '13px 26px', borderRadius: 50,
+    boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
     textDecoration: 'none',
     fontFamily: 'Comfortaa, sans-serif',
     textAlign: 'center',
@@ -129,78 +212,88 @@ export const HOME_BUTTON_PRIMARY: CSSProperties = {
 
 export const HOME_BUTTON_SECONDARY: CSSProperties = {
     display: 'inline-block',
-    background: '#E9F6F0', color: '#1E6B4E',
+    background: '#e8f5f0', color: '#1E6B4E',
     border: '1px solid #8BD7C7',
     fontSize: 13.5, fontWeight: 700,
-    padding: '11px 22px', borderRadius: 50,
+    padding: '12px 22px', borderRadius: 50,
+    boxShadow: '0 2px 8px rgba(30, 107, 78, 0.08)',
     textDecoration: 'none',
     fontFamily: 'Comfortaa, sans-serif',
     textAlign: 'center',
 };
 
 /**
- * The slim hero (Home v2 pilot): the same deep-green gradient and
- * soft palette circles as HomeHero, at a fraction of the height —
- * a greeting line and the date, not a billboard. The hero used to
- * spend the best real estate on the screen saying hello; the
- * state-aware card below it is the screen now.
+ * The slim hero (Home v2 pilot; visual facelift round 10): still a
+ * greeting line and the date, not a billboard — but now in the
+ * keepsake band's own treatment: FLAT deep green (the summary band
+ * is flat, not a gradient), its exact soft circles (mint at 0.25,
+ * coral at 0.35), the white pear disc, and the eyebrow — the date —
+ * in mint Comfortaa caps OVER the greeting, the way the keepsake
+ * sets "Care summary" over its title. A home should open with the
+ * same band a family already loves at the end of a care day.
  */
 export function HomeHeroSlim({ eyebrow, title }: { eyebrow: string; title: ReactNode }) {
     return (
         <section
             style={{
                 position: 'relative', overflow: 'hidden',
-                background: 'linear-gradient(135deg, #155A3E 0%, #1E6B4E 48%, #3CA370 100%)',
-                borderRadius: 20,
-                padding: '16px 20px',
+                background: '#1E6B4E',
+                borderRadius: 24,
+                padding: '18px 20px',
                 color: '#fff',
-                boxShadow: '0 8px 22px rgba(30, 107, 78, 0.18)',
+                boxShadow: '0 12px 30px rgba(30, 107, 78, 0.24)',
             }}
         >
-            <div aria-hidden="true" style={{ position: 'absolute', right: -30, top: -52, width: 110, height: 110, borderRadius: '50%', background: 'rgba(139, 215, 199, 0.28)' }} />
-            <div aria-hidden="true" style={{ position: 'absolute', right: 58, bottom: -60, width: 84, height: 84, borderRadius: '50%', background: 'rgba(248, 195, 179, 0.24)' }} />
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25, fontFamily: 'Comfortaa, sans-serif' }}>
-                    {title}
-                </span>
-                <span style={{
-                    fontSize: 11, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase',
-                    color: 'rgba(255, 255, 255, 0.82)', fontFamily: 'Comfortaa, sans-serif',
-                }}>
-                    {eyebrow}
-                </span>
+            <div aria-hidden="true" style={{ position: 'absolute', width: 120, height: 120, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -64, right: -34 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 76, height: 76, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -40, right: 64 }} />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 13 }}>
+                <PearDisc size={44} />
+                <div style={{ minWidth: 0 }}>
+                    <div style={{
+                        fontSize: 10.5, fontWeight: 700, letterSpacing: 2.2, textTransform: 'uppercase',
+                        color: '#8BD7C7', fontFamily: 'Comfortaa, sans-serif', marginBottom: 3,
+                    }}>
+                        {eyebrow}
+                    </div>
+                    <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25, fontFamily: 'Comfortaa, sans-serif' }}>
+                        {title}
+                    </div>
+                </div>
             </div>
         </section>
     );
 }
 
 /**
- * The home hero band: deep green gradient (green-dark through the
- * brand green to the lighter green the old platform's hero used),
- * soft palette circles in the corners for the old platform's warmth,
- * a small date eyebrow over a large Comfortaa greeting.
+ * The home hero band (visual facelift round 10): the keepsake band
+ * at full size — flat deep green, the summary band's circles at its
+ * own sizes and opacities, the pear disc beside a mint eyebrow, and
+ * the large Comfortaa greeting under them, exactly the keepsake's
+ * band-top → title order.
  */
 export function HomeHero({ eyebrow, title }: { eyebrow: string; title: ReactNode }) {
     return (
         <section
             style={{
                 position: 'relative', overflow: 'hidden',
-                background: 'linear-gradient(135deg, #155A3E 0%, #1E6B4E 48%, #3CA370 100%)',
+                background: '#1E6B4E',
                 borderRadius: 24,
-                padding: '30px 28px',
+                padding: '28px 28px 26px',
                 color: '#fff',
-                boxShadow: '0 14px 34px rgba(30, 107, 78, 0.22)',
+                boxShadow: '0 12px 30px rgba(30, 107, 78, 0.24)',
             }}
         >
-            <div aria-hidden="true" style={{ position: 'absolute', right: -46, top: -58, width: 178, height: 178, borderRadius: '50%', background: 'rgba(139, 215, 199, 0.28)' }} />
-            <div aria-hidden="true" style={{ position: 'absolute', right: 64, bottom: -78, width: 132, height: 132, borderRadius: '50%', background: 'rgba(248, 195, 179, 0.24)' }} />
-            <div aria-hidden="true" style={{ position: 'absolute', left: -34, bottom: -64, width: 112, height: 112, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.09)' }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 150, height: 150, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -70, right: -40 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 90, height: 90, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -45, right: 70 }} />
             <div style={{ position: 'relative' }}>
-                <div style={{
-                    fontSize: 11.5, fontWeight: 700, letterSpacing: 1.6, textTransform: 'uppercase',
-                    color: 'rgba(255, 255, 255, 0.82)', marginBottom: 8, fontFamily: 'Comfortaa, sans-serif',
-                }}>
-                    {eyebrow}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                    <PearDisc size={46} />
+                    <span style={{
+                        fontSize: 12, fontWeight: 700, letterSpacing: 2.4, textTransform: 'uppercase',
+                        color: '#8BD7C7', fontFamily: 'Comfortaa, sans-serif',
+                    }}>
+                        {eyebrow}
+                    </span>
                 </div>
                 <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.25, fontFamily: 'Comfortaa, sans-serif' }}>
                     {title}
