@@ -23,7 +23,7 @@ import {
     CO_PARENT_ACCESS_LEVELS,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
-import { sendCareRequestForNeed } from '../../lib/careRequests';
+import { resendCareRequestForNeed, sendCareRequestForNeed } from '../../lib/careRequests';
 
 interface CareNeedCardProps {
     careNeed: CareNeed;
@@ -118,8 +118,19 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         hourlyRate: string | null;
     }
     const [interests, setInterests] = useState<InterestRow[]>([]);
-    // "Sent to" — direct recipients with their live status.
-    const [sentTo, setSentTo] = useState<{ id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]>([]);
+    // Resend (nudge) state for the Sent-to breakout (build #38).
+    const [resendingId, setResendingId] = useState<string | null>(null);
+    const [resentId, setResentId] = useState<string | null>(null);
+
+    // "Sent to" — direct recipients with their live status. canSee
+    // (build #38) is whether that person can actually open the
+    // request: the job page reads through the connection policy, so
+    // a waiting recipient with no connection (and no open, visible
+    // posting covering her) cannot — the card says so instead of
+    // implying delivery. Only the creator's card judges (the
+    // connection rows are only readable by their parties); other
+    // viewers get null and the plain status they have always seen.
+    const [sentTo, setSentTo] = useState<{ id: string; name: string; firstName: string; canSee: boolean | null; status: 'waiting' | 'confirmed' | 'declined' }[]>([]);
 
     // Event-first send flow ("Your people for this event")
     const [showPeople, setShowPeople] = useState(false);
@@ -352,14 +363,32 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                 .eq('care_need_id', careNeed.id);
             const ids = Array.from(new Set((data || []).map(n => n.user_id).filter(Boolean)));
             if (ids.length === 0) { setSentTo([]); return; }
-            const [{ data: members }, { data: needSits }, { data: declined }] = await Promise.all([
+            const [{ data: members }, { data: needSits }, { data: declined }, { data: conns }] = await Promise.all([
                 supabase.from('members_preview').select('id, first_name, last_initial').in('id', ids),
                 supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
                 supabase.from('interest_requests').select('caregiver_id').eq('request_id', careNeed.id).eq('status', 'declined'),
+                // Build #38: who of these recipients is connected to
+                // the creator (the read policy's key)? Only asked on
+                // the creator's own card — a shared viewer cannot read
+                // someone else's connection rows, and their card keeps
+                // the plain status (canSee stays null).
+                myId === ownerId
+                    ? supabase.from('connections').select('requester_id, recipient_id')
+                        .eq('status', 'accepted')
+                        .or(`and(requester_id.eq.${ownerId},recipient_id.in.(${ids.join(',')})),and(recipient_id.eq.${ownerId},requester_id.in.(${ids.join(',')}))`)
+                    : Promise.resolve({ data: null }),
             ]);
             const byId = new Map((members || []).map(m => [m.id, m]));
             const confirmedIds = new Set((needSits || []).map(s => s.caregiver_member_id));
             const declinedIds = new Set((declined || []).map(d => d.caregiver_id));
+            const connectedIds = new Set<string>();
+            (conns || []).forEach(c => {
+                connectedIds.add(c.requester_id === ownerId ? c.recipient_id : c.requester_id);
+            });
+            // The other doors into this request: she is the co-parent,
+            // or the posting itself is open and visible to caregivers.
+            const openVisible = (careNeed.status || 'open') === 'open'
+                && (careNeed.visibility === 'public' || careNeed.visibility === 'caregivers');
             setSentTo(
                 ids
                     .map(id => {
@@ -368,13 +397,17 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         return {
                             id,
                             name: memberLabel(m),
+                            firstName: (m.first_name || '').trim(),
+                            canSee: myId === ownerId
+                                ? (connectedIds.has(id) || id === careNeed.co_parent_member_id || openVisible)
+                                : null,
                             status: confirmedIds.has(id) ? 'confirmed' as const : declinedIds.has(id) ? 'declined' as const : 'waiting' as const,
                         };
                     })
-                    .filter(Boolean) as { id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]
+                    .filter(Boolean) as { id: string; name: string; firstName: string; canSee: boolean | null; status: 'waiting' | 'confirmed' | 'declined' }[]
             );
         })();
-    }, [myId, ownerId, careNeed.id]);
+    }, [myId, ownerId, careNeed.id, careNeed.co_parent_member_id, careNeed.status, careNeed.visibility]);
 
     // Shared view only: once a booking exists for this request, the card
     // leads to the care page — the same successor state the co-parent
@@ -469,10 +502,47 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             });
             if (!error) {
                 setPeople(prev => (prev || []).map(p => (p.id === person.id ? { ...p, sent: true } : p)));
-                setSentTo(prev => (prev.some(p => p.id === person.id) ? prev : [...prev, { id: person.id, name: person.name, status: 'waiting' as const }]));
+                // canSee: the send ensures the connection before the
+                // notification exists (build #38), so a just-sent
+                // request is openable by construction.
+                setSentTo(prev => (prev.some(p => p.id === person.id) ? prev : [...prev, { id: person.id, name: person.name, firstName: person.firstName, canSee: true, status: 'waiting' as const }]));
             }
         } finally {
             setSendingId(null);
+        }
+    };
+
+    // Build #38: open the invite panel from anywhere on the card —
+    // the same open sequence the buttons beside "Find sitters" use
+    // (build #36): people section open, people loaded, panel open.
+    const openInvitePanel = () => {
+        setShowPeople(true);
+        if (!people) loadPeople();
+        setInviteOpen(true);
+    };
+
+    // Build #38: resend (nudge) a waiting request. One fresh
+    // notification — the resend path clears the pair's prior copy
+    // first, so repeated taps never stack — and the connection is
+    // re-ensured, so a request that was sent before it could be read
+    // is readable from this tap on.
+    const handleResend = async (person: { id: string; name: string }) => {
+        if (!myId || resendingId) return;
+        setResendingId(person.id);
+        try {
+            const { error } = await resendCareRequestForNeed({
+                familyId: myId,
+                familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
+                need: careNeed,
+                recipientId: person.id,
+            });
+            if (!error) {
+                setSentTo(prev => prev.map(p => (p.id === person.id ? { ...p, canSee: true } : p)));
+                setResentId(person.id);
+                setTimeout(() => setResentId(cur => (cur === person.id ? null : cur)), 3000);
+            }
+        } finally {
+            setResendingId(null);
         }
     };
 
@@ -632,12 +702,42 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                             <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
                                 <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1">Sent to</p>
                                 {sentTo.map(p => (
-                                    <p key={p.id} className="text-sm text-[#2F3E34] m-0 leading-relaxed">
-                                        {p.name}{' '}
-                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#d8f5e5] text-[#1E6B4E]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
-                                            {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
-                                        </span>
-                                    </p>
+                                    <div key={p.id}>
+                                        <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                                            {p.name}{' '}
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#d8f5e5] text-[#1E6B4E]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
+                                                {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
+                                            </span>
+                                            {p.status === 'waiting' && canSend && (
+                                                resentId === p.id ? (
+                                                    <span className="text-[12px] font-bold text-[#1E6B4E]"> · Request resent</span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleResend(p)}
+                                                        disabled={resendingId === p.id}
+                                                        className="text-[12px] font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded disabled:opacity-60"
+                                                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                    >
+                                                        {resendingId === p.id ? 'Resending…' : 'Resend request'}
+                                                    </button>
+                                                )
+                                            )}
+                                        </p>
+                                        {p.status === 'waiting' && p.canSee === false && (
+                                            <p className="text-[13px] text-[#9C4A1F] m-0 leading-relaxed">
+                                                {p.name} can’t see this yet — waiting for {p.firstName || 'them'} to tap your invite.{' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={openInvitePanel}
+                                                    className="font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded"
+                                                    style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 13 }}
+                                                >
+                                                    Resend invite
+                                                </button>
+                                            </p>
+                                        )}
+                                    </div>
                                 ))}
                             </div>
                         )}
