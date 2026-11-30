@@ -26,6 +26,11 @@ import type { CSSProperties } from 'react';
 // A typical day prints on one page; a heavy day on two. The sk-*
 // class names exist only as print hooks — screen styles are inline
 // and unchanged.
+//
+// Build #44: an optional onPhotoClick makes the photos tappable —
+// the in-app care page passes it (tap a photo to see it full size
+// and save it); the public share page does not, so a shared summary
+// stays view-only, exactly as before.
 
 export interface SummaryHighlight {
     time: string;
@@ -225,7 +230,33 @@ const bandStyle: CSSProperties = {
     overflow: 'hidden',
 };
 
-export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
+// One keepsake photo: the image itself, or — when the host page
+// offers it (in-app only, build #44) — the image inside a quiet
+// button that opens the full-size viewer. Screen geometry is the
+// figure's, so the button adds no size of its own.
+function KeepsakePhoto({ photo, index, onPhotoClick, imgClassName, imgStyle, alt }: {
+    photo: SummaryPhoto;
+    index: number;
+    onPhotoClick?: (index: number) => void;
+    imgClassName: string;
+    imgStyle: CSSProperties;
+    alt: string;
+}) {
+    const img = <img className={imgClassName} src={photo.url} alt={alt} style={imgStyle} />;
+    if (!onPhotoClick) return img;
+    return (
+        <button
+            type="button"
+            onClick={() => onPhotoClick(index)}
+            aria-label="View this photo full size"
+            style={{ display: 'block', width: '100%', padding: 0, border: 'none', background: 'none', cursor: 'zoom-in' }}
+        >
+            {img}
+        </button>
+    );
+}
+
+export default function SummaryKeepsake({ data, onPhotoClick }: { data: CareSummaryData; onPhotoClick?: (index: number) => void }) {
     const hasMealHighlight = data.highlights.some(h => h.kind === 'meal');
     const hasNapHighlight = data.highlights.some(h => h.kind === 'nap');
 
@@ -302,17 +333,19 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                 {heroPhoto && (
                     <div className="sk-photos" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
                         <figure style={{ margin: 0, flex: '0 0 100%' }}>
-                            <img
-                                className="sk-hero-img"
-                                src={heroPhoto.url}
-                                alt={heroPhoto.caption || `A photo from the day with ${data.childNames}`}
-                                style={{
+                            <KeepsakePhoto
+                                photo={heroPhoto}
+                                index={0}
+                                onPhotoClick={onPhotoClick}
+                                imgClassName="sk-hero-img"
+                                imgStyle={{
                                     width: '100%',
                                     aspectRatio: '4 / 3',
                                     objectFit: 'cover',
                                     borderRadius: 18,
                                     display: 'block',
                                 }}
+                                alt={heroPhoto.caption || `A photo from the day with ${data.childNames}`}
                             />
                             {heroPhoto.caption && (
                                 <figcaption className="sk-caption" style={{ fontSize: 12.5, color: '#546E5C', marginTop: 6, lineHeight: 1.5 }}>
@@ -322,17 +355,19 @@ export default function SummaryKeepsake({ data }: { data: CareSummaryData }) {
                         </figure>
                         {restPhotos.map((photo, i) => (
                             <figure key={i} style={{ margin: 0, flex: '1 1 0', minWidth: 0 }}>
-                                <img
-                                    className="sk-rest-img"
-                                    src={photo.url}
-                                    alt={photo.caption || `A photo from the day with ${data.childNames}`}
-                                    style={{
+                                <KeepsakePhoto
+                                    photo={photo}
+                                    index={i + 1}
+                                    onPhotoClick={onPhotoClick}
+                                    imgClassName="sk-rest-img"
+                                    imgStyle={{
                                         width: '100%',
                                         aspectRatio: '1 / 1',
                                         objectFit: 'cover',
                                         borderRadius: 14,
                                         display: 'block',
                                     }}
+                                    alt={photo.caption || `A photo from the day with ${data.childNames}`}
                                 />
                                 {photo.caption && (
                                     <figcaption className="sk-caption" style={{ fontSize: 12, color: '#546E5C', marginTop: 5, lineHeight: 1.45 }}>
