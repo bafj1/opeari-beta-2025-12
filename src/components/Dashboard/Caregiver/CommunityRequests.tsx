@@ -1,10 +1,22 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { childrenDisplay, describeNeedSchedule, memberLabel } from '../../../lib/sitHelpers';
 import { sendCareEventEmail } from '../../../lib/notifications';
 import { connectedThroughLabel, distanceWords } from '../../../lib/distance';
-import { HOME_CARD, SectionHeading } from '../homeChrome';
+
+// The standard home card treatment, inlined locally (build #48).
+// The shared home-chrome module exists only on the facelift-pilot
+// branch — main keeps pilot styling quarantined there — so this one
+// card style is reproduced here instead of imported: white, 24px
+// radius, mint border, warm green-tinted shadow.
+const HOME_CARD: CSSProperties = {
+    background: '#fff',
+    borderRadius: 24,
+    border: '1px solid #8BD7C7',
+    boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)',
+    padding: 24,
+};
 
 // ── Community requests near you ────────────────────────────────────
 // Care needs families chose to post to the community (build #45).
@@ -121,9 +133,9 @@ export default function CommunityRequests({ userId }: { userId: string }) {
 
     return (
         <section style={{ ...HOME_CARD }}>
-            <SectionHeading sub>
+            <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
                 Community requests near you
-            </SectionHeading>
+            </h2>
             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
                 Childcare needs posted to the community by families near you. Let them know you are interested.
             </p>
