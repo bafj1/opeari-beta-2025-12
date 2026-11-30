@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { Star, Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -10,6 +10,7 @@ import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import RatingAggregate from '../components/sits/RatingAggregate'
+import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 
 
 type Schedule = Record<string, string[]>
@@ -110,6 +111,24 @@ interface MemberData {
   linkedin_handle?: string
   facebook_handle?: string
 }
+
+// Facelift pilot — Profile (round 10, matching the Home facelift):
+// the care summary keepsake's card depth and washes, shared by every
+// profile card so a profile reads as the same family as the homes
+// and the summary. Skin only — structure, copy and behavior are the
+// profile pilot's.
+const KEEPSAKE_SHADOW = '0 10px 32px rgba(30, 107, 78, 0.14)'
+const PRIMARY_SHADOW = '0 6px 16px rgba(30, 107, 78, 0.28)'
+const PROFILE_CARD: CSSProperties = {
+  background: '#fff', borderRadius: 24,
+  border: '1px solid #8BD7C7', boxShadow: KEEPSAKE_SHADOW,
+}
+const PROFILE_CARD_INNER: CSSProperties = {
+  background: '#FFFAF5', borderRadius: 20,
+  border: '1px solid rgba(139, 215, 199, 0.55)',
+}
+const TALLY_WASH = '#e8f5f0'
+const PEACH_WASH = 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)'
 
 // Colors
 const COLORS = {
@@ -822,7 +841,7 @@ export default function MemberProfile() {
   if (loading) {
     return (
       <>
-        <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: COLORS.mint }}>
+        <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#FFFAF5' }}>
           <div style={{ color: COLORS.primary }} className="font-semibold animate-pulse">Loading profile...</div>
         </div>
       </>
@@ -832,7 +851,7 @@ export default function MemberProfile() {
   if (!member) {
     return (
       <>
-        <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: COLORS.mint }}>
+        <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#FFFAF5' }}>
           <div className="text-center">
             <p style={{ color: COLORS.textMuted }} className="mb-4">Family not found</p>
             <Link to="/build-your-village" style={{ color: COLORS.coral }} className="font-semibold hover:underline">
@@ -848,10 +867,7 @@ export default function MemberProfile() {
 
   const isConnected = connectionStatus === 'accepted';
 
-  // Role-aware colors
   const isCaregiver = member.role === 'caregiver';
-  const accentDark = isCaregiver ? '#9B4D3A' : COLORS.primary;
-  const badgeBg = isCaregiver ? COLORS.coral : COLORS.mint;
 
   // Schedule overlap
   const viewerDays = availabilityDaysOf(viewer?.member);
@@ -899,7 +915,7 @@ export default function MemberProfile() {
       {toast && (
         <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} duration={3000} />
       )}
-      <div className="min-h-screen" style={{ background: '#f0faf4', fontFamily: 'Comfortaa, sans-serif' }}>
+      <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
 
           {/* Back Link */}
@@ -915,20 +931,29 @@ export default function MemberProfile() {
           </Link>
 
           {/* ===== MAIN CARD ===== */}
-          <div style={{ background: '#fff', borderRadius: 24, border: `2px solid ${COLORS.mintDark}20`, overflow: 'hidden' }}>
+          <div style={{ ...PROFILE_CARD, overflow: 'hidden' }}>
 
-            {/* Hero — gradient + avatar + name */}
+            {/* Hero — facelift: the keepsake band. Flat deep green
+                with the summary band's soft circles (mint at 0.25,
+                coral at 0.35) and its pear disc bleeding off the
+                bottom edge; the role rides as a mint eyebrow OVER
+                the name — the keepsake sets its eyebrow over its
+                title — and the trust facts become its tally chips. */}
             <div style={{
-              background: isCaregiver
-                ? 'linear-gradient(135deg, #FFF0EB 0%, #F8C3B3 50%, #FFE4D6 100%)'
-                : 'linear-gradient(135deg, #d8f5e5 0%, #8bd7c7 50%, rgba(248,195,179,0.15) 100%)',
-              padding: '28px 24px 20px',
+              position: 'relative', overflow: 'hidden',
+              background: '#1E6B4E',
+              padding: '26px 24px 22px',
             }}>
-              <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+              <div aria-hidden="true" style={{ position: 'absolute', width: 150, height: 150, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -84, right: -40 }} />
+              <div aria-hidden="true" style={{ position: 'absolute', width: 84, height: 84, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -46, right: 84 }} />
+              <div aria-hidden="true" style={{ position: 'absolute', right: 18, bottom: -14 }}>
+                <PearDisc size={44} />
+              </div>
+              <div style={{ position: 'relative', display: 'flex', gap: 16, alignItems: 'flex-start' }}>
                 {/* Avatar */}
                 <div style={{
                   width: 72, height: 72, borderRadius: '50%', background: '#fff',
-                  border: '3px solid #fff', boxShadow: '0 2px 12px rgba(0,0,0,0.1)',
+                  border: '3px solid #fff', boxShadow: '0 6px 18px rgba(20, 60, 44, 0.35)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   flexShrink: 0, overflow: 'hidden',
                 }}>
@@ -945,8 +970,12 @@ export default function MemberProfile() {
                     the UX inspo report): photo → name → neighborhood
                     → ONE trust line → invited by → rate → chips, with
                     the bio LAST (bottom of the page for caregivers). */}
-                <div style={{ flex: 1 }}>
-                  <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: COLORS.primary, fontFamily: 'Comfortaa, sans-serif' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {/* The role as the band's mint eyebrow, over the name. */}
+                  <p style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 2.2, textTransform: 'uppercase', color: '#8BD7C7', margin: '2px 0 4px', fontFamily: 'Comfortaa, sans-serif' }}>
+                    {isCaregiver ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : 'Parent'}
+                  </p>
+                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#fff', fontFamily: 'Comfortaa, sans-serif' }}>
                     {(() => {
                       const displayFirst = (member.preferred_name || '').trim() || member.first_name;
                       const isParentOnly = member.role === 'parent' || member.role === 'family';
@@ -961,21 +990,18 @@ export default function MemberProfile() {
                       name headlines the profile — the family who
                       referred her knows both. */}
                   {(member.preferred_name || '').trim() && member.preferred_name!.trim() !== member.first_name && (
-                    <p style={{ fontSize: 12, color: COLORS.textMuted, margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                    <p style={{ fontSize: 12, color: 'rgba(255, 255, 255, 0.78)', margin: '2px 0 0', fontFamily: 'Inter, sans-serif' }}>
                       {member.first_name}{member.last_name ? ` ${member.last_name[0]}.` : ''} · goes by {member.preferred_name!.trim()}
                     </p>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 10px', borderRadius: 20, background: badgeBg, color: accentDark }}>
-                      {isCaregiver ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : 'Parent'}
-                    </span>
-                    {member.timeline === 'asap' && (
-                      <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 20, background: '#FEF3C7', color: '#92400E' }}>ASAP</span>
-                    )}
-                  </div>
+                  {member.timeline === 'asap' && (
+                    <div style={{ marginTop: 6 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 10px', borderRadius: 20, background: '#F8C3B3', color: '#17573F', fontFamily: 'Comfortaa, sans-serif' }}>ASAP</span>
+                    </div>
+                  )}
                   {member.privacy_show_location && (member.neighborhood || member.zip_code) && (
-                    <p style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: COLORS.textMuted, margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
-                      <MapPin style={{ width: 13, height: 13, color: COLORS.primary }} />
+                    <p style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: 'rgba(255, 255, 255, 0.88)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      <MapPin style={{ width: 13, height: 13, color: '#8BD7C7' }} />
                       {member.neighborhood || member.zip_code}
                     </p>
                   )}
@@ -985,20 +1011,22 @@ export default function MemberProfile() {
                       avg", which dressed one data point up as a
                       rating. */}
                   {(endorsementCount > 0 || completedSessions > 0) && (
-                    <p style={{ fontSize: 12.5, color: COLORS.textMuted, fontWeight: 600, margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
-                      {[
-                        endorsementCount > 0 ? `${endorsementCount} endorsement${endorsementCount !== 1 ? 's' : ''}` : null,
-                        completedSessions > 0 ? `${completedSessions} care session${completedSessions !== 1 ? 's' : ''} completed` : null,
-                      ].filter(Boolean).join(' · ')}
-                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                      {endorsementCount > 0 && (
+                        <span style={TALLY_CHIP}>{endorsementCount} endorsement{endorsementCount !== 1 ? 's' : ''}</span>
+                      )}
+                      {completedSessions > 0 && (
+                        <span style={TALLY_CHIP}>{completedSessions} care session{completedSessions !== 1 ? 's' : ''} completed</span>
+                      )}
+                    </div>
                   )}
                   {invitedByName && (
-                    <p style={{ fontSize: 12.5, color: COLORS.textMuted, margin: '4px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                    <p style={{ fontSize: 12.5, color: 'rgba(255, 255, 255, 0.78)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
                       Invited by {invitedByName}
                     </p>
                   )}
                   {isCaregiver && member.cg_rate != null && (
-                    <p style={{ fontSize: 15, fontWeight: 700, color: COLORS.primary, margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
+                    <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
                       ${member.cg_rate}/hr
                     </p>
                   )}
@@ -1009,11 +1037,11 @@ export default function MemberProfile() {
                       background checks or verify identities. */}
                   {isConnected && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 20, background: COLORS.mint, border: `1px solid ${COLORS.mintDark}20` }}>
-                        <svg style={{ width: 14, height: 14, color: COLORS.primary }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 12px', borderRadius: 50, background: '#8BD7C7' }}>
+                        <svg style={{ width: 14, height: 14, color: '#17573F' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                         </svg>
-                        <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.primary }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#17573F', fontFamily: 'Comfortaa, sans-serif' }}>
                           Connected{connectedSince ? ` since ${connectedSince.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}
                         </span>
                       </div>
@@ -1032,19 +1060,19 @@ export default function MemberProfile() {
               {((member.languages && member.languages.length > 0) || transportLabel || experienceLabel) && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                   {(member.languages || []).map((lang: string) => (
-                    <span key={lang} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                    <span key={lang} style={TALLY_CHIP}>
                       <Globe style={{ width: 13, height: 13 }} />
                       Speaks {lang.charAt(0).toUpperCase() + lang.slice(1).toLowerCase()}
                     </span>
                   ))}
                   {transportLabel && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                    <span style={TALLY_CHIP}>
                       <Car style={{ width: 13, height: 13 }} />
                       {transportLabel}
                     </span>
                   )}
                   {experienceLabel && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, color: COLORS.primary, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}25`, fontFamily: 'Inter, sans-serif' }}>
+                    <span style={TALLY_CHIP}>
                       {experienceLabel}
                     </span>
                   )}
@@ -1058,7 +1086,7 @@ export default function MemberProfile() {
                   { n: mutualCount, label: 'Mutual' },
                   { n: overlapDays.length, label: 'Days Overlap' },
                 ].map((stat, i) => (
-                  <div key={i} style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 12, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15` }}>
+                  <div key={i} style={{ flex: 1, textAlign: 'center', padding: '12px 0', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)' }}>
                     <div style={{ fontSize: 20, fontWeight: 700, color: COLORS.primary }}>{stat.n}</div>
                     <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 500 }}>{stat.label}</div>
                   </div>
@@ -1067,7 +1095,7 @@ export default function MemberProfile() {
 
               {/* Care History — connected only, real data (build #22) */}
               {isConnected && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderRadius: 16, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15`, marginBottom: 20 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderRadius: 18, background: PEACH_WASH, border: '1px solid #F8C3B3', marginBottom: 20 }}>
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, margin: 0 }}>Care History</p>
                     {sharedCare === null ? (
@@ -1106,7 +1134,7 @@ export default function MemberProfile() {
                   for caregivers the pilot order puts the bio LAST
                   (it renders at the bottom of the page instead). */}
               {member.bio && !isCaregiver && (
-                <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginBottom: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+                <div style={{ ...PROFILE_CARD_INNER, padding: 24, marginBottom: 16 }}>
                   <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
                   <p style={{
                     fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0,
@@ -1131,7 +1159,7 @@ export default function MemberProfile() {
                   <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>Why You Might Be a Good Fit</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {signals.map((signal: any, i: number) => (
-                      <span key={i} style={{ fontSize: 12, color: COLORS.textMuted, background: '#f0faf4', padding: '5px 12px', borderRadius: 20, border: `1px solid ${COLORS.mintDark}20` }}>
+                      <span key={i} style={TALLY_CHIP}>
                         {signal.label}
                       </span>
                     ))}
@@ -1141,7 +1169,7 @@ export default function MemberProfile() {
 
               {/* Care Needs — only for connected parent profiles */}
               {isConnected && member.role !== 'caregiver' && careNeeds.length > 0 && (
-                <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginBottom: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+                <div style={{ ...PROFILE_CARD_INNER, padding: 24, marginBottom: 16 }}>
                   <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Care Needs</h3>
                   {careNeeds.map((need: any) => (
                     <div key={need.id} style={{ padding: '12px 14px', borderRadius: 10, background: '#fffaf5', marginBottom: 8 }}>
@@ -1239,16 +1267,16 @@ export default function MemberProfile() {
 
           {/* Services Offered / Looking For — SEPARATE card */}
           {member.care_types && member.care_types.length > 0 && (
-            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>
                 {isCaregiver ? 'Services Offered' : 'Looking For'}
               </h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {member.care_types.map((ct: string, i: number) => (
                   <span key={i} style={{
-                    fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 20,
-                    background: isCaregiver ? 'rgba(248,195,179,0.2)' : COLORS.mint,
-                    color: accentDark,
+                    ...TALLY_CHIP,
+                    background: isCaregiver ? '#FFF3EC' : TALLY_WASH,
+                    border: isCaregiver ? '1px solid #F8C3B3' : '1px solid rgba(139, 215, 199, 0.55)',
                   }}>
                     {careTypeLabel(ct)}
                   </span>
@@ -1258,7 +1286,7 @@ export default function MemberProfile() {
           )}
 
           {/* CTA card */}
-          <div style={{ background: '#fff', borderRadius: 20, padding: '20px 24px', marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+          <div style={{ ...PROFILE_CARD, padding: '20px 24px', marginTop: 16 }}>
 
             {/* CTA buttons */}
             <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
@@ -1270,9 +1298,10 @@ export default function MemberProfile() {
                         onClick={handleAccept}
                         disabled={connecting}
                         style={{
-                          flex: 1, padding: '13px 0', borderRadius: 14, border: 'none', cursor: 'pointer',
+                          flex: 1, padding: '13px 0', borderRadius: 50, border: 'none', cursor: 'pointer',
                           background: COLORS.primary, color: '#fff', fontSize: 14, fontWeight: 700,
                           fontFamily: 'Comfortaa, sans-serif', opacity: connecting ? 0.5 : 1,
+                          boxShadow: PRIMARY_SHADOW,
                         }}
                       >
                         {connecting ? '...' : 'Welcome In'}
@@ -1291,7 +1320,7 @@ export default function MemberProfile() {
                       </button>
                     </>
                   ) : (
-                    <div style={{ flex: 1, padding: '13px 0', borderRadius: 14, background: '#f0faf4', textAlign: 'center' }}>
+                    <div style={{ flex: 1, padding: '13px 0', borderRadius: 50, background: TALLY_WASH, textAlign: 'center' }}>
                       <span style={{ fontWeight: 600, color: COLORS.primary, fontSize: 14 }}>Connection request sent</span>
                     </div>
                   )}
@@ -1302,10 +1331,10 @@ export default function MemberProfile() {
                   <Link
                     to={`/messages?to=${member.id}`}
                     style={{
-                      flex: 1, padding: '13px 0', borderRadius: 14, border: 'none',
+                      flex: 1, padding: '13px 0', borderRadius: 50, border: 'none',
                       textDecoration: 'none', textAlign: 'center',
                       background: COLORS.primary, color: '#fff', fontSize: 14, fontWeight: 700,
-                      fontFamily: 'Comfortaa, sans-serif',
+                      fontFamily: 'Comfortaa, sans-serif', boxShadow: PRIMARY_SHADOW,
                     }}
                   >
                     Message {member.first_name}
@@ -1315,12 +1344,13 @@ export default function MemberProfile() {
                     <button
                       onClick={() => setShowEndorseForm(!showEndorseForm)}
                       style={{
-                        flex: 1, padding: '13px 0', borderRadius: 14,
+                        flex: 1, padding: '13px 0', borderRadius: 50,
                         fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer',
-                        background: isCaregiver ? COLORS.coral : 'transparent',
-                        color: isCaregiver ? '#9B4D3A' : COLORS.primary,
-                        border: isCaregiver ? 'none' : `1.5px solid ${COLORS.mintDark}50`,
-                        fontSize: 14, fontWeight: 600,
+                        background: isCaregiver ? COLORS.coral : TALLY_WASH,
+                        color: '#17573F',
+                        border: isCaregiver ? 'none' : '1.5px solid #8BD7C7',
+                        boxShadow: isCaregiver ? '0 4px 12px rgba(30, 107, 78, 0.14)' : 'none',
+                        fontSize: 14, fontWeight: 700,
                       }}
                     >
                       Endorse {member.first_name}
@@ -1333,10 +1363,11 @@ export default function MemberProfile() {
                     onClick={handleConnect}
                     disabled={connecting || !user}
                     style={{
-                      flex: 1, padding: '13px 0', borderRadius: 14, border: 'none',
+                      flex: 1, padding: '13px 0', borderRadius: 50, border: 'none',
                       cursor: connecting ? 'wait' : 'pointer',
                       background: COLORS.primary, color: '#fff', fontSize: 14, fontWeight: 700,
                       fontFamily: 'Comfortaa, sans-serif', opacity: connecting ? 0.5 : 1,
+                      boxShadow: PRIMARY_SHADOW,
                     }}
                   >
                     {connecting ? 'Sending...' : 'Request to Chat'}
@@ -1344,9 +1375,9 @@ export default function MemberProfile() {
                   <button
                     disabled
                     style={{
-                      flex: 1, padding: '13px 0', borderRadius: 14, cursor: 'default',
-                      fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
-                      color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}50`,
+                      flex: 1, padding: '13px 0', borderRadius: 50, cursor: 'default',
+                      fontFamily: 'Comfortaa, sans-serif', background: TALLY_WASH,
+                      color: COLORS.primary, border: '1.5px solid #8BD7C7',
                       fontSize: 14, fontWeight: 600,
                     }}
                   >
@@ -1369,9 +1400,9 @@ export default function MemberProfile() {
                     <button
                       onClick={() => navigate('/plan')}
                       style={{
-                        width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
-                        fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
-                        color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                        width: '100%', padding: '13px 0', borderRadius: 50, cursor: 'pointer',
+                        fontFamily: 'Comfortaa, sans-serif', background: TALLY_WASH,
+                        color: COLORS.primary, border: '1.5px solid #8BD7C7',
                         fontSize: 14, fontWeight: 700,
                       }}
                     >
@@ -1384,9 +1415,10 @@ export default function MemberProfile() {
                           onClick={() => handleSendCareRequest(myOpenNeeds[0])}
                           disabled={sendingNeedId === myOpenNeeds[0].id}
                           style={{
-                            flex: 1, padding: '13px 0', borderRadius: 14, border: 'none', cursor: 'pointer',
+                            flex: 1, padding: '13px 0', borderRadius: 50, border: 'none', cursor: 'pointer',
                             background: COLORS.primary, color: '#fff', fontSize: 13.5, fontWeight: 700,
                             fontFamily: 'Comfortaa, sans-serif', opacity: sendingNeedId ? 0.6 : 1,
+                            boxShadow: PRIMARY_SHADOW,
                           }}
                         >
                           {sendingNeedId ? 'Sending…' : `Send for ${describeNeedSchedule(myOpenNeeds[0])}`}
@@ -1403,7 +1435,7 @@ export default function MemberProfile() {
                         </button>
                       </div>
                     ) : sentNeedIds.has(myOpenNeeds[0].id) ? (
-                      <div style={{ padding: '13px 0', borderRadius: 14, background: '#f0faf4', textAlign: 'center' }}>
+                      <div style={{ padding: '13px 0', borderRadius: 50, background: TALLY_WASH, textAlign: 'center' }}>
                         <span style={{ fontWeight: 600, color: COLORS.primary, fontSize: 13.5 }}>
                           Request sent for {describeNeedSchedule(myOpenNeeds[0])}
                         </span>
@@ -1412,9 +1444,9 @@ export default function MemberProfile() {
                       <button
                         onClick={() => setConfirmNeedId(myOpenNeeds[0].id)}
                         style={{
-                          width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
-                          fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
-                          color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                          width: '100%', padding: '13px 0', borderRadius: 50, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif', background: TALLY_WASH,
+                          color: COLORS.primary, border: '1.5px solid #8BD7C7',
                           fontSize: 14, fontWeight: 700,
                         }}
                       >
@@ -1427,9 +1459,9 @@ export default function MemberProfile() {
                         onClick={() => setShowNeedPicker(!showNeedPicker)}
                         aria-expanded={showNeedPicker}
                         style={{
-                          width: '100%', padding: '13px 0', borderRadius: 14, cursor: 'pointer',
-                          fontFamily: 'Comfortaa, sans-serif', background: 'transparent',
-                          color: COLORS.primary, border: `1.5px solid ${COLORS.mintDark}`,
+                          width: '100%', padding: '13px 0', borderRadius: 50, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif', background: TALLY_WASH,
+                          color: COLORS.primary, border: '1.5px solid #8BD7C7',
                           fontSize: 14, fontWeight: 700,
                         }}
                       >
@@ -1481,7 +1513,7 @@ export default function MemberProfile() {
               </p>
             )}
             {!isConnected && user && user.id !== member.id && (
-              <div style={{ marginTop: 16, padding: '14px 16px', borderRadius: 14, background: '#fff8f5', border: '1px solid rgba(248,195,179,0.3)', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+              <div style={{ marginTop: 16, padding: '14px 16px', borderRadius: 18, background: '#FFF3EC', border: '1px solid #F8C3B3', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 <svg style={{ width: 18, height: 18, color: COLORS.coral, flexShrink: 0, marginTop: 1 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                 </svg>
@@ -1510,11 +1542,11 @@ export default function MemberProfile() {
                 ].filter(p => p.val);
                 if (prefs.length === 0) return null;
                 return (
-                  <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+                  <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
                     <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Preferences</h3>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {prefs.map((pref, idx) => (
-                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 10, background: '#f0faf4', fontSize: 12, color: COLORS.textMuted }}>
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 50, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)', fontSize: 12, color: COLORS.textMuted }}>
                           <pref.icon style={{ width: 14, height: 14, color: COLORS.primary }} />
                           <span>{pref.label}</span>
                         </div>
@@ -1538,7 +1570,7 @@ export default function MemberProfile() {
                 if (homeItems.length === 0 && allergies.length === 0 && !member.home_notes && !member.home_type) return null;
 
                 return (
-                  <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+                  <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
                     <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Home Details</h3>
                     {member.home_type && (
                       <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>
@@ -1548,7 +1580,7 @@ export default function MemberProfile() {
                     {homeItems.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: allergies.length > 0 || member.home_notes ? 12 : 0 }}>
                         {homeItems.map((item, idx) => (
-                          <span key={idx} style={{ padding: '5px 12px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.textMuted }}>
+                          <span key={idx} style={{ padding: '5px 12px', borderRadius: 50, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)', fontSize: 12, color: COLORS.textMuted }}>
                             {item.label}
                           </span>
                         ))}
@@ -1569,7 +1601,7 @@ export default function MemberProfile() {
 
               {/* Children — hidden for caregivers */}
               {member.role !== 'caregiver' && (
-                <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+                <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
                   <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Children</h3>
                   {member.kids.length > 0 ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -1602,7 +1634,7 @@ export default function MemberProfile() {
                           return years === 1 ? '1 year old' : `${years} years old`;
                         })();
                         return (
-                          <div key={kid.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 14, background: '#f0faf4', border: `1px solid ${COLORS.mintDark}15` }}>
+                          <div key={kid.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 18, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)' }}>
                             <div style={{ width: 32, height: 32, borderRadius: '50%', background: COLORS.mint, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <span style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary }}>{displayName.charAt(0)}</span>
                             </div>
@@ -1629,21 +1661,21 @@ export default function MemberProfile() {
               from the owner viewing their own member page; the gate
               is now explicit: isConnected || isSelf. */}
           {canSeeSocials && (member.instagram_handle || member.linkedin_handle || member.facebook_handle) && (
-            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Connect Elsewhere</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {member.instagram_handle && (
-                  <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                  <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: TALLY_WASH, fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: '1px solid rgba(139, 215, 199, 0.45)' }}>
                     Instagram: @{member.instagram_handle}
                   </a>
                 )}
                 {member.linkedin_handle && (
-                  <a href={member.linkedin_handle.startsWith('http') ? member.linkedin_handle : `https://linkedin.com/in/${member.linkedin_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                  <a href={member.linkedin_handle.startsWith('http') ? member.linkedin_handle : `https://linkedin.com/in/${member.linkedin_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: TALLY_WASH, fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: '1px solid rgba(139, 215, 199, 0.45)' }}>
                     LinkedIn: {member.linkedin_handle.replace(/^https?:\/\/(www\.)?linkedin\.com\/in\//i, '')}
                   </a>
                 )}
                 {member.facebook_handle && (
-                  <a href={member.facebook_handle.startsWith('http') ? member.facebook_handle : `https://facebook.com/${member.facebook_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: '#f0faf4', fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: `1px solid ${COLORS.mintDark}15` }}>
+                  <a href={member.facebook_handle.startsWith('http') ? member.facebook_handle : `https://facebook.com/${member.facebook_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: TALLY_WASH, fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: '1px solid rgba(139, 215, 199, 0.45)' }}>
                     Facebook: {member.facebook_handle.replace(/^https?:\/\/(www\.)?facebook\.com\//i, '')}
                   </a>
                 )}
@@ -1653,7 +1685,7 @@ export default function MemberProfile() {
 
           {/* Endorsement Form */}
           {showEndorseForm && (
-            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>
                 {hasEndorsed ? 'Edit Your Endorsement' : `Endorse ${member.first_name}`}
               </h3>
@@ -1743,7 +1775,7 @@ export default function MemberProfile() {
 
           {/* Endorsements from Village */}
           {endorsements.length > 0 && (
-            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>What Others Say</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {endorsements.map((e: any) => {
@@ -1752,7 +1784,7 @@ export default function MemberProfile() {
                   return (
                     <div key={e.id} style={{ display: 'flex', gap: 12 }}>
                       <div style={{
-                        width: 32, height: 32, borderRadius: '50%', background: COLORS.mint,
+                        width: 32, height: 32, borderRadius: '50%', background: TALLY_WASH,
                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden',
                       }}>
                         {author?.avatar_url ? (
@@ -1791,7 +1823,7 @@ export default function MemberProfile() {
               her own words). Parents render About up in the main
               card instead; this block is caregiver-only. */}
           {isCaregiver && member.bio && (
-            <div style={{ background: '#fff', borderRadius: 20, padding: 24, marginTop: 16, border: `2px solid ${COLORS.mintDark}20` }}>
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
               <p style={{ fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0, fontFamily: 'Comfortaa, cursive' }}>
                 {member.bio.startsWith('Looking for:')

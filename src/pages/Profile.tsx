@@ -9,8 +9,11 @@ import RatingAggregate from '../components/sits/RatingAggregate';
 function Card({ children, style = {} }: { children: React.ReactNode, style?: React.CSSProperties }) {
   return (
     <div style={{
-      backgroundColor: 'white', borderRadius: '16px', padding: '24px',
-      boxShadow: '0 1px 4px rgba(0,0,0,0.06)', ...style,
+      // Facelift pilot — Profile (round 10): the keepsake's card
+      // depth and mint border, matching the Home facelift chrome.
+      backgroundColor: 'white', borderRadius: '24px', padding: '24px',
+      border: '1px solid #8BD7C7',
+      boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', ...style,
     }}>
       {children}
     </div>
@@ -62,8 +65,9 @@ function CollapsedEmptyState({ label, linkText, link }: { label: string, linkTex
   return (
     <div style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      padding: '14px 20px', backgroundColor: 'white', borderRadius: '12px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+      padding: '14px 20px', backgroundColor: 'white', borderRadius: '20px',
+      border: '1px solid rgba(139, 215, 199, 0.55)',
+      boxShadow: '0 6px 20px rgba(30, 107, 78, 0.10), 0 1px 4px rgba(30, 107, 78, 0.05)',
     }}>
       <span style={{ color: '#546E5C', fontSize: '14px', fontWeight: 600 }}>{label}</span>
       <Link to={link || "/settings"} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
@@ -401,16 +405,17 @@ export default function Profile() {
         <div style={{ position: 'relative', marginBottom: '24px' }}>
           {/* Banner */}
           <div style={{
-            background: 'linear-gradient(135deg, #1E6B4E 0%, #3a8f72 40%, #8bd7c7 100%)',
-            borderRadius: '0 0 20px 20px',
+            // Facelift: the keepsake band — flat deep green with its
+            // soft mint (0.25) and coral (0.35) circles, no gradient.
+            background: '#1E6B4E',
+            borderRadius: '0 0 24px 24px',
             height: '140px',
             position: 'relative',
             overflow: 'hidden',
           }}>
-            <div style={{
-              position: 'absolute', inset: 0,
-              backgroundImage: 'radial-gradient(circle at 20% 80%, rgba(255,255,255,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 20%, rgba(255,255,255,0.06) 0%, transparent 50%)',
-            }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 170, height: 170, borderRadius: '50%', background: '#8BD7C7', opacity: 0.25, top: -96, right: -44 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 96, height: 96, borderRadius: '50%', background: '#F8C3B3', opacity: 0.35, bottom: -52, right: 110 }} />
+            <div aria-hidden="true" style={{ position: 'absolute', width: 64, height: 64, borderRadius: '50%', background: '#8BD7C7', opacity: 0.18, bottom: -30, left: 36 }} />
 
             {/* View toggle */}
             {isOwnProfile && (
@@ -433,9 +438,10 @@ export default function Profile() {
 
           {/* Header Card */}
           <div style={{
-            backgroundColor: 'white', borderRadius: '16px',
+            backgroundColor: 'white', borderRadius: '24px',
             padding: '0 32px 28px', marginTop: '-50px', position: 'relative',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginLeft: '16px', marginRight: '16px',
+            border: '1px solid #8BD7C7',
+            boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', marginLeft: '16px', marginRight: '16px',
           }}>
             <div className="profile-header-content" style={{ display: 'flex', alignItems: 'flex-end', gap: '20px', flexWrap: 'wrap' }}>
               {/* Avatar */}
@@ -445,7 +451,7 @@ export default function Profile() {
                 backgroundColor: '#e6f4f1', display: 'flex',
                 alignItems: 'center', justifyContent: 'center',
                 marginTop: '-24px', flexShrink: 0,
-                boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                boxShadow: '0 4px 12px rgba(30, 107, 78, 0.18)',
               }}>
                 {p.avatar_url ? (
                   <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -722,8 +728,9 @@ export default function Profile() {
 
                 {/* 2. Grouped Collapsed Empty Rows */}
                 <div style={{
-                  backgroundColor: 'white', borderRadius: '16px',
-                  boxShadow: '0 1px 4px rgba(0,0,0,0.06)', overflow: 'hidden',
+                  backgroundColor: 'white', borderRadius: '24px',
+                  border: '1px solid #8BD7C7',
+                  boxShadow: '0 6px 20px rgba(30, 107, 78, 0.10), 0 1px 4px rgba(30, 107, 78, 0.05)', overflow: 'hidden',
                 }}>
                   {[
                     { label: 'References', action: 'Request an endorsement', link: '/settings?tab=reviews', visible: true },
