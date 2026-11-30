@@ -59,7 +59,11 @@ export default function CaregiverDashboard() {
                 />
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
-                {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+                {/* Navigation pilot: the tab bar's Jobs tab lands on
+                    /village#jobs — this anchor is its target. */}
+                <div id="jobs" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
+                    {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+                </div>
 
                 {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}
                 {effectiveUserId && <ConnectionRequests userId={effectiveUserId} />}

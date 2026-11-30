@@ -67,6 +67,7 @@ const PostsPage = lazy(() => import('./pages/PostsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
+const MorePage = lazy(() => import('./pages/MorePage'));
 const CareNeeds = lazy(() => import('./pages/CareNeeds'));
 const PlanSit = lazy(() => import('./pages/PlanSit'));
 const SitPage = lazy(() => import('./pages/SitPage'));
@@ -115,6 +116,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/matches$/, title: 'Discover | Opeari' },
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
+  { pattern: /^\/more$/, title: 'More | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
   { pattern: /^\/plan$/, title: 'Add a Childcare Need | Opeari' },
   { pattern: /^\/jobs\//, title: 'Job Details | Opeari' },
@@ -202,6 +204,7 @@ function App() {
                   {/* 1. Accessible Restricted Routes */}
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/profile" element={<Profile />} />
+                  <Route path="/more" element={<MorePage />} />
 
                   {/* 2. Accessible Core App (Require Onboarding Complete) */}
                   <Route element={<RequireOnboardingComplete />}>
