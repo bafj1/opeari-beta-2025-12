@@ -500,7 +500,7 @@ export function kindChipStyle(kind: string | null | undefined): { background: st
     if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
     if (key === 'au_pair' || key === 'aupair' || key === 'au-pair') return { background: '#8BD7C7', color: '#17573F' };
     if (key === 'mothers_helper' || key === 'mothers-helper' || key === 'overnight') return { background: '#F9E3D2', color: '#17573F' };
-    return { background: '#d8f5e5', color: '#1E6B4E' };
+    return { background: '#e8f5f0', color: '#17573F' };
 }
 
 // "$100 for the night" — the overnight modifier's flat rate (build
