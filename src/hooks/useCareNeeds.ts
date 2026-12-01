@@ -33,7 +33,9 @@ export function useCareNeeds() {
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
-            setCareNeeds(data || []);
+            // Archived needs (wave 1) leave every active list — the
+            // row, its bookings and their care records all survive.
+            setCareNeeds((data || []).filter(need => need.status !== 'archived'));
         } catch (err: any) {
             console.error('Error fetching care needs:', err);
             setError(err);
@@ -92,6 +94,53 @@ export function useCareNeeds() {
         }
     };
 
+    // Wave 1: archive — the safe alternative to delete for a need
+    // that has bookings. Deleting a care_needs row cascade-deletes
+    // its sits and their whole care record; archiving changes only
+    // the need's status, tells each booked caregiver, and takes the
+    // need out of the active lists. Until the wave-1 migration lands
+    // the status update is rejected by the status CHECK, the error
+    // surfaces, and nothing is destroyed — the fail-soft direction.
+    const archiveCareNeed = async (id: string) => {
+        // Who is booked on this need? Read first, while the need is
+        // in its current state (the sits rows survive either way).
+        const { data: sitRows } = await supabase
+            .from('sits')
+            .select('caregiver_member_id')
+            .eq('care_need_id', id);
+        const caregiverIds = Array.from(new Set(
+            (sitRows || []).map(s => s.caregiver_member_id).filter(Boolean)
+        ));
+
+        const { data, error } = await supabase
+            .from('care_needs')
+            .update({ status: 'archived', updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        // Tell each booked caregiver. Best-effort: the archive has
+        // landed, and a missed note must not unpick it.
+        if (viewer?.member?.id && caregiverIds.length > 0) {
+            const rows = caregiverIds.map(cid => ({
+                user_id: cid,
+                type: 'care_need',
+                title: 'A childcare request was archived',
+                body: 'The family archived this childcare request. The booking and its care record stay saved — message the family in the app if you need anything.',
+                from_user_id: viewer.member.id,
+                care_need_id: id,
+                link: '/village',
+            }));
+            const { error: notifError } = await supabase.from('notifications').insert(rows);
+            if (notifError) console.error('Error notifying caregivers of archive:', notifError);
+        }
+
+        setCareNeeds(prev => prev.filter(need => need.id !== id));
+        return data;
+    };
+
     // Logical delete - just set is_active to false or delete row?
     // User request mentions "Delete" action. Let's assume hard delete for now or status update.
     // Based on "Mark complete" vs "Delete", "Delete" usually implies removal.
@@ -118,6 +167,7 @@ export function useCareNeeds() {
         refetch: fetchCareNeeds,
         createCareNeed,
         updateCareNeed,
+        archiveCareNeed,
         deleteCareNeed
     };
 }

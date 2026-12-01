@@ -90,7 +90,7 @@ export default function CalendarPage() {
     const { viewer } = useViewer();
 
     // Data Hook
-    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed } = useCareNeeds();
+    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, archiveCareNeed } = useCareNeeds();
 
     // UI State
     const [currentDate, setCurrentDate] = useState(new Date());
@@ -927,6 +927,7 @@ END:VCALENDAR`;
                                             setShowEditNeed(true);
                                         }}
                                         onDelete={deleteCareNeed}
+                                        onArchive={archiveCareNeed}
                                     />
                                 ))}
                             </div>

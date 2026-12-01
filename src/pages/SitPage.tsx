@@ -1374,11 +1374,14 @@ export default function SitPage() {
                     Build #22, Part D.10: during care, reaching the
                     other side is one thumb-tap — call or message the
                     parent/sitter, plus the family's emergency contact.
-                    The call button shows when the counterpart has a
-                    phone number on their profile (this page is a
-                    confirmed booking between participants, where the
-                    address and entry codes already unlock); messaging
-                    is always available. */}
+                    Wave 1 (privacy truth): the call button shows only
+                    when the counterpart has a phone number on their
+                    profile AND has chosen to share it
+                    (privacy_show_phone). The setting used to be fetched
+                    and ignored, so a number a member set to hidden was
+                    dialed anyway; messaging is always available, and
+                    the family's own emergency contact below is a
+                    separate, deliberate part of the care details. */}
                 {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
                     <section
                         aria-label="Emergency contacts"
@@ -1391,7 +1394,7 @@ export default function SitPage() {
                             NEED THEM NOW?
                         </p>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {(otherParty.phone || '').trim() && (
+                            {otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
                                 <a
                                     href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
                                     style={{

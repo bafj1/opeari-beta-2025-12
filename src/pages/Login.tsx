@@ -8,7 +8,9 @@ import { Helmet } from 'react-helmet-async'
 // Shown after a sign-in link is requested. Calm and honest: the email
 // is sent, and while Supabase's emailed-link defect is unrepaired the
 // copy points at password sign-in instead of promising the link works.
-const MAGIC_LINK_NOTICE = "Your sign-in email is on its way — check your inbox, and your spam or promotions folder. If the link doesn't sign you in, use your password below."
+// Wave 1: password is the primary path on this page and the link is a
+// quiet secondary option, so the notice points back UP at the form.
+const MAGIC_LINK_NOTICE = "Your sign-in email is on its way — check your inbox, and your spam or promotions folder. If the link doesn't sign you in, your password above will."
 
 export default function Login() {
   const navigate = useNavigate()
@@ -324,19 +326,21 @@ export default function Login() {
                   {loading ? 'Signing in...' : 'Sign in'}
                 </button>
 
-                <div className="relative flex py-2 items-center">
-                  <div className="flex-grow border-t border-[#8BD7C7]/40"></div>
-                  <span className="flex-shrink-0 mx-4 text-[#546E5C] text-xs uppercase tracking-widest">Or</span>
-                  <div className="flex-grow border-t border-[#8BD7C7]/40"></div>
-                </div>
+                {/* Wave 1: the emailed link is demoted to a quiet
+                    text option under the password form — while the
+                    vendor's link defect is unrepaired it must not
+                    read as an equal, reliable path in. */}
+                <p className="text-center text-xs text-[#546E5C] pt-1">
+                  Your password is the reliable way in right now — emailed sign-in links are being repaired.
+                </p>
 
                 <button
                   type="button"
                   onClick={handleMagicLink}
                   disabled={loading}
-                  className="w-full h-12 bg-[#e8f5f0] text-[#17573F] font-semibold rounded-full border border-[#8BD7C7] hover:bg-[#d8f5e5] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full py-1 text-sm font-medium text-[#1E6B4E] underline underline-offset-4 hover:text-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Email me a magic link
+                  Email me a sign-in link instead
                 </button>
               </div>
             </form>

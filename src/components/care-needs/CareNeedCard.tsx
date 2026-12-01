@@ -1,6 +1,6 @@
 import type { CareNeed } from '../../types/careNeed';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, Edit2, Trash2, Users, UserPlus, Copy, Check } from 'lucide-react';
+import { MoreHorizontal, Edit2, Trash2, Archive, Users, UserPlus, Copy, Check } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
@@ -31,6 +31,10 @@ interface CareNeedCardProps {
     careNeed: CareNeed;
     onEdit?: (careNeed: CareNeed) => void;
     onDelete?: (id: string) => void | Promise<void>;
+    // Wave 1: when this need has a booking, Delete is replaced by
+    // Archive (the booking and its care record must survive). Pages
+    // pass this wherever they pass onDelete.
+    onArchive?: (id: string) => void | Promise<void>;
     // Read mode (build #28): the co-parent's view of a shared request.
     // Everything about the posting is visible — schedule, children,
     // notes, rate, who it went to and their status — but editing,
@@ -86,7 +90,7 @@ function detectInviteContactKind(raw: string): InviteContactKind | null {
     return null;
 }
 
-export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
+export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
     const { viewer } = useViewer();
     const myId = viewer?.member?.id;
     // Build #29 capability split. No accessLevel (and not the legacy
@@ -107,6 +111,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleteError, setDeleteError] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    // Wave 1: a need with any booking on it is never deletable from
+    // this card — deleting the row would cascade-destroy the booking
+    // and its care record. It archives instead.
+    const [hasBooking, setHasBooking] = useState(false);
+    const [confirmingArchive, setConfirmingArchive] = useState(false);
+    const [archiveError, setArchiveError] = useState(false);
+    const [archiving, setArchiving] = useState(false);
 
     // Interest rows on this need (round 3 breakout): every status is
     // kept so the parent can act on pending hands, and dismissed ones
@@ -261,6 +272,40 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             setDeleting(false);
         }
     };
+
+    const handleArchive = async () => {
+        if (!onArchive) return;
+        setArchiving(true);
+        setArchiveError(false);
+        try {
+            await onArchive(careNeed.id);
+            setShowMenu(false);
+            setConfirmingArchive(false);
+        } catch (err) {
+            console.error('Error archiving care need:', err);
+            setArchiveError(true);
+        } finally {
+            setArchiving(false);
+        }
+    };
+
+    // Does any booking hang off this need? The sits read is RLS-gated
+    // to bookings the viewer is part of — for the creator that is
+    // every booking on their need. Only checked when the destructive
+    // menu can render at all.
+    useEffect(() => {
+        if (!canFull || !onDelete) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('sits')
+                .select('id')
+                .eq('care_need_id', careNeed.id)
+                .limit(1);
+            if (!cancelled && data && data.length > 0) setHasBooking(true);
+        })();
+        return () => { cancelled = true; };
+    }, [canFull, onDelete, careNeed.id]);
 
     // Expired: the need's dates are entirely in the past.
     const todayLocal = (() => {
@@ -1026,6 +1071,8 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             setShowMenu(false);
                                             setConfirmingDelete(false);
                                             setDeleteError(false);
+                                            setConfirmingArchive(false);
+                                            setArchiveError(false);
                                         }}
                                     />
                                     <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-2xl shadow-[0_10px_32px_rgba(30,107,78,0.18)] border border-[#8BD7C7] z-20 p-3">
@@ -1059,6 +1106,51 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                     </button>
                                                 </div>
                                             </div>
+                                        ) : confirmingArchive ? (
+                                            <div>
+                                                <p className="text-sm text-[#2F3E34] mb-1 font-semibold">Archive this care need?</p>
+                                                <p className="text-xs text-[#546E5C] mb-3">The booking and its care record stay saved. The sitter will be told the request was archived.</p>
+                                                {archiveError && (
+                                                    <p className="text-xs mb-3" style={{ color: '#B3261E' }}>
+                                                        It could not be archived. Please try again.
+                                                    </p>
+                                                )}
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={handleArchive}
+                                                        disabled={archiving}
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                                        style={{ backgroundColor: '#1E6B4E' }}
+                                                    >
+                                                        {archiving ? 'Archiving...' : 'Archive'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setConfirmingArchive(false);
+                                                            setArchiveError(false);
+                                                        }}
+                                                        disabled={archiving}
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold border border-[#8bd7c7] text-[#1e6b4e] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : hasBooking ? (
+                                            // Wave 1: a booked need is never
+                                            // deletable here — the delete
+                                            // would cascade-destroy the
+                                            // booking and its care record.
+                                            // Archive is the only action.
+                                            onArchive ? (
+                                                <button
+                                                    onClick={() => setConfirmingArchive(true)}
+                                                    className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                >
+                                                    <Archive className="w-3.5 h-3.5" />
+                                                    Archive
+                                                </button>
+                                            ) : null
                                         ) : (
                                             <button
                                                 onClick={() => setConfirmingDelete(true)}

@@ -12,7 +12,7 @@ import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from
 
 export default function CareNeedsPage() {
     const { viewer } = useViewer();
-    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, refetch } = useCareNeeds();
+    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, archiveCareNeed, refetch } = useCareNeeds();
     const [showForm, setShowForm] = useState(false);
     const [editingNeed, setEditingNeed] = useState<CareNeed | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -35,7 +35,8 @@ export default function CareNeedsPage() {
             .eq('co_parent_member_id', myMemberId)
             .neq('member_id', myMemberId)
             .order('created_at', { ascending: false });
-        setSharedNeeds((data as CareNeed[]) || []);
+        // Archived needs (wave 1) leave the shared list too.
+        setSharedNeeds(((data as CareNeed[]) || []).filter(n => n.status !== 'archived'));
         setSharedLoading(false);
     }, [myMemberId]);
     useEffect(() => { refreshShared(); }, [refreshShared]);
@@ -116,6 +117,18 @@ export default function CareNeedsPage() {
         await refreshShared();
     };
 
+    // Wave 1: archiving a booked need (the card offers Archive
+    // instead of Delete whenever a booking exists). Errors propagate
+    // to the card's confirm panel, which shows them in place.
+    const handleArchive = async (id: string) => {
+        await archiveCareNeed(id);
+    };
+
+    const handleArchiveShared = async (id: string) => {
+        await archiveCareNeed(id);
+        await refreshShared();
+    };
+
     // The creator changed a share's level from the card — refetch so
     // this page's copy of the row carries the new level too (the card
     // already shows it from its own state).
@@ -186,6 +199,7 @@ export default function CareNeedsPage() {
                                                 setShowForm(true);
                                             }}
                                             onDelete={handleDelete}
+                                            onArchive={handleArchive}
                                             onShareAccessChange={handleShareAccessChange}
                                         />
                                     </div>
@@ -209,6 +223,7 @@ export default function CareNeedsPage() {
                                                         setShowForm(true);
                                                     }}
                                                     onDelete={handleDelete}
+                                                    onArchive={handleArchive}
                                                     onShareAccessChange={handleShareAccessChange}
                                                 />
                                             </div>
@@ -263,6 +278,7 @@ export default function CareNeedsPage() {
                                                     setShowForm(true);
                                                 } : undefined}
                                                 onDelete={level === 'full' ? handleDeleteShared : undefined}
+                                                onArchive={level === 'full' ? handleArchiveShared : undefined}
                                             />
                                         </div>
                                     );
