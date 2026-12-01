@@ -9,10 +9,12 @@ import {
     formatTime12, memberLabel, sitStatusLabel,
 } from '../lib/sitHelpers';
 import { activityById, bandsForKids } from '../lib/playIdeas';
-import { sendCareEventEmail } from '../lib/notifications';
 import InvitePrompt from '../components/common/InvitePrompt';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
+import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
+import SummaryReactions from '../components/sits/SummaryReactions';
+import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
 import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/CareBrief';
 
 // ── The care page ────────────────────────────────────────────────────────
@@ -336,6 +338,9 @@ export default function SitPage() {
     const [caregiver, setCaregiver] = useState<any | null>(null);
     const [kids, setKids] = useState<any[]>([]);
     const [updates, setUpdates] = useState<any[]>([]);
+    // Per-update hearts (build #50) — loaded for the whole booking at
+    // once and grouped by update at render.
+    const [updateReactions, setUpdateReactions] = useState<UpdateReactionRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
 
@@ -375,6 +380,18 @@ export default function SitPage() {
     const [composerNote, setComposerNote] = useState<string | null>(null);
     const photoInputRef = useRef<HTMLInputElement | null>(null);
 
+    // Summary sharing (build #39): the parent can mint a public,
+    // read-only link to the keepsake summary — the token rides the
+    // booking row, so its state is just part of the loaded data.
+    const [shareBusy, setShareBusy] = useState(false);
+    const [shareNote, setShareNote] = useState<string | null>(null);
+
+    // Photo saving (build #44): which keepsake photo is open in the
+    // full-size viewer, if any. The day's photos are the family's to
+    // keep — tapping one in the keepsake opens it here, with a save
+    // action of its own.
+    const [photoViewer, setPhotoViewer] = useState<number | null>(null);
+
     useEffect(() => {
         let active = true;
         (async () => {
@@ -383,6 +400,16 @@ export default function SitPage() {
         })();
         return () => { active = false; };
     }, []);
+
+    const loadUpdateReactions = useCallback(async () => {
+        if (!id) return;
+        const { data } = await supabase
+            .from('update_reactions')
+            .select('id, sit_update_id, author_member_id, kind, created_at')
+            .eq('sit_id', id)
+            .order('created_at', { ascending: true });
+        if (data) setUpdateReactions(data as UpdateReactionRow[]);
+    }, [id]);
 
     const loadAll = useCallback(async () => {
         if (!id) return;
@@ -481,8 +508,10 @@ export default function SitPage() {
             }
         }
 
+        await loadUpdateReactions();
+
         setLoading(false);
-    }, [id]);
+    }, [id, loadUpdateReactions]);
 
     useEffect(() => {
         loadAll();
@@ -512,6 +541,32 @@ export default function SitPage() {
         if (sit.status !== 'confirmed' && sit.status !== 'in_progress') return;
         setSummaryDraft(composeSummary(updates, sit.arrived_at));
     }, [updates, sit, summaryEdited]);
+
+    // Deep link to the summary (build #42): "Read the summary"
+    // lands here with #summary in the URL, but the section only
+    // exists once the booking has loaded — so scroll when it
+    // first appears, and only once per page view, so later data
+    // refreshes never yank the reader back to the top.
+    const summaryScrolledRef = useRef(false);
+    useEffect(() => {
+        if (summaryScrolledRef.current) return;
+        if (!sit || loading) return;
+        if (window.location.hash !== '#summary') return;
+        const el = document.getElementById('summary');
+        if (!el) return;
+        summaryScrolledRef.current = true;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [sit, loading]);
+
+    // The full-size photo viewer (build #44) closes on Escape.
+    useEffect(() => {
+        if (photoViewer === null) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setPhotoViewer(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [photoViewer]);
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
@@ -758,19 +813,14 @@ export default function SitPage() {
             'Your care summary is ready',
             `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
         );
-        // Email both parents too (care-event mail via Resend).
-        const sitterName = caregiver ? memberLabel(caregiver) : 'Your sitter';
-        for (const parentId of [sit.family_member_id, sit.co_parent_member_id]) {
-            if (parentId && parentId !== myId) {
-                sendCareEventEmail({
-                    recipientId: parentId,
-                    kind: 'sit_summary',
-                    senderName: sitterName,
-                    detailText: `${describeSitWhen(sit)}${sit.children_names ? ` — for ${sit.children_names}` : ''}.`,
-                    sitId: sit.id,
-                });
-            }
-        }
+        // The summary emails to both parents are sent server-side
+        // (build #41): a database trigger on the completion
+        // transition above calls the send-summary-email function,
+        // which loads the booking on the service role. They used to
+        // be fired from here, un-awaited, carrying the sitter's own
+        // access token — dead on any stale session since build #27's
+        // auth gate, which is how a full care day ended with the
+        // summary stored and both parent emails silently lost.
         setSavingSummary(false);
         loadAll();
     };
@@ -921,6 +971,95 @@ export default function SitPage() {
         && !sit.arrived_at
         && nonArrivalUpdates.length > 0;
 
+    // ── The keepsake summary (build #39) ────────────────────────────
+    // The completed summary renders through the ONE shared keepsake
+    // component — the same card the public share page shows — built
+    // from the stored session data, so every completed day wears the
+    // new look, including days that ended before this build.
+    const summaryUpdate = updates.find(u => u.kind === 'summary');
+    let summaryClosingNote: string | null = null;
+    if (summaryUpdate?.body) {
+        const body = String(summaryUpdate.body).trim();
+        const composed = String(sit.summary_text || '').trim();
+        if (composed && body.startsWith(composed)) {
+            summaryClosingNote = body.slice(composed.length).trim() || null;
+        } else if (!composed) {
+            summaryClosingNote = body || null;
+        }
+    }
+    const summaryData: CareSummaryData = {
+        title: summaryTitle(sit.children_names, sit.start_time, caregiver?.first_name || 'your sitter'),
+        childNames: sit.children_names || '',
+        sitterLabel: memberLabel(caregiver),
+        sitterFirstName: caregiver?.first_name || 'your sitter',
+        dateLabel: formatDateLong(sit.sit_date),
+        timeLabel: sit.start_time && sit.end_time
+            ? `${formatTime12(sit.start_time)} – ${formatTime12(sit.end_time)}`
+            : '',
+        mood: sit.mood || null,
+        summaryText: sit.summary_text || null,
+        mealsText: sit.meals_text || null,
+        napText: sit.nap_text || null,
+        closingNote: summaryClosingNote,
+        highlights: updates
+            .filter(u => u.kind !== 'summary' && u.kind !== 'photo')
+            .map(u => ({
+                time: formatUpdateTime(effectiveTime(u)),
+                kind: u.kind,
+                label: KIND_LABELS[u.kind] || 'Note',
+                body: (u.body || '').trim(),
+            })),
+        photos: updates
+            .filter(u => !!u.photo_url)
+            .map(u => ({
+                url: (u.photo_url as string).startsWith('http') ? (u.photo_url as string) : (photoUrls[u.photo_url as string] || ''),
+                caption: (u.body || '').trim() || null,
+            }))
+            .filter(p => !!p.url),
+    };
+
+    const shareUrl = sit.summary_share_token
+        ? `${window.location.origin}/shared-summary/${sit.summary_share_token}`
+        : null;
+
+    const createShareLink = async () => {
+        if (!sit || shareBusy) return;
+        setShareBusy(true);
+        setShareNote(null);
+        const { error } = await supabase.rpc('create_summary_share', { p_sit_id: sit.id });
+        if (error) {
+            console.error('Error creating summary share link:', error);
+            setShareNote('The share link could not be created. Please try again.');
+        }
+        setShareBusy(false);
+        await loadAll();
+    };
+
+    const revokeShareLink = async () => {
+        if (!sit || shareBusy) return;
+        setShareBusy(true);
+        setShareNote(null);
+        const { error } = await supabase.rpc('revoke_summary_share', { p_sit_id: sit.id });
+        if (error) {
+            console.error('Error turning off summary sharing:', error);
+            setShareNote('Sharing could not be turned off. Please try again.');
+        } else {
+            setShareNote('Sharing is off — the link no longer works.');
+        }
+        setShareBusy(false);
+        await loadAll();
+    };
+
+    const copyShareLink = async () => {
+        if (!shareUrl) return;
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setShareNote('Link copied — send it to anyone you would like to see this summary.');
+        } catch {
+            setShareNote('Copy the link above to share this summary.');
+        }
+    };
+
     const handleAddToCalendar = () => {
         const firstChild = (sit.children_names || '').split(',')[0].trim();
         downloadIcs(`opeari-care-${sit.id}.ics`, buildIcs({
@@ -933,6 +1072,179 @@ export default function SitPage() {
             description: describeSitWhen(sit),
         }));
     };
+
+    // ── Save the day's photos (build #44) ─────────────────────
+    // The storage URLs the page already loads carry the day's
+    // photos; adding the download parameter asks storage to hand
+    // the file over as a download (with a filename) instead of a
+    // preview, and the anchor's own download attribute covers the
+    // browsers that honor it directly.
+    const photoDownloadHref = (url: string, index: number) => {
+        const name = `opeari-care-photo-${index + 1}.jpg`;
+        return url.includes('?') ? `${url}&download=${name}` : `${url}?download=${name}`;
+    };
+    // "Save photos" walks the day's photos one anchor click at a
+    // time, spaced so the browser treats them as separate saves.
+    // Honest limit: some mobile browsers (Safari especially) may
+    // only honor the first programmatic download — which is why
+    // every photo also opens full size with its own Save photo
+    // action. That per-photo path is the guaranteed one.
+    const saveAllPhotos = async () => {
+        for (let i = 0; i < summaryData.photos.length; i++) {
+            const a = document.createElement('a');
+            a.href = photoDownloadHref(summaryData.photos[i].url, i);
+            a.download = `opeari-care-photo-${i + 1}.jpg`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (i < summaryData.photos.length - 1) {
+                await new Promise(resolve => setTimeout(resolve, 400));
+            }
+        }
+    };
+
+    // ── The summary block (build #42) ─────────────────────────
+    // On a completed day the keepsake IS the headline: this block
+    // renders directly under the page header (see the return
+    // below), and the updates feed and care details follow as
+    // the supporting record. It is also the deep-link target
+    // for every "Read the summary" button — id="summary", with
+    // scroll-margin-top clearing the sticky header. During
+    // active care it renders nothing, so the live day keeps its
+    // feed-first order exactly as before.
+    const summarySection = hasSummary ? (
+        <div id="summary" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
+            {/* The keepsake (build #39): the summary as a
+                shareable card — the same component the
+                public share page renders. In-app its photos are
+                tappable (build #44): each opens full size with
+                a save action. The public page passes no handler
+                and stays view-only. */}
+            <SummaryKeepsake data={summaryData} onPhotoClick={setPhotoViewer} />
+            {/* React to the sitter (build #44): the summary's
+                answer — a heart and a thank-you note from the
+                family side, seen by the sitter right here. */}
+            {sit.status === 'completed' && (
+                <SummaryReactions
+                    sitId={sit.id}
+                    myId={myId}
+                    isFamilySide={isFamilySide}
+                    isCaregiver={isCaregiver}
+                    caregiverMemberId={sit.caregiver_member_id}
+                    caregiverFirstName={caregiver?.first_name || 'your sitter'}
+                    myFirstName={viewer?.member?.first_name || 'A parent'}
+                    childFirstName={firstChildName(sit.children_names)}
+                    whenLabel={describeSitWhen(sit)}
+                    knownNames={{
+                        ...(family ? { [sit.family_member_id]: memberLabel(family) } : {}),
+                        ...(caregiver ? { [sit.caregiver_member_id]: memberLabel(caregiver) } : {}),
+                    }}
+                />
+            )}
+            <section style={cardStyle} className="summary-no-print">
+                <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>Share this summary</h2>
+                    <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 12px' }}>
+                        {shareUrl
+                            ? 'Anyone with this link can see the summary above — the photos, the highlights, and the thank-you. Your address, care details, and contact information are never included.'
+                            : 'Private — only you and the people on this care can see this. The parent can also create a link to share just this summary — the photos and highlights, never your address, care details, or contact information.'}
+                    </p>
+                    {isFamily && (
+                        shareUrl ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={shareUrl}
+                                    aria-label="Share link for this summary"
+                                    onFocus={e => e.target.select()}
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #8BD7C7', borderRadius: 12,
+                                        padding: '10px 12px', fontSize: 12.5, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', background: '#FFFAF5',
+                                    }}
+                                />
+                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={copyShareLink}
+                                        style={{ ...pillButton, cursor: 'pointer' }}
+                                    >
+                                        Copy link
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={revokeShareLink}
+                                        disabled={shareBusy}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: shareBusy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        Turn off sharing
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={createShareLink}
+                                disabled={shareBusy}
+                                style={{ ...pillButton, cursor: shareBusy ? 'wait' : 'pointer' }}
+                            >
+                                Share this summary
+                            </button>
+                        )
+                    )}
+                    {shareNote && (
+                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
+                    )}
+                    <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            style={{
+                                background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            Save as PDF
+                        </button>
+                        {summaryData.photos.length >= 2 && (
+                            <button
+                                type="button"
+                                onClick={saveAllPhotos}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                    fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Save photos
+                            </button>
+                        )}
+                    </div>
+                    {summaryData.photos.length >= 2 && (
+                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>
+                            Saving several photos at once works best on a computer — on a phone, tap any photo in the summary to open it and save it from there.
+                        </p>
+                    )}
+                </div>
+                <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 18, paddingTop: 16 }}>
+                    <ShareCareWith
+                        sitId={sit.id}
+                        familyMemberId={sit.family_member_id}
+                        caregiverMemberId={sit.caregiver_member_id}
+                        coParentMemberId={sit.co_parent_member_id}
+                        onShared={loadAll}
+                    />
+                </div>
+            </section>
+        </div>
+    ) : null;
 
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
@@ -1045,6 +1357,12 @@ export default function SitPage() {
                         </div>
                     )}
                 </section>
+
+                {/* ── SUMMARY (build #42): a completed day opens with
+                    its summary — the feed and care details below are
+                    the supporting record. Nothing renders here
+                    during active care. ─────────────────────────── */}
+                {summarySection}
 
                 {/* ── SAFETY STRIP (care-page pilot) ─────────────────
                     Every child's allergies, pinned above the feed and
@@ -1238,6 +1556,26 @@ export default function SitPage() {
                                     ) : u.body ? (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{u.body}</p>
                                     ) : null}
+                                    {(isFamilySide || isCaregiver) && myId && (
+                                        <UpdateReaction
+                                            sitId={sit.id}
+                                            sitUpdateId={u.id}
+                                            reactions={updateReactions.filter(r => r.sit_update_id === u.id)}
+                                            myId={myId}
+                                            canReact={isFamilySide}
+                                            isCaregiver={isCaregiver}
+                                            caregiverMemberId={sit.caregiver_member_id}
+                                            myFirstName={viewer?.member?.first_name || 'A parent'}
+                                            updateLabel={(KIND_LABELS[u.kind] || 'note').toLowerCase()}
+                                            childFirstName={firstChildName(sit.children_names)}
+                                            whenLabel={describeSitWhen(sit)}
+                                            knownFirstNames={{
+                                                ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
+                                                ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
+                                            }}
+                                            onChanged={loadUpdateReactions}
+                                        />
+                                    )}
                                 </div>
                                 );
                             })}
@@ -1510,44 +1848,8 @@ export default function SitPage() {
                     )}
                 </section>
 
-                {/* ── SUMMARY / END CARE ─────────────────────────────── */}
-                {hasSummary ? (
-                    <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>Care summary</h2>
-                        <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            {sit.mood && (
-                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>Mood: </span>{sit.mood}
-                                </p>
-                            )}
-                            {sit.summary_text && (
-                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>
-                                    {sit.summary_text}
-                                </p>
-                            )}
-                            {sit.meals_text && (
-                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>Food: </span>{sit.meals_text}
-                                </p>
-                            )}
-                            {sit.nap_text && (
-                                <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 6px' }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>Nap: </span>{sit.nap_text}
-                                </p>
-                            )}
-                        </div>
-                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '16px 0 10px', lineHeight: 1.6 }}>
-                            Private — only you and the people on this care can see this.
-                        </p>
-                        <ShareCareWith
-                            sitId={sit.id}
-                            familyMemberId={sit.family_member_id}
-                            caregiverMemberId={sit.caregiver_member_id}
-                            coParentMemberId={sit.co_parent_member_id}
-                            onShared={loadAll}
-                        />
-                    </section>
-                ) : canRunSit ? (
+                {/* ── END CARE (the summary itself renders under the header — build #42) ── */}
+                {!hasSummary && canRunSit ? (
                     <section style={cardStyle} id="end-care">
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End care</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
@@ -1721,6 +2023,100 @@ export default function SitPage() {
                     </section>
                 )}
             </div>
+
+            {/* ── Full-size photo viewer (build #44) ─────────────
+                A keepsake photo, opened: the photo itself, its
+                caption, and its own Save photo action — the
+                guaranteed per-photo save path on any phone. */}
+            {photoViewer !== null && summaryData.photos[photoViewer] && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Photo from the day, full size"
+                    onClick={() => setPhotoViewer(null)}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 1000,
+                        background: 'rgba(23, 87, 63, 0.95)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                        padding: 20, boxSizing: 'border-box',
+                    }}
+                >
+                    <img
+                        src={summaryData.photos[photoViewer].url}
+                        alt={summaryData.photos[photoViewer].caption || 'A photo from the day'}
+                        onClick={e => e.stopPropagation()}
+                        style={{
+                            maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain',
+                            borderRadius: 16, boxShadow: '0 18px 48px rgba(0, 0, 0, 0.35)',
+                            background: '#FFFAF5',
+                        }}
+                    />
+                    {summaryData.photos[photoViewer].caption && (
+                        <p style={{ color: '#FFFAF5', fontSize: 14, lineHeight: 1.6, margin: '16px 0 0', textAlign: 'center', fontFamily: 'Inter, sans-serif', maxWidth: 480 }}>
+                            {summaryData.photos[photoViewer].caption}
+                        </p>
+                    )}
+                    <p style={{ color: '#8BD7C7', fontSize: 12.5, fontWeight: 700, margin: '10px 0 0', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.4 }}>
+                        {photoViewer + 1} of {summaryData.photos.length}
+                    </p>
+                    <div
+                        onClick={e => e.stopPropagation()}
+                        style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 18 }}
+                    >
+                        {summaryData.photos.length > 1 && (
+                            <button
+                                type="button"
+                                aria-label="Previous photo"
+                                onClick={() => setPhotoViewer((photoViewer - 1 + summaryData.photos.length) % summaryData.photos.length)}
+                                style={{
+                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                &larr;
+                            </button>
+                        )}
+                        <a
+                            href={photoDownloadHref(summaryData.photos[photoViewer].url, photoViewer)}
+                            download={`opeari-care-photo-${photoViewer + 1}.jpg`}
+                            style={{
+                                ...pillButton, textDecoration: 'none',
+                                display: 'inline-flex', alignItems: 'center',
+                                background: '#FFFAF5', color: '#1E6B4E',
+                                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+                            }}
+                        >
+                            Save photo
+                        </a>
+                        {summaryData.photos.length > 1 && (
+                            <button
+                                type="button"
+                                aria-label="Next photo"
+                                onClick={() => setPhotoViewer((photoViewer + 1) % summaryData.photos.length)}
+                                style={{
+                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
+                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                &rarr;
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setPhotoViewer(null)}
+                            style={{
+                                background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
+                                fontSize: 13, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
+                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

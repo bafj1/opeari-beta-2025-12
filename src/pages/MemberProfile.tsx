@@ -1806,7 +1806,7 @@ export default function MemberProfile() {
               is now explicit: isConnected || isSelf. */}
           {canSeeSocials && (member.instagram_handle || member.linkedin_handle || member.facebook_handle) && (
             <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Connect Elsewhere</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Socials</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {member.instagram_handle && (
                   <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: TALLY_WASH, fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: '1px solid rgba(139, 215, 199, 0.45)' }}>

@@ -222,6 +222,9 @@ export default function CalendarPage() {
                 if (day < today) return 'past';
                 return needCovered ? 'covered' : 'looking';
             };
+            // Chunk 2: travel needs wear the gold tint (blue and
+            // purple stay off-palette), whatever their status.
+            const isTravel = need.kind === 'travel' || need.care_type === 'travel';
             const pushEvent = (day: Date) => {
                 const ds = statusFor(day);
                 calendarEvents.push({
@@ -231,7 +234,7 @@ export default function CalendarPage() {
                     startTime: need.start_time || '09:00',
                     endTime: need.end_time || '17:00',
                     type: 'care_need',
-                    color: STATUS_COLORS[ds],
+                    color: isTravel ? '#C89B3C' : STATUS_COLORS[ds],
                     status: need.status,
                     careNeedId: need.id,
                     displayStatus: ds,
@@ -243,8 +246,26 @@ export default function CalendarPage() {
             if (scheduleDays.length === 0) {
                 // One-time needs have no weekday pattern — they belong
                 // on their start date (build #22: they used to never
-                // appear as need events at all).
-                if (need.start_date) pushEvent(new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`));
+                // appear as need events at all). A date RANGE with no
+                // weekday pattern (travel, chunk 2) belongs on every
+                // day of the range.
+                if (need.start_date) {
+                    const start = new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`);
+                    const end = need.end_date
+                        ? new Date(`${String(need.end_date).slice(0, 10)}T12:00:00`)
+                        : start;
+                    if (!isNaN(end.getTime()) && end > start) {
+                        const cursor = new Date(start);
+                        let guard = 0;
+                        while (cursor <= end && guard < 62) {
+                            pushEvent(new Date(cursor));
+                            cursor.setDate(cursor.getDate() + 1);
+                            guard += 1;
+                        }
+                    } else {
+                        pushEvent(start);
+                    }
+                }
                 return;
             }
 
@@ -670,10 +691,27 @@ END:VCALENDAR`;
                             {selectedDateEvents.length > 0 && (
                                 <div className="space-y-3">
                                     {selectedDateEvents.map(event => {
+                                        // Build #32: the whole card taps
+                                        // through, like every other surface
+                                        // that names the same care. A
+                                        // booking goes to its care page; a
+                                        // request sent TO the viewer goes
+                                        // to the job page she already uses;
+                                        // her OWN request goes to the
+                                        // request itself on /care-needs,
+                                        // where she can edit it (a shared
+                                        // viewer lands on the read-only
+                                        // card there, per builds #28/#29).
+                                        const cardTarget = event.sitId
+                                            ? `/sits/${event.sitId}`
+                                            : event.careNeedId
+                                                ? (event.directed ? `/jobs/${event.careNeedId}` : `/care-needs#need-${event.careNeedId}`)
+                                                : null;
                                         return (
                                             <div
                                                 key={event.id}
-                                                className="p-3 rounded-2xl border-l-4 bg-white shadow-[0_6px_20px_rgba(30,107,78,0.10)] border border-[#8BD7C7]"
+                                                onClick={cardTarget ? () => navigate(cardTarget) : undefined}
+                                                className={`p-3 rounded-2xl border-l-4 bg-white shadow-[0_6px_20px_rgba(30,107,78,0.10)] border border-[#8BD7C7] ${cardTarget ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
                                                 style={{ borderLeftColor: event.color }}
                                             >
                                                 <div className="flex justify-between items-start">
@@ -712,7 +750,7 @@ END:VCALENDAR`;
                                                             <div className="mt-2">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/sits/${event.sitId}`)}
+                                                                    onClick={(e) => { e.stopPropagation(); navigate(`/sits/${event.sitId}`); }}
                                                                     className="text-xs font-bold text-[#1E6B4E] underline"
                                                                 >
                                                                     View care details
@@ -723,11 +761,18 @@ END:VCALENDAR`;
                                                             <div className="mt-2">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/jobs/${event.careNeedId}`)}
+                                                                    onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${event.careNeedId}`); }}
                                                                     className="text-xs font-bold text-[#1E6B4E] underline"
                                                                 >
                                                                     View request
                                                                 </button>
+                                                            </div>
+                                                        )}
+                                                        {!event.sitId && !event.directed && event.careNeedId && (
+                                                            <div className="mt-2">
+                                                                <span className="text-xs font-bold text-[#1E6B4E] underline">
+                                                                    View request
+                                                                </span>
                                                             </div>
                                                         )}
                                                     </div>

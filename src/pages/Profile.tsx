@@ -766,7 +766,7 @@ export default function Profile() {
                 {/* 5. Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Socials</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -798,7 +798,7 @@ export default function Profile() {
                   </Card>
                 ) : (
                   // Collapsed Social
-                  <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
+                  <CollapsedEmptyState label="Socials" linkText="Add social connections" link="/settings?tab=profile" />
                 )}
               </div>
             )
@@ -926,7 +926,7 @@ export default function Profile() {
                 {/* Card H: Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Socials</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -959,7 +959,7 @@ export default function Profile() {
                 ) : (
                   // Collapsed when empty in own view
                   viewMode === 'own' && (
-                    <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
+                    <CollapsedEmptyState label="Socials" linkText="Add social connections" link="/settings?tab=profile" />
                   )
                 )}
 

@@ -3,8 +3,8 @@
 -- turns sharing on (Breada's 2026-11-30 refinement of the 2026-11-29
 -- socials privacy rule).
 --
--- PILOT ONLY — this file ships on the v1-rebuild branch as part of
--- the fix bundle and is NOT applied to the live database. It must
+-- APPLIED LIVE 2026-11-30 as part of the production ship (it lived
+-- on v1-rebuild during the facelift fix bundle). It must
 -- land together with the app code in the same bundle (Settings
 -- toggle + 'privacy_show_socials' in the Settings save whitelist):
 -- shipping the code without this migration would make Settings saves

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import CareNeedEditor, {
@@ -10,7 +10,9 @@ import CareNeedEditor, {
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
-import { memberLabel } from '../lib/sitHelpers';
+import { accessLevelEmailLine, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel } from '../lib/sitHelpers';
+import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
+import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
@@ -18,14 +20,24 @@ import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
  * Step 1 is the shared CareNeedEditor (the same component the Edit
- * modal uses). Step 2 picks who it goes to: connected caregivers as
- * photo cards (friends only behind an explicit toggle), or "Post to my
- * village instead" — the need goes out to every connected caregiver
- * with one notification each and surfaces in their requests.
+ * modal uses). Step 2 (build #49) asks the two questions a parent
+ * actually has: "Have someone in mind?" — connected caregivers as
+ * photo cards (friends only behind an explicit toggle), or inviting
+ * someone new, which saves the need and lands on its card where the
+ * invite is created — and "No one in mind?" — "Post to my
+ * caregivers", where the need goes out to every connected caregiver
+ * with one notification each and surfaces in their requests, or
+ * "Post to caregivers near me" (build #45's community posting,
+ * renamed chunk 2), where the need is written with visibility
+ * 'community', nobody is notified, and approved caregivers near the
+ * family discover it through the staged preview in their "Community
+ * requests near you" section (the radius follows the kind of care,
+ * build #49). Friends are never a posting audience by default
+ * (chunk 2) — the "Also ask my friends" opt-in adds them.
  *
- * The insert writes children_display at creation (round-2 contract) so
- * the sitter sees names + ages BEFORE accepting, and a 'care_need'
- * notification whose body matches the request card.
+ * The insert writes children_display at creation (round-2 contract);
+ * since chunk 2, pre-acceptance surfaces render only the count and
+ * ages from it (childrenAgesOnly) — names unlock at acceptance.
  */
 
 interface SitterOption {
@@ -42,6 +54,7 @@ const initials = (name: string) =>
 
 const PlanSit: React.FC = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
     // Home v2 pilot: "Book {sitter} again" on the home's most-recent
     // card lands here as /plan?sitter=<memberId>. Once the sitter
     // list loads, that sitter's card is preselected below — the
@@ -58,9 +71,23 @@ const PlanSit: React.FC = () => {
     const [chosenId, setChosenId] = useState<string | null>(null);
     const [includeFriends, setIncludeFriends] = useState(false);
     const [postToVillage, setPostToVillage] = useState(false);
+    const [postToCommunity, setPostToCommunity] = useState(false);
+    // Chunk 2 audience model: posting goes to CAREGIVERS by default.
+    // Friends are a separate, explicit opt-in — a parent may not
+    // want friends knowing she is looking for care at all.
+    const [askFriends, setAskFriends] = useState(false);
+    // Chunk 2 send picker: the family's most recent completed
+    // booking per caregiver — "Last booked Nov 29" on the card, and
+    // the sort that puts recent sitters first.
+    const [lastBooked, setLastBooked] = useState<Map<string, { date: string; sitId: string }>>(new Map());
+    // Build #49: "invite someone new" — the invite itself is created
+    // on the saved need's card (the flow that already exists), so
+    // this mode just saves the need and lands there.
+    const [inviteNew, setInviteNew] = useState(false);
     const [sending, setSending] = useState(false);
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [posted, setPosted] = useState(false);
+    const [postedCommunity, setPostedCommunity] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -98,16 +125,51 @@ const PlanSit: React.FC = () => {
             setKids(kidRows);
             setDraft((d) => (d.selectedKids.length === 0 ? { ...d, selectedKids: kidRows.map((k) => k.id) } : d));
 
+            // Chunk 2: completed bookings with each caregiver, for
+            // the picker's "Last booked" line and sort. Best-effort —
+            // the picker works without it.
+            try {
+                const { data: doneSits } = await supabase
+                    .from('sits')
+                    .select('id, caregiver_member_id, sit_date')
+                    .eq('family_member_id', user.id)
+                    .eq('status', 'completed')
+                    .order('sit_date', { ascending: false });
+                if (!cancelled && doneSits) {
+                    const map = new Map<string, { date: string; sitId: string }>();
+                    for (const s of doneSits as Record<string, unknown>[]) {
+                        const cid = String(s.caregiver_member_id);
+                        if (!map.has(cid) && s.sit_date) {
+                            map.set(cid, { date: String(s.sit_date), sitId: String(s.id) });
+                        }
+                    }
+                    setLastBooked(map);
+                }
+            } catch { /* picker nicety only */ }
+
             const otherIds = Array.from(new Set(
                 ((connRes.data as Record<string, unknown>[]) || []).map((r) =>
                     r.requester_id === user.id ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length === 0) return;
-            const [memberRes, cgRes] = await Promise.all([
+            const [memberRes, cgRes, householdIds, pastSharesRes] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
                 supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
+                // Build #29: household co-members default to Full
+                // access in the share picker.
+                fetchHouseholdCoMemberIds(user.id),
+                // Build #49: people this parent has shared care with
+                // before — the share picker's one-tap shortlist.
+                supabase
+                    .from('care_needs')
+                    .select('co_parent_member_id')
+                    .eq('member_id', user.id)
+                    .not('co_parent_member_id', 'is', null),
             ]);
             if (cancelled) return;
+            const sharedBeforeIds = new Set(
+                ((pastSharesRes.data as Record<string, unknown>[]) || []).map((r) => String(r.co_parent_member_id)),
+            );
             const rateById = new Map(
                 ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.user_id), r.hourly_rate as number | null]),
             );
@@ -116,6 +178,8 @@ const PlanSit: React.FC = () => {
                 id: String(m.id),
                 name: memberLabel(m as never),
                 role: (m.role as string) || null,
+                inHousehold: householdIds.has(String(m.id)),
+                sharedBefore: sharedBeforeIds.has(String(m.id)),
             })));
             setSitters(memberRows.map((m) => {
                 const role = String(m.role || '');
@@ -148,24 +212,48 @@ const PlanSit: React.FC = () => {
         setFromBookAgain(true);
     }, [preselectSitterId, sitters]);
 
-    const visibleSitters = useMemo(
-        () => sitters.filter((s) => s.isCaregiver || includeFriends),
-        [sitters, includeFriends],
-    );
+    const visibleSitters = useMemo(() => {
+        const filtered = sitters.filter((s) => s.isCaregiver || includeFriends);
+        // Chunk 2: caregivers the family has actually booked come
+        // first, most recent booking first — recognition beats
+        // alphabet when a parent is rebooking.
+        return [...filtered].sort((a, b) => {
+            const da = lastBooked.get(a.id)?.date || '';
+            const db = lastBooked.get(b.id)?.date || '';
+            if (da && db) return db.localeCompare(da);
+            if (da) return -1;
+            if (db) return 1;
+            return 0;
+        });
+    }, [sitters, includeFriends, lastBooked]);
     const friendCount = useMemo(() => sitters.filter((s) => !s.isCaregiver).length, [sitters]);
 
     const chosen = sitters.find((s) => s.id === chosenId) || null;
 
-    // Rate defaulting is NOT done here anymore (build #22): it lives
-    // inside sendCareRequestForNeed, so every send path — this form,
-    // the need card, the interest inbox — defaults the same way.
+    // Build #49: sending to ONE specific sitter who has a profile
+    // rate settles the rate in the editor — her rate, shown as text,
+    // no editable field (the sitter sets her rate). Posting, or a
+    // sitter with no rate on file, keeps the suggestion field.
+    const chosenRateNum = chosen ? Number(chosen.rate) : NaN;
+    const rateContext = chosen && !postToVillage && !postToCommunity && !inviteNew
+        && isFinite(chosenRateNum) && chosenRateNum > 0
+        ? { sitterFirstName: chosen.name.split(/\s+/)[0] || chosen.name, sitterRate: chosenRateNum }
+        : null;
+
+    // Rate defaulting is NOT done here (build #22, reworked #49):
+    // a direct send to a rated sitter leaves the need's rate NULL —
+    // her profile rate is the term, stated in the request and
+    // rendered by the job/care pages (build #26). If the parent
+    // typed a suggestion before picking her, it is set aside here
+    // so what was shown ("her rate, nothing to fill in") is what
+    // gets saved.
 
     const handleDraft = (next: CareNeedDraft) => {
         setDraft(next);
     };
 
     const complete = draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0);
-    const canSubmit = complete && !sending && (postToVillage || !!chosenId);
+    const canSubmit = complete && !sending && (postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
         if (!user?.id || !canSubmit) return;
@@ -174,9 +262,26 @@ const PlanSit: React.FC = () => {
         try {
             const kidsById = new Map(kids.map((k) => [k.id, k]));
             const payload = draftToPayload(draft, kidsById);
+            if (rateContext) {
+                payload.hourly_rate = null;
+                // Chunk 2: stamp the mode so every surface can tell
+                // "her rate is the term" from "no rate was set".
+                payload.rate_mode = 'sitter';
+            }
             const { data: need, error: insertError } = await supabase
                 .from('care_needs')
-                .insert({ ...payload, member_id: user.id, status: 'open', is_active: true, area_bucket: 'local' })
+                .insert({
+                    ...payload,
+                    member_id: user.id,
+                    status: 'open',
+                    is_active: true,
+                    area_bucket: 'local',
+                    // Audience (build #45): a community posting is
+                    // discoverable by approved caregivers nearby
+                    // through the staged preview only; everything
+                    // else stays village_only, as before.
+                    visibility: postToCommunity ? 'community' : 'village_only',
+                })
                 .select('id')
                 .single();
             if (insertError || !need) throw insertError || new Error('Could not save the need.');
@@ -201,9 +306,31 @@ const PlanSit: React.FC = () => {
                 .eq('id', need.id)
                 .single();
 
-            if (postToVillage) {
-                const caregivers = sitters.filter((s) => s.isCaregiver);
-                for (const c of caregivers) {
+            let goInvite = false;
+            if (postToCommunity) {
+                // Community posting (build #45): nobody is notified.
+                // The need is discoverable in eligible caregivers'
+                // "Community requests near you" browsing, and hands
+                // come back through the interest flow. Chunk 2: if
+                // the parent opted friends in, her friend connections
+                // still get the request directly — they can help or
+                // pass it to someone they trust.
+                if (askFriends) {
+                    for (const f of sitters.filter((s) => !s.isCaregiver)) {
+                        await sendCareRequestForNeed({
+                            familyId: user.id,
+                            familyName: { first_name: me?.first_name, last_name: me?.last_name },
+                            need: fullNeed,
+                            recipientId: f.id,
+                        });
+                    }
+                }
+                setPostedCommunity(true);
+            } else if (postToVillage) {
+                // Chunk 2: a village post goes to connected
+                // CAREGIVERS — friends join only via the opt-in.
+                const recipients = sitters.filter((s) => s.isCaregiver || askFriends);
+                for (const c of recipients) {
                     await sendCareRequestForNeed({
                         familyId: user.id,
                         familyName: { first_name: me?.first_name, last_name: me?.last_name },
@@ -233,6 +360,36 @@ const PlanSit: React.FC = () => {
                     });
                 }
                 setSentTo(chosen.name);
+            } else if (inviteNew) {
+                // Build #49: nothing is sent yet — the need is saved
+                // and the parent lands on its card, where the invite
+                // is created and tied to this request.
+                goInvite = true;
+            }
+
+            // Build #30: the shared-with person also gets an EMAIL —
+            // until now the share reached them only in-app. When they
+            // are not yet in the creator's household, the same share
+            // moment writes their household invite and the email
+            // promotes joining the shared family record. Best-effort:
+            // neither step may fail the request that was just sent.
+            if (draft.shareWithId) {
+                const emailNeed = fullNeed || { ...payload, id: need.id };
+                const offer = await offerHouseholdInvite(draft.shareWithId);
+                void sendCareEventEmail({
+                    recipientId: draft.shareWithId,
+                    kind: 'care_shared',
+                    senderName,
+                    detailText: `${senderName} shared the care for ${childrenNamesOnly(emailNeed) || childrenText} with you — ${describeNeedSchedule(emailNeed)}.`,
+                    needId: need.id,
+                    accessText: accessLevelEmailLine(draft.shareAccess),
+                    householdName: offer?.householdName ?? null,
+                });
+            }
+
+            if (goInvite) {
+                navigate(`/care-needs#need-${need.id}`);
+                return;
             }
         } catch (err) {
             console.error('Error creating care need:', err);
@@ -242,18 +399,20 @@ const PlanSit: React.FC = () => {
         }
     };
 
-    if (sentTo || posted) {
+    if (sentTo || posted || postedCommunity) {
         return (
             <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
                 <div style={{ maxWidth: 560, margin: '0 auto', padding: '48px 20px', textAlign: 'center' }}>
                     <div style={{ fontSize: 44 }} aria-hidden="true">✓</div>
                     <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 26, margin: '12px 0 8px' }}>
-                        {posted ? 'Posted to your village' : `Request sent to ${sentTo}`}
+                        {postedCommunity ? 'Posted to caregivers near you' : posted ? 'Posted to your caregivers' : `Request sent to ${sentTo}`}
                     </h1>
                     <p style={{ color: '#5b6f63', lineHeight: 1.6, margin: '0 0 24px' }}>
-                        {posted
-                            ? 'Your connected caregivers can see it in their requests and let you know if they can help.'
-                            : 'They will see it in their requests and can accept or decline. You will get a notification either way.'}
+                        {postedCommunity
+                            ? 'Approved caregivers near you can see it and let you know they are interested. You will get a notification when someone raises a hand, and you choose who to send the request to.'
+                            : posted
+                                ? 'Your connected caregivers can see it in their requests and let you know if they can help.'
+                                : 'They will see it in their requests and can accept or decline. You will get a notification either way.'}
                     </p>
                     <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                         <Link
@@ -281,6 +440,37 @@ const PlanSit: React.FC = () => {
         );
     }
 
+    // Build #49: the "invite someone new" choice in the
+    // "Have someone in mind?" path — a toggle like the posting
+    // choices: picking it clears the other targets, and submitting
+    // saves the need and lands on its card to create the invite.
+    const inviteNewButton = (
+        <div style={{ marginTop: 14 }}>
+            <button
+                type="button"
+                aria-pressed={inviteNew}
+                onClick={() => {
+                    if (!inviteNew) { setChosenId(null); setPostToVillage(false); setPostToCommunity(false); }
+                    setInviteNew(!inviteNew);
+                }}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 8,
+                    padding: '10px 16px', borderRadius: 999, cursor: 'pointer',
+                    border: inviteNew ? '2px solid #1E6B4E' : '2px dashed #8BD7C7',
+                    background: inviteNew ? '#E9F6F0' : '#fff',
+                    color: '#1E6B4E', fontSize: 14, fontWeight: 700,
+                }}
+            >
+                Invite someone new
+            </button>
+            {inviteNew && (
+                <p style={{ color: '#5b6f63', fontSize: 13.5, lineHeight: 1.5, margin: '8px 0 0' }}>
+                    We will save this need and take you to its card, where you create the invite — the request waits for them there.
+                </p>
+            )}
+        </div>
+    );
+
     return (
         <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 16px 64px' }}>
@@ -298,15 +488,16 @@ const PlanSit: React.FC = () => {
                         kids={kids}
                         connections={connections}
                         idPrefix="plan"
+                        rateContext={rateContext}
                     />
                 </div>
 
                 <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
-                        Who should this go to?
+                        Have someone in mind?
                     </h2>
                     <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
-                        Pick one of your caregivers — or post it to your village and let them come to you.
+                        Send it straight to one of your caregivers — or invite someone new. Caregivers you have booked before come first.
                     </p>
 
                     {fromBookAgain && chosen && (
@@ -316,25 +507,39 @@ const PlanSit: React.FC = () => {
                     )}
 
                     {sitters.length === 0 ? (
-                        <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: 0 }}>
-                            You have no connections yet. Once you connect with a caregiver, they will appear here.
-                        </p>
+                        <>
+                            <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: 0 }}>
+                                You have no connections yet. Once you connect with a caregiver, they will appear here — or invite someone new, or post it below.
+                            </p>
+                            {inviteNewButton}
+                        </>
                     ) : (
                         <>
                             {!sitters.some((s) => s.isCaregiver) && (
                                 <p style={{ color: '#5b6f63', fontSize: 14, lineHeight: 1.55, margin: '0 0 14px' }}>
-                                    None of your connections are caregivers yet — you can still post this to your village.
+                                    None of your connections are caregivers yet — you can still post it to caregivers near you below.
                                 </p>
                             )}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 10 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 10 }}>
                                 {visibleSitters.map((s) => {
                                     const active = chosenId === s.id && !postToVillage;
+                                    const last = lastBooked.get(s.id);
+                                    const lastLabel = last
+                                        ? new Date(`${last.date.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                                        : null;
                                     return (
-                                        <button
+                                        <div
                                             key={s.id}
-                                            type="button"
+                                            role="button"
+                                            tabIndex={0}
                                             aria-pressed={active}
-                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); }}
+                                            onClick={() => { setChosenId(s.id); setPostToVillage(false); setPostToCommunity(false); setInviteNew(false); }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    setChosenId(s.id); setPostToVillage(false); setPostToCommunity(false); setInviteNew(false);
+                                                }
+                                            }}
                                             style={{
                                                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7,
                                                 padding: '14px 8px 12px', borderRadius: 16, cursor: 'pointer',
@@ -359,7 +564,28 @@ const PlanSit: React.FC = () => {
                                             {s.rate != null && (
                                                 <span style={{ fontSize: 12, color: '#5b6f63' }}>${s.rate}/hr</span>
                                             )}
-                                        </button>
+                                            {lastLabel && (
+                                                <span style={{ fontSize: 11.5, color: '#5b6f63' }}>Last booked {lastLabel}</span>
+                                            )}
+                                            <span style={{ display: 'flex', gap: 10, fontSize: 11.5, fontWeight: 700 }}>
+                                                <Link
+                                                    to={`/member/${s.id}`}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    style={{ color: '#1E6B4E', textDecoration: 'underline' }}
+                                                >
+                                                    Profile
+                                                </Link>
+                                                {last && (
+                                                    <Link
+                                                        to={`/sits/${last.sitId}`}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        style={{ color: '#1E6B4E', textDecoration: 'underline' }}
+                                                    >
+                                                        Last session
+                                                    </Link>
+                                                )}
+                                            </span>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -376,30 +602,70 @@ const PlanSit: React.FC = () => {
                                 </label>
                             )}
 
-                            <p style={{ fontSize: 13, color: '#8a9a90', margin: '12px 0 0' }}>
-                                Browse sitters — coming soon. For now, requests go to people already in your village.
-                            </p>
+                            {inviteNewButton}
+                        </>
+                    )}
 
-                            <div style={{ borderTop: '1px solid #E8F5F0', marginTop: 16, paddingTop: 16 }}>
+                    <div style={{ borderTop: '1px solid #F0E7DC', marginTop: 18, paddingTop: 16 }}>
+                        <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
+                            No one in mind?
+                        </h2>
+                        <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
+                            Post it instead — to your own caregivers, or to approved caregivers near you. Posting never goes to friends unless you ask it to, below.
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={postToVillage}
+                                    onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToCommunity(false); setInviteNew(false); } }}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                />
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                        Post to my caregivers
+                                    </span>
+                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                        No one person in mind — every caregiver you are connected with gets notified and can let you know they are interested. Friends are not included.
+                                    </span>
+                                </span>
+                            </label>
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={postToCommunity}
+                                    onChange={(e) => { setPostToCommunity(e.target.checked); if (e.target.checked) { setChosenId(null); setPostToVillage(false); setInviteNew(false); } }}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                                />
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
+                                        Post to caregivers near me
+                                    </span>
+                                    <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and how many children you have and their ages — never their names, and nothing else until you accept.
+                                    </span>
+                                </span>
+                            </label>
+                            {(postToVillage || postToCommunity) && friendCount > 0 && (
                                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"
-                                        checked={postToVillage}
-                                        onChange={(e) => { setPostToVillage(e.target.checked); if (e.target.checked) setChosenId(null); }}
+                                        checked={askFriends}
+                                        onChange={(e) => setAskFriends(e.target.checked)}
                                         style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
                                     />
                                     <span>
                                         <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 15 }}>
-                                            Post to my village instead
+                                            Also ask my friends
                                         </span>
                                         <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                            No one person in mind — every caregiver you are connected with gets notified and can let you know they are interested.
+                                            Optional — your friend connections get the request too. They can help themselves, or pass it to a caregiver they trust.
                                         </span>
                                     </span>
                                 </label>
-                            </div>
-                        </>
-                    )}
+                            )}
+                        </div>
+                    </div>
 
                     {error && (
                         <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '16px 0 0' }}>{error}</p>
@@ -415,7 +681,7 @@ const PlanSit: React.FC = () => {
                             fontSize: 16, fontWeight: 700, cursor: canSubmit ? 'pointer' : 'not-allowed',
                         }}
                     >
-                        {sending ? 'Sending…' : postToVillage ? 'Post to my village' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
+                        {sending ? 'Sending…' : postToCommunity ? 'Post to caregivers near me' : postToVillage ? 'Post to my caregivers' : inviteNew ? 'Save and invite someone new' : chosen ? `Send request to ${chosen.name}` : 'Choose who this goes to'}
                     </button>
                     {!complete && (
                         <p style={{ fontSize: 13, color: '#8a9a90', margin: '10px 0 0', textAlign: 'center' }}>

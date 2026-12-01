@@ -1,9 +1,9 @@
 -- Profile notation pilot (2026-11-30): the child basis of a
 -- caregiver's hourly rate.
 --
--- PILOT ONLY — this file ships on the v1-rebuild branch for
--- completeness and is NOT applied to the live database. Apply it
--- only when the profile notation pilot is approved for production.
+-- APPLIED LIVE 2026-11-30 as part of the production ship (it lived
+-- on v1-rebuild during the profile notation pilot). Apply it
+-- (now done — production approved 2026-11-30).
 --
 -- Adds caregiver_profiles.rate_basis_children: the number of
 -- children the caregiver's hourly_rate covers, as she states it

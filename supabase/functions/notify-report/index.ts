@@ -8,7 +8,7 @@ serve(async (req) => {
         const { reason, description, reporterName, itemType } = await req.json()
 
         await resend.emails.send({
-            from: 'Opeari <notifications@opeari.com>',
+            from: 'Opeari Support <support@opeari.com>',
             to: 'breada@opeari.com',
             subject: `🚨 New Content Report: ${reason}`,
             html: `
