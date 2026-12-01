@@ -39,8 +39,6 @@ const Login = lazy(() => import('./pages/Login'));
 const Invite = lazy(() => import('./pages/Invite'));
 const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
-// PILOT ONLY (v1-rebuild preview): fictional-data care-page design pilot — never merge to main as-is.
-const PilotCarePage = lazy(() => import('./pages/PilotCarePage'));
 
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
@@ -67,10 +65,11 @@ const PostsPage = lazy(() => import('./pages/PostsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
-const MorePage = lazy(() => import('./pages/MorePage'));
 const CareNeeds = lazy(() => import('./pages/CareNeeds'));
 const PlanSit = lazy(() => import('./pages/PlanSit'));
+const HouseholdInvite = lazy(() => import('./pages/HouseholdInvite'));
 const SitPage = lazy(() => import('./pages/SitPage'));
+const SharedSummary = lazy(() => import('./pages/SharedSummary'));
 const JobDetail = lazy(() => import('./pages/JobDetail'));
 const InviteFriends = lazy(() => import('./pages/InviteFriends'));
 // const NannyShare = lazy(() => import('./pages/NannyShare'));
@@ -116,11 +115,12 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/matches$/, title: 'Discover | Opeari' },
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
-  { pattern: /^\/more$/, title: 'More | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
+  { pattern: /^\/household-invite$/, title: 'Household Invitation | Opeari' },
   { pattern: /^\/plan$/, title: 'Add a Childcare Need | Opeari' },
   { pattern: /^\/jobs\//, title: 'Job Details | Opeari' },
   { pattern: /^\/sits\//, title: 'Care Details | Opeari' },
+  { pattern: /^\/shared-summary\//, title: 'A Care Summary | Opeari' },
   { pattern: /^\/calendar$/, title: 'Calendar | Opeari' },
   { pattern: /^\/posts$/, title: 'Village Posts | Opeari' },
   { pattern: /^\/notifications$/, title: 'Notifications | Opeari' },
@@ -160,7 +160,6 @@ function App() {
                 <Route path="/accessibility" element={<Accessibility />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/waitlist" element={<Waitlist />} />
-                <Route path="/pilot-care-page" element={<PilotCarePage />} />
                 <Route path="/invite" element={<Invite />} />
                 <Route path="/invite/:token" element={<EventInvite />} />
               </Route>
@@ -173,6 +172,10 @@ function App() {
               <Route path="/signin" element={<Navigate to="/login" replace />} />
               <Route path="/request-link" element={<RequestNewLink />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
+              {/* Public shared care summary (build #39): no login —
+                  the parent-created token is the key, and the payload
+                  is curated server-side. */}
+              <Route path="/shared-summary/:token" element={<SharedSummary />} />
 
               {/* ONBOARDING ROUTES */}
               <Route element={
@@ -204,7 +207,6 @@ function App() {
                   {/* 1. Accessible Restricted Routes */}
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/profile" element={<Profile />} />
-                  <Route path="/more" element={<MorePage />} />
 
                   {/* 2. Accessible Core App (Require Onboarding Complete) */}
                   <Route element={<RequireOnboardingComplete />}>
@@ -217,6 +219,7 @@ function App() {
                     <Route path="/discover" element={<DiscoverComingSoon />} />
                     <Route path="/connections" element={<Connections />} />
                     <Route path="/care-needs" element={<CareNeeds />} />
+                    <Route path="/household-invite" element={<HouseholdInvite />} />
                     <Route path="/plan" element={<PlanSit />} />
                     <Route path="/jobs/:needId" element={<JobDetail />} />
                     <Route path="/sits/:id" element={<SitPage />} />

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
+import { childrenAgesOnly, combinedRateText, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
 import { sendCareEventEmail } from './notifications';
 
 // Event-first send flow: a family sends a request for an EXISTING care
@@ -7,17 +7,30 @@ import { sendCareEventEmail } from './notifications';
 // request is generated (build #22) — the plan form, the need card, the
 // member profile and the family home's interest inbox all call it, so
 // every request notification carries the same facts in the same words:
-// structured children (names + ages from the need's captured display,
-// never a parse of the free-text notes), the schedule, and the rate.
+// structured children (count + ages from the need's captured display
+// — chunk 2: names never appear before acceptance), the schedule,
+// and the rate.
 //
-// Rate defaulting lives here too: a need with no rate yet, sent to a
-// sitter who has a profile rate, adopts that rate — it is written back
-// onto the need (the sender owns the need, so the update is theirs to
-// make) and stated in the request the sitter sees.
+// Rate handling lives here too (build #49): the sitter sets her
+// rate, so a directed send never writes a rate onto the need. When
+// the need carries no rate of its own, the request the sitter sees
+// states HER profile rate — looked up for display only, never
+// persisted. The job page and care page render the same fallback
+// (build #26), so the money fact reads identically everywhere while
+// care_needs.hourly_rate stays the family's suggestion and nothing
+// more.
 //
 // The notification deep-links to the job detail (/jobs/<needId>) —
 // never to a home page — and the sitter also gets an email: discovery
 // can't depend on her opening the app.
+//
+// Build #38: this choke point also guarantees the recipient can open
+// what she was sent — the connection the job page's read policy
+// requires is ensured server-side before the notification exists,
+// and the (recipient, need) pair gets exactly one request
+// notification no matter how many paths fire at once. The resend
+// (resendCareRequestForNeed) is the one deliberate exception: it
+// clears the pair's prior copy and writes one fresh notification.
 
 export interface CareNeedLite {
     id: string;
@@ -32,6 +45,9 @@ export interface CareNeedLite {
     children_display?: string | null;
     title?: string | null;
     hourly_rate?: number | string | null;
+    overnight?: boolean | null;
+    overnight_rate?: number | string | null;
+    rate_mode?: string | null;
 }
 
 export async function sendCareRequestForNeed(args: {
@@ -42,9 +58,60 @@ export async function sendCareRequestForNeed(args: {
 }): Promise<{ error: string | null }> {
     let need = args.need;
 
-    // Rate defaulting (single home — build #22). Only for recipients
-    // with a caregiver profile; friends helping out don't carry a rate.
-    if (need.hourly_rate === null || need.hourly_rate === undefined || need.hourly_rate === '') {
+    // Readability guard (build #38): the job page reads the need
+    // through the connection-gated policy, so a request sent to
+    // someone the family is not connected to yet would land
+    // somewhere she cannot open it. A directed request between
+    // people who know each other is itself an introduction — the
+    // server completes the connection (owner <-> recipient) before
+    // the notification is written. If the connection cannot be
+    // ensured, the send fails here instead of landing unreadable.
+    const { error: ensureError } = await supabase.rpc('ensure_connection_for_care_send', {
+        p_need_id: args.need.id,
+        p_recipient_id: args.recipientId,
+    });
+    if (ensureError) return { error: ensureError.message };
+
+    // One request per (recipient, need) (build #38): if this request
+    // already waits for the recipient — written by an earlier send,
+    // or by an invite claim firing in the same moment — the send is
+    // already done. Don't stack a second copy or a second email.
+    const { data: alreadySent } = await supabase
+        .from('notifications')
+        .select('id')
+        .eq('user_id', args.recipientId)
+        .eq('type', 'care_need')
+        .eq('care_need_id', args.need.id)
+        .eq('link', `/jobs/${args.need.id}`)
+        .limit(1);
+    if (alreadySent && alreadySent.length > 0) {
+        return { error: null };
+    }
+
+    return writeCareRequestNotification(args, need);
+}
+
+// Compose, insert and email the one request notification for a
+// (recipient, need) pair. Shared by the first send and the resend so
+// the words are identical whichever path fires (build #38).
+async function writeCareRequestNotification(
+    args: { familyId: string; familyName: { first_name?: string | null; last_name?: string | null }; recipientId: string },
+    need: CareNeedLite,
+): Promise<{ error: string | null }> {
+    // Chunk 2 privacy: the request a caregiver receives is a
+    // pre-acceptance surface — count + ages only, never names.
+    const kids = childrenAgesOnly(need) || 'the kids';
+    const schedule = describeNeedSchedule(need);
+    const reqTitle = needTitle(need);
+    // The rate the sitter reads (build #49, reworked chunk 2): the
+    // need's own money line — hourly and overnight fee together
+    // ("$25/hr + $100/night"), or the open-rate label; when the need
+    // carries neither, HER profile rate — display only, looked up
+    // here and never written onto the need (the sitter sets her
+    // rate; build #26 renders the same fallback on the job page).
+    // An open-rate need never falls back: proposing is the point.
+    let rate = combinedRateText(need);
+    if (!rate && need.rate_mode !== 'open') {
         try {
             const { data: profile } = await supabase
                 .from('caregiver_profiles')
@@ -52,22 +119,11 @@ export async function sendCareRequestForNeed(args: {
                 .eq('user_id', args.recipientId)
                 .maybeSingle();
             const profileRate = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
-            if (isFinite(profileRate) && profileRate > 0) {
-                await supabase
-                    .from('care_needs')
-                    .update({ hourly_rate: profileRate })
-                    .eq('id', need.id);
-                need = { ...need, hourly_rate: profileRate };
-            }
+            if (isFinite(profileRate) && profileRate > 0) rate = rateText(profileRate);
         } catch {
-            // Defaulting is a nicety — never block the send on it.
+            // The rate line is a nicety — never block the send on it.
         }
     }
-
-    const kids = childrenDisplay(need) || 'the kids';
-    const schedule = describeNeedSchedule(need);
-    const reqTitle = needTitle(need);
-    const rate = rateText(need.hourly_rate);
     const body = `${memberLabel(args.familyName)} sent you a childcare request for ${kids}${schedule ? ` — ${schedule}` : ''}${rate ? ` · ${rate}` : ''}.`;
     const { error } = await supabase.from('notifications').insert({
         user_id: args.recipientId,
@@ -75,23 +131,81 @@ export async function sendCareRequestForNeed(args: {
         title: reqTitle ? `New childcare request: ${reqTitle}` : 'New childcare request',
         body,
         from_user_id: args.familyId,
-        care_need_id: args.need.id,
-        link: `/jobs/${args.need.id}`,
+        care_need_id: need.id,
+        link: `/jobs/${need.id}`,
     });
-    if (error) return { error: error.message };
+    if (error) {
+        // An invite claim raced this write and put the same request
+        // there first — the unique index kept it to one copy. That
+        // is a sent request, not a failed one (build #38).
+        if ((error as { code?: string }).code === '23505') return { error: null };
+        return { error: error.message };
+    }
 
     // Email the sitter as well (care-event mail via Resend) — a
     // request that only exists inside the app is a request she may
-    // never see. Fire-and-forget by design.
-    sendCareEventEmail({
+    // never see. The email carries only the staged basics (build
+    // #38): who sent it, which children, when, and the family's
+    // neighborhood — the same set the invite preview shows before
+    // acceptance. No rate, no address, no care details; those live
+    // behind the job page's sign-in, which is where the email's
+    // button leads. Awaited on purpose: this call used to float
+    // un-awaited, and the Resend log shows request emails never
+    // landed even though the handler's care_request case exists —
+    // a floating fetch can be cut short before the function runs,
+    // and its failure was invisible. Awaiting makes the send action
+    // include the email, every time.
+    const emailBase = `${memberLabel(args.familyName)} sent you a childcare request for ${kids}${schedule ? ` — ${schedule}` : ''}`;
+    let emailDetailText = `${emailBase}.`;
+    try {
+        const { data: fam } = await supabase
+            .from('members_preview')
+            .select('neighborhood')
+            .eq('id', need.member_id)
+            .maybeSingle();
+        const hood = (fam?.neighborhood || '').trim();
+        if (hood) emailDetailText = `${emailBase} · ${hood}.`;
+    } catch {
+        // The basics without the neighborhood still say who and when.
+    }
+    await sendCareEventEmail({
         recipientId: args.recipientId,
         kind: 'care_request',
         senderName: memberLabel(args.familyName),
-        detailText: body,
-        needId: args.need.id,
+        detailText: emailDetailText,
+        needId: need.id,
     });
 
     return { error: null };
+}
+
+// Resend (nudge) a request that is still waiting (build #38): the
+// parent's recovery action on the request card. A deliberate resend
+// is a NEW send action, so it notifies — but exactly once: the
+// connection is re-ensured (which also repairs a request that was
+// sent before it could be read), the prior request notification for
+// the pair is cleared server-side, and one fresh copy is written.
+// However many times Resend is tapped, the recipient holds one
+// request notification for the need — the freshest.
+export async function resendCareRequestForNeed(args: {
+    familyId: string;
+    familyName: { first_name?: string | null; last_name?: string | null };
+    need: CareNeedLite;
+    recipientId: string;
+}): Promise<{ error: string | null }> {
+    const { error: ensureError } = await supabase.rpc('ensure_connection_for_care_send', {
+        p_need_id: args.need.id,
+        p_recipient_id: args.recipientId,
+    });
+    if (ensureError) return { error: ensureError.message };
+
+    const { error: clearError } = await supabase.rpc('clear_care_request_notifications', {
+        p_need_id: args.need.id,
+        p_recipient_id: args.recipientId,
+    });
+    if (clearError) return { error: clearError.message };
+
+    return writeCareRequestNotification(args, args.need);
 }
 
 // Which of my open needs have I already sent to which people?

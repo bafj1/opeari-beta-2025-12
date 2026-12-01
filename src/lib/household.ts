@@ -195,3 +195,67 @@ export async function fetchMyHouseholdBundle(memberId: string): Promise<{
         error: membersRes.error ?? kidsRes.error,
     };
 }
+
+// ── Household invites (build #30) ────────────────────────────────────
+// Sharing care with someone outside your household also offers them
+// a place in it: the share moment writes a pending invite (via the
+// invite_to_household definer RPC, which owns every guard — caller
+// has a household, invitee is not already in it), and the share email
+// promotes it. Joining is ALWAYS the invitee's own tap on
+// /household-invite; nothing here adds anyone automatically.
+
+export interface HouseholdInvite {
+    id: string;
+    household_id: string;
+    household_name: string | null;
+    invited_member_id: string;
+    invited_by: string;
+    status: 'pending' | 'accepted' | 'declined';
+    created_at: string;
+    responded_at: string | null;
+}
+
+/** Offer `inviteeMemberId` a place in the CALLER's household.
+ *  Resolves to the household when a pending invite exists for them
+ *  afterwards (freshly written or already waiting), and to null when
+ *  there is nothing to promote — the caller has no household, or the
+ *  invitee already belongs to it. Never throws: a share must not
+ *  fail because its promotion could not be prepared. */
+export async function offerHouseholdInvite(
+    inviteeMemberId: string,
+): Promise<{ householdId: string; householdName: string | null } | null> {
+    try {
+        const { data, error } = await supabase.rpc('invite_to_household', {
+            p_invited_member_id: inviteeMemberId,
+        });
+        if (error || !data || data.length === 0) return null;
+        return { householdId: data[0].household_id, householdName: data[0].household_name ?? null };
+    } catch {
+        return null;
+    }
+}
+
+/** The signed-in member's pending household invitations, oldest
+ *  first — what /household-invite renders. */
+export async function fetchMyPendingHouseholdInvites(
+    memberId: string,
+): Promise<{ invites: HouseholdInvite[]; error: string | null }> {
+    const { data, error } = await supabase
+        .from('household_invites')
+        .select('id, household_id, household_name, invited_member_id, invited_by, status, created_at, responded_at')
+        .eq('invited_member_id', memberId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+    if (error) return { invites: [], error: error.message };
+    return { invites: (data ?? []) as HouseholdInvite[], error: null };
+}
+
+export async function acceptHouseholdInvite(inviteId: string): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('accept_household_invite', { p_invite_id: inviteId });
+    return { error: error ? error.message : null };
+}
+
+export async function declineHouseholdInvite(inviteId: string): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('decline_household_invite', { p_invite_id: inviteId });
+    return { error: error ? error.message : null };
+}

@@ -88,16 +88,22 @@ export async function createNotification(params: CreateNotificationParams) {
 // block the care flow.
 export async function sendCareEventEmail(args: {
     recipientId: string;
-    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request' | 'care_request' | 'care_interest';
+    kind: 'sit_confirmed' | 'sit_summary' | 'endorsement_request' | 'care_request' | 'care_interest' | 'care_shared';
     senderName: string;
     detailText?: string;
     sitId?: string;
     needId?: string;
+    /** Build #30 ('care_shared'): the recipient's access, in plain
+     *  words ("You can edit the details."), and — when the share also
+     *  carried a household invitation — the household's name, which
+     *  switches on the join-the-household section of the email. */
+    accessText?: string;
+    householdName?: string | null;
 }) {
     try {
         // Build #27: the function requires a valid user JWT.
         const { data: { session } } = await supabase.auth.getSession();
-        await fetch('/.netlify/functions/send-notification-email', {
+        const res = await fetch('/.netlify/functions/send-notification-email', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -110,8 +116,16 @@ export async function sendCareEventEmail(args: {
                 detailText: args.detailText,
                 sitId: args.sitId,
                 needId: args.needId,
+                accessText: args.accessText,
+                householdName: args.householdName || undefined,
             }),
         });
+        // Build #38: a rejected send (401/404/500) used to pass
+        // silently — the request emails that never landed left no
+        // trace anywhere. Surface it in the console at least.
+        if (!res.ok) {
+            console.error(`Care event email was not accepted (status ${res.status}, kind ${args.kind}).`);
+        }
     } catch (err) {
         console.error('Care event email failed (non-blocking):', err);
     }

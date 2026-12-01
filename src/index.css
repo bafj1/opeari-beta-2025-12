@@ -71,6 +71,26 @@ body {
     font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* ── Horizontal overflow guard (build #40) ─────────────────────────
+   No element may widen the page past the viewport: on Android Chrome
+   a single overflowing element stretches the layout, after which the
+   desktop breakpoints engage and the whole page renders wide and
+   clipped. `clip` is used rather than `hidden` because clip creates
+   no scroll container, so position: sticky elements (the settings
+   sidebar and chip rows) keep working. The @supports fallback covers
+   browsers without clip — overflow-x: hidden on html only, since it
+   is the body-level rule that breaks sticky. */
+html,
+body {
+    overflow-x: clip;
+}
+
+@supports not (overflow-x: clip) {
+    html {
+        overflow-x: hidden;
+    }
+}
+
 
 @keyframes float {
 

@@ -28,6 +28,17 @@ export interface CareNeed {
     // Build #29: what the share lets the co-parent do — 'view'
     // (default), 'edit' or 'full'. Set by the creator, enforced by RLS.
     co_parent_access?: 'view' | 'edit' | 'full' | null;
+    // Build #49: overnight is a modifier, not a kind — the flag plus
+    // the suggested flat rate for the night.
+    overnight?: boolean | null;
+    overnight_rate?: number | string | null;
+    // Chunk 2 (2026-11-30): how the rate was set — 'sitter' (her
+    // profile rate is the term), 'budget' (the family's suggestion),
+    // 'open' (no rate on the need; a caregiver proposes one when she
+    // accepts and the family confirms). rate_basis is the nanny
+    // framing: 'hourly' or 'monthly'.
+    rate_mode?: 'sitter' | 'budget' | 'open' | null;
+    rate_basis?: 'hourly' | 'monthly' | null;
 
     // Legacy / optional fields for backward compatibility
     area_bucket?: string | null;
