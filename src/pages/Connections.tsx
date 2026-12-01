@@ -129,6 +129,35 @@ export default function Connections() {
     ? connections.filter(m => `${m.first_name || ''} ${m.last_name || ''}`.toLowerCase().includes(query))
     : connections;
 
+  // Section order follows the viewer's seat (2026-11-30 feedback):
+  // a parent sees Family first — in its own coral band, visually
+  // distinct from everyone else — then Caregivers, then Friends.
+  // A caregiver sees Families (the parents they work for) first,
+  // then fellow Caregivers, then Family. Family keeps the same
+  // coral band treatment from either seat.
+  const familyGroup = {
+    key: 'family', heading: 'Family', band: true,
+    tint: 'bg-[#FFF1EA] border-[#F8C3B3]',
+    members: visibleConnections.filter(m => m.role === 'family'),
+  };
+  const caregiverGroup = {
+    key: 'caregivers', heading: 'Caregivers', band: false,
+    tint: 'bg-[#E9F6F0] border-[#8bd7c7]',
+    members: visibleConnections.filter(m => m.role === 'caregiver' || m.role === 'both'),
+  };
+  const folksGroup = {
+    key: 'friends', band: false,
+    // Build #22: the remaining group is named from the VIEWER's
+    // seat — from a caregiver's chair these people are "Families",
+    // not "Friends".
+    heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends',
+    tint: 'bg-white border-[#8bd7c7]/40',
+    members: visibleConnections.filter(m => m.role !== 'caregiver' && m.role !== 'both' && m.role !== 'family'),
+  };
+  const villageGroups = viewer?.member?.role === 'caregiver'
+    ? [folksGroup, caregiverGroup, familyGroup]
+    : [familyGroup, caregiverGroup, folksGroup];
+
   if (viewerLoading || loading) {
     return (
       <div className="min-h-screen bg-[#FFFAF5] flex items-center justify-center">
@@ -190,31 +219,29 @@ export default function Connections() {
           <InvitePrompt compact />
         </div>
 
-        {/* Connections — grouped in three sections: Caregivers first
-            (mint-tinted cards), then Family (soft peach-tinted cards),
-            then Friends (plain white cards). Each section previews at
-            most six people with a "Show all" expander in place, so the
-            page never becomes an endless scroll as the village grows.
-            Sit-aware sort applies within each section. */}
+        {/* Connections — grouped in three sections, ordered by the
+            viewer's seat (see villageGroups above): Family sits in
+            its own coral band with peach-tinted cards so household
+            reads differently from everyone else at a glance;
+            Caregivers get mint-tinted cards; Friends/Families plain
+            white. Each section previews at most six people with a
+            "Show all" expander in place, so the page never becomes
+            an endless scroll as the village grows. Sit-aware sort
+            applies within each section. */}
         {visibleConnections.length > 0 ? (
           <>
-            {[
-              { key: 'caregivers', heading: 'Caregivers', tint: 'bg-[#E9F6F0] border-[#8bd7c7]', members: visibleConnections.filter(m => m.role === 'caregiver' || m.role === 'both') },
-              // Family = the member's own role label — members.role
-              // 'family' is the same value that renders the "Family"
-              // chip on the card (e.g. a co-parent).
-              { key: 'family', heading: 'Family', tint: 'bg-[#FFF7F0] border-[#F8C3B3]/60', members: visibleConnections.filter(m => m.role === 'family') },
-              // Build #22: the remaining group is named from the
-              // VIEWER's seat — from a caregiver's chair these people
-              // are "Families", not "Friends".
-              { key: 'friends', heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends', tint: 'bg-white border-[#8bd7c7]/40', members: visibleConnections.filter(m => m.role !== 'caregiver' && m.role !== 'both' && m.role !== 'family') },
-            ].filter(g => g.members.length > 0).map(group => {
+            {villageGroups.filter(g => g.members.length > 0).map(group => {
               // While searching, every match shows — the preview cap
               // would hide the very person being searched for.
               const expanded = !!query || expandedSections.has(group.key);
               const visibleMembers = expanded ? group.members : group.members.slice(0, SECTION_PREVIEW_COUNT);
               return (
-              <div key={group.key} className="mb-8">
+              <div
+                key={group.key}
+                className={group.band
+                  ? 'mb-8 rounded-[28px] border border-[#F8C3B3] bg-[#F8C3B3]/15 px-3 py-4 sm:px-4'
+                  : 'mb-8'}
+              >
                 <SectionHeading>{group.heading}</SectionHeading>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
                   {visibleMembers.map((member) => {

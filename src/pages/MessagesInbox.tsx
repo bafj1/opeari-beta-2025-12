@@ -4,7 +4,18 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { useViewer } from '../hooks/useViewer';
+import { memberLabel } from '../lib/sitHelpers';
+import { SquarePen, Search } from 'lucide-react';
 import MessageModal from '../components/Dashboard/NorthStar/MessageModal';
+
+interface VillageMember {
+    id: string;
+    first_name: string | null;
+    last_name: string | null;
+    role: string | null;
+    avatar_url: string | null;
+    is_test?: boolean | null;
+}
 
 interface ConversationPreview {
     id: string;
@@ -26,6 +37,12 @@ export default function MessagesInbox() {
     const [messageOpen, setMessageOpen] = useState(false);
     const [messageRecipientId, setMessageRecipientId] = useState<string | null>(null);
     const [messageRecipientName, setMessageRecipientName] = useState('');
+
+    // New Message picker state — the viewer's accepted connections,
+    // offered as the people a new conversation can start with.
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerQuery, setPickerQuery] = useState('');
+    const [villageMembers, setVillageMembers] = useState<VillageMember[]>([]);
 
     const { viewer } = useViewer();
     const effectiveUserId = viewer?.member?.id ?? authUserId;
@@ -107,7 +124,13 @@ export default function MessagesInbox() {
                 unreadCounts[row.conversation_id] = (unreadCounts[row.conversation_id] || 0) + 1;
             });
 
-            // 5) Assemble view model
+            // 5) Assemble view model. Conversations with no messages
+            // yet are NOT listed: a conversation row is created
+            // automatically when a care request is sent, and an empty
+            // "No messages yet" row reads as an error, not an inbox
+            // (2026-11-30 feedback). The thread appears here as soon
+            // as the first real message exists. Starting a brand-new
+            // conversation happens through the New Message picker.
             const inboxData: ConversationPreview[] = convs.map(c => {
                 const otherId = c.participant_1 === effectiveUserId ? c.participant_2 : c.participant_1;
                 const lastMsg = lastMessageMap[c.id];
@@ -122,7 +145,8 @@ export default function MessagesInbox() {
                     updatedAt: lastMsg?.created_at || c.updated_at,
                     unreadCount: unreadCounts[c.id] || 0
                 };
-            }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+            }).filter(c => lastMessageMap[c.id] !== undefined)
+              .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
             setConversations(inboxData);
 
@@ -135,6 +159,33 @@ export default function MessagesInbox() {
 
     useEffect(() => {
         fetchInboxData();
+    }, [effectiveUserId]);
+
+    // Fetch the viewer's village for the New Message picker: accepted
+    // connections only, test accounts hidden (same rule as My Village).
+    useEffect(() => {
+        (async () => {
+            if (!effectiveUserId) return;
+            const { data: conns } = await supabase
+                .from('connections')
+                .select('requester_id, recipient_id')
+                .or(`requester_id.eq.${effectiveUserId},recipient_id.eq.${effectiveUserId}`)
+                .eq('status', 'accepted');
+            const ids = (conns || []).map(c =>
+                c.requester_id === effectiveUserId ? c.recipient_id : c.requester_id
+            );
+            if (ids.length === 0) {
+                setVillageMembers([]);
+                return;
+            }
+            const { data: members } = await supabase
+                .from('members_connected')
+                .select('id, first_name, last_name, role, avatar_url, is_test')
+                .in('id', ids);
+            const real = (members || []).filter(m => !m.is_test);
+            real.sort((a, b) => (a.first_name || '').localeCompare(b.first_name || ''));
+            setVillageMembers(real);
+        })();
     }, [effectiveUserId]);
 
     // Handle ?to= param — auto-open message modal for a specific member
@@ -171,10 +222,86 @@ export default function MessagesInbox() {
                 <title>Messages | Opeari</title>
             </Helmet>
             <div className="max-w-4xl mx-auto px-4 py-8">
-                <div className="mb-8">
-                    <h1 className="text-3xl font-display text-[#1e6b4e] mb-2">Messages</h1>
-                    <p className="text-[#546E5C]">Your conversations</p>
+                <div className="mb-8 flex items-start justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-display text-[#1e6b4e] mb-2">Messages</h1>
+                        <p className="text-[#546E5C]">Your conversations</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setPickerOpen(open => !open)}
+                        aria-expanded={pickerOpen}
+                        className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#174f3a] transition-colors shadow-[0_6px_16px_rgba(30,107,78,0.28)]"
+                    >
+                        <SquarePen className="w-4 h-4" />
+                        New message
+                    </button>
                 </div>
+
+                {/* New Message picker — pick anyone in your village to
+                    start (or continue) a conversation. The modal
+                    creates the conversation on first send. */}
+                {pickerOpen && (
+                    <div className="mb-6 bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_6px_20px_rgba(30,107,78,0.10)] p-4">
+                        <div className="relative mb-3">
+                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[#1e6b4e] pointer-events-none" style={{ width: 18, height: 18 }} />
+                            <input
+                                type="search"
+                                value={pickerQuery}
+                                onChange={(e) => setPickerQuery(e.target.value)}
+                                placeholder="Search your village..."
+                                aria-label="Search your village"
+                                className="w-full pr-4 py-2.5 rounded-full bg-white border border-[#8bd7c7] focus:border-[#1e6b4e] focus:outline-none text-sm text-[#2F3E34] placeholder:text-[#546E5C]/70"
+                                style={{ paddingLeft: 44 }}
+                            />
+                        </div>
+                        {(() => {
+                            const q = pickerQuery.trim().toLowerCase();
+                            const people = q
+                                ? villageMembers.filter(m => `${m.first_name || ''} ${m.last_name || ''}`.toLowerCase().includes(q))
+                                : villageMembers;
+                            if (people.length === 0) {
+                                return (
+                                    <p className="text-sm text-[#546E5C] text-center py-4">
+                                        {villageMembers.length === 0
+                                            ? 'No connections yet — invite friends to your village first.'
+                                            : `No one matches "${pickerQuery.trim()}".`}
+                                    </p>
+                                );
+                            }
+                            return (
+                                <div className="max-h-80 overflow-y-auto">
+                                    {people.map(m => {
+                                        const name = memberLabel(m);
+                                        const roleLabel = m.role === 'caregiver' ? 'Caregiver' : m.role === 'both' ? 'Parent & Caregiver' : m.role === 'family' ? 'Family' : 'Parent';
+                                        return (
+                                            <button
+                                                key={m.id}
+                                                type="button"
+                                                onClick={() => { setPickerOpen(false); handleOpenMessage(m.id, name); }}
+                                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-[#e8f5f0] transition-colors text-left"
+                                            >
+                                                <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
+                                                    {m.avatar_url ? (
+                                                        <img src={m.avatar_url} alt={name} className="w-full h-full object-cover" />
+                                                    ) : (
+                                                        <div className="w-full h-full bg-[#d8f5e5] flex items-center justify-center">
+                                                            <span className="text-sm font-bold text-[#1e6b4e]">{(m.first_name || '?').charAt(0)}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <span className="flex-1 min-w-0">
+                                                    <span className="block text-sm font-bold text-[#1e6b4e] truncate">{name}</span>
+                                                    <span className="block text-xs text-[#546E5C]">{roleLabel}</span>
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })()}
+                    </div>
+                )}
 
                 {loading ? (
                     <div className="space-y-4">
@@ -185,7 +312,15 @@ export default function MessagesInbox() {
                 ) : conversations.length === 0 ? (
                     <div className={`${PEACH_CARD_CLASS} p-8 text-center`}>
                         <p className="text-[#546E5C] font-medium">No conversations yet.</p>
-                        <p className="text-sm text-[#546E5C] mt-1">Connect with members in the Village to start chatting!</p>
+                        <p className="text-sm text-[#546E5C] mt-1 mb-5">Start one with someone in your village.</p>
+                        <button
+                            type="button"
+                            onClick={() => setPickerOpen(true)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#174f3a] transition-colors"
+                        >
+                            <SquarePen className="w-4 h-4" />
+                            New message
+                        </button>
                     </div>
                 ) : (
                     <div className="grid gap-3">

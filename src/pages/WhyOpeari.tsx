@@ -86,7 +86,7 @@ const WhyOpeari = () => {
                             }}
                         />
                         <p className="text-lg md:text-xl text-[#4A6163] italic opacity-80">
-                            From juggling everything → to a calmer care setup.
+                            From juggling everything to a calmer care setup.
                         </p>
                     </div>
                 </div>
@@ -155,53 +155,35 @@ const WhyOpeari = () => {
                 </div>
             </section>
 
-            {/* H2 — What Opeari Is / Is Not */}
+            {/* H2 — How It Works (replaces the former "What Opeari Is /
+                Is Not" section, retired 2026-11-30: the Is-Not framing
+                was defensive, and how-it-works + real proof serves a
+                visitor better than a list of what we are not.) */}
             <section className="px-6 py-16 bg-[#8bd7c7]/10">
                 <div className="max-w-5xl mx-auto">
-                    <h2 className="text-2xl md:text-3xl font-bold text-[#1e6b4e] mb-10 text-center">What We Are</h2>
-                    <div className="grid md:grid-cols-2 gap-8 md:gap-16 items-stretch">
+                    <h2 className="text-2xl md:text-3xl font-bold text-[#1e6b4e] mb-10 text-center">How It Works</h2>
+                    <div className="grid md:grid-cols-3 gap-8">
+                        {[
+                            { number: 'Step 1', title: 'Get invited', desc: 'Join through someone who knows you — a friend, a neighbor, or a sitter you already love.' },
+                            { number: 'Step 2', title: 'Confirm your care', desc: 'Send the request, your sitter confirms, and the care details live in one place — shared securely, only with them.' },
+                            { number: 'Step 3', title: 'Follow the day', desc: "See updates and photos during the day, and get a simple summary when it's over." }
+                        ].map(step => (
+                            <div key={step.title} className="bg-white p-8 rounded-3xl shadow-sm border border-[#1e6b4e]/10 h-full">
+                                <span className="text-[#8bd7c7] text-sm font-bold tracking-widest uppercase block mb-2">{step.number}</span>
+                                <h3 className="font-bold text-[#1e6b4e] text-xl mb-2">{step.title}</h3>
+                                <p className="text-[#4A6163] leading-relaxed">{step.desc}</p>
+                            </div>
+                        ))}
+                    </div>
 
-                        {/* Is */}
-                        <div className="bg-white p-8 rounded-3xl shadow-sm border border-[#1e6b4e]/10 h-full">
-                            <h3 className="text-xl font-bold text-[#1e6b4e] mb-6 flex items-center gap-2 border-b border-[#1e6b4e]/10 pb-4">
-                                <span className="bg-[#1e6b4e]/10 p-2 rounded-lg"><img src="/opeari-idea.png" className="w-6 h-6" alt="" /></span>
-                                Opeari Is
-                            </h3>
-                            <ul className="space-y-4">
-                                {[
-                                    { title: 'Private', desc: 'Your network, your rules.' },
-                                    { title: 'Community-Built', desc: 'Powered by real local circles.' },
-                                    { title: 'Reciprocal', desc: 'Give help, get help.' },
-                                    { title: 'Transparent', desc: 'Know who knows whom.' }
-                                ].map(item => (
-                                    <li key={item.title} className="flex flex-col p-3 -mx-3 rounded-lg hover:bg-[#8bd7c7]/10 transition-colors duration-200">
-                                        <span className="font-bold text-[#1e6b4e]">{item.title}</span>
-                                        <span className="text-sm text-[#4A6163]">{item.desc}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-
-                        {/* Is Not */}
-                        <div className="bg-white p-8 rounded-3xl shadow-sm border border-red-100 opacity-90 h-full">
-                            <h3 className="text-xl font-bold text-[#a64d4d] mb-6 flex items-center gap-2 border-b border-red-50 pb-4">
-                                <span className="bg-red-50 p-2 rounded-lg text-red-400">✕</span>
-                                Opeari Is Not
-                            </h3>
-                            <ul className="space-y-4">
-                                {[
-                                    { title: 'Marketplace', desc: "We don't sell access to people." },
-                                    { title: 'Agency', desc: 'No middleman fees or rigid contracts.' },
-                                    { title: 'Job Board', desc: 'No endless scrolling of strangers.' },
-                                    { title: 'No noisy social feed', desc: 'No ads, no endless scrolling.' }
-                                ].map(item => (
-                                    <li key={item.title} className="flex flex-col p-3 -mx-3 rounded-lg hover:bg-red-50 transition-colors duration-200">
-                                        <span className="font-bold text-[#555]">{item.title}</span>
-                                        <span className="text-sm text-[#666]">{item.desc}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
+                    {/* Proof — one real session, stated plainly. First
+                        care ran end to end on Nov 29, 2026. No counts
+                        beyond that day are claimed. */}
+                    <div className="max-w-3xl mx-auto mt-12 bg-white rounded-3xl border border-[#8bd7c7] shadow-sm px-7 py-6 text-center">
+                        <p className="text-[#1e6b4e] text-base md:text-lg leading-relaxed">
+                            <span className="font-bold">It&rsquo;s already happening.</span>{' '}
+                            On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, a written summary when the day ended, and a 5-star rating.
+                        </p>
                     </div>
                 </div>
             </section>
