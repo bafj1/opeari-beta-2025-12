@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
@@ -25,8 +25,15 @@ import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/Care
 // sitter confirms arrival, posts updates and writes the summary; the
 // family reads.
 //
-// Care updates sit at the TOP (round 3): on the day, the feed is the
-// page — the details packet is reference and lives below it.
+// Page structure (Dec 1 length pass): header, state banners, the
+// pinned safety surface (allergies + emergency contacts), then
+// Care updates — on the day, the feed is the page. Everything
+// else is reference and folds away: Care details, Good to know
+// and Play ideas are collapsible sections under the feed, and
+// the booking’s management actions (share, cancel, no-show)
+// live in a collapsed Manage section at the very bottom. A
+// completed day still opens with its summary, above the safety
+// surface — for a finished day, the summary is the point.
 //
 // The details are staged by the booking itself: a sits row only exists
 // after the sitter accepted, so home details (address, emergency
@@ -337,6 +344,47 @@ function StarInput({ value, onChange }: { value: number; onChange: (n: number) =
     );
 }
 
+// ── Collapsible section (Dec 1 length pass) ─────────────────────────
+// A brand-styled disclosure row: the page's standard card with a
+// Comfortaa heading and a chevron, so reference material (the care
+// packet, each child's notes, play ideas, booking management) folds
+// away and the live parts of the page — safety, then the updates
+// feed — own the scroll. Open state lives with the caller and
+// persists for as long as this page view does.
+function DisclosureSection({ title, open, onToggle, children }: {
+    title: string;
+    open: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <section style={{ ...cardStyle, padding: 0, overflow: 'hidden' }} aria-label={title}>
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                style={{
+                    width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '18px 24px', background: open ? '#F7FCF9' : '#fff',
+                    border: 'none', cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box',
+                    fontFamily: 'Comfortaa, sans-serif',
+                }}
+            >
+                <span style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E' }}>{title}</span>
+                <span aria-hidden="true" style={{ color: '#1E6B4E', fontSize: 15, fontWeight: 700, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+                    ▾
+                </span>
+            </button>
+            {open && (
+                <div style={{ padding: '2px 24px 24px' }}>
+                    {children}
+                </div>
+            )}
+        </section>
+    );
+}
+
+
 export default function SitPage() {
     const { id } = useParams<{ id: string }>();
     const { viewer } = useViewer();
@@ -365,6 +413,14 @@ export default function SitPage() {
     // Completed care: entry codes stay masked until a participant
     // deliberately reveals them (build #22, Part A.8).
     const [codesRevealed, setCodesRevealed] = useState(false);
+    // Collapsible sections (Dec 1 length pass): whether each one is
+    // open. Care details is tri-state — null means the viewer has not
+    // toggled it yet, so the status-derived default decides (expanded
+    // before care starts, collapsed once care is underway).
+    const [careDetailsOpen, setCareDetailsOpen] = useState<boolean | null>(null);
+    const [goodToKnowOpen, setGoodToKnowOpen] = useState(false);
+    const [playIdeasOpen, setPlayIdeasOpen] = useState(false);
+    const [manageOpen, setManageOpen] = useState(false);
     // The one gentle "everything okay?" banner (Part D.12) — once
     // dismissed it never nags again this session.
     const [gentleDismissed, setGentleDismissed] = useState(false);
@@ -1031,6 +1087,17 @@ export default function SitPage() {
         && !sit.arrived_at
         && !sit.no_show_reported_at
         && startHasPassed;
+    // Care details' effective open state (Dec 1 length pass): the
+    // viewer's toggle wins; until they touch it, a booking that has
+    // not started yet shows the packet (the sitter needs it at
+    // arrival) and anything underway or finished folds it away.
+    const careDetailsExpanded = careDetailsOpen ?? (sit.status === 'confirmed');
+    // The Manage section exists only while the booking is live:
+    // sharing rides a confirmed or in-progress booking, cancelling a
+    // confirmed one, and the no-show note a confirmed one whose
+    // start has passed.
+    const showManage = canCancel || canReportNoShow
+        || sit.status === 'confirmed' || sit.status === 'in_progress';
     // Cancellation policy (decided 2026-12-01): a family cancelling
     // within 24 hours of the start owes the sitter 1 hour at her
     // rate; outside 24 hours, no fee. The panel states the
@@ -1533,93 +1600,8 @@ export default function SitPage() {
                             </button>
                         )}
                     </div>
-                    {/* ── Cancel this care (wave 2) ────────────────
-                        A quiet text action under the day's main
-                        buttons — cancelling is a real path now, not
-                        a deletion. The confirm panel says plainly
-                        what happens: the other side is told right
-                        away, and the booking stays on record. */}
-                    {canCancel && !cancelOpen && (
-                        <div style={{ marginTop: 14 }}>
-                            <button
-                                type="button"
-                                onClick={() => setCancelOpen(true)}
-                                style={{
-                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                                    fontSize: 13, fontWeight: 700, color: '#B3261E',
-                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
-                                }}
-                            >
-                                Cancel this care
-                            </button>
-                        </div>
-                    )}
-                    {canCancel && cancelOpen && (
-                        <div style={{ marginTop: 14, background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 12, padding: '14px 16px', fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
-                                Cancel this care?
-                            </p>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                {otherDisplayName} is told right away. The booking stays on record as cancelled — nothing is deleted.
-                            </p>
-                            <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                {cancelPolicyLine}
-                            </p>
-                            <textarea
-                                value={cancelNote}
-                                onChange={e => setCancelNote(e.target.value)}
-                                rows={2}
-                                aria-label={`A note for ${otherDisplayName} (optional)`}
-                                placeholder={`A note for ${otherDisplayName} (optional)…`}
-                                style={{
-                                    width: '100%', boxSizing: 'border-box',
-                                    border: '2px solid #B3261E', borderRadius: 12,
-                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
-                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                    outlineColor: '#B3261E', background: '#fff', marginBottom: 10,
-                                }}
-                            />
-                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                                <button
-                                    type="button"
-                                    onClick={doCancel}
-                                    disabled={cancelling}
-                                    style={{
-                                        background: '#B3261E', color: '#fff', border: 'none',
-                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                        cursor: cancelling ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    {cancelling ? 'Cancelling…' : 'Yes, cancel this care'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setCancelOpen(false)}
-                                    disabled={cancelling}
-                                    style={{
-                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Keep this care
-                                </button>
-                            </div>
-                        </div>
-                    )}
                     {actionError && (
                         <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
-                    )}
-                    {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
-                        <div style={{ marginTop: 16, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                            <ShareCareWith
-                                sitId={sit.id}
-                                familyMemberId={sit.family_member_id}
-                                caregiverMemberId={sit.caregiver_member_id}
-                                coParentMemberId={sit.co_parent_member_id}
-                                onShared={loadAll}
-                            />
-                        </div>
                     )}
                 </section>
 
@@ -1668,32 +1650,6 @@ export default function SitPage() {
                         </p>
                     </section>
                 )}
-                {canReportNoShow && (
-                    <section
-                        aria-label="Note a no-show"
-                        style={{
-                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
-                            padding: '12px 16px', fontFamily: 'Inter, sans-serif',
-                        }}
-                    >
-                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                            This care was scheduled to start at {sit.start_time ? formatTime12(sit.start_time) : 'the planned time'}, and arrival was never confirmed. If {otherDisplayName} did not show up, you can note that here — {otherDisplayName} is told, and it stays on this booking's record.
-                        </p>
-                        <button
-                            type="button"
-                            onClick={doReportNoShow}
-                            disabled={reportingNoShow}
-                            style={{
-                                background: '#fff', color: '#B3261E', border: '2px solid #B3261E',
-                                fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
-                                cursor: reportingNoShow ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                            }}
-                        >
-                            {reportingNoShow ? 'Noting…' : 'Note a no-show'}
-                        </button>
-                    </section>
-                )}
-
                 {/* ── SUMMARY (build #42): a completed day opens with
                     its summary — the feed and care details below are
                     the supporting record. Nothing renders here
@@ -1781,22 +1737,6 @@ export default function SitPage() {
                             In an emergency, call 911 first — then the parents.
                         </p>
                     </section>
-                )}
-
-                {/* ── PLAY IDEAS (care-page pilot) ───────────────────
-                    A light card near the top for the caregiver —
-                    the family's picks, or age-band suggestions when
-                    none were picked. It used to render at the bottom
-                    of Care details, where it was easy to miss. */}
-                {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
-                    <PlayIdeasCard
-                        chosenIdeas={chosenIdeas}
-                        kidBands={kidBands}
-                        doneActivityNames={doneActivityNames}
-                        canMarkDone={canRunSit}
-                        onMarkDone={idea => postActivityDone(idea.id)}
-                        postingIdea={postingIdea}
-                    />
                 )}
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
@@ -2164,28 +2104,20 @@ export default function SitPage() {
                     )}
                 </section>
 
-                {/* ── CARE DETAILS ───────────────────────────────────── */}
-                <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
+                {/* ── CARE DETAILS (collapsible, Dec 1 length pass) ──
+                    The packet: arrival, codes, house notes, emergency
+                    contacts. Expanded by default before care starts —
+                    the sitter needs it at arrival — and collapsed once
+                    care is underway; the safety strip above never
+                    folds either way. */}
+                <DisclosureSection
+                    title="Care details"
+                    open={careDetailsExpanded}
+                    onToggle={() => setCareDetailsOpen(!careDetailsExpanded)}
+                >
 
-                    {kids.length > 0 && (
-                        <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>Care notes</h3>
-                    )}
-                    {kids.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            {kids.map((kid, i) => (
-                                <KidCareCard key={kid.id} kid={kid} index={i} defaultOpen={kids.length === 1} />
-                            ))}
-                        </div>
-                    ) : (
-                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            {sit.children_names ? `Children: ${sit.children_names}` : 'Child details are in the family profile.'}
-                        </p>
-                    )}
-
-                    {/* Play ideas moved up the page in the care-page
-                        pilot — they render as their own light card
-                        above the updates feed (PlayIdeasCard). */}
+                    {/* Play ideas render further down, in their
+                        own collapsible section (Dec 1 length pass). */}
 
                     {packetSections.map(section => {
                         // After care ends, entry codes and the WiFi
@@ -2256,7 +2188,48 @@ export default function SitPage() {
                             ))}
                         </div>
                     )}
-                </section>
+                </DisclosureSection>
+
+                {/* ── GOOD TO KNOW (collapsible) ───────────────────
+                    Each child's notes as glance cards — everything
+                    beyond the pinned allergies, one tap away. */}
+                <DisclosureSection
+                    title="Good to know"
+                    open={goodToKnowOpen}
+                    onToggle={() => setGoodToKnowOpen(o => !o)}
+                >
+                        {kids.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {kids.map((kid, i) => (
+                                    <KidCareCard key={kid.id} kid={kid} index={i} defaultOpen={kids.length === 1} />
+                                ))}
+                            </div>
+                        ) : (
+                            <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                                {sit.children_names ? `Children: ${sit.children_names}` : 'Child details are in the family profile.'}
+                            </p>
+                        )}
+                </DisclosureSection>
+
+                {/* ── PLAY IDEAS (collapsible) ─────────────────────
+                    An offer, not a content block: folded away until
+                    someone wants an idea. */}
+                {(sit.status === 'confirmed' || sit.status === 'in_progress') && (chosenIdeas.length > 0 || kidBands.length > 0) && (
+                    <DisclosureSection
+                        title="Play ideas"
+                        open={playIdeasOpen}
+                        onToggle={() => setPlayIdeasOpen(o => !o)}
+                    >
+                        <PlayIdeasCard
+                            chosenIdeas={chosenIdeas}
+                            kidBands={kidBands}
+                            doneActivityNames={doneActivityNames}
+                            canMarkDone={canRunSit}
+                            onMarkDone={idea => postActivityDone(idea.id)}
+                            postingIdea={postingIdea}
+                        />
+                    </DisclosureSection>
+                )}
 
                 {/* ── END CARE (the summary itself renders under the header — build #42) ── */}
                 {!hasSummary && canRunSit ? (
@@ -2431,6 +2404,135 @@ export default function SitPage() {
                             ) : null}
                         </div>
                     </section>
+                )}
+
+                {/* ── MANAGE THIS BOOKING (collapsible, bottom) ──
+                    Sharing, cancelling and no-show noting live down
+                    here, folded away: nothing destructive lives in
+                    prime real estate, and everything is still two
+                    taps away. (The cancelled banner up top is state,
+                    not management, and stays up top.) */}
+                {showManage && (
+                    <DisclosureSection
+                        title="Manage this booking"
+                        open={manageOpen}
+                        onToggle={() => setManageOpen(o => !o)}
+                    >
+                    {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                        <div>
+                            <ShareCareWith
+                                sitId={sit.id}
+                                familyMemberId={sit.family_member_id}
+                                caregiverMemberId={sit.caregiver_member_id}
+                                coParentMemberId={sit.co_parent_member_id}
+                                onShared={loadAll}
+                            />
+                        </div>
+                    )}
+
+                    {/* ── Cancel this care (wave 2; in Manage
+                        since the Dec 1 length pass) ── the confirm
+                        panel says plainly what happens: the other
+                        side is told right away, and the booking
+                        stays on record. */}
+                    {canCancel && !cancelOpen && (
+                        <div style={{ marginTop: 14 }}>
+                            <button
+                                type="button"
+                                onClick={() => setCancelOpen(true)}
+                                style={{
+                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                                    fontSize: 13, fontWeight: 700, color: '#B3261E',
+                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
+                                }}
+                            >
+                                Cancel this care
+                            </button>
+                        </div>
+                    )}
+                    {canCancel && cancelOpen && (
+                        <div style={{ marginTop: 14, background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 12, padding: '14px 16px', fontFamily: 'Inter, sans-serif' }}>
+                            <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                Cancel this care?
+                            </p>
+                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                {otherDisplayName} is told right away. The booking stays on record as cancelled — nothing is deleted.
+                            </p>
+                            <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                {cancelPolicyLine}
+                            </p>
+                            <textarea
+                                value={cancelNote}
+                                onChange={e => setCancelNote(e.target.value)}
+                                rows={2}
+                                aria-label={`A note for ${otherDisplayName} (optional)`}
+                                placeholder={`A note for ${otherDisplayName} (optional)…`}
+                                style={{
+                                    width: '100%', boxSizing: 'border-box',
+                                    border: '2px solid #B3261E', borderRadius: 12,
+                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
+                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                    outlineColor: '#B3261E', background: '#fff', marginBottom: 10,
+                                }}
+                            />
+                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    onClick={doCancel}
+                                    disabled={cancelling}
+                                    style={{
+                                        background: '#B3261E', color: '#fff', border: 'none',
+                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                        cursor: cancelling ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    {cancelling ? 'Cancelling…' : 'Yes, cancel this care'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setCancelOpen(false)}
+                                    disabled={cancelling}
+                                    style={{
+                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    Keep this care
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    {actionError && (
+                        <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
+                    )}
+
+                {canReportNoShow && (
+                    <section
+                        aria-label="Note a no-show"
+                        style={{
+                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                            padding: '12px 16px', fontFamily: 'Inter, sans-serif', marginTop: 16,
+                        }}
+                    >
+                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                            This care was scheduled to start at {sit.start_time ? formatTime12(sit.start_time) : 'the planned time'}, and arrival was never confirmed. If {otherDisplayName} did not show up, you can note that here — {otherDisplayName} is told, and it stays on this booking's record.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={doReportNoShow}
+                            disabled={reportingNoShow}
+                            style={{
+                                background: '#fff', color: '#B3261E', border: '2px solid #B3261E',
+                                fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
+                                cursor: reportingNoShow ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            {reportingNoShow ? 'Noting…' : 'Note a no-show'}
+                        </button>
+                    </section>
+                )}
+                    </DisclosureSection>
                 )}
             </div>
 
