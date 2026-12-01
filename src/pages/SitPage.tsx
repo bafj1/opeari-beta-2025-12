@@ -421,11 +421,6 @@ export default function SitPage() {
     const [goodToKnowOpen, setGoodToKnowOpen] = useState(false);
     const [playIdeasOpen, setPlayIdeasOpen] = useState(false);
     const [manageOpen, setManageOpen] = useState(false);
-    // Compression pass (Dec 1): the safety card's Emergency details
-    // expander — the 911 guidance and the contacts' full details,
-    // folded behind one tap; the allergy line and the call/message
-    // buttons above it never fold.
-    const [emergencyDetailsOpen, setEmergencyDetailsOpen] = useState(false);
     // The one gentle "everything okay?" banner (Part D.12) — once
     // dismissed it never nags again this session.
     const [gentleDismissed, setGentleDismissed] = useState(false);
@@ -1669,9 +1664,11 @@ export default function SitPage() {
                     collapses: the worst-day audit's line is that a
                     stressed sitter must never hunt through a dropdown
                     to reach a parent, so the line and the buttons stay
-                    visible; everything beyond them — the 911 guidance,
-                    the emergency contacts' full details — folds behind
-                    the Emergency details expander at the card's foot.
+                    visible. The action row is the contacts' single
+                    home (micro-fix, Dec 1: an earlier pass repeated
+                    them as full details in an expander — duplication
+                    removed); the 911 guidance is one small muted line
+                    under the row, nothing more.
                     Wave 1 (privacy truth) still governs the Call
                     button: it shows only when the counterpart has a
                     phone number on their profile AND has chosen to
@@ -1739,46 +1736,9 @@ export default function SitPage() {
                                         </a>
                                     )}
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setEmergencyDetailsOpen(o => !o)}
-                                    aria-expanded={emergencyDetailsOpen}
-                                    style={{
-                                        background: 'none', border: 'none', padding: 0, marginTop: 10, cursor: 'pointer',
-                                        display: 'flex', alignItems: 'center', gap: 6,
-                                        fontSize: 12.5, fontWeight: 700, color: '#9A4A2F', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Emergency details
-                                    <span aria-hidden="true" style={{ fontSize: 12, transform: emergencyDetailsOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
-                                        ▾
-                                    </span>
-                                </button>
-                                {emergencyDetailsOpen && (
-                                    <div style={{ marginTop: 8, fontFamily: 'Inter, sans-serif' }}>
-                                        <p style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.55, margin: '0 0 8px' }}>
-                                            In an emergency, call 911 first — then the parents.
-                                        </p>
-                                        {[emergency, emergency2].filter((c): c is ParsedEmergencyContact => !!c).map((contact, ci) => (
-                                            <p key={ci} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: ci > 0 ? '4px 0 0' : 0 }}>
-                                                <strong>{contact.name}</strong>
-                                                {contact.relationship && (
-                                                    <span style={{ color: '#546E5C' }}> · {contact.relationship}</span>
-                                                )}
-                                                {contact.phoneDisplay && (
-                                                    <>
-                                                        {' · '}
-                                                        {contact.phoneHref ? (
-                                                            <a href={contact.phoneHref} style={{ color: '#1E6B4E', fontWeight: 700 }}>
-                                                                {contact.phoneDisplay}
-                                                            </a>
-                                                        ) : contact.phoneDisplay}
-                                                    </>
-                                                )}
-                                            </p>
-                                        ))}
-                                    </div>
-                                )}
+                                <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '10px 0 0' }}>
+                                    In an emergency, call 911 first — then the parents.
+                                </p>
                             </>
                         )}
                     </section>
