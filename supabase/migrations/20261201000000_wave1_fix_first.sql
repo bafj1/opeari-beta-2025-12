@@ -637,3 +637,29 @@ alter table public.care_needs
 alter table public.care_needs
   add constraint care_requests_status_check
   check (status = any (array['open', 'paused', 'filled', 'archived']));
+
+-- ══ 7. Co-parent kids window (port, round 4) ════════════════════════
+-- Round 4 caught what §2 missed: §2 windowed the CAREGIVER kids
+-- policy, but its twin — kids_select_for_sit_coparent (round2 build)
+-- — still grants read of ALL the family's kids rows off ANY booking
+-- ever shared with the co-parent, with no window at all. The
+-- co-parent slot is not always a spouse: it is whoever gets shared
+-- with (a grandparent, a friend, an ex), so one shared Saturday was
+-- the same permanent grant §2 closed, wearing a family label.
+--
+-- After: the identical window as the caregiver policy — the shared
+-- sit_window_active() helper, so the two policies can never drift
+-- apart. Household members' standing access to the family record is
+-- the households stage-2 cutover's job (its migration is not in this
+-- chain); until it lands, a co-parent's kids read runs through this
+-- windowed policy like everyone else's.
+
+drop policy if exists "kids_select_for_sit_coparent" on public.kids;
+create policy "kids_select_for_sit_coparent" on public.kids
+  for select to authenticated
+  using (exists (
+    select 1 from public.sits s
+    where s.family_member_id = kids.user_id
+      and s.co_parent_member_id = auth.uid()
+      and public.sit_window_active(s)
+  ));

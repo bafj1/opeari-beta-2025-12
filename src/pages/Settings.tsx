@@ -93,6 +93,17 @@ export default function Settings() {
         emergency_contact_name: viewer.member.emergency_contact_name || '',
         emergency_contact_phone: viewer.member.emergency_contact_phone || '',
         emergency_contact_relationship: viewer.member.emergency_contact_relationship || '',
+        // Second emergency contact (wave 2). The columns arrive
+        // with migration 20261201000100, so they are deliberately
+        // NOT in dbSafeFields and NOT read off viewer.member (whose
+        // select does not include them): a guarded fetch below
+        // populates them, and handleSave writes them as a separate
+        // best-effort update — a database without the columns yet
+        // can never fail the main profile save (the preferred_name
+        // pattern).
+        emergency_contact_2_name: '',
+        emergency_contact_2_phone: '',
+        emergency_contact_2_relationship: '',
         privacy_show_full_name: viewer.member.privacy_show_full_name ?? true,
         privacy_show_location: viewer.member.privacy_show_location ?? true,
         privacy_show_phone: viewer.member.privacy_show_phone ?? false,
@@ -162,6 +173,33 @@ export default function Settings() {
       setLoading(false);
     }
   }, [viewer]);
+
+  // Second emergency contact (wave 2): populate from its own
+  // guarded read once the member is known. Until migration
+  // 20261201000100 lands the read errors and the fields simply stay
+  // blank — the form never breaks on a column that is not there yet.
+  useEffect(() => {
+    const memberId = viewer?.member?.id;
+    if (!memberId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('members')
+          .select('emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship')
+          .eq('id', memberId)
+          .maybeSingle();
+        if (cancelled || error || !data) return;
+        setFormData((prev: any) => ({
+          ...prev,
+          emergency_contact_2_name: data.emergency_contact_2_name || '',
+          emergency_contact_2_phone: data.emergency_contact_2_phone || '',
+          emergency_contact_2_relationship: data.emergency_contact_2_relationship || '',
+        }));
+      } catch { /* columns not live yet — fields stay blank */ }
+    })();
+    return () => { cancelled = true; };
+  }, [viewer?.member?.id]);
 
   const handleSave = async (override?: any) => {
     // Prevent accidental overwrites by scoping updates to the section being viewed.
@@ -250,6 +288,27 @@ export default function Settings() {
         .eq('id', memberId);
 
       if (error) throw error;
+
+      // 1b. Second emergency contact (wave 2) — a separate,
+      // best-effort update, deliberately outside dbSafeFields: its
+      // columns arrive with migration 20261201000100, and until
+      // they land this write fails quietly instead of taking the
+      // whole profile save down with it.
+      try {
+        const contact2: Record<string, any> = {};
+        for (const field of ['emergency_contact_2_name', 'emergency_contact_2_phone', 'emergency_contact_2_relationship']) {
+          if (payload[field] !== undefined) contact2[field] = payload[field] || null;
+        }
+        if (Object.keys(contact2).length > 0) {
+          const { error: contact2Error } = await supabase
+            .from('members')
+            .update(contact2)
+            .eq('id', memberId);
+          if (contact2Error) console.warn('Second emergency contact not saved yet:', contact2Error.message);
+        }
+      } catch (contact2Err) {
+        console.warn('Second emergency contact not saved yet:', contact2Err);
+      }
 
       // 2. Update Caregiver Profile if applicable
       if (viewer.caregiverProfile) {

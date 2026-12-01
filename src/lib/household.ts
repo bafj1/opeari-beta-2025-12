@@ -32,6 +32,11 @@ export interface Household {
     emergency_contact_name: string | null;
     emergency_contact_relationship: string | null;
     emergency_contact_phone: string | null;
+    // Second emergency contact (wave 2) — the packet is no longer
+    // one person deep.
+    emergency_contact_2_name: string | null;
+    emergency_contact_2_relationship: string | null;
+    emergency_contact_2_phone: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -76,7 +81,7 @@ export interface HouseholdKid {
 }
 
 const HOUSEHOLD_COLUMNS =
-    'id, display_name, address, neighborhood, zip_code, has_parking, home_type, home_notes, home_terrain, home_allergies, home_allergy_notes, emergency_contact_name, emergency_contact_relationship, emergency_contact_phone, created_at, updated_at';
+    'id, display_name, address, neighborhood, zip_code, has_parking, home_type, home_notes, home_terrain, home_allergies, home_allergy_notes, emergency_contact_name, emergency_contact_relationship, emergency_contact_phone, emergency_contact_2_name, emergency_contact_2_relationship, emergency_contact_2_phone, created_at, updated_at';
 
 const KID_COLUMNS =
     'id, household_id, user_id, name, first_name, last_name, birthday, birth_month, birth_year, gender, weight_range, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, leaving_house, notes';

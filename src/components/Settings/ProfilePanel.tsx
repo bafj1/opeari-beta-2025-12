@@ -60,6 +60,9 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
         }
     };
     const [relOtherOpen, setRelOtherOpen] = useState(false);
+    // The second emergency contact's relationship select has its
+    // own "Other" state (wave 2).
+    const [rel2OtherOpen, setRel2OtherOpen] = useState(false);
     const [showAllInterests, setShowAllInterests] = useState(false);
     const prevSaving = useRef(saving);
 
@@ -736,6 +739,84 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                             onChange={(e) => {
                                 const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
                                 setFormData({ ...formData, emergency_contact_phone: digits });
+                            }}
+                            className={inputClass}
+                            placeholder="(555) 123-4567"
+                        />
+                    </div>
+                    {/* Second emergency contact (wave 2): optional,
+                        and skippable — the packet used to be one
+                        person deep, and that person is sometimes the
+                        one sitting next to you. Leave it blank and
+                        fill it in any time. */}
+                    <div className="col-span-1 md:col-span-2" style={{ borderTop: '1px solid #e8f5f0', paddingTop: 18 }}>
+                        <p className="text-sm font-semibold text-[#1e6b4e]" style={{ margin: '0 0 4px' }}>Second contact (optional)</p>
+                        <p className="text-sm text-[#546E5C]" style={{ margin: '0 0 14px' }}>
+                            Someone else your sitter can reach if the first contact cannot be reached. You can add this later.
+                        </p>
+                    </div>
+                    <div className="col-span-1">
+                        <label className={labelClass}>Contact Name</label>
+                        <input
+                            type="text"
+                            value={formData.emergency_contact_2_name || ''}
+                            onChange={(e) => setFormData({ ...formData, emergency_contact_2_name: e.target.value })}
+                            className={inputClass}
+                            placeholder="Full Name"
+                        />
+                    </div>
+                    <div className="col-span-1">
+                        <label className={labelClass}>Relationship</label>
+                        {(() => {
+                            const RELATIONSHIPS = ['Spouse/Partner', 'Parent', 'Sibling', 'Friend', 'Neighbor'];
+                            const stored = formData.emergency_contact_2_relationship || '';
+                            const isOther = rel2OtherOpen || (!!stored && !RELATIONSHIPS.includes(stored));
+                            return (
+                                <>
+                                    <select
+                                        value={isOther ? 'Other' : stored}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            if (v === 'Other') {
+                                                setRel2OtherOpen(true);
+                                                if (RELATIONSHIPS.includes(stored)) {
+                                                    setFormData({ ...formData, emergency_contact_2_relationship: '' });
+                                                }
+                                            } else {
+                                                setRel2OtherOpen(false);
+                                                setFormData({ ...formData, emergency_contact_2_relationship: v });
+                                            }
+                                        }}
+                                        className={inputClass}
+                                    >
+                                        <option value="">Select...</option>
+                                        {RELATIONSHIPS.map(r => (
+                                            <option key={r} value={r}>{r}</option>
+                                        ))}
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    {isOther && (
+                                        <input
+                                            type="text"
+                                            value={stored}
+                                            onChange={(e) => setFormData({ ...formData, emergency_contact_2_relationship: e.target.value })}
+                                            className={inputClass}
+                                            placeholder="Their relationship to you"
+                                            style={{ marginTop: 8 }}
+                                        />
+                                    )}
+                                </>
+                            );
+                        })()}
+                    </div>
+                    <div className="col-span-1 md:col-span-2">
+                        <label className={labelClass}>Phone Number</label>
+                        <input
+                            type="tel"
+                            value={formatUSPhone(formData.emergency_contact_2_phone || '')}
+                            onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                setFormData({ ...formData, emergency_contact_2_phone: digits });
                             }}
                             className={inputClass}
                             placeholder="(555) 123-4567"

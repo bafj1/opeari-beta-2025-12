@@ -102,16 +102,12 @@ export function useCareNeeds() {
     // the status update is rejected by the status CHECK, the error
     // surfaces, and nothing is destroyed — the fail-soft direction.
     const archiveCareNeed = async (id: string) => {
-        // Who is booked on this need? Read first, while the need is
-        // in its current state (the sits rows survive either way).
-        const { data: sitRows } = await supabase
-            .from('sits')
-            .select('caregiver_member_id')
-            .eq('care_need_id', id);
-        const caregiverIds = Array.from(new Set(
-            (sitRows || []).map(s => s.caregiver_member_id).filter(Boolean)
-        ));
-
+        // Port (2026-12-01, Breada's call): archiving is SILENT. It
+        // is the family's own filing — the booking is unaffected, so
+        // notifying the sitter hands her a question with no action
+        // attached. Cancel is the action that notifies; archive
+        // notifies nobody. (Wave 1 shipped this with a notification;
+        // the port removes it.)
         const { data, error } = await supabase
             .from('care_needs')
             .update({ status: 'archived', updated_at: new Date().toISOString() })
@@ -120,22 +116,6 @@ export function useCareNeeds() {
             .single();
 
         if (error) throw error;
-
-        // Tell each booked caregiver. Best-effort: the archive has
-        // landed, and a missed note must not unpick it.
-        if (viewer?.member?.id && caregiverIds.length > 0) {
-            const rows = caregiverIds.map(cid => ({
-                user_id: cid,
-                type: 'care_need',
-                title: 'A childcare request was archived',
-                body: 'The family archived this childcare request. The booking and its care record stay saved — message the family in the app if you need anything.',
-                from_user_id: viewer.member.id,
-                care_need_id: id,
-                link: '/village',
-            }));
-            const { error: notifError } = await supabase.from('notifications').insert(rows);
-            if (notifError) console.error('Error notifying caregivers of archive:', notifError);
-        }
 
         setCareNeeds(prev => prev.filter(need => need.id !== id));
         return data;

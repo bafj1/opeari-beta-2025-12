@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { notificationTarget } from '../../lib/sitHelpers';
-import { Bell, Users, MessageSquare, Heart, MapPin, X, CalendarCheck } from 'lucide-react';
+import { Bell, Users, MessageSquare, Heart, MapPin, X, CalendarCheck, AlertTriangle } from 'lucide-react';
 
 interface Notification {
     id: string;
@@ -28,6 +28,7 @@ const typeIcons: Record<string, any> = {
     message: MessageSquare,
     match: Heart,
     village_update: MapPin,
+    care_urgent: AlertTriangle,
     mention: MessageSquare,
     comment: MessageSquare,
     like: Heart,

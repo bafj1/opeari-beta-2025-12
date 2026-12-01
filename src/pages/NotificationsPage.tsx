@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     ArrowLeft,
+    AlertTriangle,
     Bell,
     Heart,
     MessageCircle,
@@ -61,6 +62,11 @@ const getNotificationChip = (type: string) => {
             return chip('#1E6B4E', <MessageCircle className="w-5 h-5 text-white" />);
         case 'village_update':
             return chip('#17573F', <CheckCheck className="w-5 h-5 text-white" />);
+        case 'care_urgent':
+            // Wave 2: an urgent care-day update — the one chip allowed
+            // the deep-red urgent treatment, so it can never blend
+            // into the everyday list.
+            return chip('#B3261E', <AlertTriangle className="w-5 h-5 text-white" />);
         case 'connection_request':
         case 'connection_accepted':
             return chip('#8BD7C7', <Users className="w-5 h-5 text-[#17573F]" />);

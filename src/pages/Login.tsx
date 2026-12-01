@@ -5,12 +5,11 @@ import { useAuth } from '../context/AuthContext'
 import { Eye, EyeOff } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 
-// Shown after a sign-in link is requested. Calm and honest: the email
-// is sent, and while Supabase's emailed-link defect is unrepaired the
-// copy points at password sign-in instead of promising the link works.
-// Wave 1: password is the primary path on this page and the link is a
-// quiet secondary option, so the notice points back UP at the form.
-const MAGIC_LINK_NOTICE = "Your sign-in email is on its way — check your inbox, and your spam or promotions folder. If the link doesn't sign you in, your password above will."
+// Port (2026-12-01, Breada's call): password is the ONLY sign-in this
+// page offers. The emailed sign-in link was demoted in Wave 1 and is
+// now removed entirely — while the vendor's emailed-link defect is
+// unrepaired, a visible door that cannot open only strands people.
+// It returns when a fresh emailed link is proven to verify.
 
 export default function Login() {
   const navigate = useNavigate()
@@ -20,7 +19,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
   // Redirect if already logged in (inside effect to prevent render loop)
@@ -33,7 +31,6 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    setNotice('')
     setLoading(true)
 
     try {
@@ -81,47 +78,6 @@ export default function Login() {
         setError('Please check your email to confirm your account')
       } else {
         setError(err.message || 'Something went wrong')
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleMagicLink = async () => {
-    if (!email) {
-      setNotice('')
-      setError('Please enter your email address')
-      return
-    }
-
-    setError('')
-    setNotice('')
-    setLoading(true)
-
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/confirm`
-        }
-      })
-
-      if (error) throw error
-
-      setNotice(MAGIC_LINK_NOTICE)
-
-    } catch (err: any) {
-      console.error('Magic Link error:', err)
-      const msg = (err?.message || '') as string
-      // Known Supabase fault (diagnosed 2026-11-28): the mail service
-      // can report "Error sending magic link email" while the email
-      // was actually delivered. That outcome is a send, not a failure,
-      // so it lands on the same calm notice as a clean send — never
-      // the raw server text, and never styled as an error.
-      if (/sending magic link/i.test(msg) || err?.status === 500) {
-        setNotice(MAGIC_LINK_NOTICE)
-      } else {
-        setError(msg || 'Failed to send magic link')
       }
     } finally {
       setLoading(false)
@@ -227,15 +183,6 @@ export default function Login() {
               </div>
             )}
 
-            {/* Sign-in link notice — a send outcome, styled calm like
-                the ForgotPassword "Check your email" success box,
-                never as an error */}
-            {notice && (
-              <div className="bg-green-50 border border-green-200 text-[#1E6B4E] px-4 py-3 rounded-xl mb-6 text-sm">
-                {notice}
-              </div>
-            )}
-
             {/* Form */}
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
@@ -326,22 +273,6 @@ export default function Login() {
                   {loading ? 'Signing in...' : 'Sign in'}
                 </button>
 
-                {/* Wave 1: the emailed link is demoted to a quiet
-                    text option under the password form — while the
-                    vendor's link defect is unrepaired it must not
-                    read as an equal, reliable path in. */}
-                <p className="text-center text-xs text-[#546E5C] pt-1">
-                  Your password is the reliable way in right now — emailed sign-in links are being repaired.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={handleMagicLink}
-                  disabled={loading}
-                  className="w-full py-1 text-sm font-medium text-[#1E6B4E] underline underline-offset-4 hover:text-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Email me a sign-in link instead
-                </button>
               </div>
             </form>
 

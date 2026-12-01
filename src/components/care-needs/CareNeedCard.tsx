@@ -1109,7 +1109,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                         ) : confirmingArchive ? (
                                             <div>
                                                 <p className="text-sm text-[#2F3E34] mb-1 font-semibold">Archive this care need?</p>
-                                                <p className="text-xs text-[#546E5C] mb-3">The booking and its care record stay saved. The sitter will be told the request was archived.</p>
+                                                <p className="text-xs text-[#546E5C] mb-3">The booking and its care record stay saved. The request simply leaves your active list — the sitter is not notified.</p>
                                                 {archiveError && (
                                                     <p className="text-xs mb-3" style={{ color: '#B3261E' }}>
                                                         It could not be archived. Please try again.
