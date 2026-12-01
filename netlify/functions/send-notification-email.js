@@ -43,7 +43,7 @@ export const handler = async (event) => {
             return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId } = JSON.parse(event.body);
+        const { recipientId, type, senderName, senderFirstName, messagePreview, detailText, sitId, needId, accessText, householdName } = JSON.parse(event.body);
 
         if (!recipientId || !type) {
             return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing recipientId or type' }) };
@@ -63,6 +63,25 @@ export const handler = async (event) => {
             console.error('Recipient not found:', recipientError);
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'Recipient not found' }) };
         }
+
+        // Build #9: the recipient's language, read by its OWN query —
+        // the main select above must not gain the column, or every
+        // notification email breaks on a database where the Build #9
+        // migration has not landed. Care-critical types (care
+        // request, booking confirmed, care summary) render in
+        // Spanish for an 'es' recipient; other types stay English in
+        // the MVP. The detailText is composed by the sender's client
+        // and is never translated here.
+        let recipientLang = 'en';
+        try {
+            const { data: langRow } = await supabase
+                .from('members')
+                .select('preferred_language')
+                .eq('id', recipientId)
+                .maybeSingle();
+            if (langRow?.preferred_language === 'es') recipientLang = 'es';
+        } catch { /* pre-Build-#9 database */ }
+        const es = recipientLang === 'es';
 
         // 2. Check notification preferences — respect user's email settings
         const emailPrefs = recipient.notification_prefs?.email || {};
@@ -121,11 +140,19 @@ export const handler = async (event) => {
                 break;
 
             case 'care_request':
-                subject = `${senderName || 'A family'} sent you a childcare request on Opeari`;
-                heading = 'New Childcare Request';
-                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} sent you a childcare request.`}</p>
-                <p style="color: #333; font-size: 16px; line-height: 1.6;">Open the request to see the details and accept or decline — the family's address and care details unlock on the care page once you accept.</p>`;
-                ctaText = 'View the Request';
+                if (es) {
+                    subject = `${senderName || 'Una familia'} te envió una solicitud de cuidado en Opeari`;
+                    heading = 'Nueva solicitud de cuidado';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Una familia'} te envió una solicitud de cuidado.`}</p>
+                    <p style="color: #333; font-size: 16px; line-height: 1.6;">Abre la solicitud para ver los detalles y aceptar o rechazar. La dirección y los detalles del cuidado se desbloquean en la página del cuidado cuando aceptes.</p>`;
+                    ctaText = 'Ver la solicitud';
+                } else {
+                    subject = `${senderName || 'A family'} sent you a childcare request on Opeari`;
+                    heading = 'New Childcare Request';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} sent you a childcare request.`}</p>
+                    <p style="color: #333; font-size: 16px; line-height: 1.6;">Open the request to see the details and accept or decline — the family's address and care details unlock on the care page once you accept.</p>`;
+                    ctaText = 'View the Request';
+                }
                 ctaUrl = needId ? `${siteUrl}/jobs/${needId}` : `${siteUrl}/village`;
                 break;
 
@@ -138,20 +165,65 @@ export const handler = async (event) => {
                 ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : `${siteUrl}/care-needs`;
                 break;
 
+            case 'care_shared': {
+                // Build #30: a share used to arrive only as an in-app
+                // notice. The email states the access the creator
+                // chose (build #29 levels, in plain words) and — when
+                // the share also carried a household invitation —
+                // promotes joining the shared family record. The
+                // household section is omitted entirely for someone
+                // already in the household (no householdName sent).
+                subject = `${senderName || 'A family'} shared care with you on Opeari`;
+                heading = 'Care Shared With You';
+                const accessLine = accessText
+                    ? `<p style="color: #333; font-size: 16px; line-height: 1.6;">Your access: ${accessText}</p>`
+                    : '';
+                const householdSection = householdName
+                    ? `<div style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 12px; padding: 20px; margin: 24px 0;">
+                        <p style="color: #1E6B4E; font-size: 16px; font-weight: 700; margin: 0 0 8px;">Join ${householdName} on Opeari</p>
+                        <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">${senderName || 'They'} invited you to join their household — one shared family record, so you both see the same children, home details, and care.</p>
+                        <div style="text-align: center; margin: 16px 0 4px;">
+                            <a href="${siteUrl}/household-invite" style="background: white; color: #1E6B4E; border: 2px solid #1E6B4E; padding: 10px 22px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 15px; display: inline-block;">Review the Invitation</a>
+                        </div>
+                    </div>`
+                    : '';
+                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} shared care with you.`}</p>
+                ${accessLine}
+                ${householdSection}`;
+                ctaText = 'View the Request';
+                ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/care-needs`;
+                break;
+            }
+
             case 'sit_confirmed':
-                subject = `${senderName || 'Your sitter'} confirmed your care on Opeari`;
-                heading = 'Care Confirmed';
-                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} accepted your childcare request.`}</p>
-                <p style="color: #333; font-size: 16px; line-height: 1.6;">The care details, live updates on the day, and the care summary will all live on the care page.</p>`;
-                ctaText = 'View Care Details';
+                if (es) {
+                    subject = `${senderName || 'Tu cuidadora'} confirmó tu cuidado en Opeari`;
+                    heading = 'Cuidado confirmado';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Tu cuidadora'} aceptó tu solicitud de cuidado.`}</p>
+                    <p style="color: #333; font-size: 16px; line-height: 1.6;">Los detalles del cuidado, las novedades del día y el resumen estarán en la página del cuidado.</p>`;
+                    ctaText = 'Ver los detalles del cuidado';
+                } else {
+                    subject = `${senderName || 'Your sitter'} confirmed your care on Opeari`;
+                    heading = 'Care Confirmed';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} accepted your childcare request.`}</p>
+                    <p style="color: #333; font-size: 16px; line-height: 1.6;">The care details, live updates on the day, and the care summary will all live on the care page.</p>`;
+                    ctaText = 'View Care Details';
+                }
                 ctaUrl = sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/village`;
                 break;
 
             case 'sit_summary':
-                subject = 'Your care summary is ready on Opeari';
-                heading = 'Care Summary Ready';
-                body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} shared the care summary.`}</p>`;
-                ctaText = 'Read the Summary';
+                if (es) {
+                    subject = 'Tu resumen del cuidado está listo en Opeari';
+                    heading = 'Resumen del cuidado listo';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Tu cuidadora'} compartió el resumen del cuidado.`}</p>`;
+                    ctaText = 'Leer el resumen';
+                } else {
+                    subject = 'Your care summary is ready on Opeari';
+                    heading = 'Care Summary Ready';
+                    body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'Your sitter'} shared the care summary.`}</p>`;
+                    ctaText = 'Read the Summary';
+                }
                 ctaUrl = sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/village`;
                 break;
 
@@ -175,7 +247,8 @@ export const handler = async (event) => {
 
         // 5. Send email
         const { data: emailData, error: emailError } = await resend.emails.send({
-            from: 'Opeari <breada@opeari.com>',
+            from: 'Opeari Support <support@opeari.com>',
+            replyTo: 'breada@opeari.com',
             to: recipientEmail,
             subject,
             html: `
@@ -188,7 +261,7 @@ export const handler = async (event) => {
 
         <!-- Body -->
         <div style="padding: 32px;">
-            <p style="color: #1E6B4E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">Hey ${recipientName},</p>
+            <p style="color: #1E6B4E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">${es ? `Hola, ${recipientName}:` : `Hey ${recipientName},`}</p>
             ${body}
 
             <!-- CTA -->
@@ -201,10 +274,13 @@ export const handler = async (event) => {
 
         <!-- Footer -->
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">The Opeari Team</p>
+            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">${es ? 'El equipo de Opeari' : 'The Opeari Team'}</p>
             <p style="color: #999; font-size: 12px; margin: 12px 0 0;">
-                You're receiving this because you have email notifications enabled. 
-                <a href="${siteUrl}/settings?tab=notifications" style="color: #1E6B4E;">Manage preferences</a>
+                ${es
+                    ? `Recibes este correo porque tienes activadas las notificaciones por correo.
+                <a href="${siteUrl}/settings?tab=notifications" style="color: #1E6B4E;">Administrar preferencias</a>`
+                    : `You're receiving this because you have email notifications enabled.
+                <a href="${siteUrl}/settings?tab=notifications" style="color: #1E6B4E;">Manage preferences</a>`}
             </p>
         </div>
     </div>

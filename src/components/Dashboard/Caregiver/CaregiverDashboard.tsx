@@ -7,6 +7,7 @@ import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
 import CommunityRequests from './CommunityRequests';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
+import { strings, useLang } from '../../../lib/i18n';
 
 // Caregiver home. Build #22: the header, search, bell and messages
 // live in the ONE app header (components/common/Header) — this page
@@ -15,6 +16,9 @@ import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome'
 // request notifications, non-clickable rows, links to /village).
 export default function CaregiverDashboard() {
     const { viewer } = useViewer();
+    // Build #9: the caregiver home renders in her preferred language.
+    const lang = useLang();
+    const S = strings(lang).caregiverHome;
 
     // Auth Fallback
     const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -35,7 +39,7 @@ export default function CaregiverDashboard() {
         return () => { active = false; };
     }, []);
 
-    const firstName = viewer?.member?.first_name || 'Caregiver';
+    const firstName = viewer?.member?.first_name || (lang === 'es' ? 'Cuidadora' : 'Caregiver');
 
     return (
         <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
@@ -53,15 +57,15 @@ export default function CaregiverDashboard() {
                     page uses instead of an empty green band while the
                     member row loads. ─────────────────────────────────── */}
                 <HomeHeroSlim
-                    eyebrow={heroDateLine()}
-                    title={<>Welcome back, {firstName}</>}
+                    eyebrow={heroDateLine(new Date(), lang)}
+                    title={<>{S.greeting}, {firstName}</>}
                 />
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
                 {/* Navigation pilot: the tab bar's Jobs tab lands on
                     /village#jobs — this anchor is its target. */}
                 <div id="jobs" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
-                    {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+                    {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" lang={lang} />}
                 </div>
 
                 {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}

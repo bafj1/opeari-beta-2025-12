@@ -21,6 +21,7 @@ import { respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
 import { connectedThroughLabel, distanceWords } from '../lib/distance';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
+import { strings, useLang } from '../lib/i18n';
 
 // ── Job detail (the opportunity view) ──────────────────────────────────
 // What a caregiver sees when they tap a request: the whole opportunity
@@ -71,6 +72,9 @@ export default function JobDetail() {
     const { needId } = useParams<{ needId: string }>();
     const { viewer } = useViewer();
     const myId = viewer?.member?.id as string | undefined;
+    // Build #9: the job detail renders in the viewer's language.
+    const lang = useLang();
+    const S = strings(lang).jobDetail;
 
     const [need, setNeed] = useState<any | null>(null);
     const [preview, setPreview] = useState<any | null>(null);
@@ -307,7 +311,7 @@ export default function JobDetail() {
     if (loading) {
         return (
             <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading the job…</p>
+                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>{S.loading}</p>
             </div>
         );
     }
@@ -316,10 +320,10 @@ export default function JobDetail() {
         return (
             <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
                 <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
-                    <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                    <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
                     <section style={{ ...cardStyle, marginTop: 16 }}>
                         <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            This job could not be found.
+                            {S.notFound}
                         </p>
                     </section>
                 </div>
@@ -372,15 +376,15 @@ export default function JobDetail() {
     // acceptance the name-bearing sources are stripped, so the
     // heading falls back to the kind alone.
     const heading = showNames
-        ? jobHeading(src)
-        : jobHeading({ ...src, children_display: null, notes_for_caregiver: null });
+        ? jobHeading(src, lang)
+        : jobHeading({ ...src, children_display: null, notes_for_caregiver: null }, lang);
     // Post-accept, kidLine comes from the family's kids rows; before
     // that, the need's captured line reduced to count + ages.
     const children = showNames
         ? (kidLine || childrenDisplay(src))
-        : childrenAgesOnly(src);
-    const schedule = describeNeedSchedule(src);
-    const rate = combinedRateText(src);
+        : childrenAgesOnly(src, lang);
+    const schedule = describeNeedSchedule(src, lang);
+    const rate = combinedRateText(src, lang);
     const familyNotes = previewMode ? '' : (src.notes_for_caregiver || '')
         .split('\n')
         .filter((line: string) => !/^Children:\s*/.test(line.trim()))
@@ -394,27 +398,27 @@ export default function JobDetail() {
     // date part is the schedule with the times stripped; for a one-time
     // need the full long date reads better.
     const datePart = (src.duration_type || 'one-time').toLowerCase() === 'one-time' && src.start_date
-        ? formatDateLong(src.start_date)
-        : describeNeedSchedule({ ...src, start_time: null, end_time: null });
+        ? formatDateLong(src.start_date, lang)
+        : describeNeedSchedule({ ...src, start_time: null, end_time: null }, lang);
     const timePart = src.start_time && src.end_time
         ? `${formatTime12(src.start_time)} – ${formatTime12(src.end_time)}`
         : src.start_time
             ? formatTime12(src.start_time)
             : null;
     const rows: { label: string; value: string }[] = [
-        { label: 'Family', value: family ? memberLabel(family) : 'A family' },
+        { label: S.family, value: family ? memberLabel(family) : S.aFamily },
     ];
-    if (children) rows.push({ label: 'Children', value: children });
-    if (datePart) rows.push({ label: 'Date', value: datePart });
-    if (timePart) rows.push({ label: 'Time', value: timePart });
-    if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
-    if (distance) rows.push({ label: 'Distance', value: distance });
+    if (children) rows.push({ label: S.children, value: children });
+    if (datePart) rows.push({ label: S.date, value: datePart });
+    if (timePart) rows.push({ label: S.time, value: timePart });
+    if (neighborhood) rows.push({ label: S.neighborhood, value: neighborhood });
+    if (distance) rows.push({ label: S.distance, value: distance });
     // The money line (chunk 2): hourly and the overnight fee read
     // together ("$25/hr + $100/night"); an open-rate need says so.
     // The staged community preview carries no overnight flag, so
     // previewMode skips that part by construction.
-    if (rate) rows.push({ label: 'Rate', value: rate });
-    else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: `${sitterRate.name}'s rate`, value: rateWithBasisText(sitterRate.rate, sitterRate.basis) || '' });
+    if (rate) rows.push({ label: S.rate, value: rate });
+    else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: lang === 'es' ? `${S.rateOf} ${sitterRate.name}` : `${sitterRate.name}${S.rateOf}`, value: rateWithBasisText(sitterRate.rate, sitterRate.basis, lang) || '' });
     // Build #2 (story pass): the same total the family saw before
     // sending — one shared helper, so both sides of the booking read
     // identical numbers. A direct send carries no rate on the need
@@ -431,9 +435,10 @@ export default function JobDetail() {
         endTime: src.end_time,
         overnightRate: src.overnight ? src.overnight_rate : null,
         basisChildren: src.hourly_rate != null && src.hourly_rate !== '' ? null : sitterRate?.basis,
+        lang,
     });
     if (total) rows.push({
-        label: (src.duration_type || 'one-time').toLowerCase() === 'one-time' ? 'Total' : 'Total per session',
+        label: (src.duration_type || 'one-time').toLowerCase() === 'one-time' ? S.total : S.totalPerSession,
         value: total,
     });
 
@@ -443,21 +448,21 @@ export default function JobDetail() {
                 <title>Job Details | Opeari</title>
             </Helmet>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', boxSizing: 'border-box' }}>
-                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
 
                 <section style={{ ...cardStyle, marginTop: 16 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                         <span style={{ ...kindChipStyle(src.kind || src.care_type), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                            {kindLabel(src)}
+                            {kindLabel(src, lang)}
                         </span>
                         {src.mothers_helper && (
                             <span style={{ ...kindChipStyle('mothers_helper'), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                Mother's helper
+                                {S.mothersHelper}
                             </span>
                         )}
                         {hasDirectRequest && interest === null && (
                             <span style={{ background: '#F8C3B3', color: '#17573F', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                New request
+                                {S.newRequest}
                             </span>
                         )}
                     </div>
@@ -482,16 +487,16 @@ export default function JobDetail() {
                         ))}
                         {familyNotes && (
                             <div style={{ marginTop: 12 }}>
-                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 4px' }}>Notes from the family</p>
+                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 4px' }}>{S.notesFromFamily}</p>
                                 <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{familyNotes}</p>
                             </div>
                         )}
                         <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
                             {previewMode
-                                ? 'The family sees your interest and chooses who to send the full request to. The address and home details unlock on the care page once you accept.'
+                                ? S.unlockPreview
                                 : interest === 'accepted' || done === 'accepted' || sitId
-                                    ? 'The address and home details are on the care page.'
-                                    : 'The address and home details are shared on the care page once you accept.'}
+                                    ? S.unlockAccepted
+                                    : S.unlockOnAccept}
                         </p>
                     </div>
 
@@ -506,7 +511,9 @@ export default function JobDetail() {
                                     fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
-                                Message {family.first_name || 'the family'}
+                                {lang === 'es'
+                                    ? (family.first_name ? `${S.message} ${family.first_name}` : S.messageTheFamily)
+                                    : `Message ${family.first_name || 'the family'}`}
                             </Link>
                         </div>
                     )}
@@ -516,25 +523,25 @@ export default function JobDetail() {
                             // Filled needs (build #22): the booking is
                             // made and completed — no respond actions.
                             <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
-                                This need has been filled — care was booked and completed.
+                                {S.filledNote}
                             </p>
                         ) : isOwner ? (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                                This is your request.{' '}
-                                <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>Manage it in Care Needs</Link>
+                                {S.yourRequest}{' '}
+                                <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>{S.manageInCareNeeds}</Link>
                             </p>
                         ) : done === 'declined' || interest === 'declined' ? (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                                You declined this one. If that changes, the family can send it again.
+                                {S.declinedNote}
                             </p>
                         ) : interest === 'accepted' || done === 'accepted' ? (
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                    Confirmed
+                                    {S.confirmed}
                                 </span>
                                 {sitId && (
                                     <Link to={`/sits/${sitId}`} style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
-                                        View care details
+                                        {S.viewCareDetails}
                                     </Link>
                                 )}
                             </div>
@@ -546,17 +553,17 @@ export default function JobDetail() {
                             // Accept appears here) or declines.
                             myProposal?.status === 'pending' ? (
                                 <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
-                                    You proposed ${Number.isInteger(myProposal.rate) ? myProposal.rate : myProposal.rate.toFixed(2)}/hr — waiting for the family to confirm. Once they do, you can accept here at that rate.
+                                    {S.proposedWaitingBefore} ${Number.isInteger(myProposal.rate) ? myProposal.rate : myProposal.rate.toFixed(2)}/{lang === 'es' ? 'hora' : 'hr'}{lang === 'es' ? '' : ' '}{S.proposedWaitingAfter}
                                 </p>
                             ) : (
                                 <div style={{ fontFamily: 'Inter, sans-serif' }}>
                                     {myProposal?.status === 'declined' && (
                                         <p style={{ fontSize: 13, color: '#9C4A1F', margin: '0 0 10px' }}>
-                                            The family didn&apos;t confirm that rate. You can propose a different one, or decline the request.
+                                            {S.proposalDeclined}
                                         </p>
                                     )}
                                     <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 10px', lineHeight: 1.55 }}>
-                                        This family left the rate open. Propose yours — they confirm it before anything is booked.
+                                        {S.openRateIntro}
                                     </p>
                                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                                         <span style={{ position: 'relative', display: 'inline-block' }}>
@@ -569,13 +576,13 @@ export default function JobDetail() {
                                                 value={proposalRate}
                                                 onChange={(e) => setProposalRate(e.target.value)}
                                                 placeholder="30"
-                                                aria-label="Your proposed rate per hour"
+                                                aria-label={S.proposedRateLabel}
                                                 style={{
                                                     width: 110, padding: '11px 40px 11px 26px', borderRadius: 999,
                                                     border: '1px solid #8BD7C7', fontSize: 14, color: '#234434', background: '#fff',
                                                 }}
                                             />
-                                            <span aria-hidden="true" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 13, color: '#546E5C' }}>/hr</span>
+                                            <span aria-hidden="true" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 13, color: '#546E5C' }}>{lang === 'es' ? '/hora' : '/hr'}</span>
                                         </span>
                                         <button
                                             type="button"
@@ -589,7 +596,7 @@ export default function JobDetail() {
                                                 opacity: Number(proposalRate) > 0 ? 1 : 0.55,
                                             }}
                                         >
-                                            Accept at ${proposalRate || '…'}
+                                            {S.acceptAt} ${proposalRate || '…'}
                                         </button>
                                         <button
                                             type="button"
@@ -601,7 +608,7 @@ export default function JobDetail() {
                                                 cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
-                                            Decline
+                                            {S.decline}
                                         </button>
                                     </div>
                                 </div>
@@ -619,7 +626,7 @@ export default function JobDetail() {
                                         cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    Accept
+                                    {S.accept}
                                 </button>
                                 <button
                                     type="button"
@@ -631,12 +638,12 @@ export default function JobDetail() {
                                         cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    Decline
+                                    {S.decline}
                                 </button>
                             </div>
                         ) : interest === 'pending' ? (
                             <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                Interest sent
+                                {S.interestSent}
                             </span>
                         ) : (
                             <button
@@ -650,7 +657,7 @@ export default function JobDetail() {
                                     cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
-                                I'm interested
+                                {S.imInterested}
                             </button>
                         )}
                     </div>

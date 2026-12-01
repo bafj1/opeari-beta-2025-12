@@ -2,6 +2,54 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { ensureMemberRow } from '../lib/auth/ensureMemberRow'
+import { strings, useLangHint } from '../lib/i18n'
+import type { Lang } from '../lib/sitHelpers'
+
+// The awaiting-approval screen (Build #1 gate), in the reader's
+// language (Build #9): a pending account has no member row yet, so
+// the language is the device hint — set on the waitlist form or the
+// sign-in toggle — with an on-screen switch, because this screen
+// may be a Spanish-first sitter's first page inside Opeari.
+function PendingApprovalScreen({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+  const [lang, setLang] = useLangHint()
+  const S = strings(lang).pending
+  const SS = strings(lang).settings
+  const toggleStyle = (active: boolean): React.CSSProperties => ({
+    background: active ? '#1E6B4E' : '#fff',
+    color: active ? '#fff' : '#1E6B4E',
+    border: '2px solid #8BD7C7',
+    fontSize: 12, fontWeight: 700, padding: '7px 16px', borderRadius: 50,
+    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+  })
+  return (
+    <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
+      <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }} role="group" aria-label="Language / Idioma">
+          <button type="button" onClick={() => setLang('en' as Lang)} style={toggleStyle(lang === 'en')}>{SS.english}</button>
+          <button type="button" onClick={() => setLang('es' as Lang)} style={toggleStyle(lang === 'es')}>{SS.espanol}</button>
+        </div>
+        <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
+          {S.title}
+        </h1>
+        <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
+          {S.body1}
+        </p>
+        <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
+          {S.body2Before} <strong>{email}</strong> {S.body2After}
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button
+            type="button"
+            onClick={onSignOut}
+            style={{ background: '#1E6B4E', color: '#fff', border: 'none', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
+          >
+            {S.signOut}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 interface AuthContextType {
   user: User | null
@@ -191,28 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   if (user && memberStatus === 'pending') {
     return (
       <AuthContext.Provider value={{ user, session, loading, signOut }}>
-        <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
-          <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
-            <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
-              Your account is awaiting approval
-            </h1>
-            <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
-              Opeari is a small, personal community, and Breada reviews every member personally before accounts open. Yours is in the queue.
-            </p>
-            <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
-              There is nothing else you need to do — we will email you at <strong>{user.email}</strong> as soon as you are approved, with everything you need to sign in.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => { void signOut() }}
-                style={{ background: '#1E6B4E', color: '#fff', border: 'none', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
-              >
-                Sign out
-              </button>
-            </div>
-          </div>
-        </div>
+        <PendingApprovalScreen email={user.email || ''} onSignOut={() => { void signOut() }} />
       </AuthContext.Provider>
     )
   }

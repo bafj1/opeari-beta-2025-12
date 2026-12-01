@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
+import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
 import RatingAggregate from '../components/sits/RatingAggregate';
 import PhotoLightbox from '../components/common/PhotoLightbox';
+import { useLang } from '../lib/i18n';
 
 // --- Shared Components ---
 
@@ -132,6 +133,10 @@ const allDays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export default function Profile() {
   const { id: routeId } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Build #9: a sitter's languages render in the viewer's language —
+  // on her own profile in Spanish, "Habla español, inglés" reads as
+  // the asset it is.
+  const lang = useLang();
   const [profile, setProfile] = useState<any>(null);
   // Tap-to-enlarge for the profile photo (build #7).
   const [avatarViewer, setAvatarViewer] = useState<number | null>(null);
@@ -875,10 +880,13 @@ export default function Profile() {
                   <Card>
                     <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Languages</SectionTitleWithEdit>
                     <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '0 0 10px 0', fontFamily: 'Inter, sans-serif' }}>
-                      {speaksText(p.languages)}
+                      {speaksText(p.languages, lang)}
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {p.languages.map((l: string) => <Tag key={l}>{l}</Tag>)}
+                      {p.languages.map((l: string) => {
+                        const esName = languagesText([l], 'es');
+                        return <Tag key={l}>{lang === 'es' && esName ? esName.charAt(0).toUpperCase() + esName.slice(1) : l}</Tag>;
+                      })}
                     </div>
                   </Card>
                 ) : (

@@ -91,9 +91,27 @@ async function findAuthUserByEmail(supabase, email) {
     }
 }
 
-function welcomeEmailHtml({ firstName, siteUrl, tempPassword }) {
-    const greeting = firstName ? `Hi ${escapeHtml(firstName)},` : 'Hi,'
-    const passwordBlock = tempPassword ? `
+// Build #9: the welcome renders in the language the person chose
+// on the waitlist form (waitlist.preferred_language) — for a
+// Spanish-first sitter this email is her first contact with Opeari,
+// and an English wall here would strand exactly the person the
+// approval exists to welcome. Spanish copy is written in-house,
+// neutral Latin American Spanish, tú form.
+function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
+    const es = lang === 'es'
+    const greeting = es
+        ? (firstName ? `Hola, ${escapeHtml(firstName)}:` : 'Hola:')
+        : (firstName ? `Hi ${escapeHtml(firstName)},` : 'Hi,')
+    const passwordBlock = tempPassword ? (es ? `
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                Tu cuenta está lista. Aquí tienes una contraseña temporal para entrar:
+            </p>
+            <div style="background: #FFFAF5; border: 1.5px solid #8BD7C7; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; text-align: center;">
+                <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
+            </div>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                Entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con este correo y esa contraseña, y cámbiala enseguida: Ajustes, luego Cuenta, luego Cambiar contraseña.
+            </p>` : `
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 Your account is ready. Here is a temporary password to sign in with:
             </p>
@@ -102,34 +120,41 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword }) {
             </div>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 Sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with this email address and that password — then change it right away: Settings, then Account, then Change Password.
+            </p>`) : (es ? `
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                Tu cuenta está lista. Ya tienes un acceso a Opeari de un paso anterior, así que entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.
             </p>` : `
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 Your account is ready. You already have an Opeari login from an earlier step, so sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with the password you chose. If you don't remember it, use "Forgot your password?" on the sign-in page and we'll email you a temporary one.
-            </p>`
+            </p>`)
     return `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
     <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
         <div style="background: #1E6B4E; padding: 32px; text-align: center;">
-            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">You're approved — welcome to Opeari</h1>
+            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${es ? 'Tu cuenta está aprobada: te damos la bienvenida a Opeari' : "You're approved — welcome to Opeari"}</h1>
         </div>
         <div style="padding: 32px;">
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${greeting}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                I'm Breada — I review every new member personally, and yours is approved. Glad you're here.
+                ${es
+                    ? 'Soy Breada. Reviso a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
+                    : "I'm Breada — I review every new member personally, and yours is approved. Glad you're here."}
             </p>
             ${passwordBlock}
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends.
+                ${es
+                    ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
+                    : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends."}
             </p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">
-                Questions? Just reply to this email.
+                ${es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.'}
             </p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 16px 0 0;">— Breada</p>
         </div>
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
             <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari Support</p>
             <p style="color: #999; font-size: 12px; margin: 12px 0 0;">
-                Every family needs a village. Opeari builds yours.
+                ${es ? 'Cada familia necesita una comunidad. Opeari construye la tuya.' : 'Every family needs a village. Opeari builds yours.'}
             </p>
         </div>
     </div>
@@ -137,20 +162,39 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword }) {
     `
 }
 
-function welcomeEmailText({ firstName, siteUrl, tempPassword }) {
+function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
+    const es = lang === 'es'
     const lines = [
-        firstName ? `Hi ${firstName},` : 'Hi,',
+        es ? (firstName ? `Hola, ${firstName}:` : 'Hola:') : (firstName ? `Hi ${firstName},` : 'Hi,'),
         '',
-        "I'm Breada — I review every new member personally, and yours is approved. Glad you're here.",
+        es
+            ? 'Soy Breada. Reviso a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
+            : "I'm Breada — I review every new member personally, and yours is approved. Glad you're here.",
         '',
     ]
     if (tempPassword) {
+        if (es) {
+            lines.push(
+                'Tu cuenta está lista. Aquí tienes una contraseña temporal para entrar:',
+                '',
+                tempPassword,
+                '',
+                `Entra en ${siteUrl}/login con este correo y esa contraseña, y cámbiala enseguida: Ajustes, luego Cuenta, luego Cambiar contraseña.`,
+                '',
+            )
+        } else {
+            lines.push(
+                'Your account is ready. Here is a temporary password to sign in with:',
+                '',
+                tempPassword,
+                '',
+                `Sign in at ${siteUrl}/login with this email address and that password — then change it right away: Settings, then Account, then Change Password.`,
+                '',
+            )
+        }
+    } else if (es) {
         lines.push(
-            'Your account is ready. Here is a temporary password to sign in with:',
-            '',
-            tempPassword,
-            '',
-            `Sign in at ${siteUrl}/login with this email address and that password — then change it right away: Settings, then Account, then Change Password.`,
+            `Tu cuenta está lista. Ya tienes un acceso a Opeari de un paso anterior, así que entra en ${siteUrl}/login con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.`,
             '',
         )
     } else {
@@ -160,9 +204,11 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword }) {
         )
     }
     lines.push(
-        "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends.",
+        es
+            ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
+            : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends.",
         '',
-        'Questions? Just reply to this email.',
+        es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.',
         '',
         '— Breada',
     )
@@ -228,6 +274,19 @@ export const handler = async (event) => {
             referrerMemberId = refRow?.referrer_member_id ?? null
             referrerWaitlistId = refRow?.referrer_waitlist_id ?? null
         } catch { /* pre-Build-#6 database: no referral columns yet */ }
+
+        // Build #9: the row's language choice, read the same
+        // tolerated way — it picks the welcome email's language and
+        // is stamped onto the member row below.
+        let preferredLanguage = 'en'
+        try {
+            const { data: langRow } = await supabase
+                .from('waitlist')
+                .select('preferred_language')
+                .eq('id', waitlistId)
+                .maybeSingle()
+            if (langRow?.preferred_language === 'es') preferredLanguage = 'es'
+        } catch { /* pre-Build-#9 database: no language column yet */ }
         if (rowError) throw rowError
         if (!row) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'Waitlist entry not found' }) }
@@ -385,13 +444,29 @@ export const handler = async (event) => {
 
         await markWaitlistApproved()
 
+        // Build #9: stamp the language onto the member row —
+        // best-effort, as its own update, so approval works
+        // identically on a database without the column.
+        if (preferredLanguage === 'es') {
+            try {
+                await supabase
+                    .from('members')
+                    .update({ preferred_language: 'es' })
+                    .eq('id', authUser.id)
+            } catch (langErr) {
+                console.error('approve-waitlist-user: preferred_language stamp failed (non-fatal):', langErr)
+            }
+        }
+
         // ── The welcome email, through Opeari's own pipe. ─────────
-        const mail = { firstName, siteUrl, tempPassword }
+        const mail = { firstName, siteUrl, tempPassword, lang: preferredLanguage }
         const { data: emailData, error: emailError } = await resend.emails.send({
             from: 'Opeari Support <support@opeari.com>',
             replyTo: 'breada@opeari.com',
             to: [email],
-            subject: "You're approved — welcome to Opeari",
+            subject: preferredLanguage === 'es'
+                ? 'Tu cuenta está aprobada: te damos la bienvenida a Opeari'
+                : "You're approved — welcome to Opeari",
             html: welcomeEmailHtml(mail),
             text: welcomeEmailText(mail)
         })

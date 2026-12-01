@@ -19,6 +19,12 @@ const Terms = () => {
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto">
                         Effective Date: November 28, 2026
                     </p>
+                    <p className="text-base text-[#4A6163] max-w-2xl mx-auto mt-4">
+                        ¿Prefieres leer en español?{' '}
+                        <a href="/guia" className="text-[#1e6b4e] font-semibold hover:underline">
+                            Lee el resumen en español: cómo funciona Opeari y qué aceptas
+                        </a>
+                    </p>
                 </div>
             </section>
 

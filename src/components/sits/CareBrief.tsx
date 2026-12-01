@@ -13,6 +13,8 @@
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ageLabelFromKid, leavingHouseLabel, napLabel, weightLabel } from '../../lib/sitHelpers';
+import type { Lang } from '../../lib/sitHelpers';
+import { strings } from '../../lib/i18n';
 import type { AgeBand, PlayActivity } from '../../lib/playIdeas';
 
 /** The subset of a kids row the care page reads. */
@@ -33,8 +35,8 @@ export interface CareKid {
     leaving_house?: string | null;
 }
 
-export function kidName(kid: CareKid): string {
-    return (kid.first_name || kid.name || '').trim() || 'Child';
+export function kidName(kid: CareKid, lang: Lang = 'en'): string {
+    return (kid.first_name || kid.name || '').trim() || strings(lang).careBrief.childFallback;
 }
 
 export function kidAllergies(kid: CareKid): string[] {
@@ -42,31 +44,34 @@ export function kidAllergies(kid: CareKid): string[] {
 }
 
 /** Nap at a glance: a stored window ("12:30–2:00 PM") wins over the code label. */
-export function kidNapGlance(kid: CareKid): string | null {
+export function kidNapGlance(kid: CareKid, lang: Lang = 'en'): string | null {
     const raw = (kid.nap_schedule || '').trim();
     if (!raw) return null;
     if (raw.includes(':')) return raw;
-    return napLabel(raw) || raw;
+    return napLabel(raw, lang) || raw;
 }
 
 /** The full label/value rows for one child — the same facts the care
- *  page has always shown, unchanged, just filed inside the card. */
-export function kidDetailRows(kid: CareKid): { label: string; value: string }[] {
+ *  page has always shown, unchanged, just filed inside the card.
+ *  Build #9: the LABELS render in the viewer's language; every VALUE
+ *  is the family's own words and is never translated. */
+export function kidDetailRows(kid: CareKid, lang: Lang = 'en'): { label: string; value: string }[] {
+    const S = strings(lang).careBrief;
     const allergies = kidAllergies(kid);
     const rows: { label: string; value: string }[] = [];
     if (allergies.length > 0 || kid.allergy_notes) {
-        rows.push({ label: 'Allergies', value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
+        rows.push({ label: S.allergies, value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
     } else {
-        rows.push({ label: 'Allergies', value: 'No known allergies' });
+        rows.push({ label: S.allergies, value: S.noKnownAllergies });
     }
-    if (kid.nap_schedule) rows.push({ label: 'Nap', value: kidNapGlance(kid) || kid.nap_schedule });
-    if (kid.leaving_house) rows.push({ label: 'Leaving the house', value: leavingHouseLabel(kid.leaving_house) });
-    if (kid.favorite_foods) rows.push({ label: 'Favorite foods', value: kid.favorite_foods });
-    if (kid.daily_routines) rows.push({ label: 'Routines', value: kid.daily_routines });
-    if (kid.bedtime) rows.push({ label: 'Bedtime', value: kid.bedtime });
-    if (kid.weight_range) rows.push({ label: 'Weight', value: weightLabel(kid.weight_range) });
-    if (kid.special_needs) rows.push({ label: 'Good to know', value: kid.special_needs });
-    if (kid.personality_notes) rows.push({ label: 'About', value: kid.personality_notes });
+    if (kid.nap_schedule) rows.push({ label: S.nap, value: kidNapGlance(kid, lang) || kid.nap_schedule });
+    if (kid.leaving_house) rows.push({ label: S.leavingHouse, value: leavingHouseLabel(kid.leaving_house) });
+    if (kid.favorite_foods) rows.push({ label: S.favoriteFoods, value: kid.favorite_foods });
+    if (kid.daily_routines) rows.push({ label: S.routines, value: kid.daily_routines });
+    if (kid.bedtime) rows.push({ label: S.bedtime, value: kid.bedtime });
+    if (kid.weight_range) rows.push({ label: S.weight, value: weightLabel(kid.weight_range) });
+    if (kid.special_needs) rows.push({ label: S.goodToKnow, value: kid.special_needs });
+    if (kid.personality_notes) rows.push({ label: S.about, value: kid.personality_notes });
     return rows;
 }
 
@@ -100,12 +105,13 @@ function KidAvatar({ name, index, size = 40 }: { name: string; index: number; si
 // gets a line — the calm "none known" is itself safety information a
 // caregiver should see confirmed.
 
-export function SafetyStrip({ kids }: { kids: CareKid[] }) {
+export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lang }) {
+    const S = strings(lang).careBrief;
     if (kids.length === 0) return null;
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {kids.map(kid => {
-                const name = kidName(kid);
+                const name = kidName(kid, lang);
                 const allergies = kidAllergies(kid);
                 return (
                     <div key={kid.id || name} style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -119,7 +125,7 @@ export function SafetyStrip({ kids }: { kids: CareKid[] }) {
                                         padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    {a} allergy
+                                    {lang === 'es' ? `${S.allergySuffix} ${a}` : `${a} ${S.allergySuffix}`}
                                 </span>
                             )) : (
                                 <span
@@ -128,7 +134,7 @@ export function SafetyStrip({ kids }: { kids: CareKid[] }) {
                                         padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    No known allergies
+                                    {S.noKnownAllergies}
                                 </span>
                             )}
                         </div>
@@ -149,13 +155,14 @@ export function SafetyStrip({ kids }: { kids: CareKid[] }) {
 // else lives one tap inside, so three children read as three tidy
 // cards instead of a wall of text.
 
-export function KidCareCard({ kid, index = 0, defaultOpen = false }: { kid: CareKid; index?: number; defaultOpen?: boolean }) {
+export function KidCareCard({ kid, index = 0, defaultOpen = false, lang = 'en' }: { kid: CareKid; index?: number; defaultOpen?: boolean; lang?: Lang }) {
+    const S = strings(lang).careBrief;
     const [open, setOpen] = useState(defaultOpen);
-    const name = kidName(kid);
+    const name = kidName(kid, lang);
     const age = ageLabelFromKid(kid);
     const allergies = kidAllergies(kid);
-    const nap = kidNapGlance(kid);
-    const rows = kidDetailRows(kid);
+    const nap = kidNapGlance(kid, lang);
+    const rows = kidDetailRows(kid, lang);
     return (
         <div style={{ border: '1.5px solid #DDEEE5', borderRadius: 16, overflow: 'hidden', background: '#fff' }}>
             <button
@@ -177,16 +184,16 @@ export function KidCareCard({ kid, index = 0, defaultOpen = false }: { kid: Care
                     <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 5 }}>
                         {allergies.length > 0 ? (
                             <span style={{ background: '#F8C3B3', color: '#7A3B24', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                {allergies.join(' + ')} allergy
+                                {lang === 'es' ? `${S.allergySuffix} ${allergies.join(' + ')}` : `${allergies.join(' + ')} ${S.allergySuffix}`}
                             </span>
                         ) : (
                             <span style={{ background: '#E9F6F0', color: '#1E6B4E', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                No known allergies
+                                {S.noKnownAllergies}
                             </span>
                         )}
                         {nap && (
                             <span style={{ background: '#FFF3E4', color: '#8A5A1D', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                Nap: {nap}
+                                {S.nap}: {nap}
                             </span>
                         )}
                     </span>

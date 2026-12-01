@@ -32,6 +32,7 @@ const HowItWorks = lazy(() => import('./pages/HowItWorks'));
 const WhyOpeari = lazy(() => import('./pages/WhyOpeari'));
 const FAQ = lazy(() => import('./pages/FAQ'));
 const Terms = lazy(() => import('./pages/Terms'));
+const Guia = lazy(() => import('./pages/Guia'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const Accessibility = lazy(() => import('./pages/Accessibility'));
 const Contact = lazy(() => import('./pages/Contact'));
@@ -94,6 +95,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/why-opeari$/, title: 'Why Opeari | Every family needs a village' },
   { pattern: /^\/faq$/, title: 'FAQ | Opeari' },
   { pattern: /^\/terms$/, title: 'Terms of Use | Opeari' },
+  { pattern: /^\/guia$/, title: 'Opeari en español | Opeari' },
   { pattern: /^\/privacy$/, title: 'Privacy Policy | Opeari' },
   { pattern: /^\/accessibility$/, title: 'Opeari - Accessibility Statement' },
   { pattern: /^\/contact$/, title: 'Opeari - Contact Us' },
@@ -156,6 +158,7 @@ function App() {
                 <Route path="/why-opeari" element={<WhyOpeari />} />
                 <Route path="/faq" element={<FAQ />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/guia" element={<Guia />} />
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/accessibility" element={<Accessibility />} />
                 <Route path="/contact" element={<Contact />} />

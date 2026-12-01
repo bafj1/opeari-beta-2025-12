@@ -18,6 +18,8 @@ import {
 import { respondToCareRequest } from '../../lib/sitActions';
 import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
 import { HOME_CARD, PearDisc, SectionHeading } from '../Dashboard/homeChrome';
+import type { Lang } from '../../lib/sitHelpers';
+import { strings } from '../../lib/i18n';
 
 // ── Incoming sit requests (shared) ─────────────────────────────────────
 // A family's request arrives as a notification (type 'care_need') whose
@@ -52,6 +54,10 @@ interface Props {
     // home); 'requests' renders nothing at all when there is no request
     // (family home).
     variant: 'jobs' | 'requests';
+    // Build #9: the caregiver home renders in the viewer's language.
+    // The 'requests' variant is family-side and stays English in the
+    // MVP, whatever the prop says.
+    lang?: Lang;
 }
 
 function kidAgeLabel(kid: any): string | null {
@@ -72,17 +78,20 @@ function kidAgeLabel(kid: any): string | null {
     return null;
 }
 
-async function familyNameFor(memberId: string | null): Promise<string> {
-    if (!memberId) return 'A family';
+async function familyNameFor(memberId: string | null, fallback = 'A family'): Promise<string> {
+    if (!memberId) return fallback;
     const { data: fam } = await supabase
         .from('members_preview')
         .select('first_name, last_initial')
         .eq('id', memberId)
         .single();
-    return fam ? memberLabel(fam) : 'A family';
+    return fam ? memberLabel(fam) : fallback;
 }
 
-export default function IncomingRequestCard({ userId, variant }: Props) {
+export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Props) {
+    const effLang: Lang = variant === 'jobs' ? lang : 'en';
+    const S = strings(effLang).caregiverHome;
+    const familyFallback = effLang === 'es' ? 'Una familia' : 'A family';
     const [pendings, setPendings] = useState<IncomingRequest[]>([]);
     const [accepted, setAccepted] = useState<IncomingRequest | null>(null);
     const [respondingId, setRespondingId] = useState<string | null>(null);
@@ -146,7 +155,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         }
         const pendingFull: IncomingRequest[] = [];
         for (const p of pendingBase) {
-            pendingFull.push({ ...p, familyName: await familyNameFor(p.familyId) });
+            pendingFull.push({ ...p, familyName: await familyNameFor(p.familyId, familyFallback) });
         }
         setPendings(pendingFull);
 
@@ -181,7 +190,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     .limit(1);
                 const loose = mySits && mySits.length > 0 ? mySits[0] : null;
                 setLooseSit(loose);
-                if (loose) setLooseFamilyName(await familyNameFor(loose.family_member_id));
+                if (loose) setLooseFamilyName(await familyNameFor(loose.family_member_id, familyFallback));
             } else {
                 setLooseSit(null);
             }
@@ -190,7 +199,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
         }
 
         setLooseSit(null);
-        setAccepted({ ...chosenAccepted, familyName: await familyNameFor(chosenAccepted.familyId) });
+        setAccepted({ ...chosenAccepted, familyName: await familyNameFor(chosenAccepted.familyId, familyFallback) });
 
         const { data: sitRow } = await supabase
             .from('sits')
@@ -219,7 +228,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
             }
         }
         setLoaded(true);
-    }, [userId, variant]);
+    }, [userId, variant, familyFallback]);
 
     useEffect(() => {
         if (!userId) return;
@@ -287,12 +296,12 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
     }
     if (variant === 'requests' && pendings.length === 0 && !accepted) return null;
 
-    const heading = variant === 'jobs' ? 'Upcoming jobs' : 'Requests for you';
+    const heading = variant === 'jobs' ? S.upcomingJobs : S.requestsForYou;
     const acceptedChildren = accepted
         ? (kidLine || childrenDisplay(accepted.need))
         : null;
     const acceptedSchedule = accepted
-        ? (sit ? describeSitWhen(sit) : describeNeedSchedule(accepted.need))
+        ? (sit ? describeSitWhen(sit, effLang) : describeNeedSchedule(accepted.need, effLang))
         : null;
 
     return (
@@ -302,11 +311,11 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
             {pendings.length > 0 && (
                 <div style={{ fontFamily: 'Inter, sans-serif', marginBottom: accepted || looseSit ? 20 : 0 }}>
                     <p style={{ fontSize: 13, fontWeight: 700, color: '#546E5C', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                        New requests
+                        {S.newRequests}
                     </p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                         {pendings.map(item => {
-                            const kids = childrenAgesOnly(item.need);
+                            const kids = childrenAgesOnly(item.need, effLang);
                             const busy = respondingId === item.notificationId;
                             return (
                                 <div
@@ -327,10 +336,10 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                             fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50,
                                             fontFamily: 'Comfortaa, sans-serif', marginBottom: 8,
                                         }}>
-                                            New request
+                                            {S.newRequest}
                                         </span>
                                         <p style={{ fontSize: 15, color: '#2F3E34', lineHeight: 1.5, margin: '0 0 4px' }}>
-                                            <strong>{item.familyName}</strong> sent you a request
+                                            <strong>{item.familyName}</strong> {S.sentYouRequest}
                                         </p>
                                         {needTitle(item.need) && (
                                             <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.4, margin: '0 0 2px', fontFamily: 'Comfortaa, sans-serif' }}>
@@ -338,11 +347,11 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                             </p>
                                         )}
                                         <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
-                                            {describeNeedSchedule(item.need)}
+                                            {describeNeedSchedule(item.need, effLang)}
                                         </p>
                                         {kids && (
                                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                                Care for <strong>{kids}</strong>
+                                                {S.careFor} <strong>{kids}</strong>
                                             </p>
                                         )}
                                         {rateText(item.need.hourly_rate) && (
@@ -351,7 +360,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                             </p>
                                         )}
                                         <p style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', margin: '2px 0 14px', fontFamily: 'Comfortaa, sans-serif' }}>
-                                            See the full job
+                                            {S.seeFullJob}
                                         </p>
                                     </Link>
                                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -367,7 +376,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                                 fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
-                                            Accept
+                                            {S.accept}
                                         </button>
                                         <button
                                             type="button"
@@ -381,7 +390,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                                 fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
-                                            Decline
+                                            {S.decline}
                                         </button>
                                     </div>
                                 </div>
@@ -410,7 +419,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                         )}
                         {acceptedChildren && (
                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                Care for <strong>{acceptedChildren}</strong>
+                                {S.careFor} <strong>{acceptedChildren}</strong>
                             </p>
                         )}
                         {/* Build #3: a confirmed booking reads its
@@ -419,7 +428,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             rate is only the legacy fallback. */}
                         {sit?.agreed_rate != null && Number(sit.agreed_rate) > 0 ? (
                             <p style={{ fontSize: 14, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
-                                {rateWithBasisText(sit.agreed_rate, sit.agreed_rate_basis_children)}
+                                {rateWithBasisText(sit.agreed_rate, sit.agreed_rate_basis_children, effLang)}
                             </p>
                         ) : rateText(accepted.need.hourly_rate) && (
                             <p style={{ fontSize: 14, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
@@ -427,7 +436,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 6px' }}>
-                            <strong style={{ color: '#2F3E34' }}>{accepted.familyName}</strong> — your confirmed care
+                            <strong style={{ color: '#2F3E34' }}>{accepted.familyName}</strong> — {S.confirmedCareSuffix}
                         </p>
                     </Link>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -436,14 +445,14 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
                             fontFamily: 'Comfortaa, sans-serif',
                         }}>
-                            {sit ? sitStatusLabel(sit.status) : 'Confirmed'}
+                            {sit ? sitStatusLabel(sit.status, effLang) : S.confirmed}
                         </span>
                         {sit && (
                             <Link
                                 to={`/sits/${sit.id}`}
                                 style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
                             >
-                                View care details
+                                {S.viewCareDetails}
                             </Link>
                         )}
                         {sit && sit.scheduled_date && sit.start_time && sit.end_time && (
@@ -457,7 +466,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                 }))}
                                 style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer', textDecoration: 'underline' }}
                             >
-                                Add to calendar
+                                {S.addToCalendar}
                             </button>
                         )}
                     </div>
@@ -467,21 +476,22 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             myId={userId}
                             otherFirstName={(accepted.familyName || 'the family').split(/\s+/)[0]}
                             onChanged={() => fetchIncoming()}
+                            lang={effLang}
                         />
                     )}
                 </div>
             ) : looseSit ? (
                 <div style={{ fontFamily: 'Inter, sans-serif' }}>
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
-                        {describeSitWhen(looseSit)}
+                        {describeSitWhen(looseSit, effLang)}
                     </p>
                     {looseSit.children_names && (
                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                            Care for <strong>{looseSit.children_names}</strong>
+                            {S.careFor} <strong>{looseSit.children_names}</strong>
                         </p>
                     )}
                     <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 14px' }}>
-                        <strong style={{ color: '#2F3E34' }}>{looseFamilyName}</strong> — your care
+                        <strong style={{ color: '#2F3E34' }}>{looseFamilyName}</strong> — {S.yourCareSuffix}
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{
@@ -489,13 +499,13 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                             fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
                             fontFamily: 'Comfortaa, sans-serif',
                         }}>
-                            {sitStatusLabel(looseSit.status)}
+                            {sitStatusLabel(looseSit.status, effLang)}
                         </span>
                         <Link
                             to={`/sits/${looseSit.id}`}
                             style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}
                         >
-                            View care details
+                            {S.viewCareDetails}
                         </Link>
                     </div>
                 </div>
@@ -509,7 +519,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                 >
                     <PearDisc size={40} />
                     <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
-                        When a family confirms care with you, it lives here — the brief, the updates, the summary.
+                        {S.emptyJobs}
                     </p>
                 </div>
             ) : null}

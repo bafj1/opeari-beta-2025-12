@@ -50,12 +50,13 @@ function formatTime12(time) {
 
 // Same rendering as the urgent/summary functions' describeWhen:
 // "Sun, Nov 29 • 12:30 PM – 5:00 PM", built from parts in UTC.
-function describeWhen(booking) {
+// Build #9: the date renders in the RECIPIENT's language.
+function describeWhen(booking, lang = 'en') {
     let dateLabel = '';
     if (booking.sit_date) {
         const [y, mo, d] = booking.sit_date.split('-').map(Number);
         const dt = new Date(Date.UTC(y, (mo || 1) - 1, d || 1));
-        dateLabel = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        dateLabel = dt.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
     }
     const times = booking.start_time && booking.end_time
         ? `${formatTime12(booking.start_time)} – ${formatTime12(booking.end_time)}`
@@ -163,11 +164,7 @@ export const handler = async (event) => {
             return { statusCode: 200, headers, body: JSON.stringify({ ok: true, skipped: true, reason: 'no_recipients' }) };
         }
 
-        const when = describeWhen(booking);
         const noteText = (booking.cancellation_note || '').trim();
-        const subject = `Care cancelled by ${cancellerName} on Opeari`;
-        const heading = 'This care was cancelled';
-        const detailLine = `${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''}.`;
         const appUrl = `${siteUrl}/sits/${booking.id}`;
         const telHref = cancellerPhone ? `tel:${cancellerPhone.replace(/[^0-9+]/g, '')}` : null;
 
@@ -196,7 +193,33 @@ export const handler = async (event) => {
                 continue;
             }
 
-            const recipientName = recipient.first_name || 'there';
+            // Build #9: this email renders in the RECIPIENT's
+            // language (guarded read, like every Build #9 fetch).
+            // The cancellation note itself is the canceller's own
+            // words and is never translated.
+            let recipientLang = 'en';
+            try {
+                const { data: langRow } = await supabase
+                    .from('members')
+                    .select('preferred_language')
+                    .eq('id', recipientId)
+                    .maybeSingle();
+                if (langRow?.preferred_language === 'es') recipientLang = 'es';
+            } catch { /* pre-Build-#9 database */ }
+            const es = recipientLang === 'es';
+            const cancellerDisplayName = es && cancellerName === 'Someone on this care' ? 'Alguien de este cuidado' : cancellerName;
+            const when = describeWhen(booking, recipientLang);
+            const subject = es
+                ? `Cuidado cancelado por ${cancellerDisplayName} en Opeari`
+                : `Care cancelled by ${cancellerName} on Opeari`;
+            const heading = es ? 'Este cuidado se canceló' : 'This care was cancelled';
+            const detailLine = es
+                ? `${when}${booking.children_names ? ` — cuidado de ${booking.children_names}` : ''}.`
+                : `${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''}.`;
+            const recipientName = recipient.first_name || '';
+            const greeting = es
+                ? (recipientName ? `Hola, ${escapeHtml(recipientName)}:` : 'Hola:')
+                : `Hey ${escapeHtml(recipientName || 'there')},`;
             const { data: emailData, error: emailError } = await resend.emails.send({
                 from: 'Opeari Support <support@opeari.com>',
                 replyTo: 'breada@opeari.com',
@@ -212,36 +235,42 @@ export const handler = async (event) => {
 
         <!-- Body -->
         <div style="padding: 32px;">
-            <p style="color: #B3261E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">Hey ${escapeHtml(recipientName)},</p>
+            <p style="color: #B3261E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">${greeting}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${escapeHtml(cancellerName)} cancelled this care. The booking stays on record as cancelled — nothing was deleted.
+                ${es
+                    ? `${escapeHtml(cancellerDisplayName)} canceló este cuidado. La reserva queda en el registro como cancelada: no se borró nada.`
+                    : `${escapeHtml(cancellerName)} cancelled this care. The booking stays on record as cancelled — nothing was deleted.`}
             </p>
             <p style="color: #333; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">${escapeHtml(detailLine)}</p>
 
             ${noteText ? `
             <!-- The note they left, set apart -->
             <div style="background: #FDECEA; border: 1.5px solid #B3261E; border-radius: 12px; padding: 18px 20px; margin: 0 0 8px;">
-                <p style="color: #999; font-size: 12px; font-weight: 600; margin: 0 0 6px;">THEIR NOTE</p>
+                <p style="color: #999; font-size: 12px; font-weight: 600; margin: 0 0 6px;">${es ? 'SU NOTA' : 'THEIR NOTE'}</p>
                 <p style="color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 0; white-space: pre-wrap;">${escapeHtml(noteText)}</p>
             </div>` : ''}
 
             ${telHref ? `
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 0;">
-                Need to reach ${escapeHtml(cancellerName)}? Call <a href="${telHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(cancellerPhone)}</a>.
+                ${es
+                    ? `¿Necesitas comunicarte con ${escapeHtml(cancellerDisplayName)}? Llama al <a href="${telHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(cancellerPhone)}</a>.`
+                    : `Need to reach ${escapeHtml(cancellerName)}? Call <a href="${telHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(cancellerPhone)}</a>.`}
             </p>` : ''}
 
             <div style="text-align: center; margin: 32px 0;">
                 <a href="${appUrl}" style="background: #B3261E; color: white; padding: 14px 28px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">
-                    Open the care page
+                    ${es ? 'Abrir la página del cuidado' : 'Open the care page'}
                 </a>
             </div>
         </div>
 
         <!-- Footer -->
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">The Opeari Team</p>
+            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">${es ? 'El equipo de Opeari' : 'The Opeari Team'}</p>
             <p style="color: #999; font-size: 12px; margin: 12px 0 0;">
-                Cancellations always email right away — they are never held back by notification preferences.
+                ${es
+                    ? 'Las cancelaciones siempre se envían por correo de inmediato: nunca se detienen por las preferencias de notificaciones.'
+                    : 'Cancellations always email right away — they are never held back by notification preferences.'}
             </p>
         </div>
     </div>

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Eye, EyeOff } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
+import { strings, useLangHint } from '../lib/i18n'
 
 // Port (2026-12-01, Breada's call): password is the ONLY sign-in this
 // page offers. The emailed sign-in link was demoted in Wave 1 and is
@@ -14,6 +15,12 @@ import { Helmet } from 'react-helmet-async'
 export default function Login() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  // Build #9: sign-in renders in the reader's chosen language — the
+  // toggle sets the device hint the pending screen and (after
+  // approval) the member preference build on.
+  const [lang, setLang] = useLangHint()
+  const S = strings(lang).login
+  const SS = strings(lang).settings
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -76,11 +83,11 @@ export default function Login() {
     } catch (err: any) {
       console.error('Login error:', err)
       if (err.message?.includes('Invalid login')) {
-        setError('Invalid email or password')
+        setError(S.invalidError)
       } else if (err.message?.includes('Email not confirmed')) {
-        setError('Please check your email to confirm your account')
+        setError(S.notConfirmedError)
       } else {
-        setError(err.message || 'Something went wrong')
+        setError(S.genericError)
       }
     } finally {
       setLoading(false)
@@ -151,24 +158,24 @@ export default function Login() {
             className="text-3xl font-bold mb-4"
             style={{ color: '#F9E3D2', opacity: 1 }}
           >
-            Welcome back
+            {S.welcomeBack}
           </h2>
           <p className="relative z-20 text-white text-opacity-90 text-lg mb-10">
-            Coordinate care with the sitters and families you already trust.
+            {S.tagline}
           </p>
 
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Confirm care in a few taps</span>
+              <span className="text-white/90">{S.bulletConfirm}</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">Follow the day with updates and photos</span>
+              <span className="text-white/90">{S.bulletFollow}</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 bg-white/60 rounded-full" />
-              <span className="text-white/90">A summary after every care session</span>
+              <span className="text-white/90">{S.bulletSummary}</span>
             </div>
           </div>
         </div>
@@ -191,16 +198,33 @@ export default function Login() {
             to="/waitlist"
             className="px-5 py-2 bg-[#F8C3B3] text-[#1e6b4e] rounded-full text-sm font-semibold hover:bg-[#f5b2a1] transition-colors whitespace-nowrap"
           >
-            Join Waitlist
+            {S.joinWaitlist}
           </Link>
         </nav>
 
         <div className="w-full max-w-md p-6 lg:p-12 mt-16 lg:mt-0">
           <div className="bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8">
+            {/* Language toggle (Build #9) */}
+            <div className="flex justify-end gap-2 mb-4" role="group" aria-label="Language / Idioma">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold border-2 border-[#8BD7C7] transition-colors ${lang === 'en' ? 'bg-[#1E6B4E] text-white' : 'bg-white text-[#1E6B4E]'}`}
+              >
+                {SS.english}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('es')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold border-2 border-[#8BD7C7] transition-colors ${lang === 'es' ? 'bg-[#1E6B4E] text-white' : 'bg-white text-[#1E6B4E]'}`}
+              >
+                {SS.espanol}
+              </button>
+            </div>
             {/* Header */}
             <div className="mb-8">
-              <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Sign in</h1>
-              <p className="text-[#5a6e5a]">Enter your details to access your account</p>
+              <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">{S.signIn}</h1>
+              <p className="text-[#5a6e5a]">{S.signInSub}</p>
             </div>
 
             {/* Error Message */}
@@ -214,7 +238,7 @@ export default function Login() {
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-[#1E6B4E] mb-2">
-                  Email address
+                  {S.email}
                 </label>
                 <input
                   id="email"
@@ -230,7 +254,7 @@ export default function Login() {
 
               <div>
                 <label htmlFor="password" className="block text-sm font-medium text-[#1E6B4E] mb-2">
-                  Password
+                  {S.password}
                 </label>
                 <div className="relative">
                   <input
@@ -238,7 +262,7 @@ export default function Login() {
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
+                    placeholder={S.passwordPlaceholder}
                     required
                     autoComplete="current-password"
                     className="w-full px-4 py-3 pr-12 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#9ca3af] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
@@ -263,7 +287,7 @@ export default function Login() {
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
                       className="sr-only peer"
-                      aria-label="Remember me"
+                      aria-label={S.rememberMe}
                     />
                     <div
                       className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all
@@ -280,7 +304,7 @@ export default function Login() {
                       )}
                     </div>
                   </div>
-                  <span className="text-sm text-[#2F3E34]">Remember me</span>
+                  <span className="text-sm text-[#2F3E34]">{S.rememberMe}</span>
                 </label>
 
                 <button
@@ -292,7 +316,7 @@ export default function Login() {
                   aria-expanded={resetOpen}
                   className="text-[#1E6B4E] font-medium hover:underline"
                 >
-                  Forgot your password?
+                  {S.forgot}
                 </button>
               </div>
 
@@ -302,7 +326,7 @@ export default function Login() {
                   disabled={loading}
                   className="w-full h-12 bg-[#1E6B4E] text-white font-semibold rounded-full hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_6px_16px_rgba(30,107,78,0.28)]"
                 >
-                  {loading ? 'Signing in...' : 'Sign in'}
+                  {loading ? S.signingIn : S.signIn}
                 </button>
 
               </div>
@@ -316,27 +340,27 @@ export default function Login() {
               <div className="mt-6 rounded-xl border border-[#8bd7c7] bg-[#fffaf5] px-5 py-5">
                 {resetState === 'sent' ? (
                   <div className="text-center">
-                    <p className="font-semibold text-[#1E6B4E] mb-2">Request received</p>
+                    <p className="font-semibold text-[#1E6B4E] mb-2">{S.resetSentTitle}</p>
                     <p className="text-sm text-[#5a6e5a]">
-                      If an account matches that email, a temporary password is on its way to it.
+                      {S.resetSentBody}
                     </p>
                   </div>
                 ) : (
                   <form onSubmit={handleResetRequest} className="space-y-4">
                     <div>
-                      <p className="font-semibold text-[#1E6B4E] mb-1">Forgot your password?</p>
+                      <p className="font-semibold text-[#1E6B4E] mb-1">{S.resetTitle}</p>
                       <p className="text-sm text-[#5a6e5a]">
-                        We'll email a temporary password to that address. You can change it in Settings once you're in.
+                        {S.resetBody}
                       </p>
                     </div>
                     {resetState === 'error' && (
                       <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
-                        We couldn't take your request just now. Please try again, or email support@opeari.com and we'll reset it for you.
+                        {S.resetError}
                       </div>
                     )}
                     <div>
                       <label htmlFor="reset-email" className="block text-sm font-medium text-[#1E6B4E] mb-2">
-                        Email address
+                        {S.email}
                       </label>
                       <input
                         id="reset-email"
@@ -354,7 +378,7 @@ export default function Login() {
                       disabled={resetState === 'sending'}
                       className="w-full py-3 bg-[#1E6B4E] text-white font-semibold rounded-full hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {resetState === 'sending' ? 'Sending request...' : 'Email me a temporary password'}
+                      {resetState === 'sending' ? S.resetSending : S.resetButton}
                     </button>
                   </form>
                 )}
@@ -363,9 +387,9 @@ export default function Login() {
 
             {/* Footer */}
             <p className="text-center text-sm text-[#546E5C] mt-8">
-              Don't have an invite code?{' '}
+              {S.noInvite}{' '}
               <Link to="/waitlist" className="text-[#1e6b4e] font-semibold hover:underline transition-colors">
-                Join the Waitlist
+                {S.joinTheWaitlist}
               </Link>
             </p>
           </div>

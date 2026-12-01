@@ -43,6 +43,11 @@ export const handler = async (event) => {
       position = 'Unknown'; // Frontend didn't send it
     }
 
+    // Build #9: the language the person chose on the waitlist form —
+    // the confirmation renders in it. The admin email stays English.
+    const language = clean(data.language);
+    const es = language === 'es';
+
     const referralSource = clean(data.referralSource);
     const referralName = clean(data.referralName);
     const childcareChallenge = clean(data.childcareChallenge);
@@ -66,8 +71,45 @@ export const handler = async (event) => {
         from: SENDER_EMAIL,
         replyTo: 'breada@opeari.com',
         to: email,
-        subject: "You're on the Opeari waitlist",
-        html: `
+        subject: es ? "Ya estás en la lista de espera de Opeari" : "You're on the Opeari waitlist",
+        html: es ? `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; background-color: #f8fdf8; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+    <div style="background: linear-gradient(135deg, #e8f4ec 0%, #d4e8dc 100%); padding: 40px 30px; text-align: center; border-radius: 16px 16px 0 0; border: 2px solid #8bd7c7; border-bottom: none;">
+      <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">Te damos la bienvenida a Opeari</h1>
+      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">Gracias por pedir tu invitación.</p>
+    </div>
+    <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7;">
+      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">${firstName ? `Hola, ${firstName}:` : 'Hola:'}</p>
+      <p style="color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 24px 0;">
+        Gracias por pedir tu invitación. Opeari ayuda a las familias a coordinar el cuidado con niñeras que ya conocen y en las que confían: el plan, las novedades y el resumen, todo en un solo lugar.
+      </p>
+      <div style="background: #f0faf4; padding: 20px 24px; border-radius: 12px; text-align: center; margin: 24px 0; border: 1px solid #d4e8dc;">
+        <div style="color: #1e6b4e; font-size: 17px; font-weight: 700;">
+          Guardamos tu solicitud.
+        </div>
+      </div>
+      <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
+         <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">¿Qué sigue?</h3>
+         <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
+           <li>Breada, la fundadora de Opeari, revisa cada solicitud en persona</li>
+           <li>Cuando tu cuenta sea aprobada, este correo recibirá un mensaje de bienvenida con una contraseña temporal y el enlace para entrar</li>
+           <li>Entra, cambia tu contraseña en Ajustes, y listo.</li>
+         </ul>
+      </div>
+    </div>
+    <div style="background: #f0faf4; padding: 30px; text-align: center; border-radius: 0 0 16px 16px; border: 2px solid #8bd7c7; border-top: none;">
+      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">Te damos la bienvenida a la comunidad</p>
+      <p style="color: #5a8a72; font-size: 14px; margin: 8px 0 0 0;">El equipo de Opeari</p>
+    </div>
+  </div>
+</body>
+</html>` : `
 <!DOCTYPE html>
 <html>
 <head>

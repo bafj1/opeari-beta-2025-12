@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import type { Lang } from '../../lib/sitHelpers';
+import { strings } from '../../lib/i18n';
 
 /**
  * "Still good?" confirmations (round 3, P1.11). True push scheduling
@@ -36,12 +38,16 @@ interface SitConfirmBarProps {
     myId: string;
     otherFirstName?: string;
     onChanged?: () => void;
+    // Build #9: renders in the viewer's language when a localized
+    // surface (caregiver home, care page) passes it.
+    lang?: Lang;
 }
 
 const WINDOW_START_MS = 48 * 60 * 60 * 1000;
 const WINDOW_END_MS = 60 * 60 * 1000;
 
-const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName, onChanged }) => {
+const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName, onChanged, lang = 'en' }) => {
+    const S = strings(lang).confirmBar;
     const [optimisticMine, setOptimisticMine] = useState(false);
     const [busy, setBusy] = useState(false);
     const remindedRef = useRef(false);
@@ -112,8 +118,8 @@ const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName
     if (myConfirmedAt && otherConfirmedAt) {
         return (
             <div style={barStyle} role="status">
-                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>Confirmed by both</span>
-                <span style={{ fontSize: 13, color: '#5b6f63' }}>You are both still good for this booking.</span>
+                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>{S.confirmedByBoth}</span>
+                <span style={{ fontSize: 13, color: '#5b6f63' }}>{S.bothStillGood}</span>
             </div>
         );
     }
@@ -121,8 +127,8 @@ const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName
     if (myConfirmedAt) {
         return (
             <div style={barStyle} role="status">
-                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>You confirmed</span>
-                <span style={{ fontSize: 13, color: '#5b6f63' }}>Waiting on {otherName}.</span>
+                <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>{S.youConfirmed}</span>
+                <span style={{ fontSize: 13, color: '#5b6f63' }}>{S.waitingOn} {otherName}.</span>
             </div>
         );
     }
@@ -130,8 +136,8 @@ const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName
     return (
         <div style={barStyle}>
             <span style={{ fontSize: 14.5, color: '#234434' }}>
-                <strong>Still good for this booking?</strong>
-                {otherConfirmedAt ? ` ${otherName} has confirmed.` : ''}
+                <strong>{S.stillGoodQuestion}</strong>
+                {otherConfirmedAt ? ` ${otherName} ${S.hasConfirmed}` : ''}
             </span>
             <button
                 type="button"
@@ -148,7 +154,7 @@ const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName
                     cursor: busy ? 'wait' : 'pointer',
                 }}
             >
-                {busy ? 'Confirming…' : "I'm still good"}
+                {busy ? S.confirming : S.imStillGood}
             </button>
         </div>
     );

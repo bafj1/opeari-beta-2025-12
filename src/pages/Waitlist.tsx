@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
+import { setLangHint } from '../lib/i18n'
 
 const heroImg = '/opeari-waitlist.webp'
 
@@ -32,6 +33,7 @@ export default function Waitlist() {
   const [phone, setPhone] = useState('')
   const [zipCode, setZipCode] = useState('')
   const [userType, setUserType] = useState('')
+  const [preferredLanguage, setPreferredLanguage] = useState('en')
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [referralName, setReferralName] = useState('')
@@ -130,21 +132,27 @@ export default function Waitlist() {
         instagram_handle: instagram ? sanitize(instagram) : null, // New field
         referral_code: refCode,
       }
-      const insertRow = resolvedReferrer
-        ? {
-            ...baseRow,
-            referrer_member_id: resolvedReferrer.memberId,
-            referrer_waitlist_id: resolvedReferrer.waitlistId,
-            referrer_display: resolvedReferrer.display,
-          }
-        : baseRow
+      const insertRow = {
+        ...baseRow,
+        // Build #9: the language choice rides the same
+        // garnish-with-retry pattern as the Build #6 referral
+        // columns — the row matters, the garnish never blocks it.
+        preferred_language: preferredLanguage,
+        ...(resolvedReferrer
+          ? {
+              referrer_member_id: resolvedReferrer.memberId,
+              referrer_waitlist_id: resolvedReferrer.waitlistId,
+              referrer_display: resolvedReferrer.display,
+            }
+          : {}),
+      }
 
-      // Direct Supabase Insert. If the Build #6 columns are not in
-      // the database yet, retry once without them — a waitlist
-      // signup must never fail because the referral garnish is
-      // missing; the row itself is the important part.
+      // Direct Supabase Insert. If the Build #6/#9 columns are not
+      // in the database yet, retry once without them — a waitlist
+      // signup must never fail because the garnish is missing; the
+      // row itself is the important part.
       let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
-      if (dbError && resolvedReferrer) {
+      if (dbError && (resolvedReferrer || preferredLanguage !== 'en')) {
         const retry = await supabase.from('waitlist').insert(baseRow)
         dbError = retry.error
       }
@@ -191,7 +199,8 @@ export default function Waitlist() {
             referralName: resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
-            childcareChallenge: whyJoin
+            childcareChallenge: whyJoin,
+            language: preferredLanguage
           })
         })
 
@@ -609,6 +618,42 @@ export default function Waitlist() {
                         </span>
                         <span className={`text-[0.65rem] mt-1 leading-tight ${userType === role.value ? 'text-[#1e6b4e]' : 'text-[#8faaaa]'}`}>
                           {role.sub}
+                        </span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Preferred language (Build #9): asked bilingually, in
+                  the form itself, because the approval + welcome flow
+                  happens before this person has an account or a
+                  Settings page. Stored on the waitlist row; approval
+                  copies it onto the member record. */}
+              <div className="mb-4">
+                <label id="language-label" className={labelClass}>Preferred language / Idioma preferido</label>
+                <div role="radiogroup" aria-labelledby="language-label" className="flex gap-3">
+                  {[
+                    { value: 'en', label: 'English' },
+                    { value: 'es', label: 'Español' },
+                  ].map((option) => (
+                    <label key={option.value} className="cursor-pointer flex-1">
+                      <input
+                        type="radio"
+                        name="preferredLanguage"
+                        value={option.value}
+                        checked={preferredLanguage === option.value}
+                        onChange={() => { setPreferredLanguage(option.value); setLangHint(option.value as 'en' | 'es') }}
+                        className="sr-only peer"
+                      />
+                      <div className={`border rounded-xl p-3 text-center transition-all
+                        peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
+                        ${preferredLanguage === option.value
+                          ? 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
+                          : 'border-[#8BD7C7] bg-white'}`}
+                      >
+                        <span className={`text-[0.85rem] font-bold ${preferredLanguage === option.value ? 'text-[#1e6b4e]' : 'text-[#527a6a]'}`}>
+                          {option.label}
                         </span>
                       </div>
                     </label>

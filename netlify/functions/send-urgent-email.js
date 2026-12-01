@@ -52,12 +52,13 @@ function formatTime12(time) {
 
 // Same rendering as the summary function's describeWhen:
 // "Sun, Nov 29 • 12:30 PM – 5:00 PM", built from parts in UTC.
-function describeWhen(booking) {
+// Build #9: the date renders in the RECIPIENT's language.
+function describeWhen(booking, lang = 'en') {
     let dateLabel = '';
     if (booking.sit_date) {
         const [y, mo, d] = booking.sit_date.split('-').map(Number);
         const dt = new Date(Date.UTC(y, (mo || 1) - 1, d || 1));
-        dateLabel = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        dateLabel = dt.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
     }
     const times = booking.start_time && booking.end_time
         ? `${formatTime12(booking.start_time)} – ${formatTime12(booking.end_time)}`
@@ -173,11 +174,7 @@ export const handler = async (event) => {
         const sitterPhone = (caregiver?.phone || '').trim();
         const sitterTelHref = sitterPhone ? `tel:${sitterPhone.replace(/[^0-9+]/g, '')}` : null;
 
-        const when = describeWhen(booking);
         const updateText = (update.body || '').trim();
-        const subject = `Urgent update from ${sitterName} on Opeari`;
-        const heading = 'Needs attention now';
-        const detailLine = `${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''}.`;
         const appUrl = `${siteUrl}/sits/${booking.id}`;
 
         const recipientIds = [...new Set([booking.family_member_id, booking.co_parent_member_id].filter(Boolean))];
@@ -211,7 +208,33 @@ export const handler = async (event) => {
                 continue;
             }
 
-            const recipientName = recipient.first_name || 'there';
+            // Build #9: this email renders in the RECIPIENT's
+            // language (guarded read, like every Build #9 fetch).
+            // The sitter's message itself is her own words and is
+            // never translated.
+            let recipientLang = 'en';
+            try {
+                const { data: langRow } = await supabase
+                    .from('members')
+                    .select('preferred_language')
+                    .eq('id', recipientId)
+                    .maybeSingle();
+                if (langRow?.preferred_language === 'es') recipientLang = 'es';
+            } catch { /* pre-Build-#9 database */ }
+            const es = recipientLang === 'es';
+            const sitterDisplayName = es && sitterName === 'Your sitter' ? 'Tu cuidadora' : sitterName;
+            const when = describeWhen(booking, recipientLang);
+            const subject = es
+                ? `Aviso urgente de ${sitterDisplayName} en Opeari`
+                : `Urgent update from ${sitterName} on Opeari`;
+            const heading = es ? 'Necesita atención ahora' : 'Needs attention now';
+            const detailLine = es
+                ? `${when}${booking.children_names ? ` — cuidado de ${booking.children_names}` : ''}.`
+                : `${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''}.`;
+            const recipientName = recipient.first_name || '';
+            const greeting = es
+                ? (recipientName ? `Hola, ${escapeHtml(recipientName)}:` : 'Hola:')
+                : `Hey ${escapeHtml(recipientName || 'there')},`;
             const { data: emailData, error: emailError } = await resend.emails.send({
                 from: 'Opeari Support <support@opeari.com>',
                 replyTo: 'breada@opeari.com',
@@ -227,37 +250,43 @@ export const handler = async (event) => {
 
         <!-- Body -->
         <div style="padding: 32px;">
-            <p style="color: #B3261E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">Hey ${escapeHtml(recipientName)},</p>
+            <p style="color: #B3261E; font-size: 18px; font-weight: 600; margin: 0 0 16px;">${greeting}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${escapeHtml(sitterName)} marked an update as urgent during today's care.
+                ${es
+                    ? `${escapeHtml(sitterDisplayName)} marcó una novedad como urgente durante el cuidado de hoy.`
+                    : `${escapeHtml(sitterName)} marked an update as urgent during today's care.`}
             </p>
             <p style="color: #333; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">${escapeHtml(detailLine)}</p>
 
             <!-- The urgent message itself, set apart -->
             <div style="background: #FDECEA; border: 1.5px solid #B3261E; border-radius: 12px; padding: 18px 20px; margin: 0 0 8px;">
-                <p style="color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 0; white-space: pre-wrap;">${escapeHtml(updateText) || 'No message was written — please check in with your sitter right away.'}</p>
+                <p style="color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 0; white-space: pre-wrap;">${escapeHtml(updateText) || (es ? 'No escribió ningún mensaje. Comunícate con tu cuidadora enseguida.' : 'No message was written — please check in with your sitter right away.')}</p>
             </div>
 
             ${sitterTelHref ? `
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 0;">
-                Need to reach ${escapeHtml(sitterName)} right away? Call <a href="${sitterTelHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(sitterPhone)}</a>.
+                ${es
+                    ? `¿Necesitas comunicarte con ${escapeHtml(sitterDisplayName)} enseguida? Llama al <a href="${sitterTelHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(sitterPhone)}</a>.`
+                    : `Need to reach ${escapeHtml(sitterName)} right away? Call <a href="${sitterTelHref}" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(sitterPhone)}</a>.`}
             </p>` : ''}
 
             <div style="text-align: center; margin: 32px 0;">
                 <a href="${appUrl}" style="background: #B3261E; color: white; padding: 14px 28px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">
-                    Open the care page
+                    ${es ? 'Abrir la página del cuidado' : 'Open the care page'}
                 </a>
             </div>
             <p style="text-align: center; margin: 0; font-size: 13px; color: #666;">
-                If this is an emergency, call 911 first — then your sitter.
+                ${es ? 'Si es una emergencia, llama primero al 911 y después a tu cuidadora.' : 'If this is an emergency, call 911 first — then your sitter.'}
             </p>
         </div>
 
         <!-- Footer -->
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">The Opeari Team</p>
+            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">${es ? 'El equipo de Opeari' : 'The Opeari Team'}</p>
             <p style="color: #999; font-size: 12px; margin: 12px 0 0;">
-                Urgent care updates always email right away — they are never held back by notification preferences.
+                ${es
+                    ? 'Los avisos urgentes del cuidado siempre se envían por correo de inmediato: nunca se detienen por las preferencias de notificaciones.'
+                    : 'Urgent care updates always email right away — they are never held back by notification preferences.'}
             </p>
         </div>
     </div>
