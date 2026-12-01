@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback } from 'react';
 import Cropper from 'react-easy-crop';
 import { supabase } from '../../lib/supabase';
+import { AVATAR_MAX_DIMENSION, encodeCanvasAsPhoto, uploadPhotoVerified, withTimeout } from '../../lib/photoUpload';
 import { useViewer } from '../../hooks/useViewer';
 import CaregiverProfileSection from './CaregiverProfileSection';
 import { Camera, User, Heart, AlertCircle, HandHeart, Users, CheckCircle2, Loader2, Check } from 'lucide-react';
@@ -184,46 +185,56 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
 
         setUploading(true);
         try {
-            // Create cropped canvas
-            const canvas = document.createElement('canvas');
-            const image = new Image();
-            image.src = imageSrc;
-            await new Promise((resolve) => { image.onload = resolve; });
+            // Decode — raced against a timeout and failed LOUDLY
+            // on error (build #7): the old bare onload await could
+            // simply never settle, leaving "Saving..." forever.
+            const image = await withTimeout(
+                new Promise<HTMLImageElement>((resolve, reject) => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = () => reject(new Error('photo decode failed'));
+                    img.src = imageSrc;
+                }),
+                8000,
+                'photo decode timed out'
+            );
 
-            canvas.width = croppedAreaPixels.width;
-            canvas.height = croppedAreaPixels.height;
+            // Standardize (build #7): the crop region, scaled so
+            // its longest edge is the standard avatar size (512px)
+            // — the old code uploaded the crop at full phone-photo
+            // resolution. One shared pipeline: lib/photoUpload.ts.
+            const scale = Math.min(1, AVATAR_MAX_DIMENSION / Math.max(croppedAreaPixels.width, croppedAreaPixels.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(croppedAreaPixels.width * scale));
+            canvas.height = Math.max(1, Math.round(croppedAreaPixels.height * scale));
             const ctx = canvas.getContext('2d');
-            ctx?.drawImage(
+            if (!ctx) throw new Error('no canvas context');
+            ctx.drawImage(
                 image,
                 croppedAreaPixels.x, croppedAreaPixels.y,
                 croppedAreaPixels.width, croppedAreaPixels.height,
                 0, 0,
-                croppedAreaPixels.width, croppedAreaPixels.height
+                canvas.width, canvas.height
             );
 
-            // Convert to blob and upload
-            const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
-            if (!blob) throw new Error('Failed to create cropped image');
-
-            const croppedFile = new File([blob], 'profile-photo.jpg', { type: 'image/jpeg' });
+            const blob = await encodeCanvasAsPhoto(canvas);
             const fileName = `${viewer.user.id}/${Date.now()}.jpg`;
 
-            const { error: uploadError } = await supabase.storage
-                .from('avatars')
-                .upload(fileName, croppedFile, { upsert: true });
-
-            if (uploadError) throw uploadError;
+            // Upload + verify the object landed before the profile
+            // may point at it.
+            await uploadPhotoVerified('avatars', fileName, blob, 'image/jpeg', { upsert: true });
 
             const { data: { publicUrl } } = supabase.storage
                 .from('avatars')
                 .getPublicUrl(fileName);
 
-            setFormData({ ...formData, avatar_url: publicUrl });
-
-            await supabase
+            const { error: updateError } = await supabase
                 .from('members')
                 .update({ avatar_url: publicUrl })
                 .eq('id', viewer.user.id);
+            if (updateError) throw updateError;
+
+            setFormData({ ...formData, avatar_url: publicUrl });
 
             setShowCropModal(false);
             setImageSrc(null);

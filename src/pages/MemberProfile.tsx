@@ -10,6 +10,7 @@ import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import RatingAggregate from '../components/sits/RatingAggregate'
+import PhotoLightbox from '../components/common/PhotoLightbox'
 import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
 
@@ -197,6 +198,8 @@ export default function MemberProfile() {
 
   const [loading, setLoading] = useState(true)
   const [member, setMember] = useState<MemberData | null>(null)
+  // Tap-to-enlarge for the profile photo (build #7).
+  const [avatarViewer, setAvatarViewer] = useState<number | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null)
   const [incomingRequest, setIncomingRequest] = useState<string | null>(null) // ID of request if they sent it
@@ -1042,7 +1045,14 @@ export default function MemberProfile() {
                   flexShrink: 0, overflow: 'hidden',
                 }}>
                   {(member.avatar_url || member.photo_url) ? (
-                    <img src={member.avatar_url || member.photo_url} alt={member.first_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <button
+                      type="button"
+                      onClick={() => setAvatarViewer(0)}
+                      aria-label={`View ${member.first_name}'s photo full size`}
+                      style={{ display: 'block', width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'zoom-in' }}
+                    >
+                      <img src={member.avatar_url || member.photo_url} alt={member.first_name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </button>
                   ) : (
                     <div style={{ width: '100%', height: '100%', background: COLORS.mint, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <span style={{ fontSize: 28, fontWeight: 700, color: COLORS.primary }}>{(member.first_name || '?').charAt(0)}</span>
@@ -1979,6 +1989,14 @@ export default function MemberProfile() {
 
         </div>
       </div >
+      {(member.avatar_url || member.photo_url) && (
+        <PhotoLightbox
+          photos={[{ url: (member.avatar_url || member.photo_url) as string, caption: null }]}
+          index={avatarViewer}
+          onClose={() => setAvatarViewer(null)}
+          onNavigate={setAvatarViewer}
+        />
+      )}
     </>
   )
 }

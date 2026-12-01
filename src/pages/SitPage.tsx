@@ -10,7 +10,9 @@ import {
 } from '../lib/sitHelpers';
 import { formatPhoneDisplay, localTodayStr } from '../lib/contactMasking';
 import { activityById, bandsForKids } from '../lib/playIdeas';
+import { CARE_PHOTO_MAX_DIMENSION, preparePhoto, uploadPhotoVerified } from '../lib/photoUpload';
 import InvitePrompt from '../components/common/InvitePrompt';
+import PhotoLightbox from '../components/common/PhotoLightbox';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
@@ -196,115 +198,10 @@ function parseEmergencyContact(family: any): ParsedEmergencyContact | null {
     );
 }
 
-// Photo upload (build #21 — the third failure report on this path).
-//
-// What the round-3 code did: decode the phone photo, re-encode it to
-// JPEG through a canvas with NO timeout anywhere, and upload the blob
-// labelled image/jpeg. On iPhone Chrome (CriOS — WebKit under the
-// hood) that chain has three silent ways to die:
-//   1. createImageBitmap with an options bag rejects or never settles
-//      on some WebKit builds — the awaited promise hangs and the Post
-//      button sits in its "posting" state forever. No error, no post.
-//   2. Drawing a full-resolution HEIC frame to canvas can return a
-//      null blob from toBlob on memory-constrained devices — again
-//      unobserved in the old code path's fallbacks.
-//   3. When re-encoding did fail, the original went up labelled
-//      image/jpeg regardless of its real bytes.
-// And the composer's failure note only ever appeared AFTER a storage
-// error came back — a hang produced nothing at all.
-//
-// The build-21 chain: every step races a timeout; the re-encode tries
-// createImageBitmap with resize options (far less memory than a
-// full-size decode) and falls back to an <img> decode; if re-encoding
-// fails for ANY reason the ORIGINAL file is uploaded with an explicit
-// content type sniffed from the file (HEIC/HEIF are on the bucket's
-// allowlist, so a phone original passes as itself); and postUpdate
-// verifies the inserted row carries the photo path before it clears
-// the composer or calls anything a success.
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-    return Promise.race([
-        promise,
-        new Promise<T>((_, reject) => setTimeout(() => reject(new Error(label)), ms)),
-    ]);
-}
-
-function sniffImageType(file: File): string {
-    if (file.type && file.type.startsWith('image/')) return file.type;
-    const name = (file.name || '').toLowerCase();
-    if (name.endsWith('.heic')) return 'image/heic';
-    if (name.endsWith('.heif')) return 'image/heif';
-    if (name.endsWith('.png')) return 'image/png';
-    if (name.endsWith('.webp')) return 'image/webp';
-    if (name.endsWith('.gif')) return 'image/gif';
-    return 'image/jpeg';
-}
-
-function extForType(contentType: string): string {
-    switch (contentType) {
-        case 'image/png': return 'png';
-        case 'image/webp': return 'webp';
-        case 'image/gif': return 'gif';
-        case 'image/heic': return 'heic';
-        case 'image/heif': return 'heif';
-        default: return 'jpg';
-    }
-}
-
-async function preparePhoto(file: File): Promise<{ blob: Blob; name: string; contentType: string; reencoded: boolean }> {
-    try {
-        let source: any = null;
-        try {
-            source = await withTimeout(
-                (window as any).createImageBitmap(file, {
-                    imageOrientation: 'from-image',
-                    resizeWidth: 2048,
-                    resizeQuality: 'high',
-                }),
-                8000,
-                'photo decode timed out'
-            );
-        } catch { source = null; }
-        if (!source) {
-            source = await withTimeout(
-                new Promise((resolve, reject) => {
-                    const url = URL.createObjectURL(file);
-                    const img = new Image();
-                    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-                    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
-                    img.src = url;
-                }),
-                8000,
-                'photo decode timed out'
-            );
-        }
-        const w = source.width;
-        const h = source.height;
-        if (!w || !h) throw new Error('no dimensions');
-        const scale = Math.min(1, 2048 / Math.max(w, h));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('no canvas context');
-        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-        if (typeof source.close === 'function') { try { source.close(); } catch { /* noop */ } }
-        const blob = await withTimeout(
-            new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.85)),
-            8000,
-            'photo encode timed out'
-        );
-        if (!blob) throw new Error('encode failed');
-        return { blob, name: 'photo.jpg', contentType: 'image/jpeg', reencoded: true };
-    } catch {
-        const contentType = sniffImageType(file);
-        return {
-            blob: file,
-            name: file.name && /\.[a-z0-9]+$/i.test(file.name) ? file.name : `photo.${extForType(contentType)}`,
-            contentType,
-            reencoded: false,
-        };
-    }
-}
+// Photo upload lives in lib/photoUpload.ts (build #7): the
+// build-#21 timeout-raced re-encode chain, standardized — care
+// photos re-encode to at most 1024px, and the upload is verified
+// in storage before the composer may call it posted.
 
 const cardStyle: CSSProperties = {
     background: '#fff', borderRadius: 20,
@@ -502,6 +399,9 @@ export default function SitPage() {
     // keep — tapping one in the keepsake opens it here, with a save
     // action of its own.
     const [photoViewer, setPhotoViewer] = useState<number | null>(null);
+    // Photo saving (build #7): the same full-size viewer, opened
+    // from the live updates feed — its index runs over feedPhotos.
+    const [feedViewer, setFeedViewer] = useState<number | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -574,6 +474,7 @@ export default function SitPage() {
         setShareBusy(false);
         setShareNote(null);
         setPhotoViewer(null);
+        setFeedViewer(null);
         summaryScrolledRef.current = false;
         if (photoInputRef.current) photoInputRef.current.value = '';
     }, [id]);
@@ -763,15 +664,8 @@ export default function SitPage() {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, [sit, loading]);
 
-    // The full-size photo viewer (build #44) closes on Escape.
-    useEffect(() => {
-        if (photoViewer === null) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setPhotoViewer(null);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [photoViewer]);
+    // The full-size photo viewers (build #44, shared in build #7
+    // as PhotoLightbox) own their Escape/arrow handling.
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
@@ -918,19 +812,20 @@ export default function SitPage() {
         // A photo goes to the private sit-photos bucket first, under
         // {sit_id}/{filename}; the update row then stores the path.
         // preparePhoto never hangs and never lies about the content
-        // type (see its comment). If the upload fails, NOTHING posts
-        // and the real error shows — the composer keeps the photo and
-        // caption so one tap retries.
+        // type, and uploadPhotoVerified confirms the object is in
+        // storage before anything proceeds (lib/photoUpload.ts).
+        // If either fails, NOTHING posts and the real error shows —
+        // the composer keeps the photo and caption so one tap
+        // retries.
         let photoPath: string | null = null;
         if (wantsPhoto && photoFile) {
-            const prepared = await preparePhoto(photoFile);
+            const prepared = await preparePhoto(photoFile, CARE_PHOTO_MAX_DIMENSION);
             const path = `${sit.id}/${Date.now()}-${prepared.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
-            const { error: uploadError } = await supabase.storage
-                .from('sit-photos')
-                .upload(path, prepared.blob, { contentType: prepared.contentType, upsert: false });
-            if (uploadError) {
-                console.error('Error uploading photo:', uploadError);
-                setComposerNote(`That photo could not be uploaded (${uploadError.message || 'upload failed'}). Your photo and caption are still here — check your connection and tap Post update to try again.`);
+            try {
+                await uploadPhotoVerified('sit-photos', path, prepared.blob, prepared.contentType);
+            } catch (uploadErr: any) {
+                console.error('Error uploading photo:', uploadErr);
+                setComposerNote(`That photo could not be uploaded (${uploadErr?.message || 'upload failed'}). Your photo and caption are still here — check your connection and tap Post update to try again.`);
                 setPosting(false);
                 return;
             }
@@ -1415,6 +1310,20 @@ export default function SitPage() {
             }))
             .filter(p => !!p.url),
     };
+
+    // The feed's photos, in feed order (build #7): the feed renders
+    // each photo in a fixed frame and a tap opens it full size —
+    // feedViewer indexes into this list. Captions ride along from
+    // the update's own text, exactly as the keepsake's do.
+    const feedPhotos: { url: string; caption: string | null }[] = [];
+    const feedPhotoIndexByUpdateId: Record<string, number> = {};
+    for (const u of updates) {
+        if (!u.photo_url) continue;
+        const url = u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url];
+        if (!url) continue;
+        feedPhotoIndexByUpdateId[u.id] = feedPhotos.length;
+        feedPhotos.push({ url, caption: (u.body || '').trim() || null });
+    }
 
     const shareUrl = sit.summary_share_token
         ? `${window.location.origin}/shared-summary/${sit.summary_share_token}`
@@ -2004,11 +1913,29 @@ export default function SitPage() {
                                         )}
                                     </div>
                                     {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
-                                        <img
-                                            src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
-                                            alt="Photo shared by the sitter during the day"
-                                            style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }}
-                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const idx = feedPhotoIndexByUpdateId[u.id];
+                                                if (idx !== undefined) setFeedViewer(idx);
+                                            }}
+                                            aria-label="View this photo full size"
+                                            style={{
+                                                display: 'block', width: '100%', padding: 0, border: 'none',
+                                                background: 'none', cursor: 'zoom-in', marginBottom: 6,
+                                            }}
+                                        >
+                                            <span style={{
+                                                display: 'block', width: '100%', aspectRatio: '4 / 3',
+                                                borderRadius: 12, overflow: 'hidden', background: '#EEF3F0',
+                                            }}>
+                                                <img
+                                                    src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
+                                                    alt="Photo shared by the sitter during the day"
+                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                />
+                                            </span>
+                                        </button>
                                     )}
                                     {editingId === u.id ? (
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
@@ -2745,99 +2672,25 @@ export default function SitPage() {
                 )}
             </div>
 
-            {/* ── Full-size photo viewer (build #44) ─────────────
-                A keepsake photo, opened: the photo itself, its
-                caption, and its own Save photo action — the
-                guaranteed per-photo save path on any phone. */}
-            {photoViewer !== null && summaryData.photos[photoViewer] && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Photo from the day, full size"
-                    onClick={() => setPhotoViewer(null)}
-                    style={{
-                        position: 'fixed', inset: 0, zIndex: 1000,
-                        background: 'rgba(23, 87, 63, 0.95)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                        padding: 20, boxSizing: 'border-box',
-                    }}
-                >
-                    <img
-                        src={summaryData.photos[photoViewer].url}
-                        alt={summaryData.photos[photoViewer].caption || 'A photo from the day'}
-                        onClick={e => e.stopPropagation()}
-                        style={{
-                            maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain',
-                            borderRadius: 16, boxShadow: '0 18px 48px rgba(0, 0, 0, 0.35)',
-                            background: '#FFFAF5',
-                        }}
-                    />
-                    {summaryData.photos[photoViewer].caption && (
-                        <p style={{ color: '#FFFAF5', fontSize: 14, lineHeight: 1.6, margin: '16px 0 0', textAlign: 'center', fontFamily: 'Inter, sans-serif', maxWidth: 480 }}>
-                            {summaryData.photos[photoViewer].caption}
-                        </p>
-                    )}
-                    <p style={{ color: '#8BD7C7', fontSize: 12.5, fontWeight: 700, margin: '10px 0 0', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.4 }}>
-                        {photoViewer + 1} of {summaryData.photos.length}
-                    </p>
-                    <div
-                        onClick={e => e.stopPropagation()}
-                        style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 18 }}
-                    >
-                        {summaryData.photos.length > 1 && (
-                            <button
-                                type="button"
-                                aria-label="Previous photo"
-                                onClick={() => setPhotoViewer((photoViewer - 1 + summaryData.photos.length) % summaryData.photos.length)}
-                                style={{
-                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
-                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                &larr;
-                            </button>
-                        )}
-                        <a
-                            href={photoDownloadHref(summaryData.photos[photoViewer].url, photoViewer)}
-                            download={`opeari-care-photo-${photoViewer + 1}.jpg`}
-                            style={{
-                                ...pillButton, textDecoration: 'none',
-                                display: 'inline-flex', alignItems: 'center',
-                                background: '#FFFAF5', color: '#1E6B4E',
-                                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
-                            }}
-                        >
-                            Save photo
-                        </a>
-                        {summaryData.photos.length > 1 && (
-                            <button
-                                type="button"
-                                aria-label="Next photo"
-                                onClick={() => setPhotoViewer((photoViewer + 1) % summaryData.photos.length)}
-                                style={{
-                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
-                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                &rarr;
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setPhotoViewer(null)}
-                            style={{
-                                background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                fontSize: 13, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
-                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                            }}
-                        >
-                            Close
-                        </button>
-                    </div>
-                </div>
-            )}
+            {/* ── Full-size photo viewers (build #44; shared
+                PhotoLightbox since build #7) ──────────────────
+                The keepsake's viewer keeps its Save photo action —
+                the guaranteed per-photo save path on any phone —
+                and the feed's photos open in the same viewer. */}
+            <PhotoLightbox
+                photos={summaryData.photos}
+                index={photoViewer}
+                onClose={() => setPhotoViewer(null)}
+                onNavigate={setPhotoViewer}
+                saveHrefFor={(p, i) => photoDownloadHref(p.url, i)}
+            />
+            <PhotoLightbox
+                photos={feedPhotos}
+                index={feedViewer}
+                onClose={() => setFeedViewer(null)}
+                onNavigate={setFeedViewer}
+                saveHrefFor={(p, i) => photoDownloadHref(p.url, i)}
+            />
         </div>
     );
 }

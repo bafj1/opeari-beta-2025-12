@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
 import RatingAggregate from '../components/sits/RatingAggregate';
+import PhotoLightbox from '../components/common/PhotoLightbox';
 
 // --- Shared Components ---
 
@@ -132,6 +133,8 @@ export default function Profile() {
   const { id: routeId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
+  // Tap-to-enlarge for the profile photo (build #7).
+  const [avatarViewer, setAvatarViewer] = useState<number | null>(null);
   const [careNeeds, setCareNeeds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'own' | 'public'>('own');
@@ -479,7 +482,14 @@ export default function Profile() {
                 boxShadow: '0 4px 12px rgba(30, 107, 78, 0.18)',
               }}>
                 {p.avatar_url ? (
-                  <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <button
+                    type="button"
+                    onClick={() => setAvatarViewer(0)}
+                    aria-label="View your photo full size"
+                    style={{ display: 'block', width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'zoom-in' }}
+                  >
+                    <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  </button>
                 ) : (
                   <span style={{ fontSize: '36px', fontWeight: 700, color: '#1E6B4E' }}>{p.first_name?.[0]}</span>
                 )}
@@ -993,6 +1003,14 @@ export default function Profile() {
           );
         })()}
       </div>
+      {p.avatar_url && (
+        <PhotoLightbox
+          photos={[{ url: p.avatar_url, caption: null }]}
+          index={avatarViewer}
+          onClose={() => setAvatarViewer(null)}
+          onNavigate={setAvatarViewer}
+        />
+      )}
     </div >
   );
 }
