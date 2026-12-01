@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule } from '../lib/sitHelpers'
+import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import RatingAggregate from '../components/sits/RatingAggregate'
 import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
@@ -1119,8 +1119,8 @@ export default function MemberProfile() {
                   )}
                   {isCaregiver && member.cg_rate != null && (
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
-                      ${member.cg_rate}/hr{member.cg_rate_basis_children
-                        ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}> · for {member.cg_rate_basis_children} {member.cg_rate_basis_children === 1 ? 'child' : 'children'}</span>
+                      ${member.cg_rate}/hr{rateBasisSuffix(member.cg_rate_basis_children)
+                        ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}>{rateBasisSuffix(member.cg_rate_basis_children)}</span>
                         : null}
                     </p>
                   )}

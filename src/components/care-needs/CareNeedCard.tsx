@@ -21,6 +21,7 @@ import {
     memberLabel,
     needTitle,
     pickerChipLabel,
+    rateWithBasisText,
     CO_PARENT_ACCESS_LEVELS,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
@@ -60,6 +61,7 @@ interface Person {
     role: string;
     isSitter: boolean;
     hourlyRate: string | null;
+    rateBasis: number | null;
     languages: string[];
     neighborhood: string | null;
     hadSit: boolean;
@@ -129,6 +131,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         firstName: string;
         role: string;
         hourlyRate: string | null;
+        rateBasis: number | null;
         // Priority context (build #45): connections first, then
         // friends-of-friends with the path in words, then community;
         // distance in words when both zips are known.
@@ -144,6 +147,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
     const [viewCount, setViewCount] = useState<number | null>(null);
     const [proposals, setProposals] = useState<{ id: string; caregiverId: string; name: string; rate: number }[]>([]);
     const [proposalBusy, setProposalBusy] = useState<string | null>(null);
+    const [proposalError, setProposalError] = useState<string | null>(null);
     // Resend (nudge) state for the Sent-to breakout (build #38).
     const [resendingId, setResendingId] = useState<string | null>(null);
     const [resentId, setResentId] = useState<string | null>(null);
@@ -329,7 +333,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         const ids = data.map(i => i.caregiver_id);
         const [{ data: members }, { data: profiles }, { data: contexts }] = await Promise.all([
             supabase.from('members_preview').select('id, first_name, last_initial, role, is_test').in('id', ids),
-            supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
+            supabase.from('caregiver_profiles').select('user_id, hourly_rate, rate_basis_children').in('user_id', ids),
             // Priority context (build #45), computed server-side.
             supabase.rpc('interest_context_for_parent', { p_need_ids: [careNeed.id] }),
         ]);
@@ -337,6 +341,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         const visibleMembers = (members || []).filter(m => !m.is_test);
         const byId = new Map(visibleMembers.map(m => [m.id, m]));
         const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
+        const basisById = new Map((profiles || []).map(p => [p.user_id, p.rate_basis_children]));
         const contextByCaregiver = new Map(
             ((contexts as any[]) || []).map(c => [c.caregiver_id, c]),
         );
@@ -352,6 +357,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                     firstName: (m.first_name || '').trim(),
                     role: m.role || 'caregiver',
                     hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
+                    rateBasis: basisById.get(i.caregiver_id) != null ? Number(basisById.get(i.caregiver_id)) : null,
                     tier: ctx?.tier ?? 3,
                     viaLabel: connectedThroughLabel(ctx ? { first_name: ctx.via_first_name, last_initial: ctx.via_last_initial } : null),
                     distance: ctx?.distance_miles ?? null,
@@ -408,26 +414,48 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
 
     useEffect(() => { fetchEngagement(); }, [fetchEngagement]);
 
-    // Confirm or decline a proposed rate (chunk 2, the one-step
-    // counter). Confirming writes the rate onto the need and tells
-    // the caregiver she can accept at it; declining leaves the need
-    // open for a different proposal.
+    // Confirm or decline a proposed rate (chunk 2's one-step
+    // counter; Build #3 makes the answer atomic). Confirming writes
+    // the rate onto the need and tells the caregiver she can accept
+    // at it; declining leaves the need open for a different proposal.
+    // The state change runs through respond_to_rate_proposal — ONE
+    // database transaction (proposal + need + retiring the need's
+    // other pending proposals). The pre-Build #3 client sequence
+    // could confirm the proposal, fail the need write UNCHECKED, and
+    // still notify "Your rate was confirmed" (delta audit FE-H2):
+    // a misled caregiver and a need with no rate. Here the
+    // notification is written only after the settled state is known,
+    // and a failure keeps the proposal on the card with an error
+    // line instead of vanishing silently.
     const respondToProposal = async (proposalId: string, caregiverId: string, rate: number, confirm: boolean) => {
         setProposalBusy(proposalId);
+        setProposalError(null);
         try {
-            const { error } = await supabase
-                .from('care_need_rate_proposals')
-                .update({ status: confirm ? 'confirmed' : 'declined', responded_at: new Date().toISOString() })
-                .eq('id', proposalId);
-            if (error) throw error;
-            if (confirm) {
-                await supabase
-                    .from('care_needs')
-                    .update({ hourly_rate: rate, rate_mode: 'budget' })
-                    .eq('id', careNeed.id);
+            const { error: rpcError } = await supabase.rpc('respond_to_rate_proposal', {
+                p_proposal_id: proposalId,
+                p_confirm: confirm,
+            });
+            if (rpcError) {
+                // Pre-migration database (the RPC not there yet):
+                // the legacy two-step writes, but with BOTH steps'
+                // errors checked — the FE-H2 hole stays closed even
+                // on the fallback path.
+                if ((rpcError as { code?: string }).code !== 'PGRST202') throw rpcError;
+                const { error: proposalError2 } = await supabase
+                    .from('care_need_rate_proposals')
+                    .update({ status: confirm ? 'confirmed' : 'declined', responded_at: new Date().toISOString() })
+                    .eq('id', proposalId);
+                if (proposalError2) throw proposalError2;
+                if (confirm) {
+                    const { error: needError } = await supabase
+                        .from('care_needs')
+                        .update({ hourly_rate: rate, rate_mode: 'budget' })
+                        .eq('id', careNeed.id);
+                    if (needError) throw needError;
+                }
             }
             const me = viewer?.member;
-            await supabase.from('notifications').insert({
+            const { error: notifError } = await supabase.from('notifications').insert({
                 user_id: caregiverId,
                 type: 'care_need',
                 title: confirm ? 'Your rate was confirmed' : 'Your proposed rate was not confirmed',
@@ -438,9 +466,16 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 care_need_id: careNeed.id,
                 link: `/jobs/${careNeed.id}`,
             });
+            if (notifError) {
+                // The rate answer itself is settled — only the
+                // notification failed. Log it; the caregiver still
+                // sees the settled rate on the job page.
+                console.error('Rate proposal settled but notification failed:', notifError);
+            }
             setProposals(prev => prev.filter(p => p.id !== proposalId));
         } catch (err) {
             console.error('Error responding to a rate proposal:', err);
+            setProposalError('That didn\u2019t go through — the proposal is still waiting. Please try again.');
         } finally {
             setProposalBusy(null);
         }
@@ -462,7 +497,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
 
             const [{ data: members }, { data: profiles }, { data: pastSits }, { data: sentNotifs }, { data: needSits }] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role, neighborhood, languages').in('id', otherIds),
-                supabase.from('caregiver_profiles').select('user_id, hourly_rate, languages').in('user_id', otherIds),
+                supabase.from('caregiver_profiles').select('user_id, hourly_rate, rate_basis_children, languages').in('user_id', otherIds),
                 supabase.from('sits').select('caregiver_member_id').eq('family_member_id', myId).in('caregiver_member_id', otherIds),
                 supabase.from('notifications').select('user_id').eq('from_user_id', myId).eq('type', 'care_need').eq('care_need_id', careNeed.id),
                 supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
@@ -484,6 +519,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                     role: m.role || 'parent',
                     isSitter,
                     hourlyRate: prof?.hourly_rate ? String(prof.hourly_rate) : null,
+                    rateBasis: prof?.rate_basis_children != null ? Number(prof.rate_basis_children) : null,
                     languages: langs,
                     neighborhood: m.neighborhood || null,
                     hadSit: satBefore.has(m.id),
@@ -749,6 +785,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
             role: row.role,
             isSitter: row.role === 'caregiver' || row.role === 'both',
             hourlyRate: row.hourlyRate,
+            rateBasis: row.rateBasis,
             languages: [],
             neighborhood: null,
             hadSit: false,
@@ -1035,6 +1072,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                 </button>
                             </div>
                         ))}
+                        {proposalError && (
+                            <p role="alert" className="text-[13px] m-0 mt-2" style={{ color: '#9C4A1F' }}>
+                                {proposalError}
+                            </p>
+                        )}
                     </div>
                 )}
 
@@ -1360,7 +1402,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                                     </p>
                                                     <p className="text-xs text-[#546E5C] leading-relaxed">
                                                         {[
-                                                            person.isSitter && person.hourlyRate ? `$${person.hourlyRate}/hr` : null,
+                                                            person.isSitter && person.hourlyRate ? rateWithBasisText(person.hourlyRate, person.rateBasis) : null,
                                                             langs ? `Speaks ${langs}` : null,
                                                             person.neighborhood,
                                                         ].filter(Boolean).join(' · ')}

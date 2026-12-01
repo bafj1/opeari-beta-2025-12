@@ -236,6 +236,23 @@ export default function Profile() {
         }
       } catch { /* additive only */ }
 
+      // Rate basis (Build #3, G-G): its own best-effort query, like
+      // MemberProfile's — it feeds the Profile Strength checklist's
+      // basis item, and a missing column must never take the rate
+      // merge above down with it.
+      try {
+        const profId = targetId ?? user.id;
+        const { data: basisRow } = await supabase
+          .from('caregiver_profiles')
+          .select('rate_basis_children')
+          .eq('user_id', profId)
+          .maybeSingle();
+        const basis = (basisRow as any)?.rate_basis_children;
+        if (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) {
+          setProfile((prev: any) => (prev ? { ...prev, cgRateBasis: basis } : prev));
+        }
+      } catch { /* basis is annotation only */ }
+
       // Endorsement count + children existence — the truthful inputs
       // to the Profile Strength checklist (round 3).
       try {
@@ -307,6 +324,14 @@ export default function Profile() {
     ...(isCaregiverRole
       ? [
           { done: (profile as any).cgRate != null, label: "Set your hourly rate", link: "/settings?tab=profile" },
+          // Build #3 (G-G): a rate without its basis renders bare
+          // everywhere — prompt for the basis only once a rate
+          // exists (the rate item above owns the no-rate case). The
+          // checklist is the skip-and-edit-later surface: the item
+          // waits here until she sets it in Caregiver Details.
+          ...((profile as any).cgRate != null
+            ? [{ done: (profile as any).cgRateBasis != null, label: "Say how many children your rate covers", link: "/settings?tab=profile" }]
+            : []),
           { done: availDays.length > 0, label: "Set your availability", link: "/settings?tab=schedule" },
         ]
       : []),

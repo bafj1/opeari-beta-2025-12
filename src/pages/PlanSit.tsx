@@ -10,7 +10,7 @@ import CareNeedEditor, {
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
-import { accessLevelEmailLine, bookingTotalText, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel, moneyText, rateText, sessionHours } from '../lib/sitHelpers';
+import { accessLevelEmailLine, bookingTotalText, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel, moneyText, rateWithBasisText, sessionHours } from '../lib/sitHelpers';
 import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
@@ -47,6 +47,7 @@ interface SitterOption {
     role: string | null;
     isCaregiver: boolean;
     rate: number | null;
+    rateBasis: number | null;
 }
 
 const initials = (name: string) =>
@@ -154,7 +155,7 @@ const PlanSit: React.FC = () => {
             if (otherIds.length === 0) return;
             const [memberRes, cgRes, householdIds, pastSharesRes] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role').in('id', otherIds),
-                supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', otherIds),
+                supabase.from('caregiver_profiles').select('user_id, hourly_rate, rate_basis_children').in('user_id', otherIds),
                 // Build #29: household co-members default to Full
                 // access in the share picker.
                 fetchHouseholdCoMemberIds(user.id),
@@ -172,6 +173,9 @@ const PlanSit: React.FC = () => {
             );
             const rateById = new Map(
                 ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.user_id), r.hourly_rate as number | null]),
+            );
+            const basisById = new Map(
+                ((cgRes.data as Record<string, unknown>[]) || []).map((r) => [String(r.user_id), r.rate_basis_children as number | null]),
             );
             const memberRows = (memberRes.data as Record<string, unknown>[]) || [];
             setConnections(memberRows.map((m) => ({
@@ -191,6 +195,7 @@ const PlanSit: React.FC = () => {
                     role: (m.role as string) || null,
                     isCaregiver,
                     rate: rateById.get(String(m.id)) ?? null,
+                    rateBasis: basisById.get(String(m.id)) ?? null,
                 };
             }));
         })();
@@ -230,14 +235,25 @@ const PlanSit: React.FC = () => {
 
     const chosen = sitters.find((s) => s.id === chosenId) || null;
 
-    // Build #49: sending to ONE specific sitter who has a profile
-    // rate settles the rate in the editor — her rate, shown as text,
-    // no editable field (the sitter sets her rate). Posting, or a
-    // sitter with no rate on file, keeps the suggestion field.
-    const chosenRateNum = chosen ? Number(chosen.rate) : NaN;
-    const rateContext = chosen && !postToVillage && !postToCommunity && !inviteNew
-        && isFinite(chosenRateNum) && chosenRateNum > 0
-        ? { sitterFirstName: chosen.name.split(/\s+/)[0] || chosen.name, sitterRate: chosenRateNum }
+    // Build #49, completed by Build #3: a DIRECT send — one specific
+    // person picked, not a posting, not an invite — never shows rate
+    // UI. A sitter with a profile rate settles the editor's rate
+    // section to her rate as text (rateContext); a person with no
+    // rate on file gets the honest no-rate state instead (directNoRate)
+    // — the send proceeds and no number is invented. Posting keeps
+    // the budget + propose editor.
+    const directTarget = chosen && !postToVillage && !postToCommunity && !inviteNew ? chosen : null;
+    const chosenRateNum = directTarget ? Number(directTarget.rate) : NaN;
+    const chosenHasRate = isFinite(chosenRateNum) && chosenRateNum > 0;
+    const rateContext = directTarget && chosenHasRate
+        ? {
+            sitterFirstName: directTarget.name.split(/\s+/)[0] || directTarget.name,
+            sitterRate: chosenRateNum,
+            sitterRateBasis: directTarget.rateBasis,
+        }
+        : null;
+    const directNoRate = directTarget && !chosenHasRate
+        ? { sitterFirstName: directTarget.name.split(/\s+/)[0] || directTarget.name }
         : null;
 
     // Build #2 (story pass): the money summary the family sees BEFORE
@@ -254,13 +270,24 @@ const PlanSit: React.FC = () => {
         if (rateContext) {
             const total = bookingTotalText({
                 rate: rateContext.sitterRate, startTime: draft.startTime, endTime: draft.endTime, overnightRate,
+                basisChildren: rateContext.sitterRateBasis,
             });
             return {
                 main: total
                     ? `${rateContext.sitterFirstName}'s rate: ${total}${perSession}`
-                    : `${rateContext.sitterFirstName}'s rate: ${rateText(rateContext.sitterRate)}`,
+                    : `${rateContext.sitterFirstName}'s rate: ${rateWithBasisText(rateContext.sitterRate, rateContext.sitterRateBasis)}`,
                 sub: `You pay ${rateContext.sitterFirstName} directly — Opeari takes no cut of care pay.`,
                 cancel: `If you cancel within 24 hours of the start, 1 hour at ${rateContext.sitterFirstName}'s rate (${moneyText(rateContext.sitterRate)}) is owed to ${rateContext.sitterFirstName}. Cancelling earlier costs nothing.`,
+            };
+        }
+        if (directNoRate) {
+            // Build #3: a direct send to someone with no rate on file
+            // — no total exists and none is invented. The pay-directly
+            // fact and the cancellation rule still get stated.
+            return {
+                main: `${directNoRate.sitterFirstName} hasn't set a rate yet — no total to show.`,
+                sub: `You pay ${directNoRate.sitterFirstName} directly — Opeari takes no cut of care pay.`,
+                cancel: cancelGeneric,
             };
         }
         if (draft.rateBasis === 'monthly') {
@@ -271,21 +298,35 @@ const PlanSit: React.FC = () => {
                 sub: 'You and your caregiver work out the schedule together. Families pay caregivers directly — Opeari takes no cut of care pay.',
             };
         }
-        if (draft.rateMode === 'open') {
+        if (draft.allowProposals && !(draft.rate.trim() !== '' && Number(draft.rate) > 0)) {
             return {
                 main: 'No rate set — caregivers propose their rate, and you confirm it before anything is booked.',
                 cancel: cancelGeneric,
             };
         }
         const budget = draft.rate.trim() === '' ? NaN : Number(draft.rate);
-        if (!isFinite(budget) || budget <= 0 || sessionHours(draft.startTime, draft.endTime) === null) return null;
+        if (!isFinite(budget) || budget <= 0 || sessionHours(draft.startTime, draft.endTime) === null) {
+            // Build #3: no budget stated and proposals off — the
+            // money box still says the true thing (nothing is set;
+            // the rate is agreed between the family and the
+            // caregiver) instead of disappearing.
+            if (!draft.allowProposals) {
+                return {
+                    main: 'No rate set — you and your caregiver agree the rate between you.',
+                    cancel: cancelGeneric,
+                };
+            }
+            return null;
+        }
         const total = bookingTotalText({
             rate: budget, startTime: draft.startTime, endTime: draft.endTime, overnightRate,
         });
         if (!total) return null;
         return {
             main: `Your suggested budget: ${total}${perSession}`,
-            sub: 'A caregiver can accept it or propose a different rate — you confirm the final rate before anything is booked.',
+            sub: draft.allowProposals
+                ? 'A caregiver can accept it or propose a different rate — you confirm the final rate before anything is booked.'
+                : 'Your caregiver accepts at this budget or declines — the rate is settled before anything is booked.',
             cancel: cancelGeneric,
         };
     })();
@@ -312,10 +353,14 @@ const PlanSit: React.FC = () => {
         try {
             const kidsById = new Map(kids.map((k) => [k.id, k]));
             const payload = draftToPayload(draft, kidsById);
-            if (rateContext) {
+            if (directTarget) {
                 payload.hourly_rate = null;
-                // Chunk 2: stamp the mode so every surface can tell
-                // "her rate is the term" from "no rate was set".
+                // Chunk 2, completed by Build #3: EVERY direct send
+                // stamps the mode, rated or not, so every surface can
+                // tell "her rate is the term" from "a budget was
+                // set". A direct send never carries a family number —
+                // if the parent typed a suggestion before picking her,
+                // it is set aside here (the editor showed none).
                 payload.rate_mode = 'sitter';
             }
             const { data: need, error: insertError } = await supabase
@@ -539,6 +584,7 @@ const PlanSit: React.FC = () => {
                         connections={connections}
                         idPrefix="plan"
                         rateContext={rateContext}
+                        directNoRate={directNoRate}
                     />
                 </div>
 
@@ -612,7 +658,7 @@ const PlanSit: React.FC = () => {
                                                 {s.name}
                                             </span>
                                             {s.rate != null && (
-                                                <span style={{ fontSize: 12, color: '#5b6f63' }}>${s.rate}/hr</span>
+                                                <span style={{ fontSize: 12, color: '#5b6f63' }}>{rateWithBasisText(s.rate, s.rateBasis)}</span>
                                             )}
                                             {lastLabel && (
                                                 <span style={{ fontSize: 11.5, color: '#5b6f63' }}>Last booked {lastLabel}</span>

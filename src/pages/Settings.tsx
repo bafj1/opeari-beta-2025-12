@@ -158,6 +158,7 @@ export default function Settings() {
           cg_secondary_roles: viewer.caregiverProfile.secondary_roles || [],
           cg_years_experience: viewer.caregiverProfile.years_experience || '',
           cg_hourly_rate: viewer.caregiverProfile.hourly_rate || '',
+          cg_rate_basis_children: viewer.caregiverProfile.rate_basis_children ?? null,
           cg_logistics: viewer.caregiverProfile.logistics || [],
           // Certs handled as array
           cg_certifications: viewer.caregiverProfile.certifications ? viewer.caregiverProfile.certifications.map((c: any) => c.name) : [],
@@ -317,6 +318,15 @@ export default function Settings() {
           secondary_roles: formData.cg_secondary_roles,
           years_experience: formData.cg_years_experience,
           hourly_rate: formData.cg_hourly_rate ? parseInt(String(formData.cg_hourly_rate).replace(/[^0-9]/g, '')) : null,
+          // Rate basis (Build #3, G-G): carried by the shared save
+          // too, from the same form state, so the two Settings saves
+          // can never write different bases (rate-basis pilot
+          // follow-through). The picker itself lives in Caregiver
+          // Details; this keeps the value intact when this save
+          // fires.
+          rate_basis_children: formData.cg_rate_basis_children != null && formData.cg_rate_basis_children !== ''
+            ? Number(formData.cg_rate_basis_children)
+            : null,
           logistics: formData.cg_logistics,
           // Certifications: Preserve existing 'verified' status
           certifications: formData.cg_certifications.map((name: string) => {

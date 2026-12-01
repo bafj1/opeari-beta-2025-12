@@ -12,6 +12,7 @@ import {
     memberLabel,
     needTitle,
     rateText,
+    rateWithBasisText,
     sitStatusLabel,
 } from '../../lib/sitHelpers';
 import { respondToCareRequest } from '../../lib/sitActions';
@@ -412,7 +413,15 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                                 Care for <strong>{acceptedChildren}</strong>
                             </p>
                         )}
-                        {rateText(accepted.need.hourly_rate) && (
+                        {/* Build #3: a confirmed booking reads its
+                            OWN agreed rate (stamped on the sit at
+                            acceptance, basis included) — the need's
+                            rate is only the legacy fallback. */}
+                        {sit?.agreed_rate != null && Number(sit.agreed_rate) > 0 ? (
+                            <p style={{ fontSize: 14, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
+                                {rateWithBasisText(sit.agreed_rate, sit.agreed_rate_basis_children)}
+                            </p>
+                        ) : rateText(accepted.need.hourly_rate) && (
                             <p style={{ fontSize: 14, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.5, margin: '0 0 4px' }}>
                                 {rateText(accepted.need.hourly_rate)}
                             </p>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { MessageCircle, Loader2, UserPlus, Search } from 'lucide-react';
-import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
+import { careTypePhrase, memberLabel, rateWithBasisText } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
 
@@ -80,7 +80,7 @@ export default function Connections() {
             .from('caregiver_profiles')
             // Build #22: profiles are keyed by user_id — the old
             // member_id column doesn't exist, so rates never loaded.
-            .select('user_id, hourly_rate')
+            .select('user_id, hourly_rate, rate_basis_children')
             .in('user_id', connectedIds),
         ]);
 
@@ -88,9 +88,12 @@ export default function Connections() {
 
         // Caregiver rate per member — caregiver cards show role ·
         // neighborhood · rate, never a looking-for line (round 3).
+        // Build #3: the rate carries the basis she stated for it.
         const rateById = new Map<string, number>();
+        const basisById = new Map<string, number | null>();
         (cgProfiles || []).forEach(p => {
           if (p.hourly_rate != null) rateById.set(p.user_id, Number(p.hourly_rate));
+          basisById.set(p.user_id, p.rate_basis_children != null ? Number(p.rate_basis_children) : null);
         });
 
         // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
@@ -104,7 +107,7 @@ export default function Connections() {
 
         // Test accounts never surface to real members (build #22).
         const realMembers = (members || []).filter(m => !m.is_test);
-        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null }));
+        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null, cgRateBasis: basisById.get(m.id) ?? null }));
         const sorted = [...withRates].sort((a, b) => {
           const ra = rank.get(a.id) ?? 2;
           const rb = rank.get(b.id) ?? 2;
@@ -311,7 +314,7 @@ export default function Connections() {
                   <div className="text-xs text-[#546E5C] leading-relaxed mb-3" style={{ fontFamily: 'Inter, sans-serif' }}>
                     {member.neighborhood && member.privacy_show_location && <p className="m-0">{member.neighborhood}</p>}
                     {(member.role === 'caregiver' || member.role === 'both')
-                      ? (member.cgRate != null && <p className="m-0">${member.cgRate}/hr</p>)
+                      ? (member.cgRate != null && <p className="m-0">{rateWithBasisText(member.cgRate, member.cgRateBasis)}</p>)
                       : (looking && <p className="m-0">{looking}</p>)}
                   </div>
 

@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
     STAR_COLOR, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
-    formatTime12, memberLabel, sitStatusLabel,
+    formatTime12, memberLabel, rateWithBasisText, sitStatusLabel,
 } from '../lib/sitHelpers';
 import { activityById, bandsForKids } from '../lib/playIdeas';
 import InvitePrompt from '../components/common/InvitePrompt';
@@ -611,12 +611,15 @@ export default function SitPage() {
             setNeedTitleText(needRow?.title?.trim() || null);
             setNeedRate(needRow?.hourly_rate != null ? Number(needRow.hourly_rate) : null);
             setNeedPlayIdeas(Array.isArray(needRow?.play_ideas) ? (needRow.play_ideas as string[]) : []);
-            // Rate fallback (build #26): bookings carry no rate of
-            // their own, and a posted or invite-path need may never
-            // have had one back-filled — so without this, the
+            // Rate fallback (build #26, legacy since Build #3):
+            // bookings made before the agreed-rate stamp carry no
+            // rate of their own, and a posted or invite-path need may
+            // never have had one back-filled — so without this, the
             // sitter's rate appears nowhere on the care page. Fall
             // back to the booking caregiver's own profile rate,
             // labelled as hers. Render-time only; nothing is written.
+            // (Stamped bookings read sits.agreed_rate first and only
+            // reach this when the need carries no rate either.)
             if (needRow?.hourly_rate == null) {
                 const { data: profile } = await supabase
                     .from('caregiver_profiles')
@@ -1175,12 +1178,17 @@ export default function SitPage() {
     // within 24 hours of the start owes the sitter 1 hour at her
     // rate; outside 24 hours, no fee. The panel states the
     // consequence BEFORE anyone confirms — in dollars when the
-    // booking's rate is known (the need's agreed rate, else the
-    // sitter's own profile rate, the same resolution the header
-    // uses), as the bare rule when it is not. A sitter cancelling
-    // owes no fee; the same panel tells her what the family would
-    // owe her in the mirror case, so both sides read one policy.
-    const agreedRate = needRate != null && needRate > 0 ? needRate : profileRate;
+    // booking's rate is known, as the bare rule when it is not.
+    // Build #3: the rate is the BOOKING's own (sits.agreed_rate,
+    // stamped at acceptance) — a profile edit since the booking can
+    // never change what this cancellation costs. Legacy bookings
+    // without the stamp fall back to the need's rate, then the
+    // sitter's profile rate, the resolution the header also uses.
+    // A sitter cancelling owes no fee; the same panel tells her
+    // what the family would owe her in the mirror case, so both
+    // sides read one policy.
+    const bookingRate = sit.agreed_rate != null && Number(sit.agreed_rate) > 0 ? Number(sit.agreed_rate) : null;
+    const agreedRate = bookingRate != null ? bookingRate : needRate != null && needRate > 0 ? needRate : profileRate;
     const hoursUntilStart = scheduledStart
         ? (scheduledStart.getTime() - Date.now()) / 3600000
         : null;
@@ -1615,7 +1623,11 @@ export default function SitPage() {
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                             {otherLabel}: {otherDisplayName}
                         </p>
-                        {needRate != null && needRate > 0 ? (
+                        {bookingRate != null ? (
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
+                                Agreed rate: <strong style={{ color: '#1E6B4E' }}>{rateWithBasisText(bookingRate, sit.agreed_rate_basis_children)}</strong>
+                            </p>
+                        ) : needRate != null && needRate > 0 ? (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
                                 Agreed rate: <strong style={{ color: '#1E6B4E' }}>${needRate}/hr</strong>
                             </p>

@@ -470,6 +470,35 @@ export function rateText(rate: number | string | null | undefined): string | nul
     return `$${Number.isInteger(n) ? n : n.toFixed(2)}/hr`;
 }
 
+// ── Rate basis (Build #3, gap G-G) ─────────────────────────────────
+// A sitter's rate always renders WITH the basis she stated for it —
+// how many children the rate covers (caregiver_profiles.
+// rate_basis_children, set by the sitter herself in Settings). The
+// picker offers 1 / 2 / 3+, stored as 1 / 2 / 3. An unstated basis
+// renders NO annotation (the rate-basis pilot's rule): a basis is
+// the sitter's own statement, never an assumption, so nothing here
+// ever invents one — and a family's budget never carries one.
+export function rateBasisSuffix(basisChildren: number | string | null | undefined): string | null {
+    if (basisChildren === null || basisChildren === undefined || basisChildren === '') return null;
+    const n = Number(basisChildren);
+    if (!isFinite(n) || n < 1) return null;
+    if (n === 1) return ' · for 1 child';
+    if (n === 2) return ' · for 2 children';
+    return ' · for 3+ children';
+}
+
+/** "$25/hr · for 1 child" — a sitter's rate with her stated basis,
+ *  or the bare "$25/hr" when she hasn't stated one. Null when there
+ *  is no usable rate at all. */
+export function rateWithBasisText(
+    rate: number | string | null | undefined,
+    basisChildren: number | string | null | undefined,
+): string | null {
+    const base = rateText(rate);
+    if (!base) return null;
+    return base + (rateBasisSuffix(basisChildren) || '');
+}
+
 // --- Booking money math (Build #2 story pass) -----------------------
 // ONE source for the rate × hours = total line, shared by the family
 // send screen (PlanSit) and the caregiver accept screen (JobDetail)
@@ -497,20 +526,25 @@ export function hoursText(hours: number): string {
 }
 
 /** "$30/hr × 4.5 hours = $135" — plus the overnight fee folded in
- *  when one applies ("… + $100 overnight fee = $235"). Null when
- *  there is no usable rate or no complete time pair. */
+ *  when one applies ("… + $100 overnight fee = $235"). When the
+ *  rate is a sitter's own and she has stated its basis, the basis
+ *  rides on the rate segment ("$30/hr · for 1 child × 4.5 hours =
+ *  $135") — callers pass basisChildren only for a sitter-sourced
+ *  rate, never for a family's budget. Null when there is no usable
+ *  rate or no complete time pair. */
 export function bookingTotalText(opts: {
     rate?: number | string | null;
     startTime?: string | null;
     endTime?: string | null;
     overnightRate?: number | string | null;
+    basisChildren?: number | string | null;
 }): string | null {
     const rate = opts.rate != null && opts.rate !== '' ? Number(opts.rate) : NaN;
     if (!isFinite(rate) || rate <= 0) return null;
     const hours = sessionHours(opts.startTime, opts.endTime);
     if (hours === null) return null;
     const base = rate * hours;
-    let text = `${rateText(rate)} × ${hoursText(hours)} = ${moneyText(base)}`;
+    let text = `${rateWithBasisText(rate, opts.basisChildren)} × ${hoursText(hours)} = ${moneyText(base)}`;
     const on = opts.overnightRate != null && opts.overnightRate !== '' ? Number(opts.overnightRate) : NaN;
     if (isFinite(on) && on > 0) {
         text += ` + ${moneyText(on)} overnight fee = ${moneyText(base + on)}`;

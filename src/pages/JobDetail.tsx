@@ -15,7 +15,7 @@ import {
     kindChipStyle,
     kindLabel,
     memberLabel,
-    rateText,
+    rateWithBasisText,
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
@@ -79,7 +79,7 @@ export default function JobDetail() {
     const [hasDirectRequest, setHasDirectRequest] = useState(false);
     const [sitId, setSitId] = useState<string | null>(null);
     const [kidLine, setKidLine] = useState<string | null>(null);
-    const [sitterRate, setSitterRate] = useState<{ rate: number; name: string } | null>(null);
+    const [sitterRate, setSitterRate] = useState<{ rate: number; name: string; basis: number | null } | null>(null);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState<string | null>(null);
@@ -128,12 +128,16 @@ export default function JobDetail() {
             && ownerId !== myId) {
             const { data: profile } = await supabase
                 .from('caregiver_profiles')
-                .select('hourly_rate, first_name, last_name')
+                .select('hourly_rate, rate_basis_children, first_name, last_name')
                 .eq('user_id', myId)
                 .maybeSingle();
             const pr = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
             if (isFinite(pr) && pr > 0) {
-                setSitterRate({ rate: pr, name: memberLabel(profile as any) });
+                setSitterRate({
+                    rate: pr,
+                    name: memberLabel(profile as any),
+                    basis: profile?.rate_basis_children != null ? Number(profile.rate_basis_children) : null,
+                });
             }
         }
 
@@ -410,11 +414,14 @@ export default function JobDetail() {
     // The staged community preview carries no overnight flag, so
     // previewMode skips that part by construction.
     if (rate) rows.push({ label: 'Rate', value: rate });
-    else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
+    else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: `${sitterRate.name}'s rate`, value: rateWithBasisText(sitterRate.rate, sitterRate.basis) || '' });
     // Build #2 (story pass): the same total the family saw before
     // sending — one shared helper, so both sides of the booking read
     // identical numbers. A direct send carries no rate on the need
-    // (her profile rate is the term), so fall back to that rate.
+    // (her profile rate is the term), so fall back to that rate —
+    // with her stated basis riding on it (Build #3); a rate that
+    // came from the need (budget or confirmed proposal) never gets
+    // a basis annotation here.
     const effectiveRate = src.hourly_rate != null && src.hourly_rate !== ''
         ? src.hourly_rate
         : (sitterRate && src.rate_mode !== 'open' ? sitterRate.rate : null);
@@ -423,6 +430,7 @@ export default function JobDetail() {
         startTime: src.start_time,
         endTime: src.end_time,
         overnightRate: src.overnight ? src.overnight_rate : null,
+        basisChildren: src.hourly_rate != null && src.hourly_rate !== '' ? null : sitterRate?.basis,
     });
     if (total) rows.push({
         label: (src.duration_type || 'one-time').toLowerCase() === 'one-time' ? 'Total' : 'Total per session',
