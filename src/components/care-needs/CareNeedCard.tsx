@@ -1,6 +1,6 @@
 import type { CareNeed } from '../../types/careNeed';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, Edit2, Trash2, Archive, Users, UserPlus, Copy, Check } from 'lucide-react';
+import { MoreHorizontal, Edit2, Trash2, Archive, Users, UserPlus, Copy, Check, RefreshCw } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
@@ -120,6 +120,14 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
     const [confirmingArchive, setConfirmingArchive] = useState(false);
     const [archiveError, setArchiveError] = useState(false);
     const [archiving, setArchiving] = useState(false);
+    // Build #6: repost — refresh this same need's visibility (the
+    // community feed orders by coalesce(reposted_at, created_at)
+    // within tier + schedule fit). Never a duplicate row, never a
+    // new notification; the per-person resend stays the nudge.
+    const [repostedAt, setRepostedAt] = useState<string | null>(careNeed.reposted_at ?? null);
+    const [reposting, setReposting] = useState(false);
+    const [repostError, setRepostError] = useState(false);
+    const [justReposted, setJustReposted] = useState(false);
 
     // Interest rows on this need (round 3 breakout): every status is
     // kept so the parent can act on pending hands, and dismissed ones
@@ -290,6 +298,27 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
             setArchiveError(true);
         } finally {
             setArchiving(false);
+        }
+    };
+
+    // Build #6: the repost goes through the definer RPC (owner-only,
+    // open needs) and comes back with the new reposted_at — the one
+    // timestamp the community feed's freshness order reads.
+    const handleRepost = async () => {
+        if (reposting) return;
+        setReposting(true);
+        setRepostError(false);
+        try {
+            const { data, error } = await supabase.rpc('repost_care_need', { p_need_id: careNeed.id });
+            if (error) throw error;
+            setRepostedAt(typeof data === 'string' ? data : new Date().toISOString());
+            setJustReposted(true);
+            setShowMenu(false);
+        } catch (err) {
+            console.error('Error reposting care need:', err);
+            setRepostError(true);
+        } finally {
+            setReposting(false);
         }
     };
 
@@ -1178,30 +1207,63 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                                     </button>
                                                 </div>
                                             </div>
-                                        ) : hasBooking ? (
-                                            // Wave 1: a booked need is never
-                                            // deletable here — the delete
-                                            // would cascade-destroy the
-                                            // booking and its care record.
-                                            // Archive is the only action.
-                                            onArchive ? (
-                                                <button
-                                                    onClick={() => setConfirmingArchive(true)}
-                                                    className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                                >
-                                                    <Archive className="w-3.5 h-3.5" />
-                                                    Archive
-                                                </button>
-                                            ) : null
                                         ) : (
-                                            <button
-                                                onClick={() => setConfirmingDelete(true)}
-                                                className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                                style={{ color: '#B3261E' }}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                                Delete
-                                            </button>
+                                            <>
+                                                {/* Build #6: repost — the
+                                                    owner's refresh. Same
+                                                    row, same audience; the
+                                                    feed just sees it fresh
+                                                    again. Owner-only: a
+                                                    shared viewer never
+                                                    reposts someone else's
+                                                    need. */}
+                                                {!isSharedView && careNeed.status === 'open' && (
+                                                    <div className="border-b border-[#E8F5F0] mb-1 pb-1">
+                                                        <button
+                                                            onClick={handleRepost}
+                                                            disabled={reposting}
+                                                            className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        >
+                                                            <RefreshCw className="w-3.5 h-3.5" />
+                                                            {reposting ? 'Reposting...' : 'Repost to my village'}
+                                                        </button>
+                                                        <p className="px-2 pb-1.5 text-xs text-[#546E5C] leading-relaxed">
+                                                            Shows this need fresh again to your village
+                                                            {careNeed.visibility === 'community' ? ' and nearby approved caregivers' : ''} — no new post, no duplicate.
+                                                        </p>
+                                                        {repostError && (
+                                                            <p className="px-2 pb-1.5 text-xs" style={{ color: '#B3261E' }}>
+                                                                It could not be reposted. Please try again.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                {hasBooking ? (
+                                                    // Wave 1: a booked need is never
+                                                    // deletable here — the delete
+                                                    // would cascade-destroy the
+                                                    // booking and its care record.
+                                                    // Archive is the only action.
+                                                    onArchive ? (
+                                                        <button
+                                                            onClick={() => setConfirmingArchive(true)}
+                                                            className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        >
+                                                            <Archive className="w-3.5 h-3.5" />
+                                                            Archive
+                                                        </button>
+                                                    ) : null
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setConfirmingDelete(true)}
+                                                        className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        style={{ color: '#B3261E' }}
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 </>
@@ -1211,6 +1273,18 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 </div>
                 )}
             </div>
+
+            {/* Build #6: the repost receipt — the refresh is a fact
+                on the row, and the card says when it last happened. */}
+            {!isSharedView && (justReposted || repostedAt) && careNeed.status === 'open' && (
+                <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                        {justReposted
+                            ? <>Reposted just now — fresh again for your village{careNeed.visibility === 'community' ? ' and nearby approved caregivers' : ''}.</>
+                            : <>Reposted {new Date(repostedAt!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} — still the same post, shown fresh again.</>}
+                    </p>
+                </div>
+            )}
 
             {/* The creator's share line (build #29): who holds the
                 share, at what level, and the way to change it. The

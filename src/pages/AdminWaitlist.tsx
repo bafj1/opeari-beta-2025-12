@@ -16,6 +16,14 @@ interface WaitlistEntry {
     position?: number
     hear_about_us?: string  // 'friend', 'social_media', etc
     referred_by?: string    // Contains the Name (e.g. "Breada")
+    // Build #6: the referral as a fact — attached at submission
+    // from the resolved referral code, or matched by get-waitlist
+    // to a member's saved email invite. Either one puts the row in
+    // the referral lane (top of the queue, referrer named).
+    referrer_member_id?: string
+    referrer_waitlist_id?: string
+    referrer_display?: string
+    email_referrer_display?: string
     linkedin_url?: string
     instagram_handle?: string
     looking_for?: string    // Maps to "Timeline / Urgency" (Text)
@@ -275,9 +283,25 @@ export default function AdminWaitlist() {
         )
     }
 
-    const filteredEntries = filter === 'all'
+    // Build #6 — the referral lane: a row whose referrer is a
+    // FACT (attached from a resolved code at submission, or
+    // matched to a member's saved email invite) sorts above every
+    // cold row, in every filter view. The sort is stable, so the
+    // existing order survives inside each group, and the position
+    // numbers stay the true queue positions. Free-text "who
+    // referred you" answers do NOT enter the lane — anyone can
+    // type a name; a resolved code (or a saved invite) is proof.
+    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean } | null => {
+        if (e.referrer_display) return { name: e.referrer_display, viaEmail: false }
+        if (e.email_referrer_display) return { name: e.email_referrer_display, viaEmail: true }
+        return null
+    }
+
+    const filteredEntries = (filter === 'all'
         ? entries
-        : entries.filter(e => (e.status || 'pending') === filter)
+        : entries.filter(e => (e.status || 'pending') === filter))
+        .slice()
+        .sort((a, b) => Number(referralOf(b) !== null) - Number(referralOf(a) !== null))
 
     if (!isAuthenticated) {
         return (
@@ -358,7 +382,8 @@ export default function AdminWaitlist() {
                                     <>
                                         <tr
                                             key={entry.id}
-                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-[#e8f5f0] opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''}`}
+                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-[#e8f5f0] opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''} ${referralOf(entry) ? 'bg-[#FFF6F0]' : ''}`}
+                                            style={referralOf(entry) ? { boxShadow: 'inset 4px 0 0 #F8C3B3' } : undefined}
                                             onClick={() => toggleRow(entry.id)}
                                         >
                                             <td className="p-4 text-opeari-heading font-bold">#{entry.position}</td>
@@ -377,7 +402,18 @@ export default function AdminWaitlist() {
                                                 {formatRole(entry.role)}
                                             </td>
                                             <td className="p-4">
-                                                {formatReferral(entry.hear_about_us, entry.referred_by)}
+                                                {referralOf(entry) ? (
+                                                    <div className="flex flex-col gap-1 items-start">
+                                                        <span className="px-2 py-1 rounded-full text-xs font-bold bg-[#F8C3B3] text-[#1E6B4E]">
+                                                            Referred by {referralOf(entry)!.name}
+                                                        </span>
+                                                        <span className="text-[11px] font-semibold text-[#9C4A1F] uppercase tracking-wide">
+                                                            {referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    formatReferral(entry.hear_about_us, entry.referred_by)
+                                                )}
                                             </td>
                                             <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                                                 {(!entry.status || entry.status === 'pending') && (
@@ -435,6 +471,17 @@ export default function AdminWaitlist() {
                                                     <div className="p-6 grid grid-cols-3 gap-8 text-sm animate-in slide-in-from-top-1 duration-200 border-b border-opeari-border">
                                                         <div>
                                                             <h4 className="font-bold text-opeari-heading mb-2 uppercase tracking-wider text-xs">Application Details</h4>
+                                                            {referralOf(entry) && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Referral:</span>
+                                                                    <span className="font-medium">
+                                                                        Referred by {referralOf(entry)!.name}
+                                                                        {referralOf(entry)!.viaEmail
+                                                                            ? ' — matched to their saved email invite'
+                                                                            : ' — attached from their referral link'}
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                             <div className="mb-2">
                                                                 <span className="text-opeari-text-secondary inline-block w-20">Timeline:</span>
                                                                 <span className={`font-medium ${!entry.looking_for ? 'text-[#546E5C] italic' : ''}`}>

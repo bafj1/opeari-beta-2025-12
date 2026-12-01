@@ -40,7 +40,11 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     // not rendered (its ref stays null behind the gate).
     const member = viewer?.member;
     const code = member ? member.referral_code || member.id.slice(0, 8) : null;
-    const inviteLink = code ? `https://opeari.com/invite?code=${code}` : '';
+    // Build #6: the link lands on the WAITLIST with the referral
+    // attached — the gate (Build #1) opens every account, and a
+    // referred request sits at the top of Breada's review list.
+    // (It used to land on /invite, the pre-gate self-signup page.)
+    const inviteLink = code ? `https://opeari.com/waitlist?ref=${code}` : '';
 
     // Role-aware share text (round 3): parents invite families into
     // their village; caregivers invite peers to find work.

@@ -33,6 +33,12 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteName, setInviteName] = useState('');
 
+    // Build #6: the member's own referral code — the drafted
+    // message carries her personal waitlist link, so when the
+    // sitter joins through it, the referral attaches to her
+    // waitlist row as a fact (and lands her in the referral lane).
+    const [myReferralCode, setMyReferralCode] = useState<string | null>(null);
+
     // Shared state
     const [rating, setRating] = useState(5);
     const [relationship, setRelationship] = useState('personal');
@@ -43,6 +49,20 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
     const [copied, setCopied] = useState(false);
 
 
+
+    useEffect(() => {
+        if (!isOpen || !userId || myReferralCode !== null) return;
+        let active = true;
+        (async () => {
+            const { data } = await supabase
+                .from('members')
+                .select('referral_code')
+                .eq('id', userId)
+                .maybeSingle();
+            if (active) setMyReferralCode((data?.referral_code || '').trim());
+        })();
+        return () => { active = false; };
+    }, [isOpen, userId, myReferralCode]);
 
     useEffect(() => {
         // Don't search until at least 2 characters
@@ -223,10 +243,19 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
     // The invite is member-sent: Opeari emails nothing, so the success
     // state hands the member a ready-to-send message (the same pattern
     // as InvitePrompt's drafted message) instead of claiming a send.
+    // Build #6: the message carries the member's personal waitlist
+    // link — joining through it attaches this referral to the
+    // sitter's waitlist row, on top of the endorsement saved here.
+    const referralLink = myReferralCode
+        ? `${window.location.origin}/waitlist?ref=${myReferralCode}`
+        : `${window.location.origin}/waitlist`;
     const inviteMessage =
         `Hi${inviteName.trim() ? ' ' + inviteName.trim() : ''} — I just recommended you on Opeari (opeari.com), ` +
         'a neighborhood childcare platform where families find sitters through people they trust. ' +
         'My endorsement is saved under your email and will show on your profile when you join. ' +
+        (myReferralCode
+            ? `Join the waitlist here: ${referralLink} — it attaches my referral to your request. `
+            : `Join the waitlist here: ${referralLink}. `) +
         'I think you would be a great fit.';
 
     const copyInviteMessage = async () => {
@@ -294,6 +323,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                     Opeari does not send email invitations, so {inviteEmail.toLowerCase().trim()} will
                                     not hear from us. Your referral is saved under their email, and your
                                     endorsement will show on their profile when they join.
+                                    {myReferralCode && ' When they join through your link below, your referral is attached to their request too.'}
                                 </p>
                                 <p className="text-gray-600 mt-3">
                                     Want them to know now? Send them a message yourself:

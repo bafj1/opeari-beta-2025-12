@@ -213,6 +213,21 @@ export const handler = async (event) => {
             .select('id, email, first_name, last_name, zip_code, role, phone, status')
             .eq('id', waitlistId)
             .maybeSingle()
+
+        // Build #6: the row's referral fact, read separately and
+        // tolerated-missing — approval must work identically on a
+        // database where the Build #6 columns have not landed yet.
+        let referrerMemberId = null
+        let referrerWaitlistId = null
+        try {
+            const { data: refRow } = await supabase
+                .from('waitlist')
+                .select('referrer_member_id, referrer_waitlist_id')
+                .eq('id', waitlistId)
+                .maybeSingle()
+            referrerMemberId = refRow?.referrer_member_id ?? null
+            referrerWaitlistId = refRow?.referrer_waitlist_id ?? null
+        } catch { /* pre-Build-#6 database: no referral columns yet */ }
         if (rowError) throw rowError
         if (!row) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'Waitlist entry not found' }) }
@@ -308,6 +323,30 @@ export const handler = async (event) => {
             .ilike('email', email)
             .is('auth_user_id', null)
 
+        // Build #6: provenance on the member row — members.referred_by
+        // has always held the referrer's CODE (the /invite era wrote
+        // it); stamp it from the row's attached referrer so the chain
+        // survives approval. Best-effort: a lookup failure never
+        // blocks an approval.
+        let referredByCode = null
+        try {
+            if (referrerMemberId) {
+                const { data: referrer } = await supabase
+                    .from('members')
+                    .select('referral_code')
+                    .eq('id', referrerMemberId)
+                    .maybeSingle()
+                referredByCode = referrer?.referral_code || null
+            } else if (referrerWaitlistId) {
+                const { data: referrerRow } = await supabase
+                    .from('waitlist')
+                    .select('referral_code')
+                    .eq('id', referrerWaitlistId)
+                    .maybeSingle()
+                referredByCode = referrerRow?.referral_code || null
+            }
+        } catch { /* provenance is garnish; approval is the meal */ }
+
         // ── The member row, consent-stamped. ──────────────────────
         const consentAt = new Date().toISOString()
         const { error: memberError } = await supabase
@@ -320,6 +359,7 @@ export const handler = async (event) => {
                 role: memberRole,
                 zip_code: row.zip_code || null,
                 phone: row.phone || null,
+                referred_by: referredByCode,
                 waitlist_entry_id: row.id,
                 onboarding_complete: false,
                 tos_accepted_at: consentAt,

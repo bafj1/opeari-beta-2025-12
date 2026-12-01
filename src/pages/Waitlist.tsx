@@ -5,9 +5,24 @@ import { Helmet } from 'react-helmet-async'
 
 const heroImg = '/opeari-waitlist.webp'
 
+interface ResolvedReferrer {
+  kind: string
+  memberId: string | null
+  waitlistId: string | null
+  display: string
+}
+
 export default function Waitlist() {
   const [searchParams] = useSearchParams()
   const referredByCode = searchParams.get('ref')
+
+  // Build #6: a referral link is a fact, not a claim. The code is
+  // resolved server-side (resolve_referral_code) to the member or
+  // waitlist person who shared it, and the resolution — not
+  // anything typed into the form — is what gets attached to the
+  // row Breada reviews. If the visitor edits the referral fields
+  // away from the link's values, the attachment clears with them.
+  const [resolvedReferrer, setResolvedReferrer] = useState<ResolvedReferrer | null>(null)
 
 
   // Form state
@@ -94,26 +109,45 @@ export default function Waitlist() {
     setLoading(true)
 
     try {
-      // Direct Supabase Insert
-      const { error: dbError } = await supabase
-        .from('waitlist')
-        .insert({
-          first_name: cleanFirstName,
-          last_name: cleanLastName,
-          email: cleanEmail,
-          phone: cleanPhone || null, // Optional, digits only
-          zip_code: cleanZip,
-          role: userType,
-          // Mapping urgency to 'looking_for' column (Text) per schema Plan A
-          looking_for: urgency,
-          // Mapping 'why_join' column explicitly
-          why_join: whyJoin ? sanitize(whyJoin) : null,
-          hear_about_us: referralSource,
-          referred_by: sanitize(referralName) || null,
-          linkedin_url: linkedin ? sanitize(linkedin) : null,
-          instagram_handle: instagram ? sanitize(instagram) : null, // New field
-          referral_code: refCode,
-        })
+      // Build #6: when the arrival link resolved to a referrer,
+      // the referral on the row is that resolution — the display
+      // name Breada's queue shows and the ids that put this row in
+      // the referral lane — not the code text sitting in the form.
+      const baseRow = {
+        first_name: cleanFirstName,
+        last_name: cleanLastName,
+        email: cleanEmail,
+        phone: cleanPhone || null, // Optional, digits only
+        zip_code: cleanZip,
+        role: userType,
+        // Mapping urgency to 'looking_for' column (Text) per schema Plan A
+        looking_for: urgency,
+        // Mapping 'why_join' column explicitly
+        why_join: whyJoin ? sanitize(whyJoin) : null,
+        hear_about_us: referralSource,
+        referred_by: resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
+        linkedin_url: linkedin ? sanitize(linkedin) : null,
+        instagram_handle: instagram ? sanitize(instagram) : null, // New field
+        referral_code: refCode,
+      }
+      const insertRow = resolvedReferrer
+        ? {
+            ...baseRow,
+            referrer_member_id: resolvedReferrer.memberId,
+            referrer_waitlist_id: resolvedReferrer.waitlistId,
+            referrer_display: resolvedReferrer.display,
+          }
+        : baseRow
+
+      // Direct Supabase Insert. If the Build #6 columns are not in
+      // the database yet, retry once without them — a waitlist
+      // signup must never fail because the referral garnish is
+      // missing; the row itself is the important part.
+      let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
+      if (dbError && resolvedReferrer) {
+        const retry = await supabase.from('waitlist').insert(baseRow)
+        dbError = retry.error
+      }
 
       if (dbError) {
         if (dbError.code === '23505') { // Unique violation
@@ -154,7 +188,7 @@ export default function Waitlist() {
             zipCode: cleanZip,
             userType,
             referralSource,
-            referralName: sanitize(referralName),
+            referralName: resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin
@@ -301,6 +335,29 @@ export default function Waitlist() {
     }
   }, [error])
 
+  // Build #6: resolve the referral code once, on arrival. A code
+  // that resolves prefills the referral fields with itself (so the
+  // form shows exactly what will be submitted); a code that
+  // resolves to nobody attaches nothing.
+  useEffect(() => {
+    if (!referredByCode) return
+    let active = true
+    ;(async () => {
+      const { data } = await supabase.rpc('resolve_referral_code', { p_code: referredByCode })
+      const row = Array.isArray(data) ? data[0] : null
+      if (!active || !row) return
+      setResolvedReferrer({
+        kind: row.kind,
+        memberId: row.member_id ?? null,
+        waitlistId: row.waitlist_id ?? null,
+        display: row.display,
+      })
+      setReferralSource('referral_code')
+      setReferralName(referredByCode)
+    })()
+    return () => { active = false }
+  }, [referredByCode])
+
 
   // Shared input styles
   const inputClass = "w-full px-3.5 py-2.5 border border-[#8BD7C7] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
@@ -390,7 +447,9 @@ export default function Waitlist() {
               <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-current fill-none" strokeWidth="2">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
-              Invited by a neighbor
+              {resolvedReferrer
+                ? `Referred by ${resolvedReferrer.display} — referred requests sit at the top of the review list`
+                : 'Invited by a neighbor'}
             </div>
           )}
 
@@ -595,6 +654,9 @@ export default function Waitlist() {
                     onChange={(e) => {
                       setReferralSource(e.target.value)
                       if (e.target.value !== 'referral_code') setReferralName('')
+                      // Build #6: choosing a different source than
+                      // the link's detaches the link's referral.
+                      if (resolvedReferrer && e.target.value !== 'referral_code') setResolvedReferrer(null)
                     }}
                     className={`${inputClass} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")] bg-no-repeat bg-[right_14px_center] pr-10`}
                     aria-required="true"
@@ -615,7 +677,10 @@ export default function Waitlist() {
                   <div className="mb-4">
                     <button
                       type="button"
-                      onClick={() => setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')}
+                      onClick={() => {
+                        if (referralSource === 'referral_code' && resolvedReferrer) setResolvedReferrer(null)
+                        setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')
+                      }}
                       className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
                       aria-expanded={referralSource === 'referral_code'}
                     >
@@ -630,7 +695,12 @@ export default function Waitlist() {
                           id="referralName"
                           type="text"
                           value={referralName}
-                          onChange={(e) => setReferralName(e.target.value)}
+                          onChange={(e) => {
+                            setReferralName(e.target.value)
+                            // Build #6: editing the code away from
+                            // the link's detaches the link's referral.
+                            if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null)
+                          }}
                           placeholder="Enter referral code"
                           className={inputClass}
                         />
@@ -763,6 +833,11 @@ export default function Waitlist() {
                   <li><span className="font-bold text-[#1e6b4e]">2.</span> When you&rsquo;re approved, an email arrives with a temporary password and a sign-in link.</li>
                   <li><span className="font-bold text-[#1e6b4e]">3.</span> Sign in, change your password in Settings — and you&rsquo;re in.</li>
                 </ol>
+                {resolvedReferrer && (
+                  <p className="mt-3 text-[0.9rem] text-[#527a6a]">
+                    {resolvedReferrer.display} is attached as your referrer — referred requests sit at the top of the review list.
+                  </p>
+                )}
               </div>
 
               <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[200px] mb-6 shadow-inner relative z-10">

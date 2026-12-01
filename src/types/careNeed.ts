@@ -14,6 +14,10 @@ export interface CareNeed {
     status: string;
     created_at: string;
     updated_at: string;
+    // Build #6: the last repost — the community feed orders by
+    // coalesce(reposted_at, created_at) within tier + schedule fit,
+    // so a repost refreshes this same row's visibility.
+    reposted_at?: string | null;
 
     // Round-2 request fields (additive columns, 2026-11-28)
     title?: string | null;
