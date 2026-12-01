@@ -20,6 +20,9 @@ export default function Login() {
   const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetState, setResetState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
 
   // Redirect if already logged in (inside effect to prevent render loop)
   useEffect(() => {
@@ -81,6 +84,30 @@ export default function Login() {
       }
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setResetState('sending')
+
+    try {
+      // Support reset (2026-12-01): emailed reset links are broken
+      // vendor-side (SU-574355), so a forgot-password request lands
+      // in password_reset_requests and Opeari support emails a
+      // temporary password through its own pipe. The confirmation
+      // below is identical whether or not the email belongs to an
+      // account — nothing here may reveal which addresses have one.
+      const { error } = await supabase
+        .from('password_reset_requests')
+        .insert({ email: resetEmail.trim().toLowerCase() })
+
+      if (error) throw error
+
+      setResetState('sent')
+    } catch (err) {
+      console.error('Reset request error:', err)
+      setResetState('error')
     }
   }
 
@@ -256,12 +283,17 @@ export default function Login() {
                   <span className="text-sm text-[#2F3E34]">Remember me</span>
                 </label>
 
-                <Link
-                  to="/forgot-password"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetOpen((open) => !open)
+                    if (!resetEmail && email) setResetEmail(email)
+                  }}
+                  aria-expanded={resetOpen}
                   className="text-[#1E6B4E] font-medium hover:underline"
                 >
-                  Forgot password?
-                </Link>
+                  Forgot your password?
+                </button>
               </div>
 
               <div className="space-y-3">
@@ -275,6 +307,59 @@ export default function Login() {
 
               </div>
             </form>
+
+            {/* Support password reset — emailed reset links are broken
+                vendor-side, so requests are collected here and Opeari
+                support emails a temporary password (the
+                password_reset_requests table + the reset runbook). */}
+            {resetOpen && (
+              <div className="mt-6 rounded-xl border border-[#8bd7c7] bg-[#fffaf5] px-5 py-5">
+                {resetState === 'sent' ? (
+                  <div className="text-center">
+                    <p className="font-semibold text-[#1E6B4E] mb-2">Request received</p>
+                    <p className="text-sm text-[#5a6e5a]">
+                      If an account matches that email, a temporary password is on its way to it. Once you're in, you can change it any time in Settings.
+                    </p>
+                  </div>
+                ) : (
+                  <form onSubmit={handleResetRequest} className="space-y-4">
+                    <div>
+                      <p className="font-semibold text-[#1E6B4E] mb-1">Forgot your password?</p>
+                      <p className="text-sm text-[#5a6e5a]">
+                        Enter the email you sign in with and we'll email a temporary password to that address — usually within the hour. You can change it in Settings once you're in.
+                      </p>
+                    </div>
+                    {resetState === 'error' && (
+                      <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
+                        We couldn't take your request just now. Please try again, or email support@opeari.com and we'll reset it for you.
+                      </div>
+                    )}
+                    <div>
+                      <label htmlFor="reset-email" className="block text-sm font-medium text-[#1E6B4E] mb-2">
+                        Email address
+                      </label>
+                      <input
+                        id="reset-email"
+                        type="email"
+                        value={resetEmail}
+                        onChange={(e) => setResetEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        required
+                        autoComplete="email"
+                        className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#9ca3af] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={resetState === 'sending'}
+                      className="w-full py-3 bg-[#1E6B4E] text-white font-semibold rounded-full hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {resetState === 'sending' ? 'Sending request...' : 'Email me a temporary password'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
 
             {/* Footer */}
             <p className="text-center text-sm text-[#546E5C] mt-8">

@@ -16,21 +16,26 @@ export default function ForgotPassword() {
         setError('')
 
         try {
-            const { error } = await supabase.auth.resetPasswordForEmail(email, {
-                redirectTo: `${window.location.origin}/update-password`,
-            })
+            // Support reset (2026-12-01): emailed reset links are broken
+            // vendor-side (SU-574355), so this page collects the same
+            // request as the Login panel — a row in
+            // password_reset_requests — and Opeari support emails a
+            // temporary password through its own pipe. The success
+            // state is identical whether or not the email belongs to
+            // an account, so nothing here reveals which addresses
+            // have one.
+            const { error } = await supabase
+                .from('password_reset_requests')
+                .insert({ email: email.trim().toLowerCase() })
             if (error) {
-                // Supabase returns no error for an unknown email, so showing a
-                // send failure here does not reveal whether an account exists —
-                // it only fires on real delivery problems (e.g. rate limits).
-                console.error('Reset error:', error)
-                setError("We couldn't send the reset email just now. Please wait a few minutes and try again.")
+                console.error('Reset request error:', error)
+                setError("We couldn't take your request just now. Please try again, or email support@opeari.com and we'll reset it for you.")
                 return
             }
             setSuccess(true)
         } catch (err) {
             console.error('Unexpected error:', err)
-            setError("We couldn't send the reset email just now. Please wait a few minutes and try again.")
+            setError("We couldn't take your request just now. Please try again, or email support@opeari.com and we'll reset it for you.")
         } finally {
             setLoading(false)
         }
@@ -77,7 +82,7 @@ export default function ForgotPassword() {
                 <div className="w-full max-w-md bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8 mt-12 lg:mt-0">
                     <div className="mb-6">
                         <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Forgot your password?</h1>
-                        <p className="text-[#5a6e5a]">No worries — it happens. Enter your email and we'll send a reset link.</p>
+                        <p className="text-[#5a6e5a]">No worries — it happens. Enter the email you sign in with and we'll email a temporary password to that address — usually within the hour. You can change it in Settings once you're in.</p>
                     </div>
 
                     {success ? (
@@ -87,8 +92,8 @@ export default function ForgotPassword() {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                                 </svg>
                             </div>
-                            <p className="font-bold text-lg mb-2">Check your email</p>
-                            <p className="text-sm opacity-90 mb-6">If an account exists for <span className="font-semibold">{email}</span>, you'll receive a reset link shortly.</p>
+                            <p className="font-bold text-lg mb-2">Request received</p>
+                            <p className="text-sm opacity-90 mb-6">If an account matches <span className="font-semibold">{email}</span>, a temporary password is on its way to it. Once you're in, you can change it any time in Settings.</p>
                             <Link to="/login" className="block w-full py-3 bg-[#1E6B4E] text-white font-semibold rounded-xl hover:bg-[#165a40] transition-colors">
                                 Return to Login
                             </Link>
@@ -122,7 +127,7 @@ export default function ForgotPassword() {
                                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                     </svg>
                                 )}
-                                {loading ? 'Sending link...' : 'Send reset link'}
+                                {loading ? 'Sending request...' : 'Email me a temporary password'}
                             </button>
                             <div className="text-center">
                                 <Link to="/login" className="text-sm text-[#5a6e5a] hover:text-[#1E6B4E] font-medium">Cancel</Link>
