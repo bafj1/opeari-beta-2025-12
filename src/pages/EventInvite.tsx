@@ -40,6 +40,11 @@ export default function EventInvite() {
     const [preview, setPreview] = useState<InvitePreview | null>(null);
     const [loading, setLoading] = useState(true);
     const [claimed, setClaimed] = useState(false);
+    // Build #1 (invite-claim binding): a claim now requires the
+    // signed-in member's email or phone to match the address this
+    // invite was sent to. -1 from the RPC means the link is real but
+    // it was sent to someone else — say so plainly below.
+    const [mismatch, setMismatch] = useState(false);
 
     useEffect(() => {
         if (!token) { setLoading(false); return; }
@@ -60,6 +65,7 @@ export default function EventInvite() {
         (async () => {
             const { data } = await supabase.rpc('claim_event_invites', { p_token: token });
             if (typeof data === 'number' && data > 0) setClaimed(true);
+            if (typeof data === 'number' && data === -1) setMismatch(true);
         })();
     }, [token, user, preview]);
 
@@ -141,6 +147,11 @@ export default function EventInvite() {
                             </div>
                         ) : (
                             <div>
+                                {mismatch && (
+                                    <p style={{ fontSize: 14, color: '#B3261E', lineHeight: 1.6, margin: '0 0 14px' }}>
+                                        This invite was sent to a different email address or phone number than the account you are signed in with. Sign in with the address it was sent to — or ask the sender to send it to this one instead.
+                                    </p>
+                                )}
                                 <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 18px' }}>
                                     Request to join — once {preview.inviter_first_name || 'your inviter'} approves you, this request will be waiting for you. The family's address and care details are shared only after you accept.
                                 </p>

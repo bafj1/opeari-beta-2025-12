@@ -107,8 +107,24 @@ export default function AdminWaitlist() {
         }
     }
 
+    // Build #1: approval creates the account server-side and emails
+    // a temporary password — there is no invite link anymore. The
+    // function answers with a state; say plainly which one happened.
+    const approvalMessage = (entry: WaitlistEntry, data: any) => {
+        if (data?.state === 'already_member') {
+            return `${entry.first_name} is already a member — nothing was changed, and no email was sent.`
+        }
+        if (data?.state === 'welcomed_existing_account') {
+            return `Approved. ${entry.first_name} already had a login, so the welcome email points them to sign in with their own password — no password was changed.`
+        }
+        if (data?.emailSent) {
+            return `Approved — ${entry.first_name}'s account is created and the welcome email (with a temporary password) was sent to ${entry.email}.`
+        }
+        return `Account created for ${entry.first_name}, but the welcome email failed to send. They can still get in: "Forgot your password?" on the sign-in page emails them a temporary password.`
+    }
+
     const handleApprove = async (entry: WaitlistEntry) => {
-        if (!confirm(`Approve ${entry.first_name}? This will send them an invite email.`)) return
+        if (!confirm(`Approve ${entry.first_name}? This creates their Opeari account and emails them a temporary password.`)) return
 
         try {
             const res = await fetch('/.netlify/functions/approve-waitlist-user', {
@@ -117,19 +133,12 @@ export default function AdminWaitlist() {
                     'Content-Type': 'application/json',
                     'x-admin-secret': secret
                 },
-                body: JSON.stringify({
-                    id: entry.id,
-                    email: entry.email,
-                    firstName: entry.first_name
-                })
+                body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
                 const data = await res.json();
-                if (data.inviteLink) {
-                    console.log("Invite Link:", data.inviteLink);
-                }
-                alert('User Approved & Email Sent!')
+                alert(approvalMessage(entry, data))
                 fetchEntries(secret) // Refresh
             } else {
                 alert('Approval failed')
@@ -186,32 +195,25 @@ export default function AdminWaitlist() {
     }
 
     const handleResend = async (entry: WaitlistEntry) => {
-        // Re-use approve logic which handles email sending
-        if (!confirm(`Resend approval email to ${entry.email}?`)) return
+        // Build #1: "resend" runs the approval again. Approval is
+        // idempotent — if they have no account yet it creates one and
+        // emails a temporary password; if they are already a member
+        // it changes nothing (and never resets their password).
+        if (!confirm(`Run approval again for ${entry.email}? If they don't have an account yet, this creates one and emails a temporary password. If they're already a member, nothing changes.`)) return
 
         try {
-            // We call the same approve endpoint, which generates a fresh link and sends email
-            // We pass the same payload
             const res = await fetch('/.netlify/functions/approve-waitlist-user', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-admin-secret': secret
                 },
-                body: JSON.stringify({
-                    id: entry.id,
-                    email: entry.email,
-                    firstName: entry.first_name
-                })
+                body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
                 const data = await res.json();
-                if (data.inviteLink) {
-                    // Copied to clipboard logic could go here, or just success
-                    console.log("Invite Link:", data.inviteLink);
-                }
-                alert(`Invite resent to ${entry.email}`)
+                alert(approvalMessage(entry, data))
                 fetchEntries(secret)
             } else {
                 alert('Resend failed')
@@ -408,7 +410,7 @@ export default function AdminWaitlist() {
                                                             onClick={() => handleResend(entry)}
                                                             className="text-[10px] font-bold text-[#1E6B4E] hover:text-[#155a3e] hover:bg-[#8BD7C7]/30 px-2 py-1 rounded transition-colors"
                                                         >
-                                                            Resend Invite
+                                                            Re-run Approval
                                                         </button>
                                                     </div>
                                                 )}
