@@ -13,6 +13,15 @@ import { createClient } from '@supabase/supabase-js';
 // allergy details, care notes and packet text, last names, contact
 // info, entry codes. The queries below select an explicit field list
 // for exactly that reason — do not widen them to select('*').
+//
+// Build #8: the payload also names the SENDER — the family member
+// who created the share link — as first name + last initial, the
+// platform's standard display for a person. The recipient pass
+// (sender frame on the public page) opens with "Shared by …", and
+// a cold recipient should never have to guess who sent them a
+// child's summary. The sender chose to share; naming them at the
+// display tier every member already uses is the honest frame, not
+// a widening of the payload.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -68,7 +77,7 @@ export const handler = async (event) => {
         // select below errors — fall back to the original field list
         // so live links keep working, and enforce the expiry only
         // when the column is actually there.
-        const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id';
+        const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id, family_member_id';
         let bookingRes = await supabase
             .from('sits')
             .select(`${BOOKING_FIELDS}, summary_share_expires_at`)
@@ -90,7 +99,10 @@ export const handler = async (event) => {
 
         if (booking.summary_share_expires_at
             && new Date(booking.summary_share_expires_at).getTime() <= Date.now()) {
-            return { statusCode: 404, headers, body: JSON.stringify({ error: 'This shared summary is not available.' }) };
+            // Build #8: an expired link is a different dead end from
+            // a revoked or unknown one, and the page says so —
+            // share links last 90 days, then close on their own.
+            return { statusCode: 410, headers, body: JSON.stringify({ error: 'expired' }) };
         }
 
         const { data: caregiver } = await supabase
@@ -102,6 +114,18 @@ export const handler = async (event) => {
         const sitterFirstName = (caregiver?.first_name || '').trim() || 'Your sitter';
         const sitterInitial = (caregiver?.last_name || '').trim().charAt(0);
         const sitterLabel = sitterInitial ? `${sitterFirstName} ${sitterInitial}.` : sitterFirstName;
+
+        // Build #8: the sender frame. First name + last initial —
+        // the same display every member gets everywhere else.
+        const { data: sender } = await supabase
+            .from('members')
+            .select('first_name, last_name')
+            .eq('id', booking.family_member_id)
+            .maybeSingle();
+
+        const senderFirstName = (sender?.first_name || '').trim() || 'A parent';
+        const senderInitial = (sender?.last_name || '').trim().charAt(0);
+        const senderLabel = senderInitial ? `${senderFirstName} ${senderInitial}.` : senderFirstName;
 
         const { data: updateRows } = await supabase
             .from('sit_updates')
@@ -165,6 +189,8 @@ export const handler = async (event) => {
 
         const payload = {
             childNames: booking.children_names || '',
+            senderFirstName,
+            senderLabel,
             sitterFirstName,
             sitterLabel,
             dateLabel: formatDateLong(booking.sit_date),

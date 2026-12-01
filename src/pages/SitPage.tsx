@@ -1436,6 +1436,7 @@ export default function SitPage() {
                     sitId={sit.id}
                     myId={myId}
                     isFamilySide={isFamilySide}
+                    isFamilyMember={isFamily}
                     isCaregiver={isCaregiver}
                     caregiverMemberId={sit.caregiver_member_id}
                     caregiverFirstName={caregiver?.first_name || 'your sitter'}
@@ -1507,6 +1508,45 @@ export default function SitPage() {
                     )}
                     {shareNote && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
+                    )}
+                    {/* Build #8: the sitter's recognition signal.
+                        Sharing being ON is itself the signal —
+                        families pass along the summaries they love —
+                        and guest answers land in the reactions card
+                        above. Said plainly, with the honest clock:
+                        the link closes on its own at the 90-day
+                        expiry unless the family turns it off first. */}
+                    {isCaregiver && shareUrl && (
+                        <p style={{ fontSize: 13, color: '#1E6B4E', lineHeight: 1.6, margin: '12px 0 0', fontWeight: 600 }}>
+                            The family shared this summary — and anything a guest sends back will appear in your reactions above.
+                            {sit.summary_share_expires_at
+                                ? ` The link stays open until ${new Date(sit.summary_share_expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} unless the family turns it off sooner.`
+                                : ''}
+                        </p>
+                    )}
+                    {/* Build #8: the growth loop's last step. The
+                        summary is shared; now the invite. One quiet
+                        block under the share controls, pointing at
+                        the member's own referral door (build #6) —
+                        no new machinery, just the prompt at the
+                        moment the pride is warmest. */}
+                    {isFamily && shareUrl && (
+                        <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 16, paddingTop: 14 }}>
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                Know a family who would love a summary like this at the end of the day? Invite them to Opeari — your invite carries your name, and every family still opens with Breada&rsquo;s personal review.
+                            </p>
+                            <Link
+                                to="/invite-friends"
+                                style={{
+                                    display: 'inline-block', background: '#fff', color: '#1E6B4E',
+                                    border: '2px solid #8BD7C7', fontSize: 13, fontWeight: 700,
+                                    padding: '11px 22px', borderRadius: 50, textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Invite a friend
+                            </Link>
+                        </div>
                     )}
                     <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                         <button
