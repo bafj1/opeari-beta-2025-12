@@ -48,7 +48,7 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
         {
             field: 'privacy_show_phone',
             title: 'Show Phone Number',
-            desc: 'Allow connected members to see your phone number. Hidden by default. One exception: for a confirmed booking, the urgent and cancellation emails to the other person on that booking include your number, so they can reach you when it matters.',
+            desc: 'Allow connected members to see your phone number. Hidden by default. Two exceptions, both tied to a confirmed booking: the urgent and cancellation emails to the other person on that booking include your number, so they can reach you when it matters — and on the day of care, you can choose to share your number with that booking\'s other person until the end of the day, from the care page.',
         },
         {
             field: 'privacy_show_socials',

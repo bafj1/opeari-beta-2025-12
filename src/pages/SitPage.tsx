@@ -8,6 +8,7 @@ import {
     STAR_COLOR, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
     formatTime12, memberLabel, rateWithBasisText, sitStatusLabel,
 } from '../lib/sitHelpers';
+import { formatPhoneDisplay, localTodayStr } from '../lib/contactMasking';
 import { activityById, bandsForKids } from '../lib/playIdeas';
 import InvitePrompt from '../components/common/InvitePrompt';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
@@ -413,6 +414,12 @@ export default function SitPage() {
     // Completed care: entry codes stay masked until a participant
     // deliberately reveals them (build #22, Part A.8).
     const [codesRevealed, setCodesRevealed] = useState(false);
+    // Care-day number share (build #5): in-flight flag + a soft
+    // failure note. The share state itself lives on the sit row
+    // (family_number_shared_until / caregiver_number_shared_until,
+    // build #5 migration) and arrives with the select('*') load.
+    const [numberShareBusy, setNumberShareBusy] = useState(false);
+    const [numberShareNote, setNumberShareNote] = useState<string | null>(null);
     // Collapsible sections (Dec 1 length pass): whether each one is
     // open. Care details is tri-state — null means the viewer has not
     // toggled it yet, so the status-derived default decides (expanded
@@ -772,6 +779,59 @@ export default function SitPage() {
     const isFamilySide = isFamily || isCoParent;
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? 'Family' : 'Sitter';
+
+    // ── Care-day number share (build #5, Bambino model) ─────────────
+    // Numbers stay private by default. On the care day, either side
+    // can tap "Share my number for today": the booking counterpart
+    // then sees the real number here and in the conversation, until
+    // the end of the care day (the expiry the RPC stamps). Tapping
+    // again stops sharing. The share columns arrive with the build #5
+    // migration — until then they are absent from the sit row and the
+    // whole control stays hidden.
+    const shareColsPresent = !!sit
+        && 'family_number_shared_until' in sit
+        && 'caregiver_number_shared_until' in sit;
+    const myShareUntil = !sit ? null
+        : isFamily ? sit.family_number_shared_until
+        : isCaregiver ? sit.caregiver_number_shared_until
+        : null;
+    const otherShareUntil = !sit ? null
+        : isCaregiver || isCoParent ? sit.family_number_shared_until
+        : sit.caregiver_number_shared_until;
+    const nowMs = Date.now();
+    const myNumberShared = !!myShareUntil && new Date(myShareUntil).getTime() > nowMs;
+    const otherNumberShared = !!otherShareUntil && new Date(otherShareUntil).getTime() > nowMs
+        && !!(otherParty?.phone || '').trim();
+    const isCareDay = !!sit && (sit.status === 'in_progress'
+        || (!!sit.sit_date && sit.sit_date <= localTodayStr()));
+    const myPhone = (isCaregiver ? caregiver?.phone : family?.phone) || '';
+    const canToggleShare = shareColsPresent && isCareDay
+        && (sit.status === 'confirmed' || sit.status === 'in_progress')
+        && (isFamily || isCaregiver) && !!otherParty;
+
+    const toggleNumberShare = async () => {
+        if (!sit || numberShareBusy) return;
+        setNumberShareBusy(true);
+        setNumberShareNote(null);
+        try {
+            const { data, error } = await supabase.rpc('set_sit_number_share', {
+                p_sit_id: sit.id,
+                p_share: !myNumberShared,
+            });
+            if (error) throw error;
+            const until = (data as string | null) ?? null;
+            setSit((prev: any) => prev ? {
+                ...prev,
+                ...(isFamily
+                    ? { family_number_shared_until: until }
+                    : { caregiver_number_shared_until: until }),
+            } : prev);
+        } catch {
+            setNumberShareNote('Sharing did not go through — please try again.');
+        } finally {
+            setNumberShareBusy(false);
+        }
+    };
 
     // Fan-out: care events notify the other side — and when the sitter
     // acts, BOTH parents (creator + shared co-parent) hear about it.
@@ -1758,7 +1818,12 @@ export default function SitPage() {
                     button: it shows only when the counterpart has a
                     phone number on their profile AND has chosen to
                     share it (privacy_show_phone); messaging is always
-                    available. */}
+                    available. Build #5 adds the explicit care-day
+                    share beside it: a side that taps "Share my number
+                    for today" shows their real number to the booking
+                    counterpart (here and in the conversation) until
+                    the end of the care day — that deliberate tap
+                    outranks the profile setting for this booking. */}
                 {(kids.length > 0 || ((sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty)) && (
                     <section
                         aria-label="Allergies and emergency contacts"
@@ -1774,7 +1839,22 @@ export default function SitPage() {
                                     <div style={{ borderTop: '1px solid #FDECEA', marginTop: 10 }} />
                                 )}
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: kids.length > 0 ? 10 : 0 }}>
-                                    {otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
+                                    {/* Build #5: when the other side has shared
+                                        their number for today, the number itself
+                                        is the call path (it replaces the plain
+                                        Call button — one way to call, no hunting). */}
+                                    {otherNumberShared ? (
+                                        <a
+                                            href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                                                padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                                fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            Call {isCaregiver ? 'parent' : 'sitter'} · {formatPhoneDisplay(otherParty.phone)}
+                                        </a>
+                                    ) : otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
                                         <a
                                             href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
                                             style={{
@@ -1796,6 +1876,32 @@ export default function SitPage() {
                                     >
                                         Message {isCaregiver ? 'parent' : 'sitter'}
                                     </Link>
+                                    {/* Build #5: my care-day number share toggle. */}
+                                    {canToggleShare && (myPhone || '').trim() && (
+                                        <button
+                                            type="button"
+                                            onClick={toggleNumberShare}
+                                            disabled={numberShareBusy}
+                                            style={{
+                                                background: myNumberShared ? '#1E6B4E' : '#fff',
+                                                color: myNumberShared ? '#fff' : '#1E6B4E',
+                                                border: '2px solid #8BD7C7',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                cursor: numberShareBusy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {numberShareBusy
+                                                ? 'Sharing...'
+                                                : myNumberShared
+                                                    ? 'Your number is shared for today — tap to stop'
+                                                    : 'Share my number for today'}
+                                        </button>
+                                    )}
+                                    {canToggleShare && !(myPhone || '').trim() && (
+                                        <span style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', alignSelf: 'center' }}>
+                                            Add your phone number in Settings to share it on a care day.
+                                        </span>
+                                    )}
                                     {emergency?.phoneHref && (
                                         <a
                                             href={emergency.phoneHref}
@@ -1824,6 +1930,16 @@ export default function SitPage() {
                                 <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '10px 0 0' }}>
                                     In an emergency, call 911 first — then the parents.
                                 </p>
+                                {myNumberShared && (
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        Your number is visible to {(otherParty?.first_name || '').trim() || (isCaregiver ? 'the family' : 'your sitter')} until the end of today.
+                                    </p>
+                                )}
+                                {numberShareNote && (
+                                    <p style={{ fontSize: 12, color: '#9A4A2F', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {numberShareNote}
+                                    </p>
+                                )}
                             </>
                         )}
                     </section>

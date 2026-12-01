@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { X, Send, Loader2 } from 'lucide-react';
+import { maskContactInfo, containsContactInfo } from '../../../lib/contactMasking';
 
 interface MessageModalProps {
     open: boolean;
@@ -33,6 +34,8 @@ export default function MessageModal({
     const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
     const [editText, setEditText] = useState('');
+    // Build #5: soft nudge when the draft contains a phone/email.
+    const [nudgeDismissed, setNudgeDismissed] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     // Find or create conversation when modal opens
@@ -126,6 +129,7 @@ export default function MessageModal({
         setSending(true);
         const messageContent = newMessage.trim();
         setNewMessage('');
+        setNudgeDismissed(false);
 
         try {
             const { data, error } = await supabase
@@ -360,7 +364,7 @@ export default function MessageModal({
                                         ) : (
                                             <div className="flex justify-start">
                                                 <div className="max-w-[80%] px-4 py-2.5 rounded-[18px] bg-[#e8f5f0] text-[#1e6b4e] rounded-bl-[4px]">
-                                                    <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                                                    <p className="text-sm whitespace-pre-wrap">{maskContactInfo(message.content)}</p>
                                                     <p className="text-[10px] mt-1 text-[#546E5C]">
                                                         {formatTime(message.created_at)}
                                                     </p>
@@ -377,10 +381,29 @@ export default function MessageModal({
 
                 {/* Input Area */}
                 <div className="p-4 border-t border-[#E8F5F0]">
+                    {/* Build #5: soft nudge — never blocks the send. */}
+                    {containsContactInfo(newMessage) && !nudgeDismissed && (
+                        <div style={{ marginBottom: 10, display: 'flex', alignItems: 'flex-start', gap: 8, borderRadius: 12, background: '#FFF6F0', border: '1px solid #F8C3B3', padding: '8px 12px' }}>
+                            <p style={{ flex: 1, fontSize: 13, lineHeight: 1.5, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
+                                Sharing a number? Opeari keeps numbers private — on the day of care you can share yours with one tap.
+                            </p>
+                            <button
+                                type="button"
+                                aria-label="Dismiss"
+                                onClick={() => setNudgeDismissed(true)}
+                                style={{ background: 'none', border: 'none', color: '#9A4A2F', fontWeight: 700, cursor: 'pointer', padding: '0 2px', lineHeight: 1 }}
+                            >
+                                ×
+                            </button>
+                        </div>
+                    )}
                     <div className="flex items-end gap-2">
                         <textarea
                             value={newMessage}
-                            onChange={(e) => setNewMessage(e.target.value)}
+                            onChange={(e) => {
+                                setNewMessage(e.target.value);
+                                if (!e.target.value) setNudgeDismissed(false);
+                            }}
                             onKeyDown={handleKeyDown}
                             placeholder="Type a message..."
                             className="flex-1 px-4 py-2.5 rounded-full border border-[#8BD7C7] bg-[#e8f5f0] focus:border-[#1e6b4e] focus:bg-white focus:outline-none text-sm resize-none max-h-24"
