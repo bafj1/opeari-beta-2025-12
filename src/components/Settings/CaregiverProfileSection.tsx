@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type MutableRefObject } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 
@@ -21,12 +21,20 @@ const certificationOptions = [
     'RIE',
 ];
 
-export default function CaregiverProfileSection() {
+interface CaregiverProfileSectionProps {
+    // Settings facelift (round 11) — the double-save fix: this
+    // section no longer owns a save button or a save of its own.
+    // It registers its save with the Profile form (ProfilePanel),
+    // whose ONE "Save Profile" action fires the shared Settings
+    // save and then this section's payload, so a single tap
+    // persists the union of both field sets.
+    saverRef?: MutableRefObject<(() => Promise<void>) | null>;
+}
+
+export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSectionProps) {
     const { viewer } = useViewer();
     const userId = viewer?.member?.id;
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
 
     // Fields
     const [yearsExperience, setYearsExperience] = useState<string>('');
@@ -73,10 +81,15 @@ export default function CaregiverProfileSection() {
         loadProfile();
     }, [userId]);
 
-    const handleSave = async () => {
+    // This section's save payload — byte-for-byte the writes its own
+    // "Save Caregiver Details" button used to fire (same upsert, same
+    // education fallback, same members update for the physical
+    // toggles). The double-save fix changed only WHO fires it: the
+    // Profile form's single save action, via the registration below.
+    // Failures stay console-only, exactly as they were when this was
+    // a standalone button.
+    const saveDetails = async () => {
         if (!userId) return;
-        setSaving(true);
-        setSaved(false);
 
         // Build payload — hourly_rate is the single source of truth for a
         // caregiver's rate (the old hourly_rate_min/max columns do not exist
@@ -106,16 +119,10 @@ export default function CaregiverProfileSection() {
                     .upsert(payload, { onConflict: 'user_id' });
                 if (retryError) {
                     console.error('Failed to save caregiver profile:', retryError);
-                } else {
-                    setSaved(true);
-                    setTimeout(() => setSaved(false), 3000);
                 }
             } else {
                 console.error('Failed to save caregiver profile:', error);
             }
-        } else {
-            setSaved(true);
-            setTimeout(() => setSaved(false), 3000);
         }
 
         // Save physical capabilities to members table
@@ -123,9 +130,19 @@ export default function CaregiverProfileSection() {
             can_lift_30lbs: canLift,
             comfortable_with_stairs: comfortableStairs,
         }).eq('id', userId);
-
-        setSaving(false);
     };
+
+    // Register with the Profile form so its one save action fires
+    // this payload after the shared save. Re-registered on every
+    // render so the closure always carries the latest field values;
+    // unregistered on unmount so a hidden section can never save.
+    useEffect(() => {
+        if (!saverRef) return;
+        saverRef.current = saveDetails;
+        return () => {
+            if (saverRef.current === saveDetails) saverRef.current = null;
+        };
+    });
 
     const toggleCertification = (cert: string) => {
         setCertifications(prev =>
@@ -331,15 +348,10 @@ export default function CaregiverProfileSection() {
                 />
             </div>
 
-            {/* Save Button */}
-            <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="px-6 py-2.5 rounded-[50px] bg-[#1e6b4e] text-white font-semibold text-sm hover:bg-[#155a3e] transition-all disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#8bd7c7] focus:ring-offset-1"
-            >
-                {saving ? 'Saving...' : saved ? '✓ Saved' : 'Save Caregiver Details'}
-            </button>
+            {/* No save button here anymore (round 11): the Profile
+                form's one "Save Profile" action persists these
+                fields together with the rest of the profile — see
+                the saverRef registration above. */}
         </div>
     );
 }

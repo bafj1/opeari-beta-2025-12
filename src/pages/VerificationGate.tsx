@@ -63,7 +63,7 @@ export default function VerificationGate() {
                     <h1 className="text-3xl font-bold text-opeari-heading mb-4">
                         You're on the list!
                     </h1>
-                    <div className="space-y-4 text-gray-600 mb-8">
+                    <div className="space-y-4 text-[#546E5C] mb-8">
                         <p>If verification is ever added, we'll email you. Opeari does not run background checks today.</p>
                     </div>
                     <button
@@ -103,7 +103,7 @@ export default function VerificationGate() {
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-3">A note on verification</h1>
-                                <p className="text-gray-500 text-lg">Opeari does not run background checks or verify identities. Families and caregivers here connect with people they already know, or who were referred by someone they know.</p>
+                                <p className="text-[#546E5C] text-lg">Opeari does not run background checks or verify identities. Families and caregivers here connect with people they already know, or who were referred by someone they know.</p>
                             </div>
 
                             <div className="space-y-3">
@@ -116,21 +116,21 @@ export default function VerificationGate() {
                                         <div className="w-6 h-6 rounded-full bg-[#e8f5f0] flex items-center justify-center text-[#1e6b4e]">
                                             <Check size={14} strokeWidth={3} />
                                         </div>
-                                        <span className="font-medium text-gray-700">{benefit}</span>
+                                        <span className="font-medium text-[#17573F]">{benefit}</span>
                                     </div>
                                 ))}
                             </div>
 
                             {/* Trust Visual */}
-                            <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                            <div className="bg-[#e8f5f0]/60 rounded-2xl p-4 border border-[#8BD7C7]/40">
                                 <div className="space-y-1 mb-2">
-                                    <div className="p-2 text-center text-gray-400 text-sm">Your inner circle - <span className="font-medium">Friends & family</span></div>
+                                    <div className="p-2 text-center text-[#546E5C] text-sm">Your inner circle - <span className="font-medium">Friends & family</span></div>
                                     <div className="p-3 bg-[#8bd7c7]/20 text-[#1e6b4e] font-bold text-center rounded-lg border border-[#8bd7c7]">
                                         Opeari members - here through someone who knows them
                                     </div>
-                                    <div className="p-2 text-center text-gray-400 text-sm">Strangers - <span className="font-medium">Unknown</span></div>
+                                    <div className="p-2 text-center text-[#546E5C] text-sm">Strangers - <span className="font-medium">Unknown</span></div>
                                 </div>
-                                <p className="text-xs text-center text-gray-400 uppercase tracking-wider font-bold">We're building the trusted layer in between</p>
+                                <p className="text-xs text-center text-[#546E5C] uppercase tracking-wider font-bold">We're building the trusted layer in between</p>
                             </div>
 
                             {/* Interest Card */}
@@ -139,7 +139,7 @@ export default function VerificationGate() {
                                     <span className="font-bold text-opeari-heading">No checks, no fees today</span>
                                     <span className="text-xs font-bold text-[#17573F] uppercase tracking-wide">Optional, someday - not required</span>
                                 </div>
-                                <p className="text-xs text-gray-500">If we ever add optional verification, we will explain exactly what it covers before anyone pays for it or relies on it. Join the list below to hear about it.</p>
+                                <p className="text-xs text-[#546E5C]">If we ever add optional verification, we will explain exactly what it covers before anyone pays for it or relies on it. Join the list below to hear about it.</p>
                             </div>
 
                             <div className="flex flex-col gap-3 pt-2">
@@ -153,11 +153,11 @@ export default function VerificationGate() {
                                 <button
                                     onClick={handleMaybeLater}
                                     disabled={loading}
-                                    className="w-full bg-white text-gray-400 py-3 rounded-xl font-medium hover:text-gray-600 transition-colors"
+                                    className="w-full bg-white text-[#546E5C] py-3 rounded-full font-medium hover:text-[#1E6B4E] transition-colors"
                                 >
                                     Maybe Later
                                 </button>
-                                <p className="text-xs text-gray-300 text-center">
+                                <p className="text-xs text-[#546E5C] text-center">
                                     We don't sell your data.
                                 </p>
                             </div>

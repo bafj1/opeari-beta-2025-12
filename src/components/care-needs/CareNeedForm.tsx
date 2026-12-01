@@ -156,7 +156,8 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
         >
             <div
                 style={{
-                    background: '#FFFAF5', borderRadius: 20, width: '100%', maxWidth: 560,
+                    background: '#FFFAF5', borderRadius: 24, width: '100%', maxWidth: 560,
+                    border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)',
                     padding: 22, boxSizing: 'border-box',
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -200,7 +201,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                                 onClick={onClose}
                                 style={{
                                     flex: 1, padding: '12px 16px', borderRadius: 999, cursor: 'pointer',
-                                    background: '#fff', border: '1px solid #E8DDD3', color: '#234434', fontWeight: 700,
+                                    background: '#fff', border: '1px solid #8BD7C7', color: '#234434', fontWeight: 700,
                                 }}
                             >
                                 Cancel

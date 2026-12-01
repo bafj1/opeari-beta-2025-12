@@ -677,7 +677,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
 
     return (
         <div
-            className="bg-white rounded-[20px] border-l-[4px] border-y border-r border-[#8bd7c7]/30 p-4 shadow-sm hover:shadow-md transition-shadow relative group"
+            className="bg-white rounded-[24px] border-l-[4px] border-y border-r border-[#8BD7C7] p-5 shadow-[0_10px_32px_rgba(30,107,78,0.14)] relative group"
             style={{ borderLeftColor: statusBorderColor }}
         >
             <div className="flex justify-between items-start">
@@ -774,7 +774,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                     <div key={p.id}>
                                         <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
                                             {p.name}{' '}
-                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#d8f5e5] text-[#1E6B4E]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#e8f5f0] text-[#17573F]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
                                                 {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
                                             </span>
                                             {p.status === 'waiting' && canSend && (
@@ -908,7 +908,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             setDeleteError(false);
                                         }}
                                     />
-                                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-lg shadow-lg border border-gray-100 z-20 p-3">
+                                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-2xl shadow-[0_10px_32px_rgba(30,107,78,0.18)] border border-[#8BD7C7] z-20 p-3">
                                         {confirmingDelete ? (
                                             <div>
                                                 <p className="text-sm text-[#2F3E34] mb-1 font-semibold">Delete this care need?</p>
@@ -1142,7 +1142,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                         {/* Same relationship logic as My Village
                                                             (build #24): a family connection reads
                                                             "Family" here too, never "Friend". */}
-                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${pickerChipLabel(person) === 'Friend' ? 'bg-[#F8C3B3]/70 text-[#17573F]' : 'bg-[#d8f5e5] text-[#1E6B4E]'}`}>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${pickerChipLabel(person) === 'Friend' ? 'bg-[#F8C3B3]/70 text-[#17573F]' : 'bg-[#e8f5f0] text-[#17573F]'}`}>
                                                             {pickerChipLabel(person)}
                                                         </span>
                                                     </p>
@@ -1155,7 +1155,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                     </p>
                                                 </div>
                                                 {person.confirmed ? (
-                                                    <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#d8f5e5] text-[#1E6B4E] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                    <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#e8f5f0] text-[#17573F] whitespace-nowrap" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
                                                         Care confirmed
                                                     </span>
                                                 ) : person.sent ? (
@@ -1218,7 +1218,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                 {inviteCopied ? 'Copied' : 'Copy link'}
                                             </button>
                                         </div>
-                                        <code className="block text-xs bg-[#f0faf4] border border-[#8bd7c7]/40 rounded-lg px-2.5 py-2 break-all mt-2">{inviteLink}</code>
+                                        <code className="block text-xs bg-[#e8f5f0] border border-[#8bd7c7]/40 rounded-lg px-2.5 py-2 break-all mt-2">{inviteLink}</code>
                                     </div>
                                 ) : inviteOpen ? (
                                     <div>
@@ -1244,7 +1244,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             />
                                             {inviteContactKind && (
                                                 <p className="m-0" aria-live="polite">
-                                                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#d8f5e5] text-[#1E6B4E] text-[11px] font-bold" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#e8f5f0] text-[#17573F] text-[11px] font-bold" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
                                                         {inviteContactKind === 'email' ? 'Email' : 'Phone'}
                                                     </span>
                                                 </p>

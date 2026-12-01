@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Copy, Check, Mail, MessageCircle, Share2, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { HOME_PAGE_BACKGROUND, KEEPSAKE_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { supabase } from '../lib/supabase';
 
 export default function InviteFriends() {
@@ -67,12 +68,12 @@ export default function InviteFriends() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0faf4]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+    <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
       <div className="max-w-lg mx-auto px-4 py-8">
 
         {/* Page Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 rounded-full bg-[#FDEFE3] border border-[#F8C3B3] flex items-center justify-center mx-auto mb-4">
             <Users className="w-8 h-8 text-[#1e6b4e]" />
           </div>
           <h1 className="text-2xl font-bold text-[#1e6b4e] mb-2">Grow Your Village</h1>
@@ -82,11 +83,11 @@ export default function InviteFriends() {
         </div>
 
         {/* Invite Link Card */}
-        <div className="bg-white rounded-[20px] p-6 border-2 border-[#8bd7c7]/20 shadow-sm mb-6">
+        <div className={`${KEEPSAKE_CARD_CLASS} p-6 mb-6`}>
           <h3 className="text-base font-bold text-[#1e6b4e] mb-4">Your Invite Link</h3>
 
           {/* Referral code */}
-          <div className="flex items-center justify-between p-3 bg-[#f0faf4] rounded-xl border border-[#8bd7c7]/15 mb-4">
+          <div className="flex items-center justify-between p-3 bg-[#e8f5f0] rounded-xl border border-[#8bd7c7]/40 mb-4">
             <code className="text-sm font-semibold text-[#1e6b4e] tracking-wide">
               {referralCode || '...'}
             </code>
@@ -103,7 +104,7 @@ export default function InviteFriends() {
           </div>
 
           {/* Full link display */}
-          <p className="text-xs text-[#546E5C] bg-[#f0faf4] px-3 py-2 rounded-lg break-all mb-4 border border-[#8bd7c7]/10">
+          <p className="text-xs text-[#546E5C] bg-[#e8f5f0] px-3 py-2 rounded-lg break-all mb-4 border border-[#8bd7c7]/30">
             {inviteLink}
           </p>
 
@@ -112,21 +113,21 @@ export default function InviteFriends() {
           <div className="grid grid-cols-3 gap-3">
             <button
               onClick={handleText}
-              className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-[#8bd7c7]/20 hover:border-[#8bd7c7]/50 hover:bg-[#f0faf4] transition-colors"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-[#8bd7c7] hover:bg-[#e8f5f0] transition-colors"
             >
               <MessageCircle className="w-5 h-5 text-[#1e6b4e]" />
               <span className="text-xs font-medium text-[#546E5C]">Text</span>
             </button>
             <button
               onClick={handleEmail}
-              className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-[#8bd7c7]/20 hover:border-[#8bd7c7]/50 hover:bg-[#f0faf4] transition-colors"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-[#8bd7c7] hover:bg-[#e8f5f0] transition-colors"
             >
               <Mail className="w-5 h-5 text-[#1e6b4e]" />
               <span className="text-xs font-medium text-[#546E5C]">Email</span>
             </button>
             <button
               onClick={handleWhatsApp}
-              className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-[#8bd7c7]/20 hover:border-[#8bd7c7]/50 hover:bg-[#f0faf4] transition-colors"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-[#8bd7c7] hover:bg-[#e8f5f0] transition-colors"
             >
               <Share2 className="w-5 h-5 text-[#1e6b4e]" />
               <span className="text-xs font-medium text-[#546E5C]">WhatsApp</span>
@@ -135,7 +136,7 @@ export default function InviteFriends() {
         </div>
 
         {/* Tips */}
-        <div className="bg-white rounded-[20px] p-6 border-2 border-[#8bd7c7]/20 shadow-sm">
+        <div className={`${KEEPSAKE_CARD_CLASS} p-6`}>
           <h3 className="text-base font-bold text-[#1e6b4e] mb-3">Who to invite</h3>
           <ul className="space-y-2.5">
             <li className="flex items-start gap-2 text-sm text-[#546E5C]">

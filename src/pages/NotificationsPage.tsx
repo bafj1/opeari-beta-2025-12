@@ -12,6 +12,7 @@ import {
     Loader2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc } from '../components/Dashboard/homeChrome';
 import { useViewer } from '../hooks/useViewer';
 
 // ============================================
@@ -241,18 +242,18 @@ export default function NotificationsPage() {
     // RENDER
     // ============================================
     return (
-        <div className="min-h-screen bg-[#fffaf5]">
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             {/* Header */}
-            <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
+            <header className="bg-[#FFFAF5]/95 backdrop-blur-sm border-b border-[#8BD7C7]/50 sticky top-0 z-10">
                 <div className="max-w-3xl mx-auto px-4 py-4">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
                             <button
                                 onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                                className="p-2 hover:bg-[#e8f5f0] rounded-full transition-colors"
                                 aria-label="Go back"
                             >
-                                <ArrowLeft className="w-5 h-5 text-gray-600" />
+                                <ArrowLeft className="w-5 h-5 text-[#546E5C]" />
                             </button>
                             <div>
                                 <h1 className="text-xl font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
@@ -268,7 +269,7 @@ export default function NotificationsPage() {
                             <button
                                 onClick={handleMarkAllAsRead}
                                 disabled={isMarkingAllRead}
-                                className="flex items-center gap-2 px-3 py-1.5 text-sm text-[#1E6B4E] hover:bg-[#1E6B4E]/10 rounded-lg transition-colors disabled:opacity-50"
+                                className="flex items-center gap-2 px-3 py-1.5 text-sm text-[#1E6B4E] hover:bg-[#e8f5f0] rounded-full transition-colors disabled:opacity-50"
                             >
                                 {isMarkingAllRead ? (
                                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -289,7 +290,7 @@ export default function NotificationsPage() {
                         onClick={() => setFilter('all')}
                         className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${filter === 'all'
                             ? 'bg-[#1E6B4E] text-white'
-                            : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+                            : 'bg-[#e8f5f0] text-[#17573F] hover:bg-[#d8f5e5] border border-[#8BD7C7]'
                             }`}
                     >
                         All
@@ -298,7 +299,7 @@ export default function NotificationsPage() {
                         onClick={() => setFilter('unread')}
                         className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${filter === 'unread'
                             ? 'bg-[#1E6B4E] text-white'
-                            : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+                            : 'bg-[#e8f5f0] text-[#17573F] hover:bg-[#d8f5e5] border border-[#8BD7C7]'
                             }`}
                     >
                         Unread {unreadCount > 0 && `(${unreadCount})`}
@@ -311,21 +312,21 @@ export default function NotificationsPage() {
                 {isLoading ? (
                     <div className="space-y-3">
                         {[1, 2, 3, 4, 5].map(i => (
-                            <div key={i} className="bg-white rounded-xl p-4 animate-pulse">
+                            <div key={i} className="bg-white rounded-[20px] border border-[#8BD7C7]/40 p-4 animate-pulse">
                                 <div className="flex gap-3">
-                                    <div className="w-10 h-10 bg-gray-200 rounded-full" />
+                                    <div className="w-10 h-10 bg-[#EAF3EE] rounded-full" />
                                     <div className="flex-1 space-y-2">
-                                        <div className="h-4 bg-gray-200 rounded w-3/4" />
-                                        <div className="h-3 bg-gray-200 rounded w-1/2" />
+                                        <div className="h-4 bg-[#EAF3EE] rounded w-3/4" />
+                                        <div className="h-3 bg-[#EAF3EE] rounded w-1/2" />
                                     </div>
                                 </div>
                             </div>
                         ))}
                     </div>
                 ) : notifications.length === 0 ? (
-                    <div className="bg-white rounded-2xl p-8 text-center border border-gray-100">
-                        <div className="w-16 h-16 bg-gradient-to-br from-[#8bd7c7]/30 to-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <Bell className="w-8 h-8 text-[#1E6B4E]" />
+                    <div className={`${PEACH_CARD_CLASS} p-8 text-center`}>
+                        <div className="flex justify-center mb-4">
+                            <PearDisc size={56} />
                         </div>
                         <h2 className="text-lg font-medium text-[#1E6B4E] mb-2">
                             {filter === 'unread' ? 'All caught up!' : 'No notifications yet'}
@@ -349,14 +350,14 @@ export default function NotificationsPage() {
                         {notifications.map(notification => (
                             <div
                                 key={notification.id}
-                                className={`bg-white rounded-xl border transition-all ${notification.read
-                                    ? 'border-gray-100'
-                                    : 'border-[#1E6B4E]/20 bg-[#1E6B4E]/5'
+                                className={`bg-white rounded-[20px] border transition-all ${notification.read
+                                    ? 'border-[#8BD7C7]/40'
+                                    : 'border-[#8BD7C7] bg-[#e8f5f0]/60'
                                     }`}
                             >
                                 <button
                                     onClick={() => handleNotificationClick(notification)}
-                                    className="w-full px-3.5 py-3 text-left flex gap-3 hover:bg-gray-50/50 rounded-xl transition-colors"
+                                    className="w-full px-3.5 py-3 text-left flex gap-3 hover:bg-[#e8f5f0]/50 rounded-[20px] transition-colors"
                                 >
                                     {/* Per-type color chip */}
                                     <div className="flex-shrink-0">
@@ -387,14 +388,14 @@ export default function NotificationsPage() {
                                 </button>
 
                                 {/* Actions */}
-                                <div className="px-3.5 pb-2 flex gap-2 justify-end border-t border-gray-50 pt-1.5">
+                                <div className="px-3.5 pb-2 flex gap-2 justify-end border-t border-[#E8F5F0] pt-1.5">
                                     {!notification.read && (
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleMarkAsRead(notification.id);
                                             }}
-                                            className="text-xs text-gray-500 hover:text-[#1E6B4E] transition-colors"
+                                            className="text-xs text-[#546E5C] hover:text-[#1E6B4E] transition-colors"
                                         >
                                             Mark as read
                                         </button>
@@ -404,7 +405,7 @@ export default function NotificationsPage() {
                                             e.stopPropagation();
                                             handleDelete(notification.id);
                                         }}
-                                        className="text-xs text-gray-500 hover:text-[#B3261E] transition-colors"
+                                        className="text-xs text-[#546E5C] hover:text-[#B3261E] transition-colors"
                                     >
                                         Delete
                                     </button>

@@ -64,15 +64,15 @@ export function EditPostModal({ isOpen, post, onClose, onSuccess }: EditPostModa
             {/* Modal */}
             <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
                 {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                    <h2 className="text-lg font-semibold text-gray-900" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                <div className="flex items-center justify-between p-4 border-b border-[#E8F5F0]">
+                    <h2 className="text-lg font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
                         Edit Post
                     </h2>
                     <button
                         onClick={onClose}
-                        className="p-1 hover:bg-gray-100 rounded-full transition-colors"
+                        className="p-1 hover:bg-[#e8f5f0] rounded-full transition-colors"
                     >
-                        <X className="w-5 h-5 text-gray-500" />
+                        <X className="w-5 h-5 text-[#546E5C]" />
                     </button>
                 </div>
 
@@ -89,7 +89,7 @@ export function EditPostModal({ isOpen, post, onClose, onSuccess }: EditPostModa
                             value={content}
                             onChange={(e) => setContent(e.target.value)}
                             rows={4}
-                            className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none"
+                            className="w-full px-3 py-2 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none"
                             placeholder="E.g. 'Has anyone used ABC Swim School for toddlers?' or 'Best pediatrician in Georgetown?'"
                         />
                     </div>
@@ -103,10 +103,10 @@ export function EditPostModal({ isOpen, post, onClose, onSuccess }: EditPostModa
                 </div>
 
                 {/* Footer */}
-                <div className="flex gap-3 p-4 border-t border-gray-100">
+                <div className="flex gap-3 p-4 border-t border-[#E8F5F0]">
                     <button
                         onClick={onClose}
-                        className="flex-1 py-2.5 border border-gray-200 rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                        className="flex-1 py-2.5 border border-[#8BD7C7] rounded-xl text-[#17573F] font-medium hover:bg-[#e8f5f0] transition-colors"
                     >
                         Cancel
                     </button>

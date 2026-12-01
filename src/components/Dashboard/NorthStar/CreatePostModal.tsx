@@ -95,15 +95,15 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
             {/* Modal */}
             <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
                 {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                    <h2 className="text-lg font-semibold text-gray-900" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                <div className="flex items-center justify-between p-4 border-b border-[#E8F5F0]">
+                    <h2 className="text-lg font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
                         Share with your village
                     </h2>
                     <button
                         onClick={onClose}
-                        className="p-1 hover:bg-gray-100 rounded-full transition-colors"
+                        className="p-1 hover:bg-[#e8f5f0] rounded-full transition-colors"
                     >
-                        <X className="w-5 h-5 text-gray-500" />
+                        <X className="w-5 h-5 text-[#546E5C]" />
                     </button>
                 </div>
 
@@ -114,7 +114,7 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                         value={content}
                         onChange={(e) => setContent(e.target.value)}
                         rows={4}
-                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none text-gray-800"
+                        className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none text-[#1E6B4E]"
                         placeholder={placeholder}
                     />
 
@@ -124,7 +124,7 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                             const randomIndex = Math.floor(Math.random() * conversationStarters.length);
                             setPlaceholder(conversationStarters[randomIndex]);
                         }}
-                        className="flex items-center gap-1.5 mt-2 text-sm text-gray-400 hover:text-[#1E6B4E] transition-colors"
+                        className="flex items-center gap-1.5 mt-2 text-sm text-[#546E5C] hover:text-[#1E6B4E] transition-colors"
                     >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>Spark an idea</span>
@@ -133,10 +133,10 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                     {/* Care Need Nudge - soft, non-blocking */}
                     {showCareNeedNudge && (
                         <div className="mt-4 p-3 bg-[#8bd7c7]/10 border border-[#8bd7c7]/30 rounded-xl">
-                            <p className="text-sm text-gray-700">
+                            <p className="text-sm text-[#17573F]">
                                 Sounds like you might be looking for care?
                             </p>
-                            <p className="text-sm text-gray-500 mt-1">
+                            <p className="text-sm text-[#546E5C] mt-1">
                                 Our{' '}
                                 <button
                                     onClick={handleGoToCareNeeds}
@@ -146,7 +146,7 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                                 </button>
                                 {' '}feature helps match you with trusted families and caregivers.
                             </p>
-                            <p className="text-xs text-gray-400 mt-2">
+                            <p className="text-xs text-[#546E5C] mt-2">
                                 Or keep writing — all posts are welcome here.
                             </p>
                         </div>
@@ -161,7 +161,7 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-gray-100">
+                <div className="p-4 border-t border-[#E8F5F0]">
                     <button
                         onClick={handleSubmit}
                         disabled={isSubmitting || !content.trim()}

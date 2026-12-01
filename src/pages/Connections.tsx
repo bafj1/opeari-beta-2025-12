@@ -2,9 +2,14 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
-import { Users, MessageCircle, Loader2, UserPlus } from 'lucide-react';
+import { MessageCircle, Loader2, UserPlus, Search } from 'lucide-react';
 import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
+
+// My Village pilot: each section previews at most this many people;
+// a "Show all N" toggle expands the rest in place.
+const SECTION_PREVIEW_COUNT = 6;
 
 // My Village — the member's connections as a compact face grid.
 // Sort: people with a sit first (upcoming sits before past sits),
@@ -22,7 +27,17 @@ function lookingForLabel(member: any): string | null {
 export default function Connections() {
   const { viewer, loading: viewerLoading } = useViewer();
   const [connections, setConnections] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+
+  const toggleSection = (key: string) => {
+    setExpandedSections(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
 
   useEffect(() => {
     async function fetchConnections() {
@@ -105,6 +120,44 @@ export default function Connections() {
     fetchConnections();
   }, [viewer?.member?.id]);
 
+  // Navigation pilot: search lives HERE now, not behind a header
+  // icon. It filters the village already on this page by name — the
+  // same people the old header search modal found (your connections),
+  // without the modal round-trip.
+  const query = searchQuery.trim().toLowerCase();
+  const visibleConnections = query
+    ? connections.filter(m => `${m.first_name || ''} ${m.last_name || ''}`.toLowerCase().includes(query))
+    : connections;
+
+  // Section order follows the viewer's seat (2026-11-30 feedback):
+  // a parent sees Family first — in its own coral band, visually
+  // distinct from everyone else — then Caregivers, then Friends.
+  // A caregiver sees Families (the parents they work for) first,
+  // then fellow Caregivers, then Family. Family keeps the same
+  // coral band treatment from either seat.
+  const familyGroup = {
+    key: 'family', heading: 'Family', band: true,
+    tint: 'bg-[#FFF1EA] border-[#F8C3B3]',
+    members: visibleConnections.filter(m => m.role === 'family'),
+  };
+  const caregiverGroup = {
+    key: 'caregivers', heading: 'Caregivers', band: false,
+    tint: 'bg-[#E9F6F0] border-[#8bd7c7]',
+    members: visibleConnections.filter(m => m.role === 'caregiver' || m.role === 'both'),
+  };
+  const folksGroup = {
+    key: 'friends', band: false,
+    // Build #22: the remaining group is named from the VIEWER's
+    // seat — from a caregiver's chair these people are "Families",
+    // not "Friends".
+    heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends',
+    tint: 'bg-white border-[#8bd7c7]/40',
+    members: visibleConnections.filter(m => m.role !== 'caregiver' && m.role !== 'both' && m.role !== 'family'),
+  };
+  const villageGroups = viewer?.member?.role === 'caregiver'
+    ? [folksGroup, caregiverGroup, familyGroup]
+    : [familyGroup, caregiverGroup, folksGroup];
+
   if (viewerLoading || loading) {
     return (
       <div className="min-h-screen bg-[#FFFAF5] flex items-center justify-center">
@@ -117,7 +170,11 @@ export default function Connections() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFAF5]">
+    // My Village pilot follow-up: no min-h-screen of its own — the app
+    // layout already stretches to the viewport, and the old one stacked
+    // on top of it, leaving a dead empty band under the last section
+    // (same fix the Home pilot applied to the dashboards).
+    <div style={{ background: HOME_PAGE_BACKGROUND }}>
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
 
         {/* Page Header */}
@@ -130,11 +187,31 @@ export default function Connections() {
           </div>
           <Link
             to="/invite-friends"
-            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-sm self-start"
+            className="px-5 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors flex items-center gap-2 shadow-[0_6px_16px_rgba(30,107,78,0.28)] self-start"
           >
             <UserPlus className="w-4 h-4" />
             Invite Friends
           </Link>
+        </div>
+
+        {/* Search your village — moved here from the header
+            (navigation pilot): this is where searching for people
+            actually happens. Filters the sections below by name. */}
+        <div className="relative mb-6">
+          <Search className="w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 text-[#1e6b4e] pointer-events-none" style={{ width: 18, height: 18 }} />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search your village by name..."
+            aria-label="Search your village by name"
+            className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-[#8bd7c7] focus:border-[#1e6b4e] focus:outline-none text-sm text-[#2F3E34] placeholder:text-[#546E5C]/70 shadow-sm"
+            // paddingLeft inline on purpose: a global input rule in
+            // the legacy stylesheet overrides the pl-11 utility and
+            // crowded the search icon (found in the pilot screenshot
+            // pass, measured at 16px instead of 44px).
+            style={{ fontFamily: 'Inter, sans-serif', paddingLeft: 44 }}
+          />
         </div>
 
         {/* Invite — how the village grows */}
@@ -142,21 +219,32 @@ export default function Connections() {
           <InvitePrompt compact />
         </div>
 
-        {/* Connections — grouped: Caregivers first (mint-tinted cards),
-            then Friends. Sit-aware sort applies within each group. */}
-        {connections.length > 0 ? (
+        {/* Connections — grouped in three sections, ordered by the
+            viewer's seat (see villageGroups above): Family sits in
+            its own coral band with peach-tinted cards so household
+            reads differently from everyone else at a glance;
+            Caregivers get mint-tinted cards; Friends/Families plain
+            white. Each section previews at most six people with a
+            "Show all" expander in place, so the page never becomes
+            an endless scroll as the village grows. Sit-aware sort
+            applies within each section. */}
+        {visibleConnections.length > 0 ? (
           <>
-            {[
-              // Build #22: the non-caregiver group is named from the
-              // VIEWER's seat — from a caregiver's chair these people
-              // are "Families", not "Friends".
-              { key: 'caregivers', heading: 'Caregivers', members: connections.filter(m => m.role === 'caregiver' || m.role === 'both') },
-              { key: 'friends', heading: (viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') ? 'Families' : 'Friends', members: connections.filter(m => m.role !== 'caregiver' && m.role !== 'both') },
-            ].filter(g => g.members.length > 0).map(group => (
-              <div key={group.key} className="mb-8">
-                <h2 className="text-base font-bold text-[#1e6b4e] mb-3">{group.heading}</h2>
+            {villageGroups.filter(g => g.members.length > 0).map(group => {
+              // While searching, every match shows — the preview cap
+              // would hide the very person being searched for.
+              const expanded = !!query || expandedSections.has(group.key);
+              const visibleMembers = expanded ? group.members : group.members.slice(0, SECTION_PREVIEW_COUNT);
+              return (
+              <div
+                key={group.key}
+                className={group.band
+                  ? 'mb-8 rounded-[28px] border border-[#F8C3B3] bg-[#F8C3B3]/15 px-3 py-4 sm:px-4'
+                  : 'mb-8'}
+              >
+                <SectionHeading>{group.heading}</SectionHeading>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                  {group.members.map((member) => {
+                  {visibleMembers.map((member) => {
               const displayName = memberLabel(member);
               const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
               const looking = lookingForLabel(member);
@@ -164,9 +252,7 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className={`${member.role === 'caregiver' || member.role === 'both'
-                    ? 'bg-[#E9F6F0] border-[#8bd7c7]'
-                    : 'bg-white border-[#8bd7c7]/40'} rounded-[20px] border shadow-sm hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col`}
+                  className={`${group.tint} rounded-[24px] border shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-all p-3.5 sm:p-4 flex flex-col`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
@@ -182,7 +268,7 @@ export default function Connections() {
                       <h3 className="text-sm font-bold text-[#1e6b4e] leading-tight truncate">{displayName}</h3>
                       <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${member.role === 'caregiver'
                         ? 'bg-[#F8C3B3]/50 text-[#17573F]'
-                        : 'bg-[#d8f5e5] text-[#1e6b4e]'
+                        : 'bg-[#e8f5f0] text-[#17573F]'
                         }`}>
                         {roleLabel}
                       </span>
@@ -206,7 +292,7 @@ export default function Connections() {
                     </Link>
                     <Link
                       to={`/member/${member.id}`}
-                      className="flex-1 py-1.5 rounded-full border border-[#8bd7c7] text-[11px] font-bold text-[#1e6b4e] text-center hover:bg-[#d8f5e5]/50 transition-colors"
+                      className="flex-1 py-1.5 rounded-full border border-[#8bd7c7] text-[11px] font-bold text-[#1e6b4e] text-center hover:bg-[#e8f5f0] transition-colors"
                     >
                       View Profile
                     </Link>
@@ -215,14 +301,44 @@ export default function Connections() {
               );
                   })}
                 </div>
+                {group.members.length > SECTION_PREVIEW_COUNT && (
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(group.key)}
+                    aria-expanded={expanded}
+                    className="mt-4 mx-auto block px-5 py-2 rounded-full bg-white border border-[#8bd7c7] text-xs font-bold text-[#1e6b4e] hover:bg-[#e8f5f0] transition-colors"
+                    style={{ fontFamily: 'Inter, sans-serif' }}
+                  >
+                    {expanded ? 'Show fewer' : `Show all ${group.members.length}`}
+                  </button>
+                )}
               </div>
-            ))}
+              );
+            })}
           </>
+        ) : query ? (
+          /* Search with no matches in the village */
+          <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
+            <div className="flex justify-center mb-4">
+              <PearDisc size={56} />
+            </div>
+            <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No one matches &ldquo;{searchQuery.trim()}&rdquo;</h3>
+            <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
+              Search only covers the people already in your village. Someone new joins by invitation.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="px-6 py-2.5 rounded-full bg-[#1e6b4e] text-white text-sm font-semibold hover:bg-[#155a3e] transition-colors inline-block"
+            >
+              Clear search
+            </button>
+          </div>
         ) : (
           /* Empty State */
-          <div className="bg-white rounded-[20px] p-12 text-center border border-[#8bd7c7]/20 shadow-sm">
-            <div className="w-16 h-16 rounded-full bg-[#d8f5e5] flex items-center justify-center mx-auto mb-4">
-              <Users className="w-8 h-8 text-[#1e6b4e]" />
+          <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
+            <div className="flex justify-center mb-4">
+              <PearDisc size={56} />
             </div>
             <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No connections yet</h3>
             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">

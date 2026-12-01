@@ -1,7 +1,7 @@
 {
     "name": "Opeari",
     "short_name": "Opeari",
-    "description": "Coordinate sits with sitters you already know and trust",
+    "description": "Coordinate care with sitters you already know and trust",
     "start_url": "/village",
     "display": "standalone",
     "background_color": "#fffaf5",

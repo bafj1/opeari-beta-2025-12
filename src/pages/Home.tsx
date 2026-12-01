@@ -49,11 +49,11 @@ function PainPointCard({ title, variant = 'neutral' }: { title: string, variant?
     coral: 'hover:bg-[#F8C3B3]/10 hover:border-[#F8C3B3]/50',
     mint: 'hover:bg-[#8bd7c7]/10 hover:border-[#8bd7c7]/50',
     yellow: 'hover:bg-[#F9E3D2]/30 hover:border-[#F9E3D2]', // Peach/Yellow tone
-    neutral: 'hover:bg-gray-50 hover:border-[#1E6B4E]/30',
+    neutral: 'hover:bg-[#e8f5f0]/60 hover:border-[#1E6B4E]/30',
   };
 
   return (
-    <div className={`bg-white rounded-xl p-6 border border-[#e8e4de] hover:shadow-lg hover:-translate-y-1 transition-all duration-300 h-full flex items-center justify-center text-center ${hoverStyles[variant]}`}>
+    <div className={`bg-white rounded-[24px] p-6 border border-[#8BD7C7]/60 hover:shadow-[0_10px_32px_rgba(30,107,78,0.14)] hover:-translate-y-1 transition-all duration-300 h-full flex items-center justify-center text-center ${hoverStyles[variant]}`}>
       <p className="text-[#1E6B4E] text-base font-medium">{title}</p>
     </div>
   )
@@ -130,10 +130,47 @@ export default function Home() {
       </section>
 
       {/*
+        SECTION 1B: GUIDED ENTRY
+        "What do you need?" — route each visitor to their door:
+        parents into adding a childcare need, caregivers into setup.
+      */}
+      <section className="pb-20 sm:pb-24 -mt-2">
+        <div className="max-w-6xl mx-auto px-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#1E6B4E] mb-8 text-center font-display">What do you need?</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
+              <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I need care</h3>
+              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed mb-6">
+                Post a childcare need and send it to the sitters and friends in your village — people who already know your family.
+              </p>
+              <Link
+                to="/care-needs"
+                className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-[#1E6B4E] text-white font-semibold hover:bg-[#174f3a] hover:-translate-y-0.5 transition-all duration-300 self-start"
+              >
+                Find care
+              </Link>
+            </div>
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
+              <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I offer care</h3>
+              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed mb-6">
+                Set up your caregiver profile, share your availability, and hear about care requests from families near you.
+              </p>
+              <Link
+                to="/caregiver-interest"
+                className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-semibold hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 self-start"
+              >
+                Offer care
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/*
         SECTION 2: PAIN POINTS
         "Sound familiar?"
       */}
-      <section className="py-20 sm:py-24 bg-white/50 border-y border-[#e8e4de]/50">
+      <section className="py-20 sm:py-24 bg-white/50 border-y border-[#8BD7C7]/40">
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Sound familiar?</h2>
@@ -185,6 +222,16 @@ export default function Home() {
             />
           </div>
 
+          {/* Proof — one real session, stated plainly. First care ran
+              end to end on Nov 29, 2026 (Breada's own family + her
+              referred sitter). No counts beyond that day are claimed. */}
+          <div className="max-w-3xl mx-auto mt-16 bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_6px_20px_rgba(30,107,78,0.10)] px-7 py-6 text-center">
+            <p className="text-[#1E6B4E] text-base sm:text-lg leading-relaxed">
+              <span className="font-bold">It&rsquo;s already happening.</span>{' '}
+              On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, a written summary when the day ended, and a 5-star rating.
+            </p>
+          </div>
+
           <p className="text-center mt-14">
             <Link to="/how-it-works" className="text-[#1E6B4E] font-semibold underline underline-offset-4 hover:opacity-70 transition-opacity">
               More about how it works
@@ -197,7 +244,7 @@ export default function Home() {
         SECTION 4: FEATURES
         "Why families love Opeari"
       */}
-      <section className="py-20 sm:py-24 bg-white border-y border-[#e8e4de]/50">
+      <section className="py-20 sm:py-24 bg-white border-y border-[#8BD7C7]/40">
         <div className="max-w-6xl mx-auto px-6">
           <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-16 text-center">Why families love Opeari</h2>
 

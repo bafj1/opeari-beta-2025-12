@@ -211,7 +211,7 @@ export default function Login() {
         </nav>
 
         <div className="w-full max-w-md p-6 lg:p-12 mt-16 lg:mt-0">
-          <div className="bg-white rounded-2xl shadow-sm border border-[#e8e4de] p-8">
+          <div className="bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8">
             {/* Header */}
             <div className="mb-8">
               <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Sign in</h1>
@@ -265,7 +265,7 @@ export default function Login() {
                     placeholder="Enter your password"
                     required
                     autoComplete="current-password"
-                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#e8e4de] text-[#1E6B4E] placeholder-[#9ca3af] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#9ca3af] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                   />
                   <button
                     type="button"
@@ -319,22 +319,22 @@ export default function Login() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 bg-[#1E6B4E] text-white font-semibold rounded-xl hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_6px_-1px_rgba(30,107,78,0.2)]"
+                  className="w-full h-12 bg-[#1E6B4E] text-white font-semibold rounded-full hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_6px_16px_rgba(30,107,78,0.28)]"
                 >
                   {loading ? 'Signing in...' : 'Sign in'}
                 </button>
 
                 <div className="relative flex py-2 items-center">
-                  <div className="flex-grow border-t border-[#e8e4de]"></div>
-                  <span className="flex-shrink-0 mx-4 text-gray-400 text-xs uppercase tracking-widest">Or</span>
-                  <div className="flex-grow border-t border-[#e8e4de]"></div>
+                  <div className="flex-grow border-t border-[#8BD7C7]/40"></div>
+                  <span className="flex-shrink-0 mx-4 text-[#546E5C] text-xs uppercase tracking-widest">Or</span>
+                  <div className="flex-grow border-t border-[#8BD7C7]/40"></div>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleMagicLink}
                   disabled={loading}
-                  className="w-full h-12 bg-white text-[#1E6B4E] font-semibold rounded-xl border border-[#1E6B4E]/30 hover:bg-[#f0faf4] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full h-12 bg-[#e8f5f0] text-[#17573F] font-semibold rounded-full border border-[#8BD7C7] hover:bg-[#d8f5e5] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Email me a magic link
                 </button>
@@ -344,7 +344,7 @@ export default function Login() {
             {/* Footer */}
             <p className="text-center text-sm text-[#546E5C] mt-8">
               Don't have an invite code?{' '}
-              <Link to="/waitlist" className="text-[#F8C3B3] font-semibold hover:text-[#1e6b4e] transition-colors">
+              <Link to="/waitlist" className="text-[#1e6b4e] font-semibold hover:underline transition-colors">
                 Join the Waitlist
               </Link>
             </p>

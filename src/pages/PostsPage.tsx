@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { CreatePostModal } from '../components/Dashboard/NorthStar/CreatePostModal';
 import { createNotification } from '../lib/notifications';
+import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 
 // ============================================
 // TYPES
@@ -669,19 +670,19 @@ export default function PostsPage() {
             </div>
             <div className="flex-1 min-w-0">
                 <p className="text-sm">
-                    <span className="font-medium text-gray-900">
+                    <span className="font-medium text-[#1E6B4E]">
                         {comment.author?.first_name} {comment.author?.last_name?.[0]}.
                     </span>
                     {' '}
-                    <span className="text-gray-700">{renderMentions(comment.content)}</span>
+                    <span className="text-[#17573F]">{renderMentions(comment.content)}</span>
                 </p>
                 <div className="flex items-center gap-3 mt-1">
-                    <span className="text-xs text-gray-400">{formatTimeAgo(comment.created_at)}</span>
+                    <span className="text-xs text-[#546E5C]">{formatTimeAgo(comment.created_at)}</span>
 
                     {/* Like */}
                     <button
                         onClick={() => handleLikeComment(postId, comment.id, comment.user_has_liked)}
-                        className={`flex items-center gap-1 text-xs transition-colors ${comment.user_has_liked ? 'text-[#E07A5F]' : 'text-gray-400 hover:text-[#E07A5F]'
+                        className={`flex items-center gap-1 text-xs transition-colors ${comment.user_has_liked ? 'text-[#E07A5F]' : 'text-[#546E5C] hover:text-[#E07A5F]'
                             }`}
                         aria-label={comment.user_has_liked ? 'Unlike comment' : 'Like comment'}
                         aria-pressed={comment.user_has_liked}
@@ -709,7 +710,7 @@ export default function PostsPage() {
                                 }));
                             }
                         }}
-                        className="text-xs text-gray-400 hover:text-[#1E6B4E] transition-colors"
+                        className="text-xs text-[#546E5C] hover:text-[#1E6B4E] transition-colors"
                         aria-label={`Reply to ${comment.author?.first_name}`}
                     >
                         Reply
@@ -718,7 +719,7 @@ export default function PostsPage() {
                     {/* Report */}
                     <button
                         onClick={() => setReportingItem({ type: 'comment', id: comment.id, postId })}
-                        className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+                        className="text-xs text-[#546E5C] hover:text-[#1E6B4E] transition-colors"
                         aria-label="Report comment"
                     >
                         <Flag className="w-3 h-3" aria-hidden="true" />
@@ -739,17 +740,17 @@ export default function PostsPage() {
     // RENDER
     // ============================================
     return (
-        <div className="min-h-screen bg-[#fffaf5]">
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             {/* Header */}
-            <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
+            <header className="bg-[#FFFAF5]/95 backdrop-blur-sm border-b border-[#8BD7C7]/50 sticky top-0 z-10">
                 <div className="max-w-3xl mx-auto px-4 py-4">
                     <div className="flex items-center gap-4">
                         <button
                             onClick={() => navigate('/village')}
-                            className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                            className="p-2 hover:bg-[#e8f5f0] rounded-full transition-colors"
                             aria-label="Go back to Village"
                         >
-                            <ArrowLeft className="w-5 h-5 text-gray-600" aria-hidden="true" />
+                            <ArrowLeft className="w-5 h-5 text-[#546E5C]" aria-hidden="true" />
                         </button>
                         <h1 className="text-xl font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
                             Village Board
@@ -762,8 +763,8 @@ export default function PostsPage() {
             <main className="max-w-3xl mx-auto px-4 py-6" role="main">
                 {/* Intro */}
                 <div className="mb-6 text-center">
-                    <p className="text-gray-600">Share moments, ask questions, swap tips — this is your neighborhood.</p>
-                    <p className="text-sm text-gray-400 mt-1">
+                    <p className="text-[#546E5C]">Share moments, ask questions, swap tips — this is your neighborhood.</p>
+                    <p className="text-sm text-[#546E5C] mt-1">
                         Looking for childcare?{' '}
                         <button
                             onClick={() => navigate('/village')}
@@ -785,21 +786,21 @@ export default function PostsPage() {
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search posts..."
-                            className="w-full px-4 py-2.5 pr-10 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] bg-white"
+                            className="w-full px-4 py-2.5 pr-10 border border-[#8BD7C7] rounded-full focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] bg-white"
                         />
                         {searchQuery && (
                             <button
                                 onClick={() => setSearchQuery('')}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-[#e8f5f0] rounded-full"
                                 aria-label="Clear search"
                             >
-                                <X className="w-4 h-4 text-gray-400" />
+                                <X className="w-4 h-4 text-[#546E5C]" />
                             </button>
                         )}
                     </div>
                     <button
                         onClick={() => setShowCreateModal(true)}
-                        className="flex items-center gap-2 px-4 py-2.5 bg-[#1E6B4E] text-white rounded-xl hover:bg-[#1E6B4E]/90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:ring-offset-2"
+                        className="flex items-center gap-2 px-4 py-2.5 bg-[#1E6B4E] text-white rounded-full shadow-[0_6px_16px_rgba(30,107,78,0.28)] hover:bg-[#1E6B4E]/90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:ring-offset-2"
                         aria-label="Create a new post"
                     >
                         <Plus className="w-4 h-4" aria-hidden="true" />
@@ -811,33 +812,33 @@ export default function PostsPage() {
                 {isLoading ? (
                     <div className="space-y-4" aria-busy="true" aria-label="Loading posts">
                         {[1, 2, 3].map(i => (
-                            <div key={i} className="bg-white rounded-2xl p-5 animate-pulse">
+                            <div key={i} className="bg-white rounded-[24px] border border-[#8BD7C7]/50 p-5 animate-pulse">
                                 <div className="flex items-center gap-3 mb-3">
-                                    <div className="w-11 h-11 bg-gray-200 rounded-full" />
+                                    <div className="w-11 h-11 bg-[#EAF3EE] rounded-full" />
                                     <div className="space-y-2">
-                                        <div className="h-4 w-24 bg-gray-200 rounded" />
-                                        <div className="h-3 w-16 bg-gray-200 rounded" />
+                                        <div className="h-4 w-24 bg-[#EAF3EE] rounded" />
+                                        <div className="h-3 w-16 bg-[#EAF3EE] rounded" />
                                     </div>
                                 </div>
-                                <div className="h-16 bg-gray-200 rounded" />
+                                <div className="h-16 bg-[#EAF3EE] rounded" />
                             </div>
                         ))}
                     </div>
                 ) : filteredPosts.length === 0 ? (
-                    <div className="bg-white rounded-2xl p-8 text-center border border-gray-100">
+                    <div className={`${PEACH_CARD_CLASS} p-8 text-center`}>
                         <div className="w-16 h-16 bg-gradient-to-br from-[#8bd7c7]/30 to-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
                             <MessageCircle className="w-8 h-8 text-[#1E6B4E]" aria-hidden="true" />
                         </div>
-                        <h2 className="text-lg font-medium text-gray-900 mb-2">
+                        <h2 className="text-lg font-medium text-[#1E6B4E] mb-2">
                             {searchQuery ? 'No posts found' : 'Start the conversation'}
                         </h2>
-                        <p className="text-gray-500 mb-4">
+                        <p className="text-[#546E5C] mb-4">
                             {searchQuery ? 'Try a different search term' : 'Share a question, a win, or just say hi.'}
                         </p>
                         {!searchQuery && (
                             <button
                                 onClick={() => setShowCreateModal(true)}
-                                className="px-5 py-2.5 bg-[#1E6B4E] text-white rounded-xl hover:bg-[#1E6B4E]/90 transition-colors font-medium"
+                                className="px-5 py-2.5 bg-[#1E6B4E] text-white rounded-full shadow-[0_6px_16px_rgba(30,107,78,0.28)] hover:bg-[#1E6B4E]/90 transition-colors font-medium"
                             >
                                 Share Something
                             </button>
@@ -848,7 +849,7 @@ export default function PostsPage() {
                         {filteredPosts.map(post => (
                             <article
                                 key={post.id}
-                                className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
+                                className="bg-white rounded-[24px] shadow-[0_6px_20px_rgba(30,107,78,0.10)] border border-[#8BD7C7] overflow-hidden"
                                 aria-labelledby={`post-author-${post.id}`}
                             >
                                 <div className="p-5">
@@ -865,31 +866,31 @@ export default function PostsPage() {
                                                 )}
                                             </div>
                                             <div>
-                                                <p id={`post-author-${post.id}`} className="font-medium text-gray-900">
+                                                <p id={`post-author-${post.id}`} className="font-medium text-[#1E6B4E]">
                                                     {post.author?.first_name} {post.author?.last_name?.[0]}.
                                                 </p>
-                                                <p className="text-sm text-gray-400">{formatTimeAgo(post.created_at)}</p>
+                                                <p className="text-sm text-[#546E5C]">{formatTimeAgo(post.created_at)}</p>
                                             </div>
                                         </div>
 
                                         {/* Menu */}
                                         <div className="relative group">
                                             <button
-                                                className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
+                                                className="p-1.5 hover:bg-[#e8f5f0] rounded-full transition-colors"
                                                 aria-label="Post options"
                                                 aria-haspopup="true"
                                             >
-                                                <MoreVertical className="w-4 h-4 text-gray-400" aria-hidden="true" />
+                                                <MoreVertical className="w-4 h-4 text-[#546E5C]" aria-hidden="true" />
                                             </button>
                                             <div
-                                                className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-gray-100 py-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 min-w-[140px]"
+                                                className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-[#E8F5F0] py-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 min-w-[140px]"
                                                 role="menu"
                                             >
                                                 {post.author_id === viewer?.member?.id && (
                                                     <>
                                                         <button
                                                             onClick={() => setEditingPost(post)}
-                                                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                                                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[#17573F] hover:bg-[#e8f5f0]"
                                                             role="menuitem"
                                                         >
                                                             <Pencil className="w-4 h-4" aria-hidden="true" />
@@ -907,7 +908,7 @@ export default function PostsPage() {
                                                 )}
                                                 <button
                                                     onClick={() => setReportingItem({ type: 'post', id: post.id })}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                                                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[#17573F] hover:bg-[#e8f5f0]"
                                                     role="menuitem"
                                                 >
                                                     <Flag className="w-4 h-4" aria-hidden="true" />
@@ -918,15 +919,15 @@ export default function PostsPage() {
                                     </div>
 
                                     {/* Content */}
-                                    <p className="text-gray-700 whitespace-pre-wrap leading-relaxed">
+                                    <p className="text-[#17573F] whitespace-pre-wrap leading-relaxed">
                                         {renderMentions(post.content)}
                                     </p>
 
                                     {/* Actions */}
-                                    <div className="flex items-center gap-4 mt-4 pt-3 border-t border-gray-100">
+                                    <div className="flex items-center gap-4 mt-4 pt-3 border-t border-[#E8F5F0]">
                                         <button
                                             onClick={() => handleLikePost(post.id, post.user_has_liked)}
-                                            className={`flex items-center gap-1.5 transition-colors text-sm ${post.user_has_liked ? 'text-[#E07A5F]' : 'text-gray-400 hover:text-[#E07A5F]'
+                                            className={`flex items-center gap-1.5 transition-colors text-sm ${post.user_has_liked ? 'text-[#E07A5F]' : 'text-[#546E5C] hover:text-[#E07A5F]'
                                                 }`}
                                             aria-label={post.user_has_liked ? 'Unlike post' : 'Like post'}
                                             aria-pressed={post.user_has_liked}
@@ -937,7 +938,7 @@ export default function PostsPage() {
 
                                         <button
                                             onClick={() => toggleComments(post.id)}
-                                            className={`flex items-center gap-1.5 transition-colors text-sm ${expandedComments.has(post.id) ? 'text-[#1E6B4E]' : 'text-gray-400 hover:text-[#1E6B4E]'
+                                            className={`flex items-center gap-1.5 transition-colors text-sm ${expandedComments.has(post.id) ? 'text-[#1E6B4E]' : 'text-[#546E5C] hover:text-[#1E6B4E]'
                                                 }`}
                                             aria-expanded={expandedComments.has(post.id)}
                                             aria-label={`${post.comments_count} comments. Click to ${expandedComments.has(post.id) ? 'hide' : 'show'} comments`}
@@ -950,7 +951,7 @@ export default function PostsPage() {
                                     {post.comments_count > 0 && !expandedComments.has(post.id) && (
                                         <button
                                             onClick={() => toggleComments(post.id)}
-                                            className="text-gray-500 text-sm mt-2 hover:text-gray-700 transition-colors"
+                                            className="text-[#546E5C] text-sm mt-2 hover:text-[#1E6B4E] transition-colors"
                                         >
                                             View {post.comments_count === 1 ? '1 comment' : `all ${post.comments_count} comments`}
                                         </button>
@@ -959,7 +960,7 @@ export default function PostsPage() {
 
                                 {/* Comments Section */}
                                 {expandedComments.has(post.id) && (
-                                    <div className="bg-gray-50/50 border-t border-gray-100">
+                                    <div className="bg-[#e8f5f0]/40 border-t border-[#E8F5F0]">
                                         {post.comments.length > 0 && (
                                             <div className="px-5 py-3 space-y-3">
                                                 {post.comments.map(comment => renderComment(comment, post.id))}
@@ -969,7 +970,7 @@ export default function PostsPage() {
                                         {/* Reply indicator */}
                                         {replyingTo && replyingTo.postId === post.id && (
                                             <div className="px-5 py-2 bg-[#1E6B4E]/5 flex items-center justify-between">
-                                                <span className="text-sm text-gray-600">
+                                                <span className="text-sm text-[#546E5C]">
                                                     Replying to <span className="font-medium">{replyingTo.comment.author?.first_name}</span>
                                                 </span>
                                                 <button
@@ -977,16 +978,16 @@ export default function PostsPage() {
                                                         setReplyingTo(null);
                                                         setCommentInputs(prev => ({ ...prev, [post.id]: '' }));
                                                     }}
-                                                    className="p-1 hover:bg-gray-200 rounded-full"
+                                                    className="p-1 hover:bg-[#EAF3EE] rounded-full"
                                                     aria-label="Cancel reply"
                                                 >
-                                                    <X className="w-4 h-4 text-gray-500" aria-hidden="true" />
+                                                    <X className="w-4 h-4 text-[#546E5C]" aria-hidden="true" />
                                                 </button>
                                             </div>
                                         )}
 
                                         {/* Comment Input */}
-                                        <div className="px-5 py-3 border-t border-gray-100">
+                                        <div className="px-5 py-3 border-t border-[#E8F5F0]">
                                             <div className="flex gap-2.5 items-center relative">
                                                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8bd7c7]/40 to-[#1E6B4E]/20 flex items-center justify-center flex-shrink-0">
                                                     <span className="text-[#1E6B4E] font-medium text-xs">
@@ -1022,13 +1023,13 @@ export default function PostsPage() {
                                                             }
                                                         }}
                                                         placeholder="Add a comment... Use @ to mention"
-                                                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E]"
+                                                        className="w-full px-3 py-2 bg-white border border-[#8BD7C7] rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E]"
                                                     />
 
                                                     {/* Mention Dropdown */}
                                                     {showMentionDropdown === post.id && mentionResults.length > 0 && (
                                                         <div
-                                                            className="absolute bottom-full left-0 mb-1 w-full bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20 max-h-40 overflow-y-auto"
+                                                            className="absolute bottom-full left-0 mb-1 w-full bg-white rounded-lg shadow-lg border border-[#8BD7C7] py-1 z-20 max-h-40 overflow-y-auto"
                                                             role="listbox"
                                                             aria-label="Mention suggestions"
                                                         >
@@ -1036,7 +1037,7 @@ export default function PostsPage() {
                                                                 <button
                                                                     key={user.id}
                                                                     onClick={() => handleSelectMention(post.id, user)}
-                                                                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${index === mentionIndex ? 'bg-[#1E6B4E]/10' : 'hover:bg-gray-50'
+                                                                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${index === mentionIndex ? 'bg-[#1E6B4E]/10' : 'hover:bg-[#e8f5f0]'
                                                                         }`}
                                                                     role="option"
                                                                     aria-selected={index === mentionIndex}
@@ -1048,7 +1049,7 @@ export default function PostsPage() {
                                                                             <span className="text-[#1E6B4E] font-medium text-xs">{user.first_name?.[0]}</span>
                                                                         )}
                                                                     </div>
-                                                                    <span className="font-medium text-gray-900">
+                                                                    <span className="font-medium text-[#1E6B4E]">
                                                                         {user.first_name} {user.last_name?.[0]}.
                                                                     </span>
                                                                 </button>
@@ -1090,13 +1091,13 @@ export default function PostsPage() {
             {deletingPostId && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="delete-title">
                     <div className="absolute inset-0 bg-black/50" onClick={() => setDeletingPostId(null)} />
-                    <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6">
-                        <h3 id="delete-title" className="text-lg font-semibold text-gray-900 mb-2">Delete Post?</h3>
-                        <p className="text-gray-600 mb-6">This cannot be undone.</p>
+                    <div className="relative bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] w-full max-w-sm mx-4 p-6">
+                        <h3 id="delete-title" className="text-lg font-semibold text-[#1E6B4E] mb-2">Delete Post?</h3>
+                        <p className="text-[#546E5C] mb-6">This cannot be undone.</p>
                         <div className="flex gap-3">
                             <button
                                 onClick={() => setDeletingPostId(null)}
-                                className="flex-1 py-2.5 border border-gray-200 rounded-xl text-gray-700 font-medium hover:bg-gray-50"
+                                className="flex-1 py-2.5 border border-[#8BD7C7] rounded-xl text-[#17573F] font-medium hover:bg-[#e8f5f0]"
                             >
                                 Cancel
                             </button>
@@ -1119,17 +1120,17 @@ export default function PostsPage() {
 
                     <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
                         {/* Header */}
-                        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                        <div className="p-4 border-b border-[#E8F5F0] flex items-center justify-between">
+                            <h3 className="text-lg font-semibold text-[#1E6B4E] flex items-center gap-2">
                                 <AlertTriangle className="w-5 h-5 text-[#E07A5F]" />
                                 Report Content
                             </h3>
                             <button
                                 onClick={() => setReportingItem(null)}
                                 disabled={isSubmittingReport}
-                                className="p-1 hover:bg-gray-100 rounded-full transition-colors"
+                                className="p-1 hover:bg-[#e8f5f0] rounded-full transition-colors"
                             >
-                                <X className="w-5 h-5 text-gray-500" />
+                                <X className="w-5 h-5 text-[#546E5C]" />
                             </button>
                         </div>
 
@@ -1138,8 +1139,8 @@ export default function PostsPage() {
                                 <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                                     <Check className="w-8 h-8 text-green-600" />
                                 </div>
-                                <h4 className="text-lg font-medium text-gray-900 mb-2">Report Submitted</h4>
-                                <p className="text-gray-600">Thank you for helping keep our community safe. We'll review this shortly.</p>
+                                <h4 className="text-lg font-medium text-[#1E6B4E] mb-2">Report Submitted</h4>
+                                <p className="text-[#546E5C]">Thank you for helping keep our community safe. We'll review this shortly.</p>
                             </div>
                         ) : (
                             <>
@@ -1161,13 +1162,13 @@ export default function PostsPage() {
                                                     key={option.value}
                                                     className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${reportReason === option.value
                                                         ? 'border-[#1E6B4E] bg-[#1E6B4E]/5'
-                                                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                                                        : 'border-[#8BD7C7] hover:border-[#8BD7C7] hover:bg-[#e8f5f0]'
                                                         }`}
                                                 >
                                                     {/* Custom Radio Button */}
                                                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${reportReason === option.value
                                                         ? 'border-[#1E6B4E]'
-                                                        : 'border-gray-300'
+                                                        : 'border-[#8BD7C7]'
                                                         }`}>
                                                         {reportReason === option.value && (
                                                             <div className="w-2.5 h-2.5 rounded-full bg-[#1E6B4E]" />
@@ -1181,7 +1182,7 @@ export default function PostsPage() {
                                                         onChange={(e) => setReportReason(e.target.value)}
                                                         className="sr-only"
                                                     />
-                                                    <span className="text-gray-700">{option.label}</span>
+                                                    <span className="text-[#17573F]">{option.label}</span>
                                                 </label>
                                             ))}
                                         </div>
@@ -1198,13 +1199,13 @@ export default function PostsPage() {
                                                 onChange={(e) => setReportDescription(e.target.value)}
                                                 rows={3}
                                                 placeholder="Provide any additional context that might help us review this report..."
-                                                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none"
+                                                className="w-full px-3 py-2 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E]/20 focus:border-[#1E6B4E] resize-none"
                                             />
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="p-4 border-t border-gray-100">
+                                <div className="p-4 border-t border-[#E8F5F0]">
                                     <button
                                         onClick={handleSubmitReport}
                                         disabled={!reportReason || isSubmittingReport}

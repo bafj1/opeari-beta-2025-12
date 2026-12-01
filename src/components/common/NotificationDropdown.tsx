@@ -216,9 +216,9 @@ export default function NotificationDropdown() {
                     width: 'min(380px, calc(100vw - 24px))',
                     maxHeight: '480px',
                     backgroundColor: 'white',
-                    borderRadius: '16px',
-                    boxShadow: '0 8px 30px rgba(0,0,0,0.12)',
-                    border: '1px solid #f0f0f0',
+                    borderRadius: '20px',
+                    boxShadow: '0 16px 40px rgba(30,107,78,0.20)',
+                    border: '1px solid rgba(139,215,199,0.5)',
                     overflow: 'hidden',
                     zIndex: 50,
                     fontFamily: 'Comfortaa, sans-serif',
@@ -229,7 +229,7 @@ export default function NotificationDropdown() {
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         padding: '16px 20px',
-                        borderBottom: '1px solid #f0f0f0',
+                        borderBottom: '1px solid rgba(139,215,199,0.35)',
                     }}>
                         <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#1E6B4E', margin: 0 }}>
                             Notifications
@@ -254,7 +254,7 @@ export default function NotificationDropdown() {
                                 onClick={() => setIsOpen(false)}
                                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}
                             >
-                                <X size={16} color="#9CA3AF" />
+                                <X size={16} color="#546E5C" />
                             </button>
                         </div>
                     </div>
@@ -262,16 +262,16 @@ export default function NotificationDropdown() {
                     {/* Notification List */}
                     <div style={{ overflowY: 'auto', maxHeight: '400px' }}>
                         {loading && notifications.length === 0 ? (
-                            <div style={{ padding: '40px 20px', textAlign: 'center', color: '#9CA3AF', fontSize: '14px' }}>
+                            <div style={{ padding: '40px 20px', textAlign: 'center', color: '#546E5C', fontSize: '14px' }}>
                                 Loading...
                             </div>
                         ) : notifications.length === 0 ? (
                             <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                                <Bell size={32} color="#D1D5DB" style={{ margin: '0 auto 12px' }} />
-                                <p style={{ color: '#6B7280', fontSize: '14px', margin: 0 }}>
+                                <Bell size={32} color="#8BD7C7" style={{ margin: '0 auto 12px' }} />
+                                <p style={{ color: '#546E5C', fontSize: '14px', margin: 0 }}>
                                     No notifications yet
                                 </p>
-                                <p style={{ color: '#9CA3AF', fontSize: '13px', margin: '4px 0 0' }}>
+                                <p style={{ color: '#546E5C', fontSize: '13px', margin: '4px 0 0' }}>
                                     We'll let you know when something happens
                                 </p>
                             </div>
@@ -288,13 +288,13 @@ export default function NotificationDropdown() {
                                             padding: '14px 20px',
                                             cursor: notif.link ? 'pointer' : 'default',
                                             backgroundColor: notif.read ? 'transparent' : 'rgba(139,215,199,0.08)',
-                                            borderBottom: '1px solid #f8f8f8',
+                                            borderBottom: '1px solid rgba(139,215,199,0.25)',
                                             transition: 'background-color 0.15s',
                                         }}
                                         onMouseEnter={(e) => {
                                             e.currentTarget.style.backgroundColor = notif.read
-                                                ? '#fafafa'
-                                                : 'rgba(139,215,199,0.15)';
+                                                ? 'rgba(232,245,240,0.7)'
+                                                : 'rgba(216,245,229,0.9)';
                                         }}
                                         onMouseLeave={(e) => {
                                             e.currentTarget.style.backgroundColor = notif.read
@@ -307,13 +307,13 @@ export default function NotificationDropdown() {
                                             width: 36,
                                             height: 36,
                                             borderRadius: '50%',
-                                            backgroundColor: notif.read ? '#f3f4f6' : 'rgba(139,215,199,0.2)',
+                                            backgroundColor: notif.read ? '#EAF3EE' : 'rgba(139,215,199,0.2)',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             flexShrink: 0,
                                         }}>
-                                            <IconComponent size={16} color={notif.read ? '#9CA3AF' : '#1E6B4E'} />
+                                            <IconComponent size={16} color={notif.read ? '#546E5C' : '#1E6B4E'} />
                                         </div>
 
                                         {/* Content */}
@@ -321,7 +321,7 @@ export default function NotificationDropdown() {
                                             <p style={{
                                                 fontSize: '14px',
                                                 fontWeight: notif.read ? 400 : 600,
-                                                color: notif.read ? '#6B7280' : '#1E6B4E',
+                                                color: notif.read ? '#546E5C' : '#1E6B4E',
                                                 margin: 0,
                                                 lineHeight: 1.4,
                                             }}>
@@ -371,7 +371,7 @@ export default function NotificationDropdown() {
                     {notifications.length > 0 && (
                         <div style={{
                             padding: '12px 20px',
-                            borderTop: '1px solid #f0f0f0',
+                            borderTop: '1px solid rgba(139,215,199,0.35)',
                             textAlign: 'center',
                         }}>
                             <button

@@ -29,7 +29,7 @@ export default function Accessibility() {
                     <section>
                         <h2 className="text-xl font-bold text-[#1E6B4E] mb-3 font-[Comfortaa]">Ongoing Improvements</h2>
                         <p>
-                            We regularly review key user flows (including the waitlist, login, and onboarding experiences) and address accessibility issues as they are identified. We test with keyboard navigation and screen readers to ensure our site works for everyone.
+                            We regularly review key user flows (including the waitlist, login, and onboarding experiences) and address accessibility issues as they are identified. Keyboard navigation and screen-reader support are areas we are actively improving — we are not where we want to be yet, and we welcome reports of anything that does not work for you (see below).
                         </p>
                     </section>
 
@@ -46,8 +46,8 @@ export default function Accessibility() {
                         </Link>
                     </section>
 
-                    <div className="pt-8 border-t border-[#e8e4de] text-sm text-[#1E6B4E]/70">
-                        Last updated: January 1, 2026
+                    <div className="pt-8 border-t border-[#8BD7C7]/50 text-sm text-[#1E6B4E]/70">
+                        Last updated: November 30, 2026
                     </div>
                 </div>
             </div>

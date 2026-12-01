@@ -49,7 +49,7 @@ export default function CaregiverInterest() {
                     <h1 className="text-3xl font-bold text-opeari-heading mb-4">
                         You're on the list!
                     </h1>
-                    <div className="space-y-4 text-gray-600 mb-8">
+                    <div className="space-y-4 text-[#546E5C] mb-8">
                         <p>Thanks — we're invite-only right now. If there's a fit nearby, you'll hear from us soon.</p>
                     </div>
                 </div>
@@ -82,44 +82,44 @@ export default function CaregiverInterest() {
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-2">Want to provide care through Opeari?</h1>
-                                <p className="text-gray-500">We're currently invite-only for caregivers. Share a few details and we'll reach out if there's a fit nearby.</p>
+                                <p className="text-[#546E5C]">We're currently invite-only for caregivers. Share a few details and we'll reach out if there's a fit nearby.</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-4">
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-1">
-                                        <label className="text-sm font-bold text-gray-700 ml-1">First Name</label>
+                                        <label className="text-sm font-bold text-[#17573F] ml-1">First Name</label>
                                         <input
                                             required
                                             name="first_name"
                                             value={formData.first_name}
                                             onChange={handleChange}
-                                            className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                            className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                             placeholder="Jane"
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-sm font-bold text-gray-700 ml-1">Last Name</label>
+                                        <label className="text-sm font-bold text-[#17573F] ml-1">Last Name</label>
                                         <input
                                             required
                                             name="last_name"
                                             value={formData.last_name}
                                             onChange={handleChange}
-                                            className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                            className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                             placeholder="Doe"
                                         />
                                     </div>
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-700 ml-1">Email</label>
+                                    <label className="text-sm font-bold text-[#17573F] ml-1">Email</label>
                                     <input
                                         required
                                         type="email"
                                         name="email"
                                         value={formData.email}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                        className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                         placeholder="jane@example.com"
                                     />
                                     {status === 'duplicate' && (
@@ -130,20 +130,20 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-700 ml-1">ZIP Code</label>
+                                    <label className="text-sm font-bold text-[#17573F] ml-1">ZIP Code</label>
                                     <input
                                         required
                                         name="zip"
                                         value={formData.zip}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                        className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                         placeholder="12345"
                                         pattern="[0-9]{5}"
                                     />
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-700 ml-1">Role</label>
+                                    <label className="text-sm font-bold text-[#17573F] ml-1">Role</label>
                                     <select
                                         required
                                         name="role"
@@ -162,7 +162,7 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-700 ml-1">Experience</label>
+                                    <label className="text-sm font-bold text-[#17573F] ml-1">Experience</label>
                                     <select
                                         required
                                         name="experience"
@@ -180,7 +180,7 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-700 ml-1">Notes <span className="text-gray-400 font-normal">(Optional)</span></label>
+                                    <label className="text-sm font-bold text-[#17573F] ml-1">Notes <span className="text-gray-400 font-normal">(Optional)</span></label>
                                     <textarea
                                         name="notes"
                                         value={formData.notes}

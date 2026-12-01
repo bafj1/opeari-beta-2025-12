@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { HOME_PAGE_BACKGROUND, PearDisc } from '../components/Dashboard/homeChrome';
 
 export default function RequestNewLink() {
     const [email, setEmail] = useState('');
@@ -35,7 +36,7 @@ export default function RequestNewLink() {
     return (
         <div style={{
             minHeight: '100vh',
-            background: '#f9fafb',
+            background: HOME_PAGE_BACKGROUND,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -43,19 +44,20 @@ export default function RequestNewLink() {
         }}>
             <div style={{
                 background: 'white',
-                borderRadius: '16px',
-                boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
+                borderRadius: '24px',
+                border: '1px solid #8BD7C7',
+                boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)',
                 maxWidth: '420px',
                 width: '100%',
                 overflow: 'hidden'
             }}>
                 {/* Header */}
                 <div style={{
-                    background: 'linear-gradient(135deg, #2D5A3D 0%, #4A7C59 100%)',
+                    background: '#1E6B4E',
                     padding: '32px',
                     textAlign: 'center'
                 }}>
-                    <span style={{ fontSize: '40px' }}>🍐</span>
+                    <span style={{ display: 'inline-flex' }}><PearDisc size={56} /></span>
                     <h1 style={{ color: 'white', fontSize: '24px', margin: '12px 0 0 0' }}>Opeari</h1>
                 </div>
 
@@ -63,7 +65,7 @@ export default function RequestNewLink() {
                 <div style={{ padding: '40px 32px' }}>
                     {status === 'idle' || status === 'loading' ? (
                         <>
-                            <h2 style={{ color: '#2D5A3D', fontSize: '24px', margin: '0 0 12px 0', textAlign: 'center' }}>
+                            <h2 style={{ color: '#17573F', fontSize: '24px', margin: '0 0 12px 0', textAlign: 'center' }}>
                                 Need a new invite link?
                             </h2>
                             <p style={{ color: '#666', textAlign: 'center', margin: '0 0 24px 0', lineHeight: '1.5' }}>
@@ -81,8 +83,8 @@ export default function RequestNewLink() {
                                         width: '100%',
                                         padding: '14px 16px',
                                         fontSize: '16px',
-                                        border: '2px solid #e5e7eb',
-                                        borderRadius: '8px',
+                                        border: '2px solid #8BD7C7',
+                                        borderRadius: '50px',
                                         marginBottom: '16px',
                                         boxSizing: 'border-box',
                                         outline: 'none'
@@ -97,9 +99,9 @@ export default function RequestNewLink() {
                                         fontSize: '16px',
                                         fontWeight: '600',
                                         color: 'white',
-                                        background: status === 'loading' ? '#9CA3AF' : '#4A7C59',
+                                        background: status === 'loading' ? '#546E5C' : '#1E6B4E',
                                         border: 'none',
-                                        borderRadius: '8px',
+                                        borderRadius: '50px',
                                         cursor: status === 'loading' ? 'not-allowed' : 'pointer'
                                     }}
                                 >
@@ -110,13 +112,13 @@ export default function RequestNewLink() {
                     ) : status === 'success' ? (
                         <div style={{ textAlign: 'center' }}>
                             <span style={{ fontSize: '48px' }}>✅</span>
-                            <h2 style={{ color: '#2D5A3D', fontSize: '24px', margin: '16px 0 12px 0' }}>
+                            <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 Check your inbox!
                             </h2>
                             <p style={{ color: '#666', lineHeight: '1.5', margin: '0 0 8px 0' }}>
                                 We sent a new invite link to:
                             </p>
-                            <p style={{ color: '#2D5A3D', fontWeight: '600', margin: '0 0 16px 0' }}>
+                            <p style={{ color: '#17573F', fontWeight: '600', margin: '0 0 16px 0' }}>
                                 {email}
                             </p>
                             <p style={{ color: '#888', fontSize: '14px', margin: '0 0 24px 0' }}>
@@ -128,9 +130,9 @@ export default function RequestNewLink() {
                                 style={{
                                     display: 'inline-block',
                                     padding: '12px 24px',
-                                    color: '#4A7C59',
-                                    border: '2px solid #4A7C59',
-                                    borderRadius: '8px',
+                                    color: '#1E6B4E',
+                                    border: '2px solid #1E6B4E',
+                                    borderRadius: '50px',
                                     textDecoration: 'none',
                                     fontWeight: '600'
                                 }}
@@ -141,7 +143,7 @@ export default function RequestNewLink() {
                     ) : status === 'not_found' ? (
                         <div style={{ textAlign: 'center' }}>
                             <span style={{ fontSize: '48px' }}>🤔</span>
-                            <h2 style={{ color: '#2D5A3D', fontSize: '24px', margin: '16px 0 12px 0' }}>
+                            <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 We couldn't find your invite
                             </h2>
                             <p style={{ color: '#666', lineHeight: '1.6', margin: '0 0 16px 0' }}>
@@ -164,8 +166,8 @@ export default function RequestNewLink() {
                                     style={{
                                         padding: '12px 20px',
                                         color: 'white',
-                                        background: '#4A7C59',
-                                        borderRadius: '8px',
+                                        background: '#1E6B4E',
+                                        borderRadius: '50px',
                                         textDecoration: 'none',
                                         fontWeight: '600'
                                     }}
@@ -176,10 +178,10 @@ export default function RequestNewLink() {
                                     onClick={() => setStatus('idle')}
                                     style={{
                                         padding: '12px 20px',
-                                        color: '#4A7C59',
+                                        color: '#1E6B4E',
                                         background: 'white',
-                                        border: '2px solid #4A7C59',
-                                        borderRadius: '8px',
+                                        border: '2px solid #1E6B4E',
+                                        borderRadius: '50px',
                                         fontWeight: '600',
                                         cursor: 'pointer'
                                     }}
@@ -191,7 +193,7 @@ export default function RequestNewLink() {
                     ) : (
                         <div style={{ textAlign: 'center' }}>
                             <span style={{ fontSize: '48px' }}>😕</span>
-                            <h2 style={{ color: '#2D5A3D', fontSize: '24px', margin: '16px 0 12px 0' }}>
+                            <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 Something went wrong
                             </h2>
                             <p style={{ color: '#666', margin: '0 0 24px 0' }}>
@@ -202,9 +204,9 @@ export default function RequestNewLink() {
                                 style={{
                                     padding: '12px 24px',
                                     color: 'white',
-                                    background: '#4A7C59',
+                                    background: '#1E6B4E',
                                     border: 'none',
-                                    borderRadius: '8px',
+                                    borderRadius: '50px',
                                     fontWeight: '600',
                                     cursor: 'pointer'
                                 }}
@@ -218,13 +220,13 @@ export default function RequestNewLink() {
                 {/* Footer */}
                 {(status === 'idle' || status === 'loading') && (
                     <div style={{
-                        borderTop: '1px solid #e5e7eb',
+                        borderTop: '1px solid #8BD7C7',
                         padding: '20px 32px',
                         textAlign: 'center'
                     }}>
                         <p style={{ color: '#888', fontSize: '14px', margin: 0 }}>
                             Haven't applied yet?{' '}
-                            <Link to="/waitlist" style={{ color: '#4A7C59', fontWeight: '600' }}>
+                            <Link to="/waitlist" style={{ color: '#1E6B4E', fontWeight: '600' }}>
                                 Join the waitlist →
                             </Link>
                         </p>
