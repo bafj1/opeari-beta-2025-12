@@ -116,7 +116,7 @@ export default function Home() {
               {/* Removed white card wrapper. Applied floating animation directly. */}
               <div className="animate-float">
                 <img
-                  src="/opeari-village-hero.png"
+                  src="/opeari-village-hero.webp"
                   alt="Families and sitters with Opeari"
                   className="w-full h-auto drop-shadow-xl" // Added drop-shadow for depth without card
                   loading="eager"
@@ -204,19 +204,19 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16">
             <StepCard
               number="STEP 1"
-              image="/opeari-explore.png"
+              image="/opeari-explore.webp"
               title="Get invited"
               description="Join through someone who knows you — a friend, a neighbor, or a sitter you already love."
             />
             <StepCard
               number="STEP 2"
-              image="/opeari-match.png"
+              image="/opeari-match.webp"
               title="Confirm your care"
               description="Send the request, your sitter confirms, and the care details live in one place — shared securely, only with them."
             />
             <StepCard
               number="STEP 3"
-              image="/opeari-happy.png"
+              image="/opeari-happy.webp"
               title="Follow the day"
               description="See updates and photos during the day, and get a simple summary when it's over."
             />
@@ -289,7 +289,7 @@ export default function Home() {
       <section className="py-24 sm:py-32 bg-[#1E6B4E]/5 relative overflow-hidden">
         {/* Background pear decoration */}
         <img
-          src="/pears-entering.png"
+          src="/pears-entering.webp"
           alt=""
           className="absolute -bottom-10 -left-10 w-48 opacity-20 pointer-events-none"
         />

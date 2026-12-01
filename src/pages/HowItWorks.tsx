@@ -4,19 +4,19 @@ import { Link } from 'react-router-dom';
 const steps = [
     {
         number: 'Step 1',
-        image: '/opeari-explore.png',
+        image: '/opeari-explore.webp',
         title: 'Get invited by someone who knows you',
         body: 'Opeari starts with your own circle. A friend, a neighbor, or a sitter you already love invites you in — that invitation is the trust model. There are no public profiles and no browsing strangers.',
     },
     {
         number: 'Step 2',
-        image: '/opeari-match.png',
+        image: '/opeari-match.webp',
         title: 'Confirm your care',
         body: 'Send a childcare request to a sitter in your circle — the date, the times, the kids. When they confirm, the care details come together in one place: allergies, routines, nap times, and house notes, gathered once. Your address and home details are shared securely with your confirmed sitter, closer to the day — not before.',
     },
     {
         number: 'Step 3',
-        image: '/opeari-happy.png',
+        image: '/opeari-happy.webp',
         title: 'Follow the day',
         body: 'During the day, your sitter confirms arrival and shares updates and photos as the day goes. When it is over, you get a simple summary — what they ate, how they slept, how it went.',
     },

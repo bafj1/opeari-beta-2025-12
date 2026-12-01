@@ -175,7 +175,7 @@ export default function Login() {
 
         {/* Mascot */}
         <img
-          src="/opeari-welcome-green.png"
+          src="/opeari-welcome-green.webp"
           alt="Opeari mascot"
           className="w-40 h-40 object-contain self-center opacity-90"
         />

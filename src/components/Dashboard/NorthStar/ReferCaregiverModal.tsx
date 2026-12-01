@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Mail, Star, Check, Loader2 } from 'lucide-react';
+import { X, Mail, Star, Check, Copy, Loader2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 
 interface ReferCaregiverModalProps {
@@ -40,6 +40,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(false);
+    const [copied, setCopied] = useState(false);
 
 
 
@@ -130,48 +131,63 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                 }, 1500);
 
             } else if (activeTab === 'invite' && inviteEmail) {
-                // Create a pending invite record
+                // What actually happens here (and all the success copy
+                // may claim): a pending record is written to `invites`,
+                // and the endorsement is saved under the invitee's
+                // email — it attaches to their profile when they join
+                // with that email. Opeari sends NO email for this flow;
+                // there is no sender or trigger on the invites table.
+                const email = inviteEmail.toLowerCase().trim();
+                let saved = false;
+
                 const { error: inviteError } = await supabase
                     .from('invites')
                     .insert({
                         inviter_id: userId,
-                        invitee_email: inviteEmail.toLowerCase().trim(),
+                        invitee_email: email,
                         status: 'pending'
                     });
 
                 if (inviteError) {
                     if (inviteError.code === '23505') {
-                        throw new Error('You have already invited this email');
+                        throw new Error('You have already referred this email');
                     }
-                    // Table might not exist yet - just show success anyway
-                    console.log('Invite would be sent to:', inviteEmail);
+                    console.error('Referral record error:', inviteError);
+                } else {
+                    saved = true;
                 }
 
-                // Also create an endorsement from the referral data
+                // The endorsement under their email is the piece that
+                // reaches them when they join — save it whenever there
+                // is a rating to save.
                 if (rating > 0) {
-                    try {
-                        await supabase
-                            .from('endorsements')
-                            .insert({
-                                endorser_id: userId,
-                                endorser_name: null, // Will be filled from member data
-                                recipient_email: inviteEmail.toLowerCase().trim(),
-                                rating,
-                                relationship: relationship || null,
-                                note: note.trim() || null,
-                                source: 'referral',
-                            });
-                    } catch (endorseErr) {
-                        // Don't block invite — endorsement is secondary
-                        console.error('Error creating endorsement:', endorseErr);
+                    const { error: endorseError } = await supabase
+                        .from('endorsements')
+                        .insert({
+                            endorser_id: userId,
+                            endorser_name: null, // Will be filled from member data
+                            recipient_email: email,
+                            rating,
+                            relationship: relationship || null,
+                            note: note.trim() || null,
+                            source: 'referral',
+                        });
+                    if (endorseError) {
+                        console.error('Error creating endorsement:', endorseError);
+                    } else {
+                        saved = true;
                     }
                 }
 
+                if (!saved) {
+                    throw new Error('We could not save your referral. Please try again.');
+                }
+
+                // No auto-close on this tab: the success state hands
+                // the member a message to send herself, and she needs
+                // time to copy it.
                 setSuccess(true);
-                setTimeout(() => {
-                    onSuccess?.();
-                    onClose();
-                }, 1500);
+                onSuccess?.();
             }
         } catch (err: any) {
             console.error('Submit error:', err);
@@ -196,11 +212,36 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
         setNote('');
         setError(null);
         setSuccess(false);
+        setCopied(false);
     };
 
     const handleClose = () => {
         resetForm();
         onClose();
+    };
+
+    // The invite is member-sent: Opeari emails nothing, so the success
+    // state hands the member a ready-to-send message (the same pattern
+    // as InvitePrompt's drafted message) instead of claiming a send.
+    const inviteMessage =
+        `Hi${inviteName.trim() ? ' ' + inviteName.trim() : ''} — I just recommended you on Opeari (opeari.com), ` +
+        'a neighborhood childcare platform where families find sitters through people they trust. ' +
+        'My endorsement is saved under your email and will show on your profile when you join. ' +
+        'I think you would be a great fit.';
+
+    const copyInviteMessage = async () => {
+        try {
+            await navigator.clipboard.writeText(inviteMessage);
+        } catch {
+            const input = document.createElement('input');
+            input.value = inviteMessage;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
     };
 
     return (
@@ -228,19 +269,62 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
 
                 {/* Success State */}
                 {success ? (
-                    <div className="p-8 text-center">
-                        <div className="w-16 h-16 bg-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <Check className="w-8 h-8 text-[#1E6B4E]" />
+                    activeTab === 'search' ? (
+                        <div className="p-8 text-center">
+                            <div className="w-16 h-16 bg-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <Check className="w-8 h-8 text-[#1E6B4E]" />
+                            </div>
+                            <h3 className="text-lg font-medium text-gray-900 mb-2">
+                                Referral Submitted!
+                            </h3>
+                            <p className="text-gray-600">
+                                Your referral helps build trust in the community.
+                            </p>
                         </div>
-                        <h3 className="text-lg font-medium text-gray-900 mb-2">
-                            {activeTab === 'search' ? 'Referral Submitted!' : 'Invite Sent!'}
-                        </h3>
-                        <p className="text-gray-600">
-                            {activeTab === 'search'
-                                ? 'Your referral helps build trust in the community.'
-                                : 'We\'ll let you know when they join.'}
-                        </p>
-                    </div>
+                    ) : (
+                        <div className="p-6">
+                            <div className="text-center">
+                                <div className="w-16 h-16 bg-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                                    <Check className="w-8 h-8 text-[#1E6B4E]" />
+                                </div>
+                                <h3 className="text-lg font-medium text-gray-900 mb-2">
+                                    Referral saved
+                                </h3>
+                                <p className="text-gray-600">
+                                    Opeari does not send email invitations, so {inviteEmail.toLowerCase().trim()} will
+                                    not hear from us. Your referral is saved under their email, and your
+                                    endorsement will show on their profile when they join.
+                                </p>
+                                <p className="text-gray-600 mt-3">
+                                    Want them to know now? Send them a message yourself:
+                                </p>
+                            </div>
+                            <div className="mt-4 rounded-xl border border-[#8BD7C7] bg-[#FFFAF5] p-4">
+                                <p className="text-sm text-gray-700" style={{ lineHeight: 1.6 }}>
+                                    {inviteMessage}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={copyInviteMessage}
+                                    className="mt-3 inline-flex items-center gap-2 rounded-full border-2 border-[#8BD7C7] bg-white px-4 py-2 text-sm font-bold text-[#1E6B4E] transition-colors hover:bg-[#8BD7C7]/20"
+                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    {copied ? (
+                                        <><Check className="w-4 h-4" /> Copied</>
+                                    ) : (
+                                        <><Copy className="w-4 h-4" /> Copy message</>
+                                    )}
+                                </button>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleClose}
+                                className="mt-4 w-full py-3 bg-[#8bd7c7] text-[#1E6B4E] rounded-xl font-bold hover:bg-[#79c9b8] transition-colors"
+                            >
+                                Done
+                            </button>
+                        </div>
+                    )
                 ) : (
                     <>
                         {/* Tabs */}
@@ -262,7 +346,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                     }`}
                             >
                                 <Mail className="w-4 h-4 inline mr-2" />
-                                Invite by Email
+                                Not on Opeari?
                             </button>
                         </div>
 
@@ -384,7 +468,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                         {/* No results message */}
                                         {searchQuery.length >= 2 && !isSearching && searchResults.length === 0 && (
                                             <p style={{ color: '#6B7280', fontSize: '13px', textAlign: 'center', padding: '16px 0' }}>
-                                                No members found. Try inviting them by email instead.
+                                                No members found. You can refer them under the Not on Opeari? tab instead.
                                             </p>
                                         )}
                                     </div>
@@ -510,7 +594,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                 ) : activeTab === 'search' ? (
                                     'Submit Referral'
                                 ) : (
-                                    'Send request'
+                                    'Save referral'
                                 )}
                             </button>
                         </div>

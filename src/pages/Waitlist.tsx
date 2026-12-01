@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
 
-const heroImg = '/opeari-waitlist.png'
+const heroImg = '/opeari-waitlist.webp'
 
 export default function Waitlist() {
   const [searchParams] = useSearchParams()

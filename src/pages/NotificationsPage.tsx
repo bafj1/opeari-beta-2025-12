@@ -206,9 +206,9 @@ export default function NotificationsPage() {
             case 'comment':
             case 'reply':
             case 'mention':
-                if (notification.post_id) {
-                    navigate('/posts');
-                }
+                // Legacy village-board notifications. The board was
+                // retired in Batch 3 (/posts route removed), so these
+                // historical rows have nowhere to navigate to.
                 break;
             case 'connection_request':
             case 'connection_accepted':

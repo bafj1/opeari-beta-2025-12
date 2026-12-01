@@ -70,7 +70,7 @@ export default function ForgotPassword() {
                 </div>
 
                 {/* Mascot */}
-                <img src="/opeari-welcome-green.png" alt="Opeari mascot" className="w-40 h-40 object-contain self-center opacity-90" />
+                <img src="/opeari-welcome-green.webp" alt="Opeari mascot" className="w-40 h-40 object-contain self-center opacity-90" />
             </div>
 
             {/* Right Panel */}

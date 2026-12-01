@@ -9,6 +9,7 @@ import MarketingLayout from './layouts/MarketingLayout';
 import AppLayout from './layouts/AppLayout';
 import RequireAuth from './components/auth/RequireAuth';
 import RequireOnboardingComplete from './components/auth/RequireOnboardingComplete';
+import ConsentGate from './components/auth/ConsentGate';
 import DevDebugPanel from './components/dev/DevDebugPanel';
 
 // ... (imports)
@@ -61,7 +62,6 @@ const Settings = lazy(() => import('./pages/Settings'));
 const MemberProfile = lazy(() => import('./pages/MemberProfile'));
 const Messages = lazy(() => import('./pages/Messages'));
 const MessagesInbox = lazy(() => import('./pages/MessagesInbox'));
-const PostsPage = lazy(() => import('./pages/PostsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
@@ -122,7 +122,6 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/sits\//, title: 'Care Details | Opeari' },
   { pattern: /^\/shared-summary\//, title: 'A Care Summary | Opeari' },
   { pattern: /^\/calendar$/, title: 'Calendar | Opeari' },
-  { pattern: /^\/posts$/, title: 'Village Posts | Opeari' },
   { pattern: /^\/notifications$/, title: 'Notifications | Opeari' },
   { pattern: /^\/invite-friends$/, title: 'Invite Friends | Opeari' },
   { pattern: /^\/messages/, title: 'Messages | Opeari' },
@@ -146,6 +145,7 @@ function App() {
     <AuthProvider>
       <Router>
         <RouteTitle />
+        <ConsentGate />
         <Suspense fallback={<Loading />}>
           <RouteErrorBoundary>
             <Routes>
@@ -224,7 +224,9 @@ function App() {
                     <Route path="/jobs/:needId" element={<JobDetail />} />
                     <Route path="/sits/:id" element={<SitPage />} />
                     <Route path="/calendar" element={<CalendarPage />} />
-                    <Route path="/posts" element={<PostsPage />} />
+                    {/* /posts retired (Batch 3): the legacy village board was
+                        reachable by URL but linked from nowhere; its page
+                        and its post modals are removed with it. */}
                     <Route path="/notifications" element={<NotificationsPage />} />
                     <Route path="/invite-friends" element={<InviteFriends />} />
                     <Route path="/messages" element={<MessagesInbox />} />
