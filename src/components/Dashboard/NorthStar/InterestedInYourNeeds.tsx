@@ -148,7 +148,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
             style={{
                 background: '#fff', borderRadius: 20,
                 border: '1px solid #F8C3B3',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 24,
+                boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', padding: 24,
             }}
         >
             <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 4px' }}>

@@ -51,6 +51,11 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
             desc: 'Allow connected members to see your phone number. Hidden by default.',
         },
         {
+            field: 'privacy_show_socials',
+            title: 'Share My Social Links',
+            desc: 'Let members you are connected with see your Instagram, LinkedIn, and Facebook links on your profile. Off by default — and people you are not connected with never see them, on or off.',
+        },
+        {
             field: 'privacy_appear_in_search',
             title: 'Appear in Discovery',
             desc: 'Allow your profile to appear in search results and the Discover page. Turning this off hides you from new matches.',

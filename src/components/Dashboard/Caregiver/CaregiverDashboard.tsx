@@ -6,6 +6,7 @@ import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
 import CommunityRequests from './CommunityRequests';
+import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 
 // Caregiver home. Build #22: the header, search, bell and messages
 // live in the ONE app header (components/common/Header) — this page
@@ -37,7 +38,7 @@ export default function CaregiverDashboard() {
     const firstName = viewer?.member?.first_name || 'Caregiver';
 
     return (
-        <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
+        <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
                 <title>Home | Opeari</title>
             </Helmet>
@@ -45,21 +46,23 @@ export default function CaregiverDashboard() {
             {/* ── V1 CONTENT ────────────────────────────────────────────── */}
             <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
-                {/* ── HERO (greeting only) ─────────────────────────────────── */}
-                <section style={{
-                    background: 'linear-gradient(135deg, #1E6B4E 0%, #3CA370 100%)',
-                    borderRadius: 20, padding: '28px 28px', color: '#fff',
-                    boxShadow: '0 8px 24px rgba(30, 107, 78, 0.18)',
-                }}>
-                    {viewer?.member?.first_name && (
-                        <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
-                            Welcome back, {firstName}
-                        </div>
-                    )}
-                </section>
+                {/* ── SLIM HERO (greeting line + date) — Home v2 pilot:
+                    same treatment as the family home, a fraction of
+                    the old band's height. Always renders: the greeting
+                    falls back to the same default name the rest of the
+                    page uses instead of an empty green band while the
+                    member row loads. ─────────────────────────────────── */}
+                <HomeHeroSlim
+                    eyebrow={heroDateLine()}
+                    title={<>Welcome back, {firstName}</>}
+                />
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
-                {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+                {/* Navigation pilot: the tab bar's Jobs tab lands on
+                    /village#jobs — this anchor is its target. */}
+                <div id="jobs" style={{ scrollMarginTop: 96, display: 'flex', flexDirection: 'column', gap: 24 }}>
+                    {effectiveUserId && <IncomingRequestCard userId={effectiveUserId} variant="jobs" />}
+                </div>
 
                 {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}
                 {effectiveUserId && <ConnectionRequests userId={effectiveUserId} />}

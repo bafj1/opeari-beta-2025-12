@@ -238,9 +238,9 @@ export default function MessageModal({
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
             onClick={handleBackdropClick}
         >
-            <div className="bg-white rounded-[20px] flex flex-col" style={{ width: '90%', maxWidth: 600, height: '80vh', maxHeight: 700 }}>
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] flex flex-col" style={{ width: '90%', maxWidth: 600, height: '80vh', maxHeight: 700 }}>
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-[#E8F5F0]">
                     <div>
                         <h2 className="text-lg font-bold text-[#1e6b4e]">
                             <a
@@ -274,7 +274,7 @@ export default function MessageModal({
                         <div className="flex items-center justify-center h-full text-center">
                             <div>
                                 <p className="text-[#546E5C] mb-1">No messages yet</p>
-                                <p className="text-xs text-gray-400">
+                                <p className="text-xs text-[#546E5C]">
                                     Start the conversation with {recipientName}
                                 </p>
                             </div>
@@ -290,7 +290,7 @@ export default function MessageModal({
                                     <div key={message.id}>
                                         {showDate && (
                                             <div className="text-center my-4">
-                                                <span className="text-xs text-gray-400 bg-gray-50 px-3 py-1 rounded-full">
+                                                <span className="text-xs text-[#546E5C] bg-[#e8f5f0] px-3 py-1 rounded-full">
                                                     {formatDate(message.created_at)}
                                                 </span>
                                             </div>
@@ -305,7 +305,7 @@ export default function MessageModal({
                                                     <div style={{ display: 'flex', gap: 4 }}>
                                                         <button
                                                             onClick={() => { setEditingMessageId(message.id); setEditText(message.content); }}
-                                                            style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: '#f0f0f0', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+                                                            style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: '#e8f5f0', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
                                                             title="Edit"
                                                         >
                                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7f76" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -315,7 +315,7 @@ export default function MessageModal({
                                                         </button>
                                                         <button
                                                             onClick={() => handleDeleteMessage(message.id)}
-                                                            style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: '#f0f0f0', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+                                                            style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: '#e8f5f0', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
                                                             title="Delete"
                                                         >
                                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7f76" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -339,7 +339,7 @@ export default function MessageModal({
                                                             Save
                                                         </button>
                                                         <button onClick={() => setEditingMessageId(null)}
-                                                            style={{ padding: '6px 12px', borderRadius: 12, background: 'none', border: '1px solid #d8f5e5', color: '#6b7f76', fontFamily: 'Comfortaa, cursive', fontSize: 12, cursor: 'pointer' }}>
+                                                            style={{ padding: '6px 12px', borderRadius: 12, background: 'none', border: '1px solid #8bd7c7', color: '#546E5C', fontFamily: 'Comfortaa, cursive', fontSize: 12, cursor: 'pointer' }}>
                                                             Cancel
                                                         </button>
                                                     </div>
@@ -359,9 +359,9 @@ export default function MessageModal({
                                             </div>
                                         ) : (
                                             <div className="flex justify-start">
-                                                <div className="max-w-[80%] px-4 py-2.5 rounded-[18px] bg-gray-100 text-[#1e6b4e] rounded-bl-[4px]">
+                                                <div className="max-w-[80%] px-4 py-2.5 rounded-[18px] bg-[#e8f5f0] text-[#1e6b4e] rounded-bl-[4px]">
                                                     <p className="text-sm whitespace-pre-wrap">{message.content}</p>
-                                                    <p className="text-[10px] mt-1 text-gray-400">
+                                                    <p className="text-[10px] mt-1 text-[#546E5C]">
                                                         {formatTime(message.created_at)}
                                                     </p>
                                                 </div>
@@ -376,14 +376,14 @@ export default function MessageModal({
                 </div>
 
                 {/* Input Area */}
-                <div className="p-4 border-t border-gray-100">
+                <div className="p-4 border-t border-[#E8F5F0]">
                     <div className="flex items-end gap-2">
                         <textarea
                             value={newMessage}
                             onChange={(e) => setNewMessage(e.target.value)}
                             onKeyDown={handleKeyDown}
                             placeholder="Type a message..."
-                            className="flex-1 px-4 py-2.5 rounded-[15px] border border-gray-200 focus:border-[#1e6b4e] focus:outline-none text-sm resize-none max-h-24"
+                            className="flex-1 px-4 py-2.5 rounded-full border border-[#8BD7C7] bg-[#e8f5f0] focus:border-[#1e6b4e] focus:bg-white focus:outline-none text-sm resize-none max-h-24"
                             rows={1}
                             disabled={loading || sending}
                         />

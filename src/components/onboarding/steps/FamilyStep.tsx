@@ -23,14 +23,14 @@ export default function FamilyStep({ data, updateData }: FamilyStepProps) {
             <StepHeader title="Tell us about your family" subtitle="This helps us match you with families whose kids would actually play well together." />
 
             {data.kids.map((kid, idx) => (
-                <div key={kid.id} className="p-4 bg-white border border-gray-200 rounded-xl relative shadow-sm">
+                <div key={kid.id} className="p-4 bg-white border border-[#8BD7C7] rounded-xl relative shadow-sm">
                     <button
                         onClick={() => {
                             const updatedKids = [...data.kids];
                             updatedKids.splice(idx, 1);
                             updateData('kids', updatedKids);
                         }}
-                        className="absolute top-3 right-3 text-gray-400 hover:text-red-500 flex items-center justify-center w-6 h-6 rounded-full hover:bg-red-50 transition-colors"
+                        className="absolute top-3 right-3 text-[#546E5C] hover:text-red-500 flex items-center justify-center w-6 h-6 rounded-full hover:bg-red-50 transition-colors"
                         aria-label={`Remove child ${idx + 1}`}
                     >
                         {/* Replaced unicode X with SVG for accessiblity/style */}
@@ -59,12 +59,12 @@ export default function FamilyStep({ data, updateData }: FamilyStepProps) {
                                         updatedKids[idx].birthYear = e.target.value;
                                         updateData('kids', updatedKids);
                                     }}
-                                    className="w-full px-4 py-3 border border-gray-200/50 rounded-xl bg-white appearance-none focus:ring-2 focus:ring-opeari-green focus:outline-none"
+                                    className="w-full px-4 py-3 border border-[#8BD7C7]/60 rounded-xl bg-white appearance-none focus:ring-2 focus:ring-opeari-green focus:outline-none"
                                 >
                                     <option value="" disabled>Select</option>
                                     {BIRTH_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                                 </select>
-                                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} aria-hidden="true" />
+                                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#546E5C] pointer-events-none" size={16} aria-hidden="true" />
                             </div>
                         </div>
                     </div>
@@ -80,22 +80,22 @@ export default function FamilyStep({ data, updateData }: FamilyStepProps) {
             </button>
 
             {/* Expecting */}
-            <div className="mt-2 pt-6 border-t border-gray-100">
-                <label className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${data.expecting ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-gray-200'}`}>
+            <div className="mt-2 pt-6 border-t border-[#E8F5F0]">
+                <label className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${data.expecting ? 'border-[#1e6b4e] bg-[#f0faf4]' : 'border-[#8BD7C7]'}`}>
                     <input type="checkbox" checked={data.expecting} onChange={e => updateData('expecting', e.target.checked)} className="sr-only" />
-                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center ${data.expecting ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-gray-300'}`}>
+                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center ${data.expecting ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'bg-white border-[#8BD7C7]'}`}>
                         {data.expecting && <Check size={14} className="text-white" />}
                     </div>
                     <div>
                         <p className="font-semibold text-opeari-heading">We're expecting</p>
-                        <p className="text-sm text-gray-500">This helps us match you with families at similar stages</p>
+                        <p className="text-sm text-[#546E5C]">This helps us match you with families at similar stages</p>
                         <p className="text-xs text-[#1e6b4e] mt-0.5">We'll include you in future matching once baby arrives</p>
                     </div>
                 </label>
                 {data.expecting && (
                     <div className="mt-3 animate-fade-in">
                         <label htmlFor="expecting-timing" className="block text-xs font-bold text-opeari-heading uppercase tracking-wide mb-1.5">When is baby arriving?</label>
-                        <p className="text-xs text-gray-500 mb-2">This helps us plan for future nanny shares or playgroups matching your timeline.</p>
+                        <p className="text-xs text-[#546E5C] mb-2">This helps us plan for future nanny shares or playgroups matching your timeline.</p>
                         <div className="relative">
                             <select
                                 id="expecting-timing"
@@ -106,7 +106,7 @@ export default function FamilyStep({ data, updateData }: FamilyStepProps) {
                                 <option value="" disabled>Select one...</option>
                                 {EXPECTING_TIMING_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
                             </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} aria-hidden="true" />
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#546E5C] pointer-events-none" size={16} aria-hidden="true" />
                         </div>
                     </div>
                 )}

@@ -15,30 +15,37 @@ export default function IntentStep({ data, updateData }: IntentStepProps) {
         <div className="space-y-6 animate-fade-in">
             <StepHeader title="What brings you to Opeari?" subtitle="Select what fits you best" />
 
+            {/* Selected fill is the tally wash (#e8f5f0) — the same
+                selected state as WizardUI's SelectionCard and the
+                app's tally chips. The old solid-mint fill (#8bd7c7)
+                was wall-to-wall bolder than every other selected
+                state in the app (visual audit 2026-11-30). The
+                deep-green border + filled icon disc keep the choice
+                unmistakable. */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div
                     onClick={() => updateData('intent', 'family')}
-                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex flex-col items-start gap-3 ${data.intent === 'family' ? 'border-[#1e6b4e] bg-[#8bd7c7]' : 'border-gray-200 bg-white hover:border-opeari-mint'}`}
+                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex flex-col items-start gap-3 ${data.intent === 'family' ? 'border-[#1e6b4e] bg-[#e8f5f0]' : 'border-[#8BD7C7] bg-white hover:border-opeari-mint'}`}
                 >
                     <div className={`p-3 rounded-full flex items-center justify-center ${data.intent === 'family' ? 'bg-[#1e6b4e] text-white' : 'bg-[#F8C3B3]/40 text-[#1e6b4e]'}`}>
                         <User size={24} />
                     </div>
                     <div>
                         <h3 className="font-bold text-opeari-heading">I'm exploring care options</h3>
-                        <p className="text-xs text-gray-500 mt-1">Find shared nannies, flexible support, and trusted care</p>
+                        <p className="text-xs text-[#546E5C] mt-1">Find shared nannies, flexible support, and trusted care</p>
                     </div>
                 </div>
 
                 <div
                     onClick={() => updateData('intent', 'caregiver')}
-                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex flex-col items-start gap-3 ${data.intent === 'caregiver' ? 'border-[#1e6b4e] bg-[#8bd7c7]' : 'border-gray-200 bg-white hover:border-opeari-mint'}`}
+                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex flex-col items-start gap-3 ${data.intent === 'caregiver' ? 'border-[#1e6b4e] bg-[#e8f5f0]' : 'border-[#8BD7C7] bg-white hover:border-opeari-mint'}`}
                 >
                     <div className={`p-3 rounded-full flex items-center justify-center ${data.intent === 'caregiver' ? 'bg-[#1e6b4e] text-white' : 'bg-[#F8C3B3]/40 text-[#1e6b4e]'}`}>
                         <HandHeart size={24} /> {/* Verified: HandHeart icon */}
                     </div>
                     <div>
                         <h3 className="font-bold text-opeari-heading">I provide childcare</h3>
-                        <p className="text-xs text-gray-500 mt-1">Connect with families seeking care</p>
+                        <p className="text-xs text-[#546E5C] mt-1">Connect with families seeking care</p>
                     </div>
                 </div>
             </div>
