@@ -50,7 +50,7 @@ export default function CaregiverInterest() {
                         You're on the list!
                     </h1>
                     <div className="space-y-4 text-[#546E5C] mb-8">
-                        <p>Thanks — we're invite-only right now. If there's a fit nearby, you'll hear from us soon.</p>
+                        <p>Thanks — we're invite-only right now, and Breada reviews every request personally. If there's a fit nearby, she'll reach out with next steps.</p>
                     </div>
                 </div>
             </div>
@@ -82,7 +82,7 @@ export default function CaregiverInterest() {
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-2">Want to provide care through Opeari?</h1>
-                                <p className="text-[#546E5C]">We're currently invite-only for caregivers. Share a few details and we'll reach out if there's a fit nearby.</p>
+                                <p className="text-[#546E5C]">We're invite-only for caregivers right now, and Breada reviews every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. Opeari takes no cut of your pay while we're in beta, and if a family cancels within 24 hours of a booking, you're owed an hour at your rate. Share a few details and Breada will reach out if there's a fit nearby.</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-4">

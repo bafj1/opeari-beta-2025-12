@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
+    bookingTotalText,
     childrenAgesOnly,
     childrenDisplay,
     combinedRateText,
@@ -410,6 +411,23 @@ export default function JobDetail() {
     // previewMode skips that part by construction.
     if (rate) rows.push({ label: 'Rate', value: rate });
     else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
+    // Build #2 (story pass): the same total the family saw before
+    // sending — one shared helper, so both sides of the booking read
+    // identical numbers. A direct send carries no rate on the need
+    // (her profile rate is the term), so fall back to that rate.
+    const effectiveRate = src.hourly_rate != null && src.hourly_rate !== ''
+        ? src.hourly_rate
+        : (sitterRate && src.rate_mode !== 'open' ? sitterRate.rate : null);
+    const total = bookingTotalText({
+        rate: effectiveRate,
+        startTime: src.start_time,
+        endTime: src.end_time,
+        overnightRate: src.overnight ? src.overnight_rate : null,
+    });
+    if (total) rows.push({
+        label: (src.duration_type || 'one-time').toLowerCase() === 'one-time' ? 'Total' : 'Total per session',
+        value: total,
+    });
 
     return (
         <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>

@@ -117,7 +117,7 @@ export default function Waitlist() {
 
       if (dbError) {
         if (dbError.code === '23505') { // Unique violation
-          setError("You're already on the waitlist! We'll be in touch soon.")
+          setError("You're already on the waitlist! When you're approved, your email will have everything you need to sign in.")
           window.scrollTo({ top: 0, behavior: 'smooth' })
           return
         }
@@ -212,7 +212,7 @@ export default function Waitlist() {
   const shareEmail = () => {
     const url = getShareURL()
     const subject = 'Join me on Opeari'
-    const body = `Hey!\n\nI signed up for Opeari — a neighborhood childcare network for nanny shares, backup care, and more.\n\nCheck it out: ${url}`
+    const body = `Hey!\n\nI signed up for Opeari — a neighborhood childcare network for coordinating care with people we already trust.\n\nCheck it out: ${url}`
     window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank')
   }
 
@@ -310,18 +310,18 @@ export default function Waitlist() {
     <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
       <Helmet>
         <title>Opeari - Request an Invite</title>
-        <meta name="description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta name="description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Request an Invite" />
-        <meta property="og:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta property="og:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta property="og:image" content="https://opeari.com/opeari-waitlist.png" />
         <meta property="og:url" content="https://opeari.com/waitlist" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Request an Invite" />
-        <meta name="twitter:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta name="twitter:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta name="twitter:image" content="https://opeari.com/opeari-waitlist.png" />
       </Helmet>
       <style>{`
@@ -346,7 +346,7 @@ export default function Waitlist() {
             Welcome to the neighborhood.
           </h1>
           <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
-            Opeari is invite-only. Request an invite below — every request is reviewed personally, and members join through someone who knows them. Have an invite link from a member? Use it to join right away.
+            Opeari is invite-only. Request an invite below — Breada reviews every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with Breada&rsquo;s review.
           </p>
           {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 
@@ -705,7 +705,7 @@ export default function Waitlist() {
                   id="whyJoin"
                   value={whyJoin}
                   onChange={(e) => setWhyJoin(e.target.value)}
-                  placeholder="Looking for a nanny share nearby..."
+                  placeholder="Looking for a date-night sitter nearby..."
                   className={`${inputClass} min-h-[60px] resize-y`}
                 />
                 <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
@@ -745,7 +745,7 @@ export default function Waitlist() {
               <canvas ref={canvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-[999]" />
               <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-2 max-w-full h-auto" />
               <h2 className="text-[#1e6b4e] text-[2rem] mb-2 font-bold relative z-10">You're on the list!</h2>
-              <p className="text-[#527a6a] mb-5 relative z-10">Thanks, <span className="font-bold">{firstName}</span>. We'll be in touch soon.
+              <p className="text-[#527a6a] mb-5 relative z-10">Thanks, <span className="font-bold">{firstName}</span>. Your request is in — here&rsquo;s what happens next.
                 {emailStatus?.sent === false && (
                   <span className="block text-sm text-[#F8C3B3] mt-2 bg-[#1e6b4e] px-3 py-1 rounded-full font-bold">
                     Note: Confirmation email failed to send, but you are signed up.
@@ -753,15 +753,27 @@ export default function Waitlist() {
                 )}
               </p>
 
+              {/* What happens next (Build #2): the same three steps
+                  the confirmation email and the pending screen state —
+                  personal review, approval email with a temporary
+                  password, change it in Settings. */}
+              <div className="bg-[#f8fdf9] rounded-2xl p-5 mb-6 text-left border border-[#c8e6d9] relative z-10">
+                <ol className="space-y-3 text-[0.95rem] text-[#527a6a] leading-relaxed list-none">
+                  <li><span className="font-bold text-[#1e6b4e]">1.</span> Breada reviews every request personally.</li>
+                  <li><span className="font-bold text-[#1e6b4e]">2.</span> When you&rsquo;re approved, an email arrives with a temporary password and a sign-in link.</li>
+                  <li><span className="font-bold text-[#1e6b4e]">3.</span> Sign in, change your password in Settings — and you&rsquo;re in.</li>
+                </ol>
+              </div>
+
               <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[200px] mb-6 shadow-inner relative z-10">
                 <div className="text-[3.5rem] font-bold text-[#1e6b4e] leading-none mb-1">#{queuePosition}</div>
                 <div className="text-[0.9rem] text-[#527a6a] uppercase tracking-widest font-bold">in line</div>
               </div>
 
               <div className="bg-gradient-to-br from-[#f8fdf9] to-white p-6 rounded-2xl text-left border border-[#c8e6d9] shadow-[0_4px_16px_rgba(30,107,78,0.06)] relative z-10">
-                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">Skip the wait</h4>
+                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">Grow the village</h4>
                 <p className="text-[0.9rem] text-[#527a6a] mb-5">
-                  Every neighbor who joins moves you up the list.
+                  Opeari grows through people who know each other. Share your link — it tells us who sent them, and every member here arrives through someone who knows them.
                 </p>
 
                 {/* Clean Code Display */}

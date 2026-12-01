@@ -84,6 +84,16 @@ export default function HowItWorks() {
                 </div>
             </section>
 
+            {/* What it costs (Build #2: the money line, stated plainly) */}
+            <section className="px-6 pb-16">
+                <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
+                    <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">What it costs</h2>
+                    <p className="text-[#4A6163] leading-relaxed">
+                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. Opeari is free while we start: no cut of anyone&rsquo;s care pay. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, the sitter is owed one hour at her rate.
+                    </p>
+                </div>
+            </section>
+
             {/* CTA */}
             <section className="px-6 py-20 bg-[#1E6B4E]/5 text-center">
                 <div className="max-w-2xl mx-auto">

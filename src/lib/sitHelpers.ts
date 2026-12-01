@@ -470,6 +470,54 @@ export function rateText(rate: number | string | null | undefined): string | nul
     return `$${Number.isInteger(n) ? n : n.toFixed(2)}/hr`;
 }
 
+// --- Booking money math (Build #2 story pass) -----------------------
+// ONE source for the rate × hours = total line, shared by the family
+// send screen (PlanSit) and the caregiver accept screen (JobDetail)
+// so the two sides of a booking always read the same numbers.
+
+export function moneyText(n: number): string {
+    return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+}
+
+/** Session length in hours from "HH:MM" start/end; null when the
+ *  pair is missing or runs under an hour (the editor's own rule). */
+export function sessionHours(startTime?: string | null, endTime?: string | null): number | null {
+    if (!startTime || !endTime) return null;
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    if ([sh, sm, eh, em].some((v) => !isFinite(v))) return null;
+    const mins = (eh * 60 + em) - (sh * 60 + sm);
+    if (mins < 60) return null;
+    return mins / 60;
+}
+
+export function hoursText(hours: number): string {
+    const h = Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
+    return `${h} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** "$30/hr × 4.5 hours = $135" — plus the overnight fee folded in
+ *  when one applies ("… + $100 overnight fee = $235"). Null when
+ *  there is no usable rate or no complete time pair. */
+export function bookingTotalText(opts: {
+    rate?: number | string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    overnightRate?: number | string | null;
+}): string | null {
+    const rate = opts.rate != null && opts.rate !== '' ? Number(opts.rate) : NaN;
+    if (!isFinite(rate) || rate <= 0) return null;
+    const hours = sessionHours(opts.startTime, opts.endTime);
+    if (hours === null) return null;
+    const base = rate * hours;
+    let text = `${rateText(rate)} × ${hoursText(hours)} = ${moneyText(base)}`;
+    const on = opts.overnightRate != null && opts.overnightRate !== '' ? Number(opts.overnightRate) : NaN;
+    if (isFinite(on) && on > 0) {
+        text += ` + ${moneyText(on)} overnight fee = ${moneyText(base + on)}`;
+    }
+    return text;
+}
+
 // "Spanish, English" from a languages array (readable, capitalized).
 export function languagesText(languages: string[] | null | undefined): string {
     const langs = (languages || []).map(l => (l || '').trim()).filter(Boolean);

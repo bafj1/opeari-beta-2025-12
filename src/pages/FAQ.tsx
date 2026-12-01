@@ -78,6 +78,14 @@ const faqCategories = [
             {
                 q: "Is Opeari free? What does it cost?",
                 a: "Opeari is currently free for early access members during our beta period. If we introduce paid plans later, we will explain exactly what they include before anything changes for you. The core tools for coordinating care with your own circle will stay accessible to families and caregivers."
+            },
+            {
+                q: "How do payments work?",
+                a: "Caregivers set their own rates. When you send a request, you see the rate and the total for the time you're booking before you confirm. Families pay caregivers directly — Opeari doesn't process payments yet, and during beta Opeari is free and takes no cut of care pay."
+            },
+            {
+                q: "What happens if someone cancels?",
+                a: "Life happens — cancel as early as you can, and the other person is told right away. If a family cancels within 24 hours of the start, the caregiver is owed one hour at her rate for the held time; cancelling earlier costs nothing. Payments happen directly between you for now, so Opeari states the policy but doesn't collect it."
             }
         ]
     }

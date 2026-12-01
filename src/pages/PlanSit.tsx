@@ -10,7 +10,7 @@ import CareNeedEditor, {
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
-import { accessLevelEmailLine, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel } from '../lib/sitHelpers';
+import { accessLevelEmailLine, bookingTotalText, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel, moneyText, rateText, sessionHours } from '../lib/sitHelpers';
 import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
@@ -239,6 +239,56 @@ const PlanSit: React.FC = () => {
         && isFinite(chosenRateNum) && chosenRateNum > 0
         ? { sitterFirstName: chosen.name.split(/\s+/)[0] || chosen.name, sitterRate: chosenRateNum }
         : null;
+
+    // Build #2 (story pass): the money summary the family sees BEFORE
+    // sending — rate × hours = total from the shared helper (the same
+    // math the caregiver's accept screen shows), who gets paid, and
+    // the settled cancellation term. Au pair care has no hourly rate
+    // (the editor says so) and monthly nanny rates don't multiply by
+    // session hours, so both degrade to a plain line.
+    const moneySummary = ((): { main: string; sub?: string; cancel?: string } | null => {
+        if (draft.kind === 'au_pair') return null;
+        const perSession = draft.mode !== 'once' ? ' per session' : '';
+        const overnightRate = draft.overnight ? draft.overnightRate : null;
+        const cancelGeneric = 'If you cancel within 24 hours of the start, 1 hour at the agreed rate is owed to your sitter. Cancelling earlier costs nothing.';
+        if (rateContext) {
+            const total = bookingTotalText({
+                rate: rateContext.sitterRate, startTime: draft.startTime, endTime: draft.endTime, overnightRate,
+            });
+            return {
+                main: total
+                    ? `${rateContext.sitterFirstName}'s rate: ${total}${perSession}`
+                    : `${rateContext.sitterFirstName}'s rate: ${rateText(rateContext.sitterRate)}`,
+                sub: `You pay ${rateContext.sitterFirstName} directly — Opeari takes no cut of care pay.`,
+                cancel: `If you cancel within 24 hours of the start, 1 hour at ${rateContext.sitterFirstName}'s rate (${moneyText(rateContext.sitterRate)}) is owed to ${rateContext.sitterFirstName}. Cancelling earlier costs nothing.`,
+            };
+        }
+        if (draft.rateBasis === 'monthly') {
+            const r = draft.rate.trim() === '' ? NaN : Number(draft.rate);
+            if (!isFinite(r) || r <= 0) return null;
+            return {
+                main: `Monthly rate: ${moneyText(r)}`,
+                sub: 'You and your caregiver work out the schedule together. Families pay caregivers directly — Opeari takes no cut of care pay.',
+            };
+        }
+        if (draft.rateMode === 'open') {
+            return {
+                main: 'No rate set — caregivers propose their rate, and you confirm it before anything is booked.',
+                cancel: cancelGeneric,
+            };
+        }
+        const budget = draft.rate.trim() === '' ? NaN : Number(draft.rate);
+        if (!isFinite(budget) || budget <= 0 || sessionHours(draft.startTime, draft.endTime) === null) return null;
+        const total = bookingTotalText({
+            rate: budget, startTime: draft.startTime, endTime: draft.endTime, overnightRate,
+        });
+        if (!total) return null;
+        return {
+            main: `Your suggested budget: ${total}${perSession}`,
+            sub: 'A caregiver can accept it or propose a different rate — you confirm the final rate before anything is booked.',
+            cancel: cancelGeneric,
+        };
+    })();
 
     // Rate defaulting is NOT done here (build #22, reworked #49):
     // a direct send to a rated sitter leaves the need's rate NULL —
@@ -669,6 +719,24 @@ const PlanSit: React.FC = () => {
 
                     {error && (
                         <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '16px 0 0' }}>{error}</p>
+                    )}
+
+                    {moneySummary && (
+                        <div style={{ marginTop: 18, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 16, padding: '14px 16px' }}>
+                            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#17573F', lineHeight: 1.5 }}>
+                                {moneySummary.main}
+                            </p>
+                            {moneySummary.sub && (
+                                <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#41604e', lineHeight: 1.55 }}>
+                                    {moneySummary.sub}
+                                </p>
+                            )}
+                            {moneySummary.cancel && (
+                                <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#41604e', lineHeight: 1.55 }}>
+                                    {moneySummary.cancel}
+                                </p>
+                            )}
+                        </div>
                     )}
 
                     <button

@@ -55,8 +55,7 @@ export const handler = async (event) => {
       };
     }
 
-    const isFoundingMember = (typeof position === 'number' && position <= 100 && position > 0);
-    const SENDER_EMAIL = 'Opeari <breada@opeari.com>';
+    const SENDER_EMAIL = 'Opeari Support <support@opeari.com>';
     const ADMIN_EMAIL = 'breada@opeari.com';
 
     const results = {};
@@ -65,8 +64,9 @@ export const handler = async (event) => {
     try {
       const userEmail = await resend.emails.send({
         from: SENDER_EMAIL,
+        replyTo: 'breada@opeari.com',
         to: email,
-        subject: "You're on the Opeari waitlist! 🍐",
+        subject: "You're on the Opeari waitlist",
         html: `
 <!DOCTYPE html>
 <html>
@@ -79,52 +79,39 @@ export const handler = async (event) => {
     
     <!-- Header -->
     <div style="background: linear-gradient(135deg, #e8f4ec 0%, #d4e8dc 100%); padding: 40px 30px; text-align: center; border-radius: 16px 16px 0 0; border: 2px solid #8bd7c7; border-bottom: none;">
-      <div style="font-size: 48px; margin-bottom: 16px;">🍐</div>
       <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">Welcome to Opeari!</h1>
-      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">Your village is waiting...</p>
+      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">Thanks for requesting an invite.</p>
     </div>
     
     <!-- Body -->
     <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7;">
-      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${firstName || 'Neighbor'}! 👋</p>
+      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${firstName || 'Neighbor'}!</p>
       
       <p style="color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 24px 0;">
-        Thanks for joining the waitlist! Opeari is reimagining childcare — rooted in trust, shared support, and flexible help when you need it most.
+        Thanks for requesting an invite. Opeari helps families coordinate care with sitters they already know and trust — the plan, the updates, and the summary, all in one place.
       </p>
       
-      <!-- Position Badge -->
-      <div style="background: linear-gradient(135deg, #1e6b4e 0%, #3ca370 100%); padding: 24px; border-radius: 12px; text-align: center; margin: 24px 0;">
-        <div style="color: white; font-size: 24px; font-weight: 700; margin-bottom: 6px;">
-          You're #${position} in line! ✨
-        </div>
-        <div style="color: rgba(255,255,255,0.85); font-size: 14px;">
-          We'll send you an account setup link when it's your turn
+      <div style="background: #f0faf4; padding: 20px 24px; border-radius: 12px; text-align: center; margin: 24px 0; border: 1px solid #d4e8dc;">
+        <div style="color: #1e6b4e; font-size: 17px; font-weight: 700;">
+          We&rsquo;ve saved your request.
         </div>
       </div>
       
-      ${isFoundingMember ? `
-      <!-- Founding Member Badge -->
-      <div style="background: linear-gradient(135deg, #fff9e6 0%, #fff0f0 100%); padding: 20px; border-radius: 12px; text-align: center; margin: 24px 0; border: 2px solid #ffd700;">
-        <div style="font-size: 24px; margin-bottom: 8px;">⭐</div>
-        <div style="color: #1e6b4e; font-weight: 700; font-size: 16px;">You're one of our Founding 100!</div>
-        <div style="color: #5a8a72; font-size: 14px; margin-top: 6px;">You'll help shape what comes next — and get priority access when we launch.</div>
-      </div>
-      ` : ''}
     
       <!-- Next Steps -->
       <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">What happens next?</h3>
          <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
-           <li>We'll email you when it's time to complete your account</li>
-           <li>You'll get priority access to test features and give feedback</li>
-           <li>We'll keep you updated on our progress</li>
+           <li>Breada, Opeari's founder, reviews every request personally</li>
+           <li>When you're approved, this email address gets a welcome email with a temporary password and a sign-in link</li>
+           <li>Sign in, change your password in Settings, and you're in.</li>
          </ul>
       </div>
     </div>
     
     <!-- Footer -->
     <div style="background: #f0faf4; padding: 30px; text-align: center; border-radius: 0 0 16px 16px; border: 2px solid #8bd7c7; border-top: none;">
-      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">🍐 Welcome to the village!</p>
+      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">Welcome to the village!</p>
       <p style="color: #5a8a72; font-size: 14px; margin: 8px 0 0 0;">The Opeari Team</p>
     </div>
     
@@ -144,11 +131,11 @@ export const handler = async (event) => {
       const adminEmail = await resend.emails.send({
         from: SENDER_EMAIL,
         to: ADMIN_EMAIL,
-        subject: `🍐 New Waitlist: ${firstName} (${email})`,
+        subject: `New Waitlist: ${firstName} (${email})`,
         html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
               <div style="background: #1e6b4e; color: white; padding: 20px; text-align: center;">
-                <h1 style="margin: 0;">New Waitlist Signup! 🎉</h1>
+                <h1 style="margin: 0;">New Waitlist Signup</h1>
               </div>
               <div style="background: white; padding: 30px; border: 1px solid #ddd;">
                 <h2 style="color: #1e6b4e; margin-top: 0;">User Details</h2>
@@ -157,7 +144,7 @@ export const handler = async (event) => {
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Email:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${email}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Zip Code:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${zipCode || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Type:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${userType || 'Not provided'}</td></tr>
-                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Position:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">#${position} ${isFoundingMember ? '⭐ Founding 100' : ''}</td></tr>
+                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Position:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">#${position}</td></tr>
                    <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Intent/Challenge:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${childcareChallenge || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''}</td></tr>
                 </table>
