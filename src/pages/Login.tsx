@@ -318,7 +318,7 @@ export default function Login() {
                   <div className="text-center">
                     <p className="font-semibold text-[#1E6B4E] mb-2">Request received</p>
                     <p className="text-sm text-[#5a6e5a]">
-                      If an account matches that email, a temporary password is on its way to it. Once you're in, you can change it any time in Settings.
+                      If an account matches that email, a temporary password is on its way to it.
                     </p>
                   </div>
                 ) : (
@@ -326,7 +326,7 @@ export default function Login() {
                     <div>
                       <p className="font-semibold text-[#1E6B4E] mb-1">Forgot your password?</p>
                       <p className="text-sm text-[#5a6e5a]">
-                        Enter the email you sign in with and we'll email a temporary password to that address — usually within the hour. You can change it in Settings once you're in.
+                        We'll email a temporary password to that address. You can change it in Settings once you're in.
                       </p>
                     </div>
                     {resetState === 'error' && (

@@ -82,7 +82,7 @@ export default function ForgotPassword() {
                 <div className="w-full max-w-md bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8 mt-12 lg:mt-0">
                     <div className="mb-6">
                         <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Forgot your password?</h1>
-                        <p className="text-[#5a6e5a]">No worries — it happens. Enter the email you sign in with and we'll email a temporary password to that address — usually within the hour. You can change it in Settings once you're in.</p>
+                        <p className="text-[#5a6e5a]">We'll email a temporary password to that address. You can change it in Settings once you're in.</p>
                     </div>
 
                     {success ? (
@@ -93,7 +93,7 @@ export default function ForgotPassword() {
                                 </svg>
                             </div>
                             <p className="font-bold text-lg mb-2">Request received</p>
-                            <p className="text-sm opacity-90 mb-6">If an account matches <span className="font-semibold">{email}</span>, a temporary password is on its way to it. Once you're in, you can change it any time in Settings.</p>
+                            <p className="text-sm opacity-90 mb-6">If an account matches <span className="font-semibold">{email}</span>, a temporary password is on its way to it.</p>
                             <Link to="/login" className="block w-full py-3 bg-[#1E6B4E] text-white font-semibold rounded-xl hover:bg-[#165a40] transition-colors">
                                 Return to Login
                             </Link>

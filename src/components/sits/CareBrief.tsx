@@ -90,69 +90,57 @@ function KidAvatar({ name, index, size = 40 }: { name: string; index: number; si
 }
 
 // ── Safety strip ────────────────────────────────────────────────────────
-// Pinned near the top of the care page: one row per child, allergy
-// chips in warm coral so a safety line can never hide inside prose.
-// A child with no allergies still gets a row — the calm "none known"
-// is itself safety information a caregiver should see confirmed.
+// The allergy lines inside the care page's safety card (the card
+// chrome — background, border, the emergency action row — lives in
+// SitPage). Compression pass (Dec 1): one slim line per child — name,
+// allergy chips in warm coral, and the family's allergy note inline
+// after a dash — so a safety line can never hide inside prose, and
+// never costs more than a line of real estate. A child with no
+// allergies still gets a line — the calm "none known" is itself
+// safety information a caregiver should see confirmed.
 
 export function SafetyStrip({ kids }: { kids: CareKid[] }) {
     if (kids.length === 0) return null;
     return (
-        <section
-            aria-label="Allergies and safety"
-            style={{
-                background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 20,
-                padding: '16px 18px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
-            }}
-        >
-            <h2 style={{ fontWeight: 700, fontSize: 15, color: '#9A4A2F', margin: '0 0 4px', fontFamily: 'Comfortaa, sans-serif' }}>
-                Safety first
-            </h2>
-            <p style={{ fontSize: 12.5, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '0 0 12px', lineHeight: 1.5 }}>
-                Allergies for every child, before anything else.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {kids.map((kid, i) => {
-                    const name = kidName(kid);
-                    const allergies = kidAllergies(kid);
-                    return (
-                        <div key={kid.id || name} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                            <KidAvatar name={name} index={i} size={34} />
-                            <div style={{ flex: 1, minWidth: 0, fontFamily: 'Inter, sans-serif' }}>
-                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                                    <span style={{ fontSize: 14, fontWeight: 700, color: '#2F3E34' }}>{name}</span>
-                                    {allergies.length > 0 ? allergies.map(a => (
-                                        <span
-                                            key={a}
-                                            style={{
-                                                background: '#F8C3B3', color: '#7A3B24', fontSize: 12, fontWeight: 700,
-                                                padding: '3px 10px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
-                                            }}
-                                        >
-                                            {a} allergy
-                                        </span>
-                                    )) : (
-                                        <span
-                                            style={{
-                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
-                                                padding: '3px 10px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
-                                            }}
-                                        >
-                                            No known allergies
-                                        </span>
-                                    )}
-                                </div>
-                                {kid.allergy_notes && (
-                                    <p style={{ fontSize: 12.5, color: '#7A3B24', lineHeight: 1.55, margin: '4px 0 0' }}>
-                                        {kid.allergy_notes}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {kids.map(kid => {
+                const name = kidName(kid);
+                const allergies = kidAllergies(kid);
+                return (
+                    <div
+                        key={kid.id || name}
+                        style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontFamily: 'Inter, sans-serif' }}
+                    >
+                        <span style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34' }}>{name}</span>
+                        {allergies.length > 0 ? allergies.map(a => (
+                            <span
+                                key={a}
+                                style={{
+                                    background: '#F8C3B3', color: '#7A3B24', fontSize: 11.5, fontWeight: 700,
+                                    padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                {a} allergy
+                            </span>
+                        )) : (
+                            <span
+                                style={{
+                                    background: '#E9F6F0', color: '#1E6B4E', fontSize: 11.5, fontWeight: 700,
+                                    padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                No known allergies
+                            </span>
+                        )}
+                        {kid.allergy_notes && (
+                            <span style={{ fontSize: 12.5, color: '#7A3B24', lineHeight: 1.45 }}>
+                                — {kid.allergy_notes}
+                            </span>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
     );
 }
 

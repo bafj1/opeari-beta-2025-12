@@ -421,6 +421,11 @@ export default function SitPage() {
     const [goodToKnowOpen, setGoodToKnowOpen] = useState(false);
     const [playIdeasOpen, setPlayIdeasOpen] = useState(false);
     const [manageOpen, setManageOpen] = useState(false);
+    // Compression pass (Dec 1): the safety card's Emergency details
+    // expander — the 911 guidance and the contacts' full details,
+    // folded behind one tap; the allergy line and the call/message
+    // buttons above it never fold.
+    const [emergencyDetailsOpen, setEmergencyDetailsOpen] = useState(false);
     // The one gentle "everything okay?" banner (Part D.12) — once
     // dismissed it never nags again this session.
     const [gentleDismissed, setGentleDismissed] = useState(false);
@@ -1486,7 +1491,7 @@ export default function SitPage() {
                     </div>
                     {summaryData.photos.length >= 2 && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>
-                            Saving several photos at once works best on a computer — on a phone, tap any photo in the summary to open it and save it from there.
+                            Bulk saving works best on a computer — on a phone, tap a photo to save it.
                         </p>
                     )}
                 </div>
@@ -1656,86 +1661,126 @@ export default function SitPage() {
                     during active care. ─────────────────────────── */}
                 {summarySection}
 
-                {/* ── SAFETY STRIP (care-page pilot) ─────────────────
-                    Every child's allergies, pinned above the feed and
-                    the full details, so a safety line can never hide
-                    inside a child's prose notes. */}
-                <SafetyStrip kids={kids} />
-
-                {/* ── EMERGENCY CONTACT BAR (active care only) ──────
-                    Build #22, Part D.10: during care, reaching the
-                    other side is one thumb-tap — call or message the
-                    parent/sitter, plus the family's emergency contact.
-                    Wave 1 (privacy truth): the call button shows only
-                    when the counterpart has a phone number on their
-                    profile AND has chosen to share it
-                    (privacy_show_phone). The setting used to be fetched
-                    and ignored, so a number a member set to hidden was
-                    dialed anyway; messaging is always available, and
-                    the family's own emergency contact below is a
-                    separate, deliberate part of the care details. */}
-                {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
+                {/* ── SAFETY SURFACE (compression pass, Dec 1) ─────
+                    One slim card holding the whole surface: every
+                    child's allergies as a single line (SafetyStrip),
+                    then — during care — one row of compact buttons
+                    to reach the other side. It compresses but never
+                    collapses: the worst-day audit's line is that a
+                    stressed sitter must never hunt through a dropdown
+                    to reach a parent, so the line and the buttons stay
+                    visible; everything beyond them — the 911 guidance,
+                    the emergency contacts' full details — folds behind
+                    the Emergency details expander at the card's foot.
+                    Wave 1 (privacy truth) still governs the Call
+                    button: it shows only when the counterpart has a
+                    phone number on their profile AND has chosen to
+                    share it (privacy_show_phone); messaging is always
+                    available. */}
+                {(kids.length > 0 || ((sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty)) && (
                     <section
-                        aria-label="Emergency contacts"
+                        aria-label="Allergies and emergency contacts"
                         style={{
-                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
-                            padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 8,
+                            background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                            padding: '11px 14px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
                         }}
                     >
-                        <p style={{ fontSize: 11.5, fontWeight: 700, color: '#9A4A2F', margin: 0, fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                            NEED THEM NOW?
-                        </p>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
-                                <a
-                                    href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                        <SafetyStrip kids={kids} />
+                        {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
+                            <>
+                                {kids.length > 0 && (
+                                    <div style={{ borderTop: '1px solid #FDECEA', marginTop: 10 }} />
+                                )}
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: kids.length > 0 ? 10 : 0 }}>
+                                    {otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
+                                        <a
+                                            href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                                                padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                                fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            Call {isCaregiver ? 'parent' : 'sitter'}
+                                        </a>
+                                    )}
+                                    <Link
+                                        to={`/messages?to=${otherParty.id}`}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                            textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        Message {isCaregiver ? 'parent' : 'sitter'}
+                                    </Link>
+                                    {emergency?.phoneHref && (
+                                        <a
+                                            href={emergency.phoneHref}
+                                            style={{
+                                                background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            Call {emergency.name} (emergency contact)
+                                        </a>
+                                    )}
+                                    {emergency2?.phoneHref && (
+                                        <a
+                                            href={emergency2.phoneHref}
+                                            style={{
+                                                background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            Call {emergency2.name} (emergency contact)
+                                        </a>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setEmergencyDetailsOpen(o => !o)}
+                                    aria-expanded={emergencyDetailsOpen}
                                     style={{
-                                        background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
-                                        padding: '9px 15px', borderRadius: 50, textDecoration: 'none',
-                                        fontFamily: 'Comfortaa, sans-serif',
+                                        background: 'none', border: 'none', padding: 0, marginTop: 10, cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', gap: 6,
+                                        fontSize: 12.5, fontWeight: 700, color: '#9A4A2F', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    Call {isCaregiver ? 'parent' : 'sitter'}
-                                </a>
-                            )}
-                            <Link
-                                to={`/messages?to=${otherParty.id}`}
-                                style={{
-                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                    fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
-                                    textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                Message {isCaregiver ? 'parent' : 'sitter'}
-                            </Link>
-                            {emergency?.phoneHref && (
-                                <a
-                                    href={emergency.phoneHref}
-                                    style={{
-                                        background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
-                                        fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
-                                        textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Call {emergency.name} (emergency contact)
-                                </a>
-                            )}
-                            {emergency2?.phoneHref && (
-                                <a
-                                    href={emergency2.phoneHref}
-                                    style={{
-                                        background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
-                                        fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
-                                        textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Call {emergency2.name} (emergency contact)
-                                </a>
-                            )}
-                        </div>
-                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                            In an emergency, call 911 first — then the parents.
-                        </p>
+                                    Emergency details
+                                    <span aria-hidden="true" style={{ fontSize: 12, transform: emergencyDetailsOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+                                        ▾
+                                    </span>
+                                </button>
+                                {emergencyDetailsOpen && (
+                                    <div style={{ marginTop: 8, fontFamily: 'Inter, sans-serif' }}>
+                                        <p style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.55, margin: '0 0 8px' }}>
+                                            In an emergency, call 911 first — then the parents.
+                                        </p>
+                                        {[emergency, emergency2].filter((c): c is ParsedEmergencyContact => !!c).map((contact, ci) => (
+                                            <p key={ci} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: ci > 0 ? '4px 0 0' : 0 }}>
+                                                <strong>{contact.name}</strong>
+                                                {contact.relationship && (
+                                                    <span style={{ color: '#546E5C' }}> · {contact.relationship}</span>
+                                                )}
+                                                {contact.phoneDisplay && (
+                                                    <>
+                                                        {' · '}
+                                                        {contact.phoneHref ? (
+                                                            <a href={contact.phoneHref} style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                                                {contact.phoneDisplay}
+                                                            </a>
+                                                        ) : contact.phoneDisplay}
+                                                    </>
+                                                )}
+                                            </p>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
                     </section>
                 )}
 
