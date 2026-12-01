@@ -187,7 +187,7 @@ export default function UpdatePassword() {
                 </div>
 
                 {/* Form */}
-                <form onSubmit={handleUpdatePassword} className="bg-white rounded-[20px] p-8 shadow-sm border border-gray-100">
+                <form onSubmit={handleUpdatePassword} className="bg-white rounded-[24px] p-8 shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7]">
                     {/* New Password */}
                     <div className="mb-4">
                         <label className="block text-sm font-semibold text-[#1e6b4e] mb-2">
@@ -201,7 +201,7 @@ export default function UpdatePassword() {
                                 placeholder="At least 8 characters"
                                 required
                                 minLength={8}
-                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
+                                className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
                             />
                             <button
                                 type="button"
@@ -225,7 +225,7 @@ export default function UpdatePassword() {
                             placeholder="Re-enter your password"
                             required
                             minLength={8}
-                            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
+                            className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
                         />
                     </div>
 

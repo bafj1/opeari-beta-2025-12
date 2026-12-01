@@ -253,7 +253,7 @@ export default function Invite() {
   if (step === 'invalid' || step === 'expired') {
     return (
       <div className="min-h-screen bg-[#fffaf5] flex items-center justify-center p-4">
-        <div className="max-w-sm w-full text-center bg-white p-8 rounded-3xl shadow-[0_20px_25px_-5px_rgba(30,107,78,0.1),0_10px_10px_-5px_rgba(30,107,78,0.04)] border border-[#8bd7c7]/30">
+        <div className="max-w-sm w-full text-center bg-white p-8 rounded-3xl shadow-[0_20px_25px_-5px_rgba(30,107,78,0.1),0_10px_10px_-5px_rgba(30,107,78,0.04)] border border-[#8BD7C7]">
           <div className="w-16 h-16 bg-[#F8C3B3]/20 rounded-full flex items-center justify-center mx-auto mb-4">
             <svg className="w-8 h-8 text-[#F8C3B3]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -269,14 +269,14 @@ export default function Invite() {
           </p>
 
           {/* Resend option */}
-          <div className="bg-[#f0f9f6] rounded-xl p-5 mb-5 border border-[#c8e6d9]">
+          <div className="bg-[#e8f5f0] rounded-2xl p-5 mb-5 border border-[#8BD7C7]">
             <p className="text-sm text-[#1e6b4e] font-medium mb-3">Already started signing up?</p>
             <input
               type="email"
               placeholder="Enter your email"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-4 py-3 border border-[#c8e6d9] rounded-xl text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]/20 focus:border-[#1e6b4e] transition-all"
+              className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]/20 focus:border-[#1e6b4e] transition-all"
             />
             <button
               onClick={handleResendLink}
@@ -310,8 +310,8 @@ export default function Invite() {
   if (step === 'success') {
     return (
       <div className="min-h-screen bg-[#fffaf5] flex items-center justify-center p-4">
-        <div className="max-w-sm w-full text-center bg-white p-8 rounded-3xl shadow-[0_20px_25px_-5px_rgba(30,107,78,0.1),0_10px_10px_-5px_rgba(30,107,78,0.04)] border border-[#8bd7c7]/30">
-          <div className="w-16 h-16 bg-[#d8f5e5] rounded-full flex items-center justify-center mx-auto mb-4">
+        <div className="max-w-sm w-full text-center bg-white p-8 rounded-3xl shadow-[0_20px_25px_-5px_rgba(30,107,78,0.1),0_10px_10px_-5px_rgba(30,107,78,0.04)] border border-[#8BD7C7]">
+          <div className="w-16 h-16 bg-[#e8f5f0] rounded-full flex items-center justify-center mx-auto mb-4">
             <svg className="w-8 h-8 text-[#1e6b4e]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>

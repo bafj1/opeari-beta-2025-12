@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import CareNeedEditor, {
@@ -15,6 +15,7 @@ import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/househol
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
+import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
@@ -52,6 +53,15 @@ const initials = (name: string) =>
 const PlanSit: React.FC = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
+    // Home v2 pilot: "Book {sitter} again" on the home's most-recent
+    // card lands here as /plan?sitter=<memberId>. Once the sitter
+    // list loads, that sitter's card is preselected below — the
+    // parent still fills in the new date and time, and can tap a
+    // different card to change their mind. Applied once, on arrival.
+    const [searchParams] = useSearchParams();
+    const preselectSitterId = searchParams.get('sitter');
+    const preselectApplied = useRef(false);
+    const [fromBookAgain, setFromBookAgain] = useState(false);
     const [draft, setDraft] = useState<CareNeedDraft>(() => emptyDraft([]));
     const [kids, setKids] = useState<EditorKid[]>([]);
     const [connections, setConnections] = useState<EditorConnection[]>([]);
@@ -154,6 +164,21 @@ const PlanSit: React.FC = () => {
         })();
         return () => { cancelled = true; };
     }, [user?.id]);
+
+    // Apply the "Book again" preselection exactly once, when the
+    // sitter list first contains the requested sitter. If that sitter
+    // is a friend rather than a caregiver, open the friends toggle too
+    // so the preselected card is actually visible.
+    useEffect(() => {
+        if (preselectApplied.current || !preselectSitterId || sitters.length === 0) return;
+        const match = sitters.find((s) => s.id === preselectSitterId);
+        if (!match) return;
+        preselectApplied.current = true;
+        if (!match.isCaregiver) setIncludeFriends(true);
+        setChosenId(match.id);
+        setPostToVillage(false);
+        setFromBookAgain(true);
+    }, [preselectSitterId, sitters]);
 
     const visibleSitters = useMemo(
         () => sitters.filter((s) => s.isCaregiver || includeFriends),
@@ -314,7 +339,7 @@ const PlanSit: React.FC = () => {
 
     if (sentTo || posted || postedCommunity) {
         return (
-            <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
+            <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
                 <div style={{ maxWidth: 560, margin: '0 auto', padding: '48px 20px', textAlign: 'center' }}>
                     <div style={{ fontSize: 44 }} aria-hidden="true">✓</div>
                     <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 26, margin: '12px 0 8px' }}>
@@ -342,7 +367,7 @@ const PlanSit: React.FC = () => {
                             style={{
                                 background: '#fff', color: '#1E6B4E', padding: '12px 22px',
                                 borderRadius: 999, fontWeight: 700, textDecoration: 'none',
-                                border: '1px solid #E8DDD3',
+                                border: '1px solid #8BD7C7',
                             }}
                         >
                             Back home
@@ -385,7 +410,7 @@ const PlanSit: React.FC = () => {
     );
 
     return (
-        <div className="min-h-screen" style={{ background: 'var(--color-warm-white, #FFFAF5)' }}>
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 16px 64px' }}>
                 <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 28, margin: '0 0 6px' }}>
                     Add a childcare need
@@ -394,7 +419,7 @@ const PlanSit: React.FC = () => {
                     Tell us what you need — then choose who it goes to.
                 </p>
 
-                <div style={{ background: '#fff', border: '1px solid #F0E7DC', borderRadius: 20, padding: 20, marginBottom: 18 }}>
+                <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, marginBottom: 18, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                     <CareNeedEditor
                         draft={draft}
                         onChange={handleDraft}
@@ -405,13 +430,19 @@ const PlanSit: React.FC = () => {
                     />
                 </div>
 
-                <div style={{ background: '#fff', border: '1px solid #F0E7DC', borderRadius: 20, padding: 20 }}>
+                <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
                         Have someone in mind?
                     </h2>
                     <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
                         Send it straight to one of your caregivers — or invite someone new.
                     </p>
+
+                    {fromBookAgain && chosen && (
+                        <p style={{ background: '#E9F6F0', border: '1px solid #8BD7C7', color: '#17573F', fontSize: 13.5, fontWeight: 600, borderRadius: 12, padding: '10px 14px', margin: '0 0 14px', lineHeight: 1.5 }}>
+                            Booking again with {chosen.name} — their card is picked below. Add the new date and time above, or tap someone else to change it.
+                        </p>
+                    )}
 
                     {sitters.length === 0 ? (
                         <>

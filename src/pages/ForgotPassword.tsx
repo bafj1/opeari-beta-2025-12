@@ -74,7 +74,7 @@ export default function ForgotPassword() {
                     <Link to="/login" className="text-sm text-[#1e6b4e] font-medium hover:underline">Back to Login</Link>
                 </nav>
 
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-[#e8e4de] p-8 mt-12 lg:mt-0">
+                <div className="w-full max-w-md bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8 mt-12 lg:mt-0">
                     <div className="mb-6">
                         <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Forgot your password?</h1>
                         <p className="text-[#5a6e5a]">No worries — it happens. Enter your email and we'll send a reset link.</p>

@@ -7,6 +7,7 @@ import { formatLocation } from '../lib/zipLookup'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { MessageCircle } from 'lucide-react';
+import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 
 interface Conversation {
   id: string // conversation_id
@@ -351,7 +352,7 @@ export default function Messages() {
   if (loading) {
     return (
       <>
-        <div className="min-h-screen bg-[#fffaf5] flex items-center justify-center">
+        <div className="min-h-screen flex items-center justify-center" style={{ background: HOME_PAGE_BACKGROUND }}>
           <div className="text-[#1E6B4E] font-semibold animate-pulse" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
             Loading messages...
           </div>
@@ -365,14 +366,14 @@ export default function Messages() {
       <Helmet>
         <title>Messages | Opeari</title>
       </Helmet>
-      <div className="min-h-screen bg-[#fffaf5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+      <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
         <div className="max-w-5xl mx-auto">
           <div className="flex h-[calc(100vh-60px)]">
 
             {/* Conversations List */}
-            <div className={`w-full sm:w-80 bg-white border-r border-[#E5E7EB] flex flex-col ${activeConversation ? 'hidden sm:flex' : 'flex'
+            <div className={`w-full sm:w-80 bg-white border-r border-[#8bd7c7]/40 flex flex-col ${activeConversation ? 'hidden sm:flex' : 'flex'
               }`}>
-              <div className="p-4 border-b border-[#E5E7EB]">
+              <div className="p-4 border-b border-[#E8F5F0]">
                 <h1 className="text-lg font-bold text-[#1E6B4E]">Messages</h1>
               </div>
 
@@ -385,8 +386,8 @@ export default function Messages() {
                         setActiveConversation(conv)
                         navigate(`/messages/${conv.other_member_id}`)
                       }}
-                      className={`w-full p-4 flex items-start gap-3 transition-all rounded-xl hover:bg-[#f0faf6] text-left ${activeConversation?.other_member_id === conv.other_member_id
-                        ? 'bg-[#f0faf6]'
+                      className={`w-full p-4 flex items-start gap-3 transition-all rounded-xl hover:bg-[#e8f5f0] text-left ${activeConversation?.other_member_id === conv.other_member_id
+                        ? 'bg-[#e8f5f0]'
                         : 'bg-white'
                         }`}
                     >
@@ -409,13 +410,13 @@ export default function Messages() {
                         </p>
                       </div>
                       {conv.unread_count > 0 && (
-                        <span className="w-2.5 h-2.5 bg-[#E07A5F] rounded-full ml-2 flex-shrink-0 self-center" />
+                        <span className="w-2.5 h-2.5 bg-[#F8C3B3] rounded-full ml-2 flex-shrink-0 self-center" />
                       )}
                     </button>
                   ))
                 ) : (
                   <div className="p-8 text-center flex flex-col items-center">
-                    <MessageCircle className="w-12 h-12 text-gray-300 mb-4" />
+                    <MessageCircle className="w-12 h-12 text-[#8BD7C7] mb-4" />
                     <h3 className="font-semibold text-[#1E6B4E] mb-1">No messages yet</h3>
                     <p className="text-sm text-[#546E5C] mb-6">
                       Connect with families to start chatting
@@ -437,7 +438,7 @@ export default function Messages() {
               {activeConversation ? (
                 <>
                   {/* Chat Header */}
-                  <div className="bg-white border-b border-[#E5E7EB] p-4 flex items-center gap-3">
+                  <div className="bg-white border-b border-[#E8F5F0] p-4 flex items-center gap-3">
                     <button
                       onClick={() => {
                         setActiveConversation(null)
@@ -486,7 +487,7 @@ export default function Messages() {
                           <div
                             className={`max-w-[70%] px-4 py-2.5 rounded-2xl ${msg.sender_id === myMemberId
                               ? 'bg-[#1E6B4E] text-white rounded-br-md shadow-sm'
-                              : 'bg-white text-[#1E6B4E] border border-gray-100 rounded-bl-md shadow-sm'
+                              : 'bg-white text-[#1E6B4E] border border-[#8BD7C7] rounded-bl-md shadow-sm'
                               }`}
                           >
                             <p className="text-sm">{msg.content}</p>
@@ -502,14 +503,14 @@ export default function Messages() {
                   </div>
 
                   {/* Input */}
-                  <form onSubmit={handleSend} className="bg-white border-t border-[#E5E7EB] p-4">
+                  <form onSubmit={handleSend} className="bg-white border-t border-[#E8F5F0] p-4">
                     <div className="flex gap-3">
                       <input
                         type="text"
                         value={newMessage}
                         onChange={(e) => setNewMessage(e.target.value)}
                         placeholder="Type a message..."
-                        className="flex-1 px-4 py-2.5 bg-[#f0faf6] border border-[#8bd7c7]/30 rounded-full focus:outline-none focus:border-[#8bd7c7] focus:ring-1 focus:ring-[#8bd7c7] text-[#1E6B4E] placeholder:text-[#546E5C]/60"
+                        className="flex-1 px-4 py-2.5 bg-[#e8f5f0] border border-[#8bd7c7]/60 rounded-full focus:outline-none focus:border-[#8bd7c7] focus:ring-1 focus:ring-[#8bd7c7] text-[#1E6B4E] placeholder:text-[#546E5C]/60"
                       />
                       <button
                         type="submit"
@@ -524,7 +525,7 @@ export default function Messages() {
               ) : (
                 <div className="flex-1 flex items-center justify-center bg-[#fffaf5]">
                   <div className="text-center">
-                    <MessageCircle className="w-16 h-16 text-gray-200 mx-auto mb-4" />
+                    <MessageCircle className="w-16 h-16 text-[#8BD7C7]/70 mx-auto mb-4" />
                     <h3 className="font-semibold text-[#1E6B4E] mb-1">Select a conversation</h3>
                     <p className="text-sm text-[#546E5C]">
                       Choose a conversation from the list

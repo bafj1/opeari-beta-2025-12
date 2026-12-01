@@ -5,8 +5,8 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    STAR_COLOR, ageLabelFromKid, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
-    formatTime12, leavingHouseLabel, memberLabel, napLabel, sitStatusLabel, weightLabel,
+    STAR_COLOR, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
+    formatTime12, memberLabel, sitStatusLabel,
 } from '../lib/sitHelpers';
 import { activityById, bandsForKids } from '../lib/playIdeas';
 import InvitePrompt from '../components/common/InvitePrompt';
@@ -15,6 +15,7 @@ import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
+import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/CareBrief';
 
 // ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -934,8 +935,8 @@ export default function SitPage() {
     // Play ideas for the day (build #22): the parent's picks ride on
     // the sit (copied at accept) or the need; the age-band care notes
     // come from the children's birthdays. The children's own brief
-    // above ALWAYS outranks these — they render after it, labeled as
-    // general suggestions.
+    // ALWAYS outranks these — the PlayIdeasCard near the top of the
+    // page labels them as general suggestions.
     const chosenIdeaIds: string[] = (Array.isArray(sit.play_ideas) && sit.play_ideas.length > 0)
         ? sit.play_ideas
         : needPlayIdeas;
@@ -1363,6 +1364,12 @@ export default function SitPage() {
                     during active care. ─────────────────────────── */}
                 {summarySection}
 
+                {/* ── SAFETY STRIP (care-page pilot) ─────────────────
+                    Every child's allergies, pinned above the feed and
+                    the full details, so a safety line can never hide
+                    inside a child's prose notes. */}
+                <SafetyStrip kids={kids} />
+
                 {/* ── EMERGENCY CONTACT BAR (active care only) ──────
                     Build #22, Part D.10: during care, reaching the
                     other side is one thumb-tap — call or message the
@@ -1377,10 +1384,10 @@ export default function SitPage() {
                         aria-label="Emergency contacts"
                         style={{
                             background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
-                            padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10,
+                            padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 8,
                         }}
                     >
-                        <p style={{ fontSize: 12, fontWeight: 700, color: '#9A4A2F', margin: 0, fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
+                        <p style={{ fontSize: 11.5, fontWeight: 700, color: '#9A4A2F', margin: 0, fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
                             NEED THEM NOW?
                         </p>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1389,7 +1396,7 @@ export default function SitPage() {
                                     href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
                                     style={{
                                         background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
-                                        padding: '11px 18px', borderRadius: 50, textDecoration: 'none',
+                                        padding: '9px 15px', borderRadius: 50, textDecoration: 'none',
                                         fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
@@ -1400,7 +1407,7 @@ export default function SitPage() {
                                 to={`/messages?to=${otherParty.id}`}
                                 style={{
                                     background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                    fontSize: 13, fontWeight: 700, padding: '11px 18px', borderRadius: 50,
+                                    fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
                                     textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
@@ -1411,7 +1418,7 @@ export default function SitPage() {
                                     href={emergency.phoneHref}
                                     style={{
                                         background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
-                                        fontSize: 13, fontWeight: 700, padding: '11px 18px', borderRadius: 50,
+                                        fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
                                         textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
@@ -1424,6 +1431,20 @@ export default function SitPage() {
                         </p>
                     </section>
                 )}
+
+                {/* ── PLAY IDEAS (care-page pilot) ───────────────────
+                    A light card near the top for the caregiver —
+                    the family's picks, or age-band suggestions when
+                    none were picked. It used to render at the bottom
+                    of Care details, where it was easy to miss. */}
+                <PlayIdeasCard
+                    chosenIdeas={chosenIdeas}
+                    kidBands={kidBands}
+                    doneActivityNames={doneActivityNames}
+                    canMarkDone={canRunSit}
+                    onMarkDone={idea => postActivityDone(idea.id)}
+                    postingIdea={postingIdea}
+                />
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
                 <section style={cardStyle}>
@@ -1745,38 +1766,10 @@ export default function SitPage() {
                         <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>Care notes</h3>
                     )}
                     {kids.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                            {kids.map(kid => {
-                                const name = (kid.first_name || kid.name || '').trim() || 'Child';
-                                const age = ageLabelFromKid(kid);
-                                const allergies = (kid.allergies || []).filter(Boolean);
-                                const rows: { label: string; value: string }[] = [];
-                                if (allergies.length > 0 || kid.allergy_notes) {
-                                    rows.push({ label: 'Allergies', value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
-                                } else {
-                                    rows.push({ label: 'Allergies', value: 'No known allergies' });
-                                }
-                                if (kid.nap_schedule) rows.push({ label: 'Nap', value: napLabel(kid.nap_schedule) });
-                                if (kid.leaving_house) rows.push({ label: 'Leaving the house', value: leavingHouseLabel(kid.leaving_house) });
-                                if (kid.favorite_foods) rows.push({ label: 'Favorite foods', value: kid.favorite_foods });
-                                if (kid.daily_routines) rows.push({ label: 'Routines', value: kid.daily_routines });
-                                if (kid.bedtime) rows.push({ label: 'Bedtime', value: kid.bedtime });
-                                if (kid.weight_range) rows.push({ label: 'Weight', value: weightLabel(kid.weight_range) });
-                                if (kid.special_needs) rows.push({ label: 'Good to know', value: kid.special_needs });
-                                if (kid.personality_notes) rows.push({ label: 'About', value: kid.personality_notes });
-                                return (
-                                    <div key={kid.id} style={{ fontFamily: 'Inter, sans-serif' }}>
-                                        <p style={{ fontSize: 15, fontWeight: 700, color: '#2F3E34', margin: '0 0 6px' }}>
-                                            {name}{age ? <span style={{ fontWeight: 400, color: '#546E5C' }}> · {age}</span> : null}
-                                        </p>
-                                        {rows.map(r => (
-                                            <p key={r.label} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 3px' }}>
-                                                <span style={{ color: '#546E5C', fontWeight: 600 }}>{r.label}: </span>{r.value}
-                                            </p>
-                                        ))}
-                                    </div>
-                                );
-                            })}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {kids.map((kid, i) => (
+                                <KidCareCard key={kid.id} kid={kid} index={i} defaultOpen={kids.length === 1} />
+                            ))}
                         </div>
                     ) : (
                         <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
@@ -1784,67 +1777,9 @@ export default function SitPage() {
                         </p>
                     )}
 
-                    {/* Today's play ideas (build #22) — AFTER the
-                        children's own brief above: the brief always
-                        outranks these general, age-based suggestions. */}
-                    {(chosenIdeas.length > 0 || kidBands.length > 0) && (
-                        <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                            <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                                Today's play ideas
-                            </h3>
-                            {chosenIdeas.length > 0 ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                    {chosenIdeas.map(idea => {
-                                        const done = doneActivityNames.has(idea.name);
-                                        return (
-                                            <div key={idea.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: 0 }}>
-                                                    <strong>{idea.name}.</strong>{idea.detail ? ` ${idea.detail}` : ''}
-                                                    {idea.setOut ? <span style={{ color: '#546E5C' }}> Set out: {idea.setOut}.</span> : null}
-                                                </p>
-                                                {canRunSit && !done && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => postActivityDone(idea.id)}
-                                                        disabled={postingIdea === idea.id}
-                                                        style={{
-                                                            flexShrink: 0, background: '#F8C3B3', color: '#17573F', border: 'none',
-                                                            fontSize: 12, fontWeight: 700, padding: '7px 14px', borderRadius: 50,
-                                                            cursor: postingIdea === idea.id ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                        }}
-                                                    >
-                                                        We did this
-                                                    </button>
-                                                )}
-                                                {done && (
-                                                    <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: '#1E6B4E' }}>Done</span>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
-                                    No play ideas were picked for today — the age-based notes below still apply.
-                                </p>
-                            )}
-                            {kidBands.map(band => (
-                                <div key={band.id} style={{ marginTop: 12 }}>
-                                    <p style={{ fontSize: 12, fontWeight: 700, color: '#546E5C', margin: '0 0 4px' }}>
-                                        General suggestions · {band.label}
-                                    </p>
-                                    {band.careNotes.map((note, i) => (
-                                        <p key={i} style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 3px' }}>
-                                            {note}
-                                        </p>
-                                    ))}
-                                </div>
-                            ))}
-                            <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.55, margin: '10px 0 0' }}>
-                                These are general ideas for the age — the family's own notes above always come first.
-                            </p>
-                        </div>
-                    )}
+                    {/* Play ideas moved up the page in the care-page
+                        pilot — they render as their own light card
+                        above the updates feed (PlayIdeasCard). */}
 
                     {packetSections.map(section => {
                         // After care ends, entry codes and the WiFi

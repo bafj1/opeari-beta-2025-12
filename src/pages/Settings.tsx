@@ -20,6 +20,7 @@ import SchedulePanel from '../components/Settings/SchedulePanel';
 import PrivacyPanel from '../components/Settings/PrivacyPanel';
 import FeedbackPanel from '../components/Settings/FeedbackPanel';
 import ReviewsPanel from '../components/Settings/ReviewsPanel';
+import { GroupBandHeading } from '../components/Dashboard/homeChrome';
 
 export default function Settings() {
   const { viewer, refresh } = useViewer();
@@ -62,6 +63,13 @@ export default function Settings() {
         // Profile (Members)
         first_name: viewer.member.first_name || '',
         last_name: viewer.member.last_name || '',
+        // Profile pilot: the "goes by" name. viewer.member has no
+        // preferred_name until migration 20261129001500 ships, so
+        // this initializes empty today. It is deliberately NOT in
+        // dbSafeFields below: writing a column the live DB does not
+        // have yet would fail the whole profile save. Add it to
+        // dbSafeFields when the migration is applied.
+        preferred_name: viewer.member.preferred_name || '',
         avatar_url: viewer.member.avatar_url || '',
         phone: viewer.member.phone || '',
         zip_code: viewer.member.zip_code || '',
@@ -88,6 +96,11 @@ export default function Settings() {
         privacy_show_full_name: viewer.member.privacy_show_full_name ?? true,
         privacy_show_location: viewer.member.privacy_show_location ?? true,
         privacy_show_phone: viewer.member.privacy_show_phone ?? false,
+        // Socials opt-in (fix bundle 2026-11-30): hidden by default.
+        // The column arrives with migration 20261130000200, which
+        // ships in this same bundle; until both land, this reads
+        // undefined and initializes off.
+        privacy_show_socials: viewer.member.privacy_show_socials ?? false,
         privacy_appear_in_search: viewer.member.privacy_appear_in_search ?? true,
 
         // Village Intent (Members - Shared)
@@ -211,6 +224,10 @@ export default function Settings() {
         'privacy_show_full_name',
         'privacy_show_location',
         'privacy_show_phone',
+        // Ships together with migration 20261130000200 (same bundle):
+        // the column must exist before this whitelist entry is live,
+        // or profile saves fail on the missing column.
+        'privacy_show_socials',
         'privacy_appear_in_search',
         // Social Fields
         'instagram_handle',
@@ -302,18 +319,30 @@ export default function Settings() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Settings pilot (2026-11-29): the stack is grouped the way the
+  // More page and the desktop rail are grouped — Your account /
+  // Your care / Notifications / Support — instead of one long flat
+  // list of eleven sections. The chip row keeps the flat list (it is
+  // a jump index, ordered to match the stack's reading order).
   const stackSections: { id: string; label: string }[] = [
     { id: 'profile', label: 'Profile' },
+    { id: 'account', label: 'Account' },
+    { id: 'privacy', label: 'Privacy' },
     { id: 'children', label: 'Children' },
     { id: 'home', label: 'Home Details' },
     ...(isCaregiver ? [{ id: 'schedule', label: 'Availability' }] : []),
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'account', label: 'Account' },
     { id: 'history', label: 'History' },
-    { id: 'privacy', label: 'Privacy' },
     { id: 'reviews', label: 'Endorsements' },
+    { id: 'notifications', label: 'Notifications' },
     { id: 'safety', label: 'Safety' },
     { id: 'feedback', label: 'Feedback' },
+  ];
+
+  const stackGroups: { heading: string; ids: string[] }[] = [
+    { heading: 'Your account', ids: ['profile', 'account', 'privacy'] },
+    { heading: 'Your care', ids: ['children', 'home', 'schedule', 'history', 'reviews'] },
+    { heading: 'Notifications', ids: ['notifications'] },
+    { heading: 'Support', ids: ['safety', 'feedback'] },
   ];
 
   const [openSections, setOpenSections] = useState<Set<string>>(() => new Set([activeTab]));
@@ -437,34 +466,47 @@ export default function Settings() {
               <span className="font-semibold text-sm">{message.text}</span>
             </div>
           )}
-          <div className="flex flex-col gap-3 pb-10">
-            {stackSections.map(section => {
-              const open = openSections.has(section.id);
+          <div className="flex flex-col gap-7 pb-10">
+            {stackGroups.map(group => {
+              const groupSections = stackSections.filter(s => group.ids.includes(s.id));
+              if (groupSections.length === 0) return null;
               return (
-                <section
-                  key={section.id}
-                  id={`settings-section-${section.id}`}
-                  style={{ scrollMarginTop: 118 }}
-                  className="bg-white rounded-2xl border border-[#8bd7c7]/40 shadow-sm overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleSection(section.id)}
-                    aria-expanded={open}
-                    className="w-full flex items-center justify-between px-5 py-4 text-left"
-                  >
-                    <span className="font-comfortaa font-bold text-[#1e6b4e] text-[15px]">{section.label}</span>
-                    <ChevronDown
-                      className={`w-5 h-5 text-[#1e6b4e] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {open && (
-                    <div className="px-2 pb-4 sm:px-3">
-                      {panelFor(section.id)}
-                    </div>
-                  )}
-                </section>
+                <div key={group.heading} className="flex flex-col gap-3">
+                  {/* Settings facelift (round 11): group headings are
+                      the keepsake band, and the section shells take
+                      the full keepsake card depth (24px radius, mint
+                      border, the green-tinted shadow) instead of the
+                      softer home-row treatment. */}
+                  <GroupBandHeading>{group.heading}</GroupBandHeading>
+                  {groupSections.map(section => {
+                    const open = openSections.has(section.id);
+                    return (
+                      <section
+                        key={section.id}
+                        id={`settings-section-${section.id}`}
+                        style={{ background: '#fff', borderRadius: 24, border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', scrollMarginTop: 118, overflow: 'hidden' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSection(section.id)}
+                          aria-expanded={open}
+                          className="w-full flex items-center justify-between px-5 py-4 text-left"
+                        >
+                          <span className="font-comfortaa font-bold text-[#1e6b4e] text-[15px]">{section.label}</span>
+                          <ChevronDown
+                            className={`w-5 h-5 text-[#1e6b4e] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {open && (
+                          <div className="px-2 pb-4 sm:px-3">
+                            {panelFor(section.id)}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
               );
             })}
           </div>

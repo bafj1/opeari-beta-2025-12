@@ -17,6 +17,7 @@ import { kindLabel } from '../lib/sitHelpers';
 // TYPES
 // ============================================
 import { CareNeedForm } from '../components/care-needs/CareNeedForm';
+import { HOME_PAGE_BACKGROUND, KEEPSAKE_CARD_CLASS, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { CareNeedCard } from '../components/care-needs/CareNeedCard';
 import { useCareNeeds } from '../hooks/useCareNeeds';
 import type { CareNeed } from '../types/careNeed';
@@ -503,7 +504,7 @@ END:VCALENDAR`;
     const selectedDateEvents = selectedDate ? getEventsForDate(selectedDate) : [];
 
     return (
-        <div className="min-h-screen bg-[#fffaf5]">
+        <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             {/* Build #22: this page used to render its OWN sticky header
                 (back arrow + title + export buttons) under the app
                 header — a third header system. The app header owns
@@ -514,11 +515,11 @@ END:VCALENDAR`;
                 </h1>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Calendar */}
-                    <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                    <div className={`lg:col-span-2 ${KEEPSAKE_CARD_CLASS} overflow-hidden`}>
                         {/* Calendar Header */}
-                        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+                        <div className="p-4 border-b border-[#E8F5F0] flex items-center justify-between">
                             <div className="flex items-center gap-4">
-                                <h2 className="text-lg font-semibold text-gray-900">
+                                <h2 className="text-lg font-semibold text-[#1E6B4E]">
                                     {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}
                                 </h2>
                                 <button
@@ -531,24 +532,24 @@ END:VCALENDAR`;
                             <div className="flex items-center gap-1">
                                 <button
                                     onClick={goToPreviousMonth}
-                                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                                    className="p-2 hover:bg-[#e8f5f0] rounded-full transition-colors"
                                     aria-label="Previous month"
                                 >
-                                    <ChevronLeft className="w-5 h-5 text-gray-600" />
+                                    <ChevronLeft className="w-5 h-5 text-[#546E5C]" />
                                 </button>
                                 <button
                                     onClick={goToNextMonth}
-                                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                                    className="p-2 hover:bg-[#e8f5f0] rounded-full transition-colors"
                                     aria-label="Next month"
                                 >
-                                    <ChevronRight className="w-5 h-5 text-gray-600" />
+                                    <ChevronRight className="w-5 h-5 text-[#546E5C]" />
                                 </button>
                             </div>
                         </div>
 
                         {/* Filters */}
-                        <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 flex items-center gap-4 text-sm">
-                            <span className="text-gray-500 font-medium">Show:</span>
+                        <div className="px-4 py-3 bg-[#e8f5f0]/50 border-b border-[#E8F5F0] flex items-center gap-4 text-sm">
+                            <span className="text-[#546E5C] font-medium">Show:</span>
                             <label className="flexible-checkbox">
                                 <input
                                     type="checkbox"
@@ -577,14 +578,14 @@ END:VCALENDAR`;
                                     className="sr-only"
                                 />
                                 <span className="checkbox-custom" />
-                                <span className={`checkbox-label ${showPast ? 'text-gray-900' : 'text-gray-500'}`}>Past</span>
+                                <span className={`checkbox-label ${showPast ? 'text-[#1E6B4E]' : 'text-[#546E5C]'}`}>Past</span>
                             </label>
                         </div>
 
                         {/* Days of Week Header */}
-                        <div className="grid grid-cols-7 border-b border-gray-100">
+                        <div className="grid grid-cols-7 border-b border-[#E8F5F0]">
                             {DAYS_OF_WEEK.map(day => (
-                                <div key={day} className="p-2 text-center text-sm font-medium text-gray-500">
+                                <div key={day} className="p-2 text-center text-sm font-medium text-[#546E5C]">
                                     {day}
                                 </div>
                             ))}
@@ -594,7 +595,7 @@ END:VCALENDAR`;
                         <div className="grid grid-cols-7">
                             {days.map((date, index) => {
                                 if (!date) {
-                                    return <div key={`empty-${index}`} className="p-2 min-h-[100px] bg-gray-50/50 border-b border-r border-gray-100" />;
+                                    return <div key={`empty-${index}`} className="p-2 min-h-[100px] bg-[#FFFAF5] border-b border-r border-[#E8F5F0]" />;
                                 }
 
                                 const dayEvents = getEventsForDate(date);
@@ -604,7 +605,7 @@ END:VCALENDAR`;
                                     <button
                                         key={date.toISOString()}
                                         onClick={() => setSelectedDate(date)}
-                                        className={`p-2 min-h-[100px] border-b border-r border-gray-100 text-left hover:bg-gray-50 transition-colors flex flex-col justify-between ${isSelected(date) ? 'bg-[#1E6B4E]/10' : ''
+                                        className={`p-2 min-h-[100px] border-b border-r border-[#E8F5F0] text-left hover:bg-[#e8f5f0]/60 transition-colors flex flex-col justify-between ${isSelected(date) ? 'bg-[#1E6B4E]/10' : ''
                                             }`}
                                     >
                                         <div className="flex justify-between items-start w-full">
@@ -612,7 +613,7 @@ END:VCALENDAR`;
                                                 ? 'bg-[#1E6B4E] text-white font-semibold'
                                                 : isSelected(date)
                                                     ? 'bg-[#1E6B4E]/20 text-[#1E6B4E] font-medium'
-                                                    : 'text-gray-700'
+                                                    : 'text-[#2F3E34]'
                                                 }`}>
                                                 {date.getDate()}
                                             </span>
@@ -636,7 +637,7 @@ END:VCALENDAR`;
                         </div>
 
                         {/* Legend */}
-                        <div className="p-4 border-t border-gray-100 bg-gray-50 flex flex-wrap gap-4 text-xs text-gray-600">
+                        <div className="p-4 border-t border-[#E8F5F0] bg-[#e8f5f0]/50 flex flex-wrap gap-4 text-xs text-[#546E5C]">
                             <div className="flex items-center gap-1.5">
                                 <div className="w-2.5 h-2.5 rounded-full bg-[#1E6B4E]" />
                                 <span>Covered</span>
@@ -655,15 +656,15 @@ END:VCALENDAR`;
                     {/* Sidebar - Selected Date Details */}
                     <div className="space-y-4">
                         {/* Selected Date */}
-                        <div className="bg-white rounded-2xl border border-gray-100 p-4">
-                            <h3 className="font-semibold text-gray-900 mb-3">
+                        <div className={`${KEEPSAKE_CARD_CLASS} p-5`}>
+                            <h3 className="font-semibold text-[#1E6B4E] mb-3">
                                 {selectedDate
                                     ? selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
                                     : 'Select a date'}
                             </h3>
 
                             {selectedDate && selectedDateEvents.length === 0 && (
-                                <p className="text-gray-500 text-sm">No care needs scheduled for this day.</p>
+                                <p className="text-[#546E5C] text-sm">No care needs scheduled for this day.</p>
                             )}
 
                             {selectedDateEvents.length > 0 && (
@@ -689,13 +690,13 @@ END:VCALENDAR`;
                                             <div
                                                 key={event.id}
                                                 onClick={cardTarget ? () => navigate(cardTarget) : undefined}
-                                                className={`p-3 rounded-xl border-l-4 bg-white shadow-sm border border-gray-100 ${cardTarget ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
+                                                className={`p-3 rounded-2xl border-l-4 bg-white shadow-[0_6px_20px_rgba(30,107,78,0.10)] border border-[#8BD7C7] ${cardTarget ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
                                                 style={{ borderLeftColor: event.color }}
                                             >
                                                 <div className="flex justify-between items-start">
                                                     <div>
                                                         <p className="font-bold text-[#1e6b4e] text-sm">{event.title}</p>
-                                                        <div className="flex items-center gap-1.5 mt-1 text-xs text-gray-600">
+                                                        <div className="flex items-center gap-1.5 mt-1 text-xs text-[#546E5C]">
                                                             <Clock className="w-3.5 h-3.5" />
                                                             <span>{formatTime(event.startTime)} - {formatTime(event.endTime)}</span>
                                                         </div>
@@ -711,9 +712,9 @@ END:VCALENDAR`;
                                                             Your Bookings uses for
                                                             the same booking. */}
                                                         <div className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide
-                                                            ${event.sitStatus === 'completed' ? 'bg-gray-100 text-gray-500' :
-                                                                event.displayStatus === 'covered' ? 'bg-[#d8f5e5] text-[#1E6B4E]' :
-                                                                    event.displayStatus === 'past' ? 'bg-gray-100 text-gray-500' :
+                                                            ${event.sitStatus === 'completed' ? 'bg-[#e8f5f0] text-[#546E5C]' :
+                                                                event.displayStatus === 'covered' ? 'bg-[#e8f5f0] text-[#17573F]' :
+                                                                    event.displayStatus === 'past' ? 'bg-[#e8f5f0] text-[#546E5C]' :
                                                                         'bg-[#FDEEE6] text-[#9A4A2F]'
                                                             }`}>
                                                             {event.sitStatus === 'completed' ? 'Completed' :
@@ -722,7 +723,7 @@ END:VCALENDAR`;
                                                                         'Looking'}
                                                         </div>
                                                         {event.fromName && (
-                                                            <p className="mt-1.5 text-xs text-gray-500">Request from {event.fromName}</p>
+                                                            <p className="mt-1.5 text-xs text-[#546E5C]">Request from {event.fromName}</p>
                                                         )}
                                                         {event.sitId && (
                                                             <div className="mt-2">
@@ -766,22 +767,22 @@ END:VCALENDAR`;
 
 
                         {/* Export Options */}
-                        <div className="bg-white rounded-2xl border border-gray-100 p-4">
-                            <h3 className="font-semibold text-gray-900 mb-3">Sync Your Calendar</h3>
-                            <p className="text-sm text-gray-600 mb-4">
+                        <div className={`${KEEPSAKE_CARD_CLASS} p-5`}>
+                            <h3 className="font-semibold text-[#1E6B4E] mb-3">Sync Your Calendar</h3>
+                            <p className="text-sm text-[#546E5C] mb-4">
                                 Export your care schedule to your favorite calendar app.
                             </p>
                             <div className="space-y-2">
                                 <button
                                     onClick={exportToGoogleCalendar}
-                                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors text-gray-700"
+                                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-[#8BD7C7] rounded-full hover:bg-[#e8f5f0] transition-colors text-[#1E6B4E] font-semibold"
                                 >
                                     <ExternalLink className="w-4 h-4" />
                                     Add to Google Calendar
                                 </button>
                                 <button
                                     onClick={exportToAppleCalendar}
-                                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors text-gray-700"
+                                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-[#8BD7C7] rounded-full hover:bg-[#e8f5f0] transition-colors text-[#1E6B4E] font-semibold"
                                 >
                                     <Download className="w-4 h-4" />
                                     Download for Apple Calendar
@@ -793,18 +794,18 @@ END:VCALENDAR`;
 
 
                 {/* Full Width Care Needs Section */}
-                <div className="mt-8 bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                    <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                <div className={`mt-8 ${KEEPSAKE_CARD_CLASS} overflow-hidden`}>
+                    <div className="p-6 border-b border-[#E8F5F0] flex items-center justify-between">
                         <div>
                             <h2 className="text-xl font-bold text-[#1E6B4E]">{careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? 'Your Bookings' : 'Your Care Needs'}</h2>
-                            <p className="text-sm text-gray-500 mt-1">{careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? 'The care you are booked for, and requests sent to you' : 'Manage your active and upcoming care requests'}</p>
+                            <p className="text-sm text-[#546E5C] mt-1">{careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? 'The care you are booked for, and requests sent to you' : 'Manage your active and upcoming care requests'}</p>
                         </div>
                         <button
                             onClick={() => {
                                 setActiveCareNeedToEdit(null);
                                 setShowEditNeed(true);
                             }}
-                            className="bg-[#8bd7c7] text-[#1E6B4E] hover:bg-[#79c9b8] px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2"
+                            className="bg-[#8bd7c7] text-[#1E6B4E] hover:bg-[#79c9b8] px-4 py-2 rounded-full text-sm font-semibold transition-colors flex items-center gap-2"
                         >
                             + Create a Care Need
                         </button>
@@ -814,7 +815,7 @@ END:VCALENDAR`;
                         {isLoading ? (
                             <div className="space-y-4">
                                 {[1, 2].map(i => (
-                                    <div key={i} className="animate-pulse bg-gray-100 rounded-xl h-24 w-full" />
+                                    <div key={i} className="animate-pulse bg-[#EAF3EE] rounded-2xl h-24 w-full" />
                                 ))}
                             </div>
                         ) : careNeeds.length === 0 && (sits.length > 0 || directedNeeds.length > 0) ? (
@@ -831,17 +832,17 @@ END:VCALENDAR`;
                                         key={sit.id}
                                         type="button"
                                         onClick={() => navigate(`/sits/${sit.id}`)}
-                                        className="w-full text-left p-4 rounded-xl border border-gray-100 bg-white shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3"
+                                        className="w-full text-left p-4 rounded-2xl border border-[#8BD7C7] bg-white shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-shadow flex items-center justify-between gap-3"
                                     >
                                         <span>
                                             <span className="block font-bold text-[#1e6b4e] text-sm">
                                                 {sit.children_names ? `Care for ${sit.children_names}` : 'Childcare'}
                                             </span>
-                                            <span className="block text-xs text-gray-500 mt-0.5">
+                                            <span className="block text-xs text-[#546E5C] mt-0.5">
                                                 {String(sit.sit_date).slice(0, 10)} · {formatTime(sit.start_time || '09:00')} – {formatTime(sit.end_time || '17:00')}
                                             </span>
                                         </span>
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sit.status === 'completed' ? 'bg-gray-100 text-gray-500' : 'bg-[#d8f5e5] text-[#1E6B4E]'}`}>
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sit.status === 'completed' ? 'bg-[#e8f5f0] text-[#546E5C]' : 'bg-[#e8f5f0] text-[#17573F]'}`}>
                                             {sit.status === 'completed' ? 'Completed' : 'Covered'}
                                         </span>
                                     </button>
@@ -856,17 +857,17 @@ END:VCALENDAR`;
                                                     key={need.id}
                                                     type="button"
                                                     onClick={() => navigate(`/jobs/${need.id}`)}
-                                                    className="w-full text-left p-4 rounded-xl border border-gray-100 bg-white shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3"
+                                                    className="w-full text-left p-4 rounded-2xl border border-[#8BD7C7] bg-white shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-shadow flex items-center justify-between gap-3"
                                                 >
                                                     <span>
                                                         <span className="block font-bold text-[#1e6b4e] text-sm">
                                                             {need.title || kindLabel(need)}{directedOwners[need.member_id] ? ` · ${directedOwners[need.member_id]}` : ''}
                                                         </span>
-                                                        <span className="block text-xs text-gray-500 mt-0.5">
+                                                        <span className="block text-xs text-[#546E5C] mt-0.5">
                                                             {need.start_date ? new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'Recurring'} · {formatTime(need.start_time || '09:00')} – {formatTime(need.end_time || '17:00')}
                                                         </span>
                                                     </span>
-                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${covered ? 'bg-[#d8f5e5] text-[#1E6B4E]' : 'bg-[#FDEEE6] text-[#9A4A2F]'}`}>
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${covered ? 'bg-[#e8f5f0] text-[#17573F]' : 'bg-[#FDEEE6] text-[#9A4A2F]'}`}>
                                                         {covered ? 'Covered' : 'Looking'}
                                                     </span>
                                                 </button>
@@ -876,12 +877,12 @@ END:VCALENDAR`;
                                 )}
                             </div>
                         ) : careNeeds.length === 0 ? (
-                            <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                            <div className={`text-center py-12 ${PEACH_CARD_CLASS} px-6`}>
                                 <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
                                     <CalendarIcon className="w-8 h-8 text-[#1E6B4E]" />
                                 </div>
-                                <h3 className="text-lg font-semibold text-gray-900 mb-2">No care needs yet</h3>
-                                <p className="text-gray-500 mb-6 max-w-sm mx-auto">
+                                <h3 className="text-lg font-semibold text-[#1E6B4E] mb-2">No care needs yet</h3>
+                                <p className="text-[#546E5C] mb-6 max-w-sm mx-auto">
                                     Create your first care need to start finding matches and organizing your schedule.
                                 </p>
                                 <button

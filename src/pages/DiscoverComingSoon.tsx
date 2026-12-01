@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom';
+import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 
 export default function DiscoverComingSoon() {
     return (
-        <div className="min-h-screen bg-[#fffaf5]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+        <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
             <div className="max-w-xl mx-auto px-4" style={{ paddingTop: '120px' }}>
                 <div
-                    className="bg-white rounded-[20px] p-8 text-center"
-                    style={{ border: '1px solid #8BD7C7', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)' }}
+                    className="bg-white rounded-[24px] p-8 text-center"
+                    style={{ border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}
                 >
                     <h1 className="text-xl font-bold text-[#1e6b4e] mb-2">Discover</h1>
                     <p className="text-sm text-[#546E5C]" style={{ fontFamily: 'Inter, sans-serif', lineHeight: 1.6 }}>

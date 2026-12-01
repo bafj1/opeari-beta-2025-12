@@ -17,7 +17,7 @@ export default function Contact() {
                     Have a question, feedback, or need support? We're here to help. Reach out to us directly via email.
                 </p>
 
-                <div className="bg-white p-8 rounded-2xl shadow-sm border border-[#e8e4de] inline-block">
+                <div className="bg-white p-8 rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] inline-block">
                     <p className="font-semibold text-[#1E6B4E] mb-4">Support Team</p>
                     <a
                         href="mailto:support@opeari.com"
