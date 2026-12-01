@@ -379,9 +379,46 @@ alter table public.care_need_rate_proposals enable row level security;
 
 grant select, insert, update on public.care_need_rate_proposals to authenticated;
 
+-- Gated (delta audit blocker 8): the original check verified only
+-- that the proposer is herself, so any signed-in member could file
+-- a pending proposal — and fire the owner's notification — on any
+-- need, including filled, archived, invisible and her own. A
+-- proposal now requires an approved caregiver proposing on someone
+-- else's OPEN, active, open-rate need that she can actually see:
+-- a direct request (her care_need notification), an accepted
+-- connection to the family (the baseline care_needs read lane), or
+-- the community preview for the need.
 create policy "Caregiver proposes her own rate"
   on public.care_need_rate_proposals for insert to authenticated
-  with check (caregiver_id = auth.uid());
+  with check (
+    caregiver_id = auth.uid()
+    and public.is_approved_caregiver(auth.uid())
+    and exists (
+      select 1 from public.care_needs n
+      where n.id = care_need_rate_proposals.care_need_id
+        and n.member_id <> auth.uid()
+        and n.status = 'open'
+        and n.rate_mode = 'open'
+        and n.is_active is distinct from false
+        and (
+          exists (
+            select 1 from public.notifications nt
+            where nt.user_id = auth.uid()
+              and nt.type = 'care_need'
+              and nt.care_need_id = n.id
+          )
+          or exists (
+            select 1 from public.connections c
+            where c.status = 'accepted'
+              and ((c.requester_id = auth.uid() and c.recipient_id = n.member_id)
+                or (c.recipient_id = auth.uid() and c.requester_id = n.member_id))
+          )
+          or exists (
+            select 1 from public.community_need_preview(n.id) p
+          )
+        )
+    )
+  );
 
 create policy "Proposal parties can read proposals"
   on public.care_need_rate_proposals for select

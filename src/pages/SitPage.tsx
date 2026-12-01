@@ -446,6 +446,10 @@ export default function SitPage() {
     const [draftTime, setDraftTime] = useState('');
     const [posting, setPosting] = useState(false);
     const [arriving, setArriving] = useState(false);
+    // Play-idea one-tap posting (build #22) — declared with the
+    // rest of the composer state so the per-booking reset below
+    // covers it too.
+    const [postingIdea, setPostingIdea] = useState<string | null>(null);
 
     // Editing one of my own updates after posting (typos happen).
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -475,6 +479,10 @@ export default function SitPage() {
     const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
     const [composerNote, setComposerNote] = useState<string | null>(null);
     const photoInputRef = useRef<HTMLInputElement | null>(null);
+    // Deep-link scroll guard (build #42) — declared here so the
+    // per-booking reset below can re-arm it; the scroll effect
+    // itself lives further down.
+    const summaryScrolledRef = useRef(false);
 
     // Summary sharing (build #39): the parent can mint a public,
     // read-only link to the keepsake summary — the token rides the
@@ -496,6 +504,72 @@ export default function SitPage() {
         })();
         return () => { active = false; };
     }, []);
+
+    // Per-booking state reset (delta audit blocker 7): React Router
+    // reuses this component when the route moves from one booking
+    // to another (/sits/A → /sits/B via a notification or a "last
+    // session" link), and loadAll only replaces the loaded DATA —
+    // every piece of local UI state above is per-booking too, and
+    // none of it may travel: revealed entry codes must not stay
+    // unmasked, a summary draft typed for one family must not sit
+    // in another family's composer, a cancel note and an armed
+    // urgent mode must never carry. authUserId is the viewer's own
+    // identity, not the booking's, and is deliberately kept.
+    useEffect(() => {
+        setSit(null);
+        setNeedTitleText(null);
+        setNeedRate(null);
+        setProfileRate(null);
+        setNeedPlayIdeas([]);
+        setNeedAccess(null);
+        setFamilyContact2(null);
+        setCancelOpen(false);
+        setCancelNote('');
+        setCancelling(false);
+        setReportingNoShow(false);
+        setCodesRevealed(false);
+        setCareDetailsOpen(null);
+        setGoodToKnowOpen(false);
+        setPlayIdeasOpen(false);
+        setManageOpen(false);
+        setGentleDismissed(false);
+        setEmptyFeedConfirmed(false);
+        setFamily(null);
+        setCaregiver(null);
+        setKids([]);
+        setUpdates([]);
+        setUpdateReactions([]);
+        setLoading(true);
+        setNotFound(false);
+        setDraftKind('note');
+        setUrgentMode(false);
+        setDraftText('');
+        setDraftTime('');
+        setPosting(false);
+        setArriving(false);
+        setPostingIdea(null);
+        setEditingId(null);
+        setEditText('');
+        setEditTime('');
+        setSavingEdit(false);
+        setSummaryDraft('');
+        setSummaryEdited(false);
+        setSumExtra('');
+        setSumMood('');
+        setSavingSummary(false);
+        setActionError(null);
+        setMyStars(0);
+        setMyReflection('');
+        setSavingReflection(false);
+        setPhotoFile(null);
+        setPhotoUrls({});
+        setComposerNote(null);
+        setShareBusy(false);
+        setShareNote(null);
+        setPhotoViewer(null);
+        summaryScrolledRef.current = false;
+        if (photoInputRef.current) photoInputRef.current.value = '';
+    }, [id]);
 
     const loadUpdateReactions = useCallback(async () => {
         if (!id) return;
@@ -667,9 +741,8 @@ export default function SitPage() {
     // Deep link to the summary (build #42): "Read the summary"
     // lands here with #summary in the URL, but the section only
     // exists once the booking has loaded — so scroll when it
-    // first appears, and only once per page view, so later data
+    // first appears, and only once per booking view, so later data
     // refreshes never yank the reader back to the top.
-    const summaryScrolledRef = useRef(false);
     useEffect(() => {
         if (summaryScrolledRef.current) return;
         if (!sit || loading) return;
@@ -856,8 +929,8 @@ export default function SitPage() {
     // "We did this" (build #22, play ideas): one tap posts the
     // activity to the feed under its name — the summary's "What we
     // did" line then lists it, because the summary only ever
-    // summarizes logged updates.
-    const [postingIdea, setPostingIdea] = useState<string | null>(null);
+    // summarizes logged updates. (postingIdea state is declared
+    // with the composer state above.)
     const postActivityDone = async (activityId: string) => {
         if (!sit || !myId || postingIdea) return;
         const activity = activityById(activityId);
@@ -2465,6 +2538,9 @@ export default function SitPage() {
                             </p>
                             <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
                                 {cancelPolicyLine}
+                            </p>
+                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                The email to {otherDisplayName} includes your phone number, so they can reach you about the change.
                             </p>
                             <textarea
                                 value={cancelNote}

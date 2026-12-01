@@ -146,13 +146,22 @@ export const handler = async (event) => {
 
         const { data: booking, error: bookingError } = await supabase
             .from('sits')
-            .select('id, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time')
+            .select('id, status, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time')
             .eq('id', update.sit_id)
             .maybeSingle();
 
         if (bookingError || !booking) {
             console.error(`send-urgent-email: booking ${update.sit_id} for update ${updateId} not found`, bookingError);
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'Booking not found' }) };
+        }
+        // Delta audit blocker 5: an urgent email is for a booking
+        // that is live NOW. The Wave 1 insert policy stops new
+        // urgent updates on finished bookings; this is the second
+        // lock for anything that slipped through (or was posted a
+        // moment before the booking closed).
+        if (booking.status !== 'confirmed' && booking.status !== 'in_progress') {
+            console.log(`send-urgent-email: booking ${booking.id} is '${booking.status}', not live — skipped.`);
+            return { statusCode: 200, headers, body: JSON.stringify({ ok: true, skipped: true, reason: 'booking_not_live' }) };
         }
 
         const { data: caregiver } = await supabase

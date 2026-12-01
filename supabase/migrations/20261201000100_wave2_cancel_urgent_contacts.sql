@@ -118,6 +118,10 @@ begin
 
     v_note := nullif(btrim(coalesce(p_note, '')), '');
 
+    -- §6's column guard lets this RPC — and only RPCs that raise
+    -- this transaction-local flag — move the cancellation fields.
+    perform set_config('opeari.sits_protected_bypass', '1', true);
+
     update public.sits
        set status = 'cancelled',
            cancelled_by = auth.uid(),
@@ -246,13 +250,17 @@ revoke execute on function public.report_care_no_show(uuid) from public, anon;
 grant execute on function public.report_care_no_show(uuid) to authenticated;
 
 -- ── 3 ── sit_updates: the urgent kind + its email stamp ────────────
+-- The kind list is build #21's list PLUS 'urgent' — 'diaper' (added
+-- by build #21 and posted by the client today) must stay in the
+-- re-added CHECK or every diaper post breaks the day this lands
+-- (delta audit blocker 1).
 alter table public.sit_updates
     drop constraint if exists sit_updates_kind_check;
 alter table public.sit_updates
     add constraint sit_updates_kind_check
     check (kind = any (array[
         'arrival', 'photo', 'meal', 'nap', 'activity', 'note', 'summary',
-        'urgent'
+        'diaper', 'urgent'
     ]));
 alter table public.sit_updates
     add column if not exists urgent_email_sent_at timestamptz;
@@ -386,3 +394,55 @@ create trigger sits_cancellation_email_trigger
           and old.status is distinct from 'cancelled'
           and new.cancellation_email_sent_at is null)
     execute function public.fire_cancellation_email();
+
+-- ── 6 ── sits column guard (delta audit blocker 2) ─────────────────
+-- sit_core's "Caregiver updates her sits" policy is a blanket UPDATE
+-- with no column restrictions, and through it the caregiver could
+-- defeat three of this package's own controls in one direct update:
+-- mint herself a permanent summary share token (token + NULL expiry,
+-- defeating Wave 1 §4), cancel with cancelled_by forged to the
+-- parent (the §5 trigger then emails the sitter that the PARENT
+-- cancelled, carrying the parent's number) or pre-stamp
+-- cancellation_email_sent_at to suppress the real email, and push
+-- sit_date forward to hold the Wave 1 access window open forever.
+--
+-- The guard freezes exactly those fields for direct authenticated
+-- writes: the share token trio, the cancellation attribution/stamp
+-- fields, sit_date, and any direct move into 'cancelled'. The fields
+-- still move through the paths that own them — create/revoke
+-- summary share (Wave 1 §4) and cancel_care_booking (§2a) raise a
+-- transaction-local bypass flag before their updates; service-role
+-- writers (the email functions stamping their sends, the account
+-- purge) carry no auth.uid() and pass. Every legitimate caregiver
+-- write the client makes today — arrival (arrived_at + status) and
+-- the end-of-care summary (summary fields + status + ended_at) —
+-- touches none of the frozen fields and is unaffected.
+create or replace function public.sits_guard_protected_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    if auth.uid() is not null
+       and coalesce(current_setting('opeari.sits_protected_bypass', true), '') <> '1' then
+        if new.summary_share_token is distinct from old.summary_share_token
+           or new.summary_share_created_at is distinct from old.summary_share_created_at
+           or new.summary_share_expires_at is distinct from old.summary_share_expires_at
+           or new.cancelled_by is distinct from old.cancelled_by
+           or new.cancelled_at is distinct from old.cancelled_at
+           or new.cancellation_note is distinct from old.cancellation_note
+           or new.cancellation_email_sent_at is distinct from old.cancellation_email_sent_at
+           or new.sit_date is distinct from old.sit_date
+           or (new.status = 'cancelled' and old.status is distinct from 'cancelled') then
+            raise exception 'these booking fields are managed by Opeari and cannot be changed directly';
+        end if;
+    end if;
+    return new;
+end;
+$$;
+
+drop trigger if exists sits_guard_protected_columns on public.sits;
+create trigger sits_guard_protected_columns
+    before update on public.sits
+    for each row execute function public.sits_guard_protected_columns();

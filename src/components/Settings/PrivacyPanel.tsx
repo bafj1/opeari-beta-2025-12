@@ -48,7 +48,7 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
         {
             field: 'privacy_show_phone',
             title: 'Show Phone Number',
-            desc: 'Allow connected members to see your phone number. Hidden by default.',
+            desc: 'Allow connected members to see your phone number. Hidden by default. One exception: for a confirmed booking, the urgent and cancellation emails to the other person on that booking include your number, so they can reach you when it matters.',
         },
         {
             field: 'privacy_show_socials',

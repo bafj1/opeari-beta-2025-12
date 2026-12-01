@@ -35,14 +35,18 @@
 --     (link_endorsements_on_signup) — except the caller cannot point
 --     it at their own email.
 --   * UPDATE: one policy admits author/endorser/recipient; a guard
---     trigger then makes the RECIPIENT's power hide-only — when the
---     actor is the recipient (and not also the author/endorser), only
---     is_visible (and updated_at) may change. The signup-link update
---     (recipient_id NULL → the new member, content untouched) is the
---     one other recipient-side change allowed. Authors keep editing
---     their own words; service-role/definer maintenance (purge,
---     link trigger) is unaffected because the guard only fires when
---     auth.uid() is the recipient.
+--     trigger then splits the power — the RECIPIENT's power is
+--     hide-only (only is_visible and updated_at may change), the
+--     signup-link update (recipient_id NULL → the new member,
+--     content untouched) is the one other recipient-side change
+--     allowed, and authors keep editing their own words. The
+--     party/provenance columns (author_id, endorser_id,
+--     endorser_name, recipient_id, recipient_email, invite_id,
+--     source, created_at) are frozen for EVERY member actor — the
+--     delta audit found the author could otherwise UPDATE
+--     recipient_id onto themselves and mint a self-endorsement.
+--     Service-role/definer maintenance (purge, link trigger) runs
+--     with auth.uid() null and passes.
 
 drop policy if exists "Users can create endorsements" on public.endorsements;
 drop policy if exists "endorsements_insert" on public.endorsements;
@@ -99,63 +103,80 @@ language plpgsql
 security definer
 set search_path = public
 as $function$
+declare
+  v_link boolean;
 begin
-  -- Only a recipient-side actor is constrained. Authors/endorsers
-  -- editing their own endorsement, and definer/service maintenance
-  -- (auth.uid() null or someone else), pass through.
-  if auth.uid() is not null
-     and auth.uid() is distinct from old.author_id
-     and auth.uid() is distinct from old.endorser_id then
-    if old.recipient_id is null then
-      -- The signup-link case: a referral endorsement gains its
-      -- recipient. Only recipient_id (+ updated_at) may move, and
-      -- only onto the caller themselves.
-      if new.recipient_id is distinct from auth.uid() then
-        raise exception 'endorsement content is not editable by its recipient';
-      end if;
-    elsif auth.uid() = old.recipient_id then
-      -- Recipient control is HIDE-ONLY: every content column must be
-      -- identical; only is_visible (and updated_at) may change.
-      if new.id is distinct from old.id
-         or new.endorser_id is distinct from old.endorser_id
-         or new.endorser_name is distinct from old.endorser_name
-         or new.recipient_email is distinct from old.recipient_email
-         or new.recipient_id is distinct from old.recipient_id
-         or new.rating is distinct from old.rating
-         or new.relationship is distinct from old.relationship
-         or new.note is distinct from old.note
-         or new.source is distinct from old.source
-         or new.invite_id is distinct from old.invite_id
-         or new.created_at is distinct from old.created_at
-         or new.author_id is distinct from old.author_id
-         or new.text is distinct from old.text then
-        raise exception 'endorsement content is not editable by its recipient';
-      end if;
-      return new;
-    else
-      -- auth.uid() is neither author, endorser, nor recipient; the
-      -- RLS policy already denies this — belt and braces.
-      raise exception 'endorsement content is not editable by its recipient';
-    end if;
-    -- Signup-link case falls through to the content comparison too:
-    -- nothing but recipient_id/updated_at may differ there either.
-    if new.id is distinct from old.id
-       or new.endorser_id is distinct from old.endorser_id
-       or new.endorser_name is distinct from old.endorser_name
-       or new.recipient_email is distinct from old.recipient_email
-       or new.rating is distinct from old.rating
+  -- Definer/service maintenance (auth.uid() null — the account
+  -- purge) is not a member edit and is not policed here.
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  -- The signup-link case: a referral endorsement gains its
+  -- recipient (link_endorsements_on_signup, a trigger on member
+  -- insert). recipient_id may move from NULL onto the caller when
+  -- the endorsement was addressed to the caller's own member
+  -- email — the only move the trigger ever makes — and that one
+  -- validated move is exempt from the freeze below; the recipient
+  -- checks then apply to the rest of the row. Any other
+  -- recipient_id move is forbidden outright, so an author cannot
+  -- reassign an endorsement (to themselves or anyone else), and
+  -- cannot steal an unattached endorsement addressed to someone
+  -- else's email either.
+  v_link := old.recipient_id is null
+            and new.recipient_id is not null
+            and new.recipient_id = auth.uid()
+            and exists (
+              select 1 from public.members m
+              where m.id = new.recipient_id
+                and lower(m.email) = lower(old.recipient_email)
+            );
+  if new.recipient_id is distinct from old.recipient_id and not v_link then
+    raise exception 'endorsement content is not editable by its recipient';
+  end if;
+
+  -- Party / provenance columns are frozen for EVERY member actor
+  -- (delta audit blocker 3): the author could previously UPDATE
+  -- recipient_id — including onto themselves — and mint a
+  -- self-endorsement the insert lanes would never have allowed.
+  if new.id is distinct from old.id
+     or new.author_id is distinct from old.author_id
+     or new.endorser_id is distinct from old.endorser_id
+     or new.endorser_name is distinct from old.endorser_name
+     or new.recipient_email is distinct from old.recipient_email
+     or new.invite_id is distinct from old.invite_id
+     or new.source is distinct from old.source
+     or new.created_at is distinct from old.created_at then
+    raise exception 'endorsement content is not editable by its recipient';
+  end if;
+
+  -- Recipient control is HIDE-ONLY: every content column must be
+  -- identical; only is_visible (and updated_at) may change. A
+  -- member who is somehow both author and recipient gets this
+  -- stricter lane.
+  if auth.uid() = old.recipient_id or auth.uid() = new.recipient_id then
+    if new.rating is distinct from old.rating
        or new.relationship is distinct from old.relationship
        or new.note is distinct from old.note
-       or new.source is distinct from old.source
-       or new.invite_id is distinct from old.invite_id
-       or new.created_at is distinct from old.created_at
-       or new.author_id is distinct from old.author_id
-       or new.text is distinct from old.text
-       or new.is_visible is distinct from old.is_visible then
+       or new.text is distinct from old.text then
       raise exception 'endorsement content is not editable by its recipient';
     end if;
+    return new;
   end if;
-  return new;
+
+  -- Authors/endorsers may still edit their own words (rating,
+  -- text, relationship, note — the profile editor's update), but
+  -- visibility is the recipient's control alone.
+  if auth.uid() = old.author_id or auth.uid() = old.endorser_id then
+    if new.is_visible is distinct from old.is_visible then
+      raise exception 'endorsement content is not editable by its recipient';
+    end if;
+    return new;
+  end if;
+
+  -- Neither author, endorser, nor recipient; the RLS policy
+  -- already denies this — belt and braces.
+  raise exception 'endorsement content is not editable by its recipient';
 end;
 $function$;
 
@@ -456,6 +477,10 @@ begin
 
   new_token := encode(extensions.gen_random_bytes(32), 'hex');
 
+  -- The wave-2 sits column guard lets only flag-raising RPCs move
+  -- the share fields; this is one of them.
+  perform set_config('opeari.sits_protected_bypass', '1', true);
+
   update public.sits
      set summary_share_token = new_token,
          summary_share_created_at = now(),
@@ -494,6 +519,9 @@ begin
   if owner_id <> me then
     raise exception 'only the parent can share this summary';
   end if;
+
+  -- Same wave-2 column-guard bypass as create_summary_share.
+  perform set_config('opeari.sits_protected_bypass', '1', true);
 
   update public.sits
      set summary_share_token = null,
@@ -602,9 +630,19 @@ GRANT EXECUTE ON FUNCTION public.purge_deleted_accounts() TO service_role;
 -- the day ended, which quietly unmakes the care record as evidence.
 -- After: authorship still rules, but only while the session is live
 -- (status confirmed or in progress). The moment the session is
--- completed, the feed is frozen as written. Inserts are unchanged
--- (the closing summary is an insert at completion), and reactions
--- live in their own tables, untouched.
+-- completed, the feed is frozen as written, and reactions live in
+-- their own tables, untouched.
+--
+-- The INSERT side gets the same freeze (delta audit blocker 5):
+-- sit_core's insert policy had no status condition at all, so a
+-- caregiver could append updates to a completed or cancelled
+-- session forever — and an 'urgent' insert there fired the urgent
+-- email for a booking that was already over. One narrow exception,
+-- by design: the closing summary. The client's end-of-care flow
+-- completes the booking first and then inserts its kind='summary'
+-- record, so exactly one summary insert is allowed on a completed
+-- booking that has no summary yet. A cancelled booking accepts
+-- nothing.
 
 drop policy if exists "Authors can edit their own updates" on public.sit_updates;
 create policy "Authors can edit their own updates" on public.sit_updates
@@ -623,6 +661,29 @@ create policy "Authors can edit their own updates" on public.sit_updates
       select 1 from public.sits s
       where s.id = sit_updates.sit_id
         and s.status in ('confirmed', 'in_progress')
+    )
+  );
+
+drop policy if exists "Caregiver writes sit updates" on public.sit_updates;
+create policy "Caregiver writes sit updates" on public.sit_updates
+  for insert to authenticated
+  with check (
+    auth.uid() = author_member_id
+    and exists (
+      select 1 from public.sits s
+      where s.id = sit_updates.sit_id
+        and s.caregiver_member_id = auth.uid()
+        and (
+          s.status in ('confirmed', 'in_progress')
+          or (
+            sit_updates.kind = 'summary'
+            and s.status = 'completed'
+            and not exists (
+              select 1 from public.sit_updates u
+              where u.sit_id = s.id and u.kind = 'summary'
+            )
+          )
+        )
     )
   );
 
