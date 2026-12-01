@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { useViewer } from '../../hooks/useViewer';
 import { useAuth } from '../../context/AuthContext';
@@ -18,20 +18,51 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     const { viewer } = useViewer();
     const [copied, setCopied] = useState(false);
     const [copiedMsg, setCopiedMsg] = useState(false);
+    // The share message is a starting draft, not fixed text — the
+    // member can edit it before copying (build #33). Per-send only;
+    // nothing is saved.
+    const [editedMessage, setEditedMessage] = useState<string | null>(null);
+    // Build #49: the message box grows to fit the whole draft — a
+    // fixed row count clipped the end of the message ("…join my
+    // village" cut off) at phone widths.
+    const messageRef = useRef<HTMLTextAreaElement | null>(null);
 
+    // Build #52 (hotfix): every hook in this component must run
+    // unconditionally, BEFORE the gate below. The viewer resolves
+    // asynchronously — member is null on the first render and arrives
+    // a beat later — so a hook placed after the early returns changes
+    // the hook count between renders, React throws "Rendered more
+    // hooks than during the previous render", and the route error
+    // boundary traps every signed-in page (build #49's auto-grow
+    // effect shipped below the returns and did exactly that). The
+    // gate-dependent values are therefore computed here with
+    // member-safe fallbacks; the effect no-ops while the textarea is
+    // not rendered (its ref stays null behind the gate).
     const member = viewer?.member;
-    if (!user || !member || member.id !== user.id) return null;
-    const code = member.referral_code || member.id.slice(0, 8);
-    if (!code) return null;
-
-    const inviteLink = `https://opeari.com/invite?code=${code}`;
+    const code = member ? member.referral_code || member.id.slice(0, 8) : null;
+    const inviteLink = code ? `https://opeari.com/invite?code=${code}` : '';
 
     // Role-aware share text (round 3): parents invite families into
     // their village; caregivers invite peers to find work.
-    const isCaregiver = member.role === 'caregiver' || member.role === 'both';
+    const isCaregiver = member?.role === 'caregiver' || member?.role === 'both';
     const shareMessage = isCaregiver
         ? 'I find childcare work through Opeari. You should too.'
         : "I'm using Opeari to find and manage childcare — join my village.";
+
+    const messageText = editedMessage ?? `${shareMessage} ${inviteLink}`;
+
+    // Auto-grow (build #49): size the box to its content on every
+    // change, so the entire message is always visible — no inner
+    // scrolling, no clipped last line.
+    useEffect(() => {
+        const el = messageRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [messageText]);
+
+    if (!user || !member || member.id !== user.id) return null;
+    if (!code) return null;
 
     const copyText = async (text: string) => {
         try {
@@ -53,7 +84,7 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
     };
 
     const handleCopyMessage = async () => {
-        await copyText(`${shareMessage} ${inviteLink}`);
+        await copyText(messageText);
         setCopiedMsg(true);
         setTimeout(() => setCopiedMsg(false), 2000);
     };
@@ -70,16 +101,21 @@ export default function InvitePrompt({ compact = false }: { compact?: boolean })
                 Opeari is invite-only — everyone here was invited by someone who knows them. Your link carries your referral.
             </p>
             <div className="bg-[#f0faf4] border border-[#8bd7c7]/20 rounded-lg px-3 py-2.5 mb-3 flex items-start gap-2">
-                <p className="flex-1 min-w-0 text-[13px] text-[#2F3E34] leading-relaxed m-0">
-                    “{shareMessage}”
-                </p>
+                <textarea
+                    ref={messageRef}
+                    value={messageText}
+                    onChange={(e) => setEditedMessage(e.target.value)}
+                    rows={3}
+                    aria-label="Message to send with your invite link"
+                    className="flex-1 min-w-0 text-[14.5px] text-[#2F3E34] leading-relaxed bg-transparent border-none resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded-md p-1"
+                />
                 <button
                     type="button"
                     onClick={handleCopyMessage}
                     className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
                     style={{ fontFamily: 'Comfortaa, sans-serif' }}
                 >
-                    {copiedMsg ? (<><Check className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy message + link</>)}
+                    {copiedMsg ? (<><Check className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy message</>)}
                 </button>
             </div>
             <div className="flex items-center gap-2">

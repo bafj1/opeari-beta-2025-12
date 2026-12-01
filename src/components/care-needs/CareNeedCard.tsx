@@ -8,22 +8,24 @@ import {
     accessLevelDetail,
     accessLevelLabel,
     accessLevelSentence,
+    childrenAgesOnly,
     childrenDisplay,
+    combinedRateText,
+    communityRadiusWords,
     coParentAccessOf,
     describeNeedSchedule,
     durationBadgeLabel,
-    firstChildName,
     kindChipStyle,
     kindLabel,
     languagesText,
     memberLabel,
     needTitle,
     pickerChipLabel,
-    rateText,
     CO_PARENT_ACCESS_LEVELS,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
-import { sendCareRequestForNeed } from '../../lib/careRequests';
+import { resendCareRequestForNeed, sendCareRequestForNeed } from '../../lib/careRequests';
+import { connectedThroughLabel, distanceWords } from '../../lib/distance';
 
 interface CareNeedCardProps {
     careNeed: CareNeed;
@@ -116,10 +118,34 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         firstName: string;
         role: string;
         hourlyRate: string | null;
+        // Priority context (build #45): connections first, then
+        // friends-of-friends with the path in words, then community;
+        // distance in words when both zips are known.
+        tier: number;
+        viaLabel: string | null;
+        distance: number | null;
     }
     const [interests, setInterests] = useState<InterestRow[]>([]);
-    // "Sent to" — direct recipients with their live status.
-    const [sentTo, setSentTo] = useState<{ id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]>([]);
+    // Chunk 2 engagement (the creator's card only): how many real
+    // caregiver views this need has had — only the poster sees the
+    // count — and any pending rate proposals on an open-rate need,
+    // which the poster confirms or declines right here.
+    const [viewCount, setViewCount] = useState<number | null>(null);
+    const [proposals, setProposals] = useState<{ id: string; caregiverId: string; name: string; rate: number }[]>([]);
+    const [proposalBusy, setProposalBusy] = useState<string | null>(null);
+    // Resend (nudge) state for the Sent-to breakout (build #38).
+    const [resendingId, setResendingId] = useState<string | null>(null);
+    const [resentId, setResentId] = useState<string | null>(null);
+
+    // "Sent to" — direct recipients with their live status. canSee
+    // (build #38) is whether that person can actually open the
+    // request: the job page reads through the connection policy, so
+    // a waiting recipient with no connection (and no open, visible
+    // posting covering her) cannot — the card says so instead of
+    // implying delivery. Only the creator's card judges (the
+    // connection rows are only readable by their parties); other
+    // viewers get null and the plain status they have always seen.
+    const [sentTo, setSentTo] = useState<{ id: string; name: string; firstName: string; canSee: boolean | null; status: 'waiting' | 'confirmed' | 'declined' }[]>([]);
 
     // Event-first send flow ("Your people for this event")
     const [showPeople, setShowPeople] = useState(false);
@@ -145,20 +171,19 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
 
     // The ready-to-send message the parent copies and sends herself —
     // Opeari never sends it (no SMS provider; email auto-send is out
-    // of scope). Prefilled from the need's real details: the shared
-    // schedule wording, the first child with age, the neighborhood.
+    // of scope). Prefilled from the need's real details: the children
+    // line, the shared schedule wording, the neighborhood. Short on
+    // purpose (build #33, Breada's wording): the link, the basics,
+    // what happens once they're in — no error warnings, no expiry
+    // lecture. The parent can edit it in the panel before copying.
     const buildInviteMessage = (inviteeName: string, link: string): string => {
         const first = inviteeName.split(/\s+/)[0] || inviteeName;
-        const display = childrenDisplay(careNeed);
-        const childWithAge = display
-            ? (display.match(/^[^,]+(?:,\s*\d+\s*(?:yrs?|mos?|years?|months?)?)?/)?.[0] || display).trim()
-            : null;
-        const childName = firstChildName(careNeed);
-        const watching = childWithAge || childName || 'your child';
-        const shown = childName || watching;
+        // Chunk 2 privacy: the invite goes out before acceptance —
+        // count + ages, never names.
+        const children = childrenAgesOnly(careNeed) || 'your child';
         const hood = (viewer?.member?.neighborhood || '').trim();
         const place = hood || 'our neighborhood';
-        return `Hi ${first} — would you be up for watching ${watching} on ${describeNeedSchedule(careNeed)}? We're trying a new app, Opeari, for the day — it's in beta. Here's your invite link: ${link} — it shows just the time, ${shown}, and ${place}, and walks you through setting up a profile. If the signup page shows an error, the email usually still landed — check spam, and open it within the hour, because that sign-in link does expire. This invite link does not expire. Once you're in I'll approve you right away and the booking will be waiting.`;
+        return `Hi ${first} — here's your link for today: ${link} It shows the basics — ${children}, ${describeNeedSchedule(careNeed)}, ${place} — and will ask you to set up a quick login. It works a lot like Procare: once you're in you'll see the care details, and you can send updates and photos during the day. I'll approve you right away. Text me if anything looks off!`;
     };
 
     const createEventInvite = async () => {
@@ -257,33 +282,124 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             .eq('request_id', careNeed.id);
         if (!data || data.length === 0) { setInterests([]); return; }
         const ids = data.map(i => i.caregiver_id);
-        const [{ data: members }, { data: profiles }] = await Promise.all([
+        const [{ data: members }, { data: profiles }, { data: contexts }] = await Promise.all([
             supabase.from('members_preview').select('id, first_name, last_initial, role, is_test').in('id', ids),
             supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
+            // Priority context (build #45), computed server-side.
+            supabase.rpc('interest_context_for_parent', { p_need_ids: [careNeed.id] }),
         ]);
         // Test accounts never surface to real members (build #22).
         const visibleMembers = (members || []).filter(m => !m.is_test);
         const byId = new Map(visibleMembers.map(m => [m.id, m]));
         const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
-        setInterests(
-            data
-                .map(i => {
-                    const m = byId.get(i.caregiver_id) as any;
-                    if (!m) return null;
-                    return {
-                        caregiverId: i.caregiver_id,
-                        status: i.status,
-                        name: memberLabel(m),
-                        firstName: (m.first_name || '').trim(),
-                        role: m.role || 'caregiver',
-                        hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
-                    } as InterestRow;
-                })
-                .filter(Boolean) as InterestRow[]
+        const contextByCaregiver = new Map(
+            ((contexts as any[]) || []).map(c => [c.caregiver_id, c]),
         );
+        const rows = data
+            .map(i => {
+                const m = byId.get(i.caregiver_id) as any;
+                if (!m) return null;
+                const ctx = contextByCaregiver.get(i.caregiver_id);
+                return {
+                    caregiverId: i.caregiver_id,
+                    status: i.status,
+                    name: memberLabel(m),
+                    firstName: (m.first_name || '').trim(),
+                    role: m.role || 'caregiver',
+                    hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
+                    tier: ctx?.tier ?? 3,
+                    viaLabel: connectedThroughLabel(ctx ? { first_name: ctx.via_first_name, last_initial: ctx.via_last_initial } : null),
+                    distance: ctx?.distance_miles ?? null,
+                } as InterestRow;
+            })
+            .filter(Boolean) as InterestRow[];
+        // Pending hands in priority order: connections, then
+        // friends-of-friends, then community — nearest first.
+        rows.sort((a, b) =>
+            ((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1))
+            || (a.tier - b.tier)
+            || ((a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)),
+        );
+        setInterests(rows);
     }, [careNeed.id]);
 
     useEffect(() => { fetchInterested(); }, [fetchInterested]);
+
+    const fetchEngagement = useCallback(async () => {
+        if (isSharedView || !myId) return;
+        try {
+            const { data: stats } = await supabase
+                .from('care_need_view_stats')
+                .select('view_count')
+                .eq('care_need_id', careNeed.id)
+                .maybeSingle();
+            if (stats) setViewCount(Number(stats.view_count) || 0);
+            const { data: props } = await supabase
+                .from('care_need_rate_proposals')
+                .select('id, caregiver_id, rate')
+                .eq('care_need_id', careNeed.id)
+                .eq('status', 'pending')
+                .order('created_at', { ascending: true });
+            if (props && props.length > 0) {
+                const ids = [...new Set(props.map(p => p.caregiver_id))];
+                const { data: people } = await supabase
+                    .from('members_preview')
+                    .select('id, first_name, last_initial')
+                    .in('id', ids);
+                const byId = new Map((people || []).map(p => [p.id, p]));
+                setProposals(props.map(p => ({
+                    id: p.id,
+                    caregiverId: p.caregiver_id,
+                    name: byId.has(p.caregiver_id) ? memberLabel(byId.get(p.caregiver_id) as any) : 'A sitter',
+                    rate: Number(p.rate),
+                })));
+            } else {
+                setProposals([]);
+            }
+        } catch {
+            // Engagement is a nicety — the card works without it.
+        }
+    }, [careNeed.id, myId, isSharedView]);
+
+    useEffect(() => { fetchEngagement(); }, [fetchEngagement]);
+
+    // Confirm or decline a proposed rate (chunk 2, the one-step
+    // counter). Confirming writes the rate onto the need and tells
+    // the caregiver she can accept at it; declining leaves the need
+    // open for a different proposal.
+    const respondToProposal = async (proposalId: string, caregiverId: string, rate: number, confirm: boolean) => {
+        setProposalBusy(proposalId);
+        try {
+            const { error } = await supabase
+                .from('care_need_rate_proposals')
+                .update({ status: confirm ? 'confirmed' : 'declined', responded_at: new Date().toISOString() })
+                .eq('id', proposalId);
+            if (error) throw error;
+            if (confirm) {
+                await supabase
+                    .from('care_needs')
+                    .update({ hourly_rate: rate, rate_mode: 'budget' })
+                    .eq('id', careNeed.id);
+            }
+            const me = viewer?.member;
+            await supabase.from('notifications').insert({
+                user_id: caregiverId,
+                type: 'care_need',
+                title: confirm ? 'Your rate was confirmed' : 'Your proposed rate was not confirmed',
+                body: confirm
+                    ? `${me ? memberLabel(me) : 'The family'} confirmed your rate of $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr — you can accept the request now.`
+                    : `${me ? memberLabel(me) : 'The family'} did not confirm $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr for this request. You can propose a different rate on the request.`,
+                from_user_id: myId,
+                care_need_id: careNeed.id,
+                link: `/jobs/${careNeed.id}`,
+            });
+            setProposals(prev => prev.filter(p => p.id !== proposalId));
+        } catch (err) {
+            console.error('Error responding to a rate proposal:', err);
+        } finally {
+            setProposalBusy(null);
+        }
+    };
 
     const loadPeople = useCallback(async () => {
         if (!myId) return;
@@ -355,14 +471,33 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                 .eq('care_need_id', careNeed.id);
             const ids = Array.from(new Set((data || []).map(n => n.user_id).filter(Boolean)));
             if (ids.length === 0) { setSentTo([]); return; }
-            const [{ data: members }, { data: needSits }, { data: declined }] = await Promise.all([
+            const [{ data: members }, { data: needSits }, { data: declined }, { data: conns }] = await Promise.all([
                 supabase.from('members_preview').select('id, first_name, last_initial').in('id', ids),
                 supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
                 supabase.from('interest_requests').select('caregiver_id').eq('request_id', careNeed.id).eq('status', 'declined'),
+                // Build #38: who of these recipients is connected to
+                // the creator (the read policy's key)? Only asked on
+                // the creator's own card — a shared viewer cannot read
+                // someone else's connection rows, and their card keeps
+                // the plain status (canSee stays null).
+                myId === ownerId
+                    ? supabase.from('connections').select('requester_id, recipient_id')
+                        .eq('status', 'accepted')
+                        .or(`and(requester_id.eq.${ownerId},recipient_id.in.(${ids.join(',')})),and(recipient_id.eq.${ownerId},requester_id.in.(${ids.join(',')}))`)
+                    : Promise.resolve({ data: null }),
             ]);
             const byId = new Map((members || []).map(m => [m.id, m]));
             const confirmedIds = new Set((needSits || []).map(s => s.caregiver_member_id));
             const declinedIds = new Set((declined || []).map(d => d.caregiver_id));
+            const connectedIds = new Set<string>();
+            (conns || []).forEach(c => {
+                connectedIds.add(c.requester_id === ownerId ? c.recipient_id : c.requester_id);
+            });
+            // The other doors into this request: she is the co-parent,
+            // or the posting itself is open and visible to caregivers
+            // (a community posting opens the staged preview to her).
+            const openVisible = (careNeed.status || 'open') === 'open'
+                && (careNeed.visibility === 'public' || careNeed.visibility === 'caregivers' || careNeed.visibility === 'community');
             setSentTo(
                 ids
                     .map(id => {
@@ -371,13 +506,17 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         return {
                             id,
                             name: memberLabel(m),
+                            firstName: (m.first_name || '').trim(),
+                            canSee: myId === ownerId
+                                ? (connectedIds.has(id) || id === careNeed.co_parent_member_id || openVisible)
+                                : null,
                             status: confirmedIds.has(id) ? 'confirmed' as const : declinedIds.has(id) ? 'declined' as const : 'waiting' as const,
                         };
                     })
-                    .filter(Boolean) as { id: string; name: string; status: 'waiting' | 'confirmed' | 'declined' }[]
+                    .filter(Boolean) as { id: string; name: string; firstName: string; canSee: boolean | null; status: 'waiting' | 'confirmed' | 'declined' }[]
             );
         })();
-    }, [myId, ownerId, careNeed.id]);
+    }, [myId, ownerId, careNeed.id, careNeed.co_parent_member_id, careNeed.status, careNeed.visibility]);
 
     // Shared view only: once a booking exists for this request, the card
     // leads to the care page — the same successor state the co-parent
@@ -458,6 +597,35 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         onShareAccessChange?.(careNeed.id, level);
     };
 
+    // Audience (build #45): who can discover this need. The creator
+    // (or an edit/full co-parent) can widen an open need to the
+    // community or pull it back to the village at any time — one
+    // column, saved on tap, same pattern as the share level above.
+    const [audience, setAudience] = useState<'village' | 'community'>(
+        careNeed.visibility === 'community' ? 'community' : 'village',
+    );
+    const [audienceSaving, setAudienceSaving] = useState(false);
+    const [audienceError, setAudienceError] = useState(false);
+    useEffect(() => {
+        setAudience(careNeed.visibility === 'community' ? 'community' : 'village');
+    }, [careNeed.visibility]);
+    const changeAudience = async (next: 'village' | 'community') => {
+        if (next === audience || audienceSaving) return;
+        setAudienceSaving(true);
+        setAudienceError(false);
+        const { error } = await supabase
+            .from('care_needs')
+            .update({ visibility: next === 'community' ? 'community' : 'village_only' })
+            .eq('id', careNeed.id);
+        setAudienceSaving(false);
+        if (error) {
+            console.error('Error changing audience:', error);
+            setAudienceError(true);
+            return;
+        }
+        setAudience(next);
+    };
+
     const handleSend = async (person: Person) => {
         if (!myId || sendingId) return;
         setSendingId(person.id);
@@ -472,10 +640,47 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             });
             if (!error) {
                 setPeople(prev => (prev || []).map(p => (p.id === person.id ? { ...p, sent: true } : p)));
-                setSentTo(prev => (prev.some(p => p.id === person.id) ? prev : [...prev, { id: person.id, name: person.name, status: 'waiting' as const }]));
+                // canSee: the send ensures the connection before the
+                // notification exists (build #38), so a just-sent
+                // request is openable by construction.
+                setSentTo(prev => (prev.some(p => p.id === person.id) ? prev : [...prev, { id: person.id, name: person.name, firstName: person.firstName, canSee: true, status: 'waiting' as const }]));
             }
         } finally {
             setSendingId(null);
+        }
+    };
+
+    // Build #38: open the invite panel from anywhere on the card —
+    // the same open sequence the buttons beside "Find sitters" use
+    // (build #36): people section open, people loaded, panel open.
+    const openInvitePanel = () => {
+        setShowPeople(true);
+        if (!people) loadPeople();
+        setInviteOpen(true);
+    };
+
+    // Build #38: resend (nudge) a waiting request. One fresh
+    // notification — the resend path clears the pair's prior copy
+    // first, so repeated taps never stack — and the connection is
+    // re-ensured, so a request that was sent before it could be read
+    // is readable from this tap on.
+    const handleResend = async (person: { id: string; name: string }) => {
+        if (!myId || resendingId) return;
+        setResendingId(person.id);
+        try {
+            const { error } = await resendCareRequestForNeed({
+                familyId: myId,
+                familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
+                need: careNeed,
+                recipientId: person.id,
+            });
+            if (!error) {
+                setSentTo(prev => prev.map(p => (p.id === person.id ? { ...p, canSee: true } : p)));
+                setResentId(person.id);
+                setTimeout(() => setResentId(cur => (cur === person.id ? null : cur)), 3000);
+            }
+        } finally {
+            setResendingId(null);
         }
     };
 
@@ -533,6 +738,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         }
     };
     const durationType = careNeed.duration_type || 'one-time';
+    // The money line (build #49, reworked chunk 2): the hourly
+    // suggestion and the overnight fee read together ("$25/hr +
+    // $100/night"); an open-rate need says so; a direct send to a
+    // rated sitter leaves the rate NULL and her profile rate is the
+    // term, shown on the job and care pages.
+    const rateLabel = combinedRateText(careNeed);
 
     // Shared view (build #28): the posting's own details, the way the
     // family wrote them — children as captured on the request, and
@@ -569,6 +780,14 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                     Mother's helper
                                 </span>
                             )}
+                            {careNeed.overnight && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium inline-flex items-center gap-1" style={{ backgroundColor: '#1E6B4E', color: '#FFFAF5' }}>
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                        <path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z" fill="currentColor" />
+                                    </svg>
+                                    Overnight stay
+                                </span>
+                            )}
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass(durationType)}`}>
                                 {durationBadgeLabel(durationType, careNeed.start_date, careNeed.end_date)}
                             </span>
@@ -587,8 +806,8 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         {/* The human schedule leads — never a raw enum word. */}
                         <p className="text-[15px] font-bold text-[#1E6B4E] leading-snug" style={{ fontFamily: 'Inter, sans-serif' }}>
                             {describeNeedSchedule(careNeed)}
-                            {rateText(careNeed.hourly_rate) && (
-                                <span className="text-[#546E5C] font-semibold"> · {rateText(careNeed.hourly_rate)}</span>
+                            {rateLabel && (
+                                <span className="text-[#546E5C] font-semibold"> · {rateLabel}</span>
                             )}
                         </p>
 
@@ -635,12 +854,42 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                             <div className="mt-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
                                 <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1">Sent to</p>
                                 {sentTo.map(p => (
-                                    <p key={p.id} className="text-sm text-[#2F3E34] m-0 leading-relaxed">
-                                        {p.name}{' '}
-                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#e8f5f0] text-[#17573F]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
-                                            {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
-                                        </span>
-                                    </p>
+                                    <div key={p.id}>
+                                        <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                                            {p.name}{' '}
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-[#e8f5f0] text-[#17573F]' : p.status === 'declined' ? 'bg-[#FDECEA] text-[#9C4A1F]' : 'bg-[#F9E3D2] text-[#17573F]'}`}>
+                                                {p.status === 'confirmed' ? 'Confirmed' : p.status === 'declined' ? 'Declined' : 'Waiting'}
+                                            </span>
+                                            {p.status === 'waiting' && canSend && (
+                                                resentId === p.id ? (
+                                                    <span className="text-[12px] font-bold text-[#1E6B4E]"> · Request resent</span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleResend(p)}
+                                                        disabled={resendingId === p.id}
+                                                        className="text-[12px] font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded disabled:opacity-60"
+                                                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                                    >
+                                                        {resendingId === p.id ? 'Resending…' : 'Resend request'}
+                                                    </button>
+                                                )
+                                            )}
+                                        </p>
+                                        {p.status === 'waiting' && p.canSee === false && (
+                                            <p className="text-[13px] text-[#9C4A1F] m-0 leading-relaxed">
+                                                {p.name} can’t see this yet — waiting for {p.firstName || 'them'} to tap your invite.{' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={openInvitePanel}
+                                                    className="font-bold text-[#1E6B4E] underline focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] rounded"
+                                                    style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 13 }}
+                                                >
+                                                    Resend invite
+                                                </button>
+                                            </p>
+                                        )}
+                                    </div>
                                 ))}
                             </div>
                         )}
@@ -650,6 +899,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                 {interests.filter(r => r.status === 'pending').map(row => (
                                     <div key={row.caregiverId} className="flex items-center gap-2 flex-wrap py-1">
                                         <span className="text-sm font-semibold text-[#2F3E34]">{row.name}</span>
+                                        {(row.viaLabel || row.tier === 1 || distanceWords(row.distance)) && (
+                                            <span className="text-xs font-semibold text-[#1E6B4E]">
+                                                {[row.tier === 1 ? 'Your connection' : row.viaLabel, distanceWords(row.distance)].filter(Boolean).join(' · ')}
+                                            </span>
+                                        )}
                                         {!canSend ? (
                                             <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F9E3D2] text-[#17573F]">
                                                 Interested
@@ -701,6 +955,43 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                         )}
                     </div>
                 </div>
+
+                {/* Chunk 2 engagement: the poster's view count and
+                    pending rate proposals (creator's card only). */}
+                {!isSharedView && (viewCount !== null || proposals.length > 0) && (
+                    <div className="mt-3" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        {viewCount !== null && (
+                            <p className="text-[13px] text-[#546E5C] m-0">
+                                {viewCount > 0 ? `Viewed ${viewCount} time${viewCount === 1 ? '' : 's'} by caregivers` : 'Not viewed by a caregiver yet'}
+                            </p>
+                        )}
+                        {proposals.map(p => (
+                            <div key={p.id} className="flex items-center gap-2 flex-wrap mt-2 bg-[#FFFAF5] border border-[#F8C3B3] rounded-xl px-3 py-2">
+                                <span className="text-sm text-[#2F3E34]">
+                                    <strong>{p.name}</strong> proposed <strong>${Number.isInteger(p.rate) ? p.rate : p.rate.toFixed(2)}/hr</strong>
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={proposalBusy === p.id}
+                                    onClick={() => respondToProposal(p.id, p.caregiverId, p.rate, true)}
+                                    className="px-3 py-1.5 rounded-full bg-[#1e6b4e] text-white text-[11px] font-bold hover:bg-[#17573f] transition-colors disabled:opacity-50"
+                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    Confirm rate
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={proposalBusy === p.id}
+                                    onClick={() => respondToProposal(p.id, p.caregiverId, p.rate, false)}
+                                    className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors disabled:opacity-50"
+                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    Decline
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 {/* Actions — the creator holds all of these; a shared
                     viewer sees Edit at 'edit'/'full' and the delete
@@ -845,20 +1136,93 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             {/* ── Find sitters / your people for this event ── */}
             {canSend && isOpen && !isExpired && (
                 <div className="mt-3">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const next = !showPeople;
-                            setShowPeople(next);
-                            if (next && people === null) loadPeople();
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
-                        style={{ fontFamily: 'Comfortaa, sans-serif' }}
-                        aria-expanded={showPeople}
-                    >
-                        <Users className="w-4 h-4" />
-                        Find sitters
-                    </button>
+                    {/* Audience (build #45): village is the default;
+                        community widens discovery to approved
+                        caregivers nearby, through the staged preview
+                        only. */}
+                    <div className="mb-3">
+                        <p className="text-xs font-bold uppercase tracking-wide text-[#546E5C] m-0 mb-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            Who can find this request
+                        </p>
+                        <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="Who can find this request">
+                            {([
+                                { key: 'village', label: 'My village' },
+                                { key: 'community', label: 'Community' },
+                            ] as const).map(opt => {
+                                const active = audience === opt.key;
+                                return (
+                                    <button
+                                        key={opt.key}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        disabled={audienceSaving}
+                                        onClick={() => changeAudience(opt.key)}
+                                        className="px-4 py-2 rounded-full text-[13px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1 disabled:opacity-50"
+                                        style={{
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                            background: active ? '#1E6B4E' : '#fff',
+                                            color: active ? '#fff' : '#1E6B4E',
+                                            border: active ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
+                                        }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[13px] text-[#546E5C] leading-relaxed mt-1.5 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            {audience === 'community'
+                                ? `Approved caregivers ${communityRadiusWords(careNeed.kind || careNeed.care_type)} can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s first names and ages \u2014 nothing else until you accept.`
+                                : 'Only your village \u2014 the people you send it to and your connections \u2014 can see this request.'}
+                        </p>
+                        {audienceError && (
+                            <p className="text-[13px] text-[#9C4A1F] mt-1 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
+                                That change could not be saved. Please try again.
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const next = !showPeople;
+                                setShowPeople(next);
+                                if (next && people === null) loadPeople();
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                            aria-expanded={showPeople}
+                        >
+                            <Users className="w-4 h-4" />
+                            Find sitters
+                        </button>
+
+                        {/* Second entry point to the same invite flow that
+                            lives at the bottom of the people list (build
+                            #36): the two ways to fill a need — someone in
+                            your village, someone new — read as peers at the
+                            top of the card. It opens the people section if
+                            needed, then sets the same inviteOpen state the
+                            bottom dashed button sets; the invite form
+                            itself is not duplicated. */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!showPeople) {
+                                    setShowPeople(true);
+                                    if (people === null) loadPeople();
+                                }
+                                setInviteOpen(true);
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-dashed border-[#8bd7c7] text-[#1e6b4e] text-[13px] font-bold hover:bg-[#e8f5f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                            style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                        >
+                            <UserPlus className="w-4 h-4" />
+                            Invite someone new
+                        </button>
+                    </div>
 
                     {showPeople && (
                         <div className="mt-3 pt-3 border-t border-[#E8F5F0]">
@@ -878,7 +1242,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                         return (
                                             <div
                                                 key={person.id}
-                                                className="flex items-center gap-3 py-2.5"
+                                                className="flex flex-wrap items-center gap-3 py-2.5"
                                                 style={{ borderTop: i === 0 ? 'none' : '1px solid #E8F5F0', fontFamily: 'Inter, sans-serif' }}
                                             >
                                                 <Link to={`/member/${person.id}`} className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1" aria-label={`View ${person.name}'s profile`}>
@@ -945,12 +1309,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             Invite ready for {inviteName.trim()}
                                         </p>
                                         <p className="text-[13px] text-[#546E5C] m-0 mb-2 leading-relaxed">
-                                            Copy this message and send it to {inviteFirstName || 'them'} — nothing has been sent yet. Once they join Opeari and are approved, this request will be waiting for them.
+                                            Edit it if you like, then copy and send it to {inviteFirstName || 'them'} — nothing has been sent yet. Once they join Opeari and are approved, this request will be waiting for them.
                                         </p>
                                         <textarea
                                             value={inviteMessage}
                                             onChange={(e) => setInviteMessage(e.target.value)}
-                                            rows={7}
+                                            rows={5}
                                             aria-label="Message to send with the invite link"
                                             className="w-full rounded-xl border border-[#8bd7c7]/60 bg-[#FFFAF5] px-3.5 py-3 text-sm text-[#2F3E34] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] mb-2"
                                         />

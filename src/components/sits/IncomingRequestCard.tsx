@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import {
     buildIcs,
+    childrenAgesOnly,
     childrenDisplay,
     describeNeedSchedule,
     describeSitWhen,
@@ -304,7 +305,7 @@ export default function IncomingRequestCard({ userId, variant }: Props) {
                     </p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                         {pendings.map(item => {
-                            const kids = childrenDisplay(item.need);
+                            const kids = childrenAgesOnly(item.need);
                             const busy = respondingId === item.notificationId;
                             return (
                                 <div

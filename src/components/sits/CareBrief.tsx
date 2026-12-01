@@ -1,6 +1,7 @@
-// ── Care brief components (care-page pilot, v1-rebuild only) ──────────
-// PILOT ONLY — built for the founder's reaction on the preview branch.
-// The care page used to render every child's notes as one long prose
+// ── Care brief components (care-page pilot, ported to production) ─────
+// Built as a pilot on the preview branch; ported onto main in the
+// 2026-11-30 facelift ship. The care page used to render every child's
+// notes as one long prose
 // block, with play ideas buried at the bottom of Care details. These
 // components restructure that presentation without changing any data:
 //   • SafetyStrip — every child's allergies up top, impossible to miss

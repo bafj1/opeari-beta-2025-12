@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import TimePicker from '../common/TimePicker';
 import type { CareNeed } from '../../types/careNeed';
 import {
@@ -15,18 +15,25 @@ import { bandsForKids } from '../../lib/playIdeas';
 /**
  * The ONE care-need editor (round 3): the create flow and the Edit Care
  * Need modal both render this component, so the two can never drift
- * apart again. Fields: title, kind chips (Babysitter / Nanny /
- * Mother's helper), Once-or-Recurring frequency with a
+ * apart again. Fields: title, kind cards (Babysitter / Nanny /
+ * Mother's helper / Au pair — each with its one-line description,
+ * build #49), Once-or-Recurring frequency with a
  * Google-Calendar-style cadence + end choice, compact 12-hour time
- * pickers, children, "Suggested rate for this job", share-with, notes.
+ * pickers, an Overnight stay modifier (build #49 — overnight is no
+ * longer a kind; chunk 2 made its fee a separate field on top of the
+ * hourly rate), children, the rate (the sitter's own when sending to
+ * a rated sitter; the family's budget suggestion; or open for a
+ * caregiver to propose — chunk 2), share-with, notes.
  *
  * Storage mapping (no schema change for frequency): Once → 'one-time',
  * legacy date-range rows → 'temporary', Recurring → 'regular' + the
  * new cadence / recur_count columns. Legacy stored values map in and
- * out without data loss.
+ * out without data loss. Legacy kind 'overnight' rows were folded
+ * onto babysitter + the overnight flag by the build #49 migration;
+ * needToDraft still maps any straggler the same way.
  */
 
-export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper' | 'overnight';
+export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper' | 'au_pair';
 export type EditorMode = 'once' | 'range' | 'recurring';
 export type EditorCadence = 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
@@ -44,7 +51,16 @@ export interface CareNeedDraft {
     endTime: string;
     selectedKids: string[]; // kid ids; [] = no specific children named
     playIdeas: string[]; // age-band activity ids the parent picked (build #22)
+    overnight: boolean; // build #49: the overnight-stay modifier
+    overnightRate: string; // chunk 2: the per-night overnight FEE (on top of the hourly rate)
     rate: string;
+    // Chunk 2 rate modes: 'budget' = the family's suggestion (the
+    // rate field); 'open' = no rate on the need — a caregiver
+    // proposes one when she accepts and the family confirms. The
+    // third mode, 'sitter', is contextual (rateContext below): a
+    // direct send to a rated sitter, where her rate is the term.
+    rateMode: 'budget' | 'open';
+    rateBasis: 'hourly' | 'monthly'; // nanny framing (chunk 2)
     shareWithId: string; // '' = nobody
     shareAccess: CoParentAccess; // build #29: what the share allows
     notes: string;
@@ -66,6 +82,10 @@ export interface EditorConnection {
     /** Build #29: shares a household with the person filling in the
      *  form — their default access level is 'full', not 'view'. */
     inHousehold?: boolean;
+    /** Build #49: this parent has shared care with them before (a
+     *  past need names them as its share) — the share picker keeps
+     *  them one tap away instead of inside the full list. */
+    sharedBefore?: boolean;
 }
 
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -97,7 +117,11 @@ export function emptyDraft(kidIds: string[]): CareNeedDraft {
         endTime: '17:00',
         selectedKids: kidIds,
         playIdeas: [],
+        overnight: false,
+        overnightRate: '100',
         rate: '',
+        rateMode: 'budget',
+        rateBasis: 'hourly',
         shareWithId: '',
         shareAccess: 'view',
         notes: '',
@@ -121,15 +145,20 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         cadence = 'custom';
     }
     // care_type 'mothers-helper' was historically stored as a modifier
-    // on 'babysitter'; both spellings map to the one chip.
+    // on 'babysitter'; both spellings map to the one chip. 'overnight'
+    // was a peer kind until build #49 — it now maps to babysitter +
+    // the overnight modifier (the migration folded stored rows the
+    // same way; this covers any straggler).
     const ct = (need.care_type || '').toLowerCase();
+    const legacyOvernight = need.kind === 'overnight' || ct === 'overnight';
     const kind: EditorKind = need.kind === 'mothers_helper' || ct === 'mothers-helper' || ct === 'mothers_helper'
         ? 'mothers_helper'
-        : need.kind === 'overnight' || ct === 'overnight'
-            ? 'overnight'
+        : need.kind === 'au_pair' || ct === 'au_pair' || ct === 'aupair' || ct === 'au-pair'
+            ? 'au_pair'
             : need.kind === 'nanny' || ct === 'nanny'
                 ? 'nanny'
                 : 'babysitter';
+    const overnight = Boolean(need.overnight) || legacyOvernight;
     // The legacy "Children: …" line inside notes is redundant with the
     // structured children selection — strip it for display.
     const notes = (need.notes_for_caregiver || '')
@@ -151,7 +180,11 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         endTime: (need.end_time || '17:00').slice(0, 5),
         selectedKids: allKidIds,
         playIdeas: Array.isArray((need as any).play_ideas) ? ((need as any).play_ideas as string[]) : [],
+        overnight,
+        overnightRate: need.overnight_rate != null ? String(need.overnight_rate) : '100',
         rate: need.hourly_rate != null ? String(need.hourly_rate) : '',
+        rateMode: need.rate_mode === 'open' ? 'open' : 'budget',
+        rateBasis: need.rate_basis === 'monthly' ? 'monthly' : 'hourly',
         shareWithId: need.co_parent_member_id || '',
         shareAccess: coParentAccessOf(need),
         notes,
@@ -195,6 +228,7 @@ export function draftToPayload(
         .filter(Boolean)
         .join(', ');
     const rateNum = draft.rate.trim() === '' ? null : Number(draft.rate);
+    const overnightNum = draft.overnightRate.trim() === '' ? null : Number(draft.overnightRate);
     return {
         // Both title columns are written: different surfaces read
         // different ones (name on the editor/cards, title in
@@ -202,7 +236,7 @@ export function draftToPayload(
         name: titleText,
         title: titleText,
         kind: draft.kind,
-        care_type: draft.kind === 'nanny' ? 'nanny' : 'babysitter',
+        care_type: draft.kind === 'nanny' ? 'nanny' : draft.kind === 'au_pair' ? 'au_pair' : 'babysitter',
         // The mothers-helper sub-role: kind carries it, and the
         // boolean column the cards/detail read is kept in step.
         mothers_helper: draft.kind === 'mothers_helper',
@@ -214,7 +248,24 @@ export function draftToPayload(
         end_date: endDate,
         start_time: draft.startTime,
         end_time: draft.endTime,
-        hourly_rate: rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
+        // Rate shape (build #49, reworked chunk 2): an au pair
+        // carries no hourly framing at all. An overnight stay no
+        // longer replaces the hourly rate — the hourly suggestion
+        // stands and the overnight fee rides on top (both stored,
+        // read together as "$25/hr + $100/night"). 'open' mode
+        // stores no rate: a caregiver proposes one at accept time.
+        // A direct send to a rated sitter also stays NULL — her
+        // profile rate is the term (build #26/#49); the create flow
+        // stamps rate_mode 'sitter' on those.
+        hourly_rate: draft.kind === 'au_pair' || draft.rateMode === 'open'
+            ? null
+            : rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
+        rate_mode: draft.kind === 'au_pair' ? null : draft.rateMode,
+        rate_basis: draft.kind === 'nanny' ? draft.rateBasis : 'hourly',
+        overnight: draft.overnight,
+        overnight_rate: draft.overnight && overnightNum != null && !Number.isNaN(overnightNum)
+            ? overnightNum
+            : null,
         children_display: childrenDisplay || null,
         play_ideas: draft.playIdeas,
         co_parent_member_id: draft.shareWithId || null,
@@ -250,9 +301,14 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
         errors.durationError = `Care needs to run at least 1 hour — right now that's ${formatTime12(draft.startTime)} to ${formatTime12(draft.endTime)}.`;
     }
     // The 1-hour lead rule (round 2): a same-day need can't start
-    // within the hour — a sitter needs time to get there.
+    // within the hour — a sitter needs time to get there. The hour
+    // is zero-padded before parsing (build #49): the draft holds
+    // 12-hour strings like '9:00', and 'T9:00:00' is an Invalid Date
+    // in Chromium — the rule silently never fired on Android/Chrome
+    // for hours 1–9, while Safari accepted it and showed the notice.
     if (!errors.dateError && draft.startDate === today) {
-        const startAt = new Date(`${draft.startDate}T${draft.startTime}:00`);
+        const [hh, mm] = draft.startTime.split(':');
+        const startAt = new Date(`${draft.startDate}T${hh.padStart(2, '0')}:${mm}:00`);
         if (startAt.getTime() - Date.now() < ONE_HOUR_MS) {
             errors.leadError = 'Care needs at least an hour\u2019s notice — pick a start time at least an hour from now.';
         }
@@ -293,6 +349,65 @@ const errorStyle: React.CSSProperties = {
     lineHeight: 1.45,
     color: '#9C4A1F',
 };
+
+// Build #49: guidance that is not an error (the hour's-notice rule)
+// gets a calm mint info box instead of the alarm tone — the founder
+// read the rust text as "you did something wrong".
+const infoStyle: React.CSSProperties = {
+    margin: '6px 0 0',
+    fontSize: 13,
+    lineHeight: 1.5,
+    color: '#17573F',
+    background: '#E9F6F0',
+    border: '1px solid #8BD7C7',
+    borderRadius: 12,
+    padding: '9px 12px',
+    display: 'flex',
+    gap: 8,
+    alignItems: 'flex-start',
+};
+
+// The kinds, each with the one line that tells a parent what it
+// means (build #49, founder's round-8 wording).
+const KIND_OPTIONS: { value: EditorKind; label: string; description: string }[] = [
+    {
+        value: 'babysitter',
+        label: 'Babysitter',
+        description: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
+    },
+    {
+        value: 'nanny',
+        label: 'Nanny',
+        description: 'Regular, longer-term care on a set schedule.',
+    },
+    {
+        value: 'mothers_helper',
+        label: "Mother's helper",
+        description: "An extra pair of hands while you're home — playing with the kids while you rest, work, or get things done.",
+    },
+    {
+        value: 'au_pair',
+        label: 'Au pair',
+        description: 'A live-in caregiver who becomes part of the household for a season or a year. Best when you have a comfortable private space of their own to offer.',
+    },
+];
+
+// A small moon, drawn not typed — no emoji in Opeari copy, ever.
+const MoonCue: React.FC<{ size?: number }> = ({ size = 15 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+        <path
+            d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z"
+            fill="currentColor"
+        />
+    </svg>
+);
+
+const ClockCue: React.FC = () => (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }}>
+        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+        <path d="M12 7v5l3.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+);
 
 function chipRow<T extends string>(
     options: { value: T; label: string }[],
@@ -342,6 +457,12 @@ interface CareNeedEditorProps {
      *  never sees the share controls, and the stored share is left
      *  exactly as the creator set it. */
     hideShare?: boolean;
+    /** Build #49: when the create flow is sending to ONE specific
+     *  sitter who has a profile rate, the rate is settled — her rate,
+     *  shown as text, no editable field (the sitter sets her rate).
+     *  The create flow passes this once a sitter is picked; the edit
+     *  modal never does, so editing keeps the suggestion field. */
+    rateContext?: { sitterFirstName: string; sitterRate: number } | null;
 }
 
 const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
@@ -352,19 +473,73 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     allowRange = false,
     idPrefix = 'cne',
     hideShare = false,
+    rateContext = null,
 }) => {
     const set = (patch: Partial<CareNeedDraft>) => onChange({ ...draft, ...patch });
     const errors = useMemo(() => validateDraft(draft), [draft]);
+    // Build #49: the share picker's search box (everyone beyond the
+    // household + shared-before shortlist lives behind it).
+    const [shareQuery, setShareQuery] = useState('');
 
-    const family = connections.filter((c) => (c.role || '').toLowerCase() === 'family');
-    const others = connections.filter((c) => (c.role || '').toLowerCase() !== 'family');
+    // Build #49 share picker: the full connections list never renders.
+    // Household members and people this parent has shared with before
+    // form the one-tap shortlist; everyone else lives behind search.
+    const pickShare = (c: EditorConnection | null) => {
+        // Build #29 default: someone in your household starts at Full
+        // access, anyone else at View only — changeable right below.
+        set({
+            shareWithId: c ? c.id : '',
+            shareAccess: c ? (c.inHousehold ? 'full' : 'view') : draft.shareAccess,
+        });
+    };
+    const shareShortlist = connections.filter((c) => c.inHousehold || c.sharedBefore);
+    const shareRest = connections.filter((c) => !c.inHousehold && !c.sharedBefore);
+    const shareQueryText = shareQuery.trim().toLowerCase();
+    const shareSearchResults = shareQueryText
+        ? shareRest.filter((c) => c.name.toLowerCase().includes(shareQueryText))
+        : [];
+    const selectedShare = connections.find((c) => c.id === draft.shareWithId) || null;
+    const shareRow = (c: EditorConnection, note?: string) => {
+        const active = draft.shareWithId === c.id;
+        return (
+            <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => pickShare(c)}
+                style={{
+                    textAlign: 'left',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    border: active ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                    background: active ? '#E9F6F0' : '#fff',
+                    cursor: 'pointer',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                }}
+            >
+                <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#234434' }}>{c.name}</span>
+                {note && (
+                    <span style={{ display: 'block', fontSize: 12.5, color: '#5b6f63', marginTop: 1 }}>{note}</span>
+                )}
+            </button>
+        );
+    };
 
-    const kindOptions: { value: EditorKind; label: string }[] = [
-        { value: 'babysitter', label: 'Babysitter' },
-        { value: 'nanny', label: 'Nanny' },
-        { value: 'mothers_helper', label: "Mother's helper" },
-        { value: 'overnight', label: 'Overnight care' },
-    ];
+    // Picking a kind drives the form (build #49): a nanny is
+    // longer-term care, so the form becomes Recurring with an end
+    // date asked up front — no separate frequency decision to make.
+    const pickKind = (kind: EditorKind) => {
+        if (kind === 'nanny') set({ kind, mode: 'recurring', endMode: 'date' });
+        // Chunk 2: an au pair engagement runs in whole months —
+        // picking the kind sets a monthly recurrence counted in
+        // months, and the cadence choice below locks to Monthly.
+        else if (kind === 'au_pair') set({ kind, mode: 'recurring', cadence: 'monthly', endMode: 'count' });
+        else set({ kind });
+    };
+    const isNanny = draft.kind === 'nanny';
+    const isAuPair = draft.kind === 'au_pair';
 
     const toggleRecurDay = (code: string) => {
         const has = draft.recurDays.includes(code);
@@ -398,6 +573,33 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         else if (draft.playIdeas.length < 3) set({ playIdeas: [...draft.playIdeas, id] });
     };
 
+    // Chunk 2: the overnight fee is its OWN field, rendered inside
+    // whichever rate branch is showing — the hourly rate (or the
+    // sitter's own rate) stays primary and the fee rides on top.
+    const overnightFeeField = (
+        <div style={{ marginTop: 14 }}>
+            <label htmlFor={`${idPrefix}-overnight-rate`} style={labelStyle}>Overnight fee</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+                <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
+                <input
+                    id={`${idPrefix}-overnight-rate`}
+                    type="number"
+                    min={0}
+                    step="5"
+                    inputMode="decimal"
+                    value={draft.overnightRate}
+                    onChange={(e) => set({ overnightRate: e.target.value })}
+                    placeholder="100"
+                    style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 58, boxSizing: 'border-box' }}
+                />
+                <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/night</span>
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                A flat fee for the overnight hours, on top of the hourly rate — $100 a night is typical, usually assuming your sitter can sleep for most of the night.
+            </p>
+        </div>
+    );
+
     return (
         <div style={{ display: 'grid', gap: 16 }}>
             <div>
@@ -414,52 +616,78 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
 
             <div>
                 <span style={labelStyle}>What kind of care?</span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {kindOptions.map((opt) => {
+                <div role="radiogroup" aria-label="What kind of care" style={{ display: 'grid', gap: 8 }}>
+                    {KIND_OPTIONS.map((opt) => {
                         const active = draft.kind === opt.value;
                         const tones = kindChipStyle(opt.value);
                         return (
                             <button
                                 key={opt.value}
                                 type="button"
-                                aria-pressed={active}
-                                onClick={() => set({ kind: opt.value })}
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => pickKind(opt.value)}
                                 style={{
-                                    padding: '7px 13px',
-                                    borderRadius: 999,
+                                    textAlign: 'left',
+                                    padding: '11px 13px',
+                                    borderRadius: 14,
                                     border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
                                     background: active ? tones.background : '#fff',
-                                    color: active ? tones.color : '#5b6f63',
-                                    fontSize: 13.5,
-                                    fontWeight: 700,
                                     cursor: 'pointer',
+                                    width: '100%',
+                                    boxSizing: 'border-box',
                                 }}
                             >
-                                {opt.label}
+                                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: active ? tones.color : '#234434' }}>
+                                    {opt.label}
+                                </span>
+                                <span style={{ display: 'block', fontSize: 13, color: active ? tones.color : '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
+                                    {opt.description}
+                                </span>
                             </button>
                         );
                     })}
                 </div>
             </div>
 
-            <div>
-                <span style={labelStyle}>How often?</span>
-                {chipRow(
-                    [
-                        { value: 'once' as EditorMode, label: 'Once' },
-                        ...(allowRange ? [{ value: 'range' as EditorMode, label: 'Date range' }] : []),
-                        { value: 'recurring' as EditorMode, label: 'Recurring' },
-                    ],
-                    draft.mode,
-                    (mode) => set({ mode }),
-                )}
-            </div>
+            {isNanny ? (
+                <div>
+                    <span style={labelStyle}>How often?</span>
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5 }}>
+                        Nanny care is regular and longer-term — set the repeating schedule, then the start and end dates below.
+                    </p>
+                </div>
+            ) : isAuPair ? (
+                <div>
+                    <span style={labelStyle}>How often?</span>
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5 }}>
+                        Au pair care is a longer stay, counted in whole months — set the start date and how many months below.
+                    </p>
+                </div>
+            ) : (
+                <div>
+                    <span style={labelStyle}>How often?</span>
+                    {chipRow(
+                        [
+                            { value: 'once' as EditorMode, label: 'Once' },
+                            ...(allowRange ? [{ value: 'range' as EditorMode, label: 'Date range' }] : []),
+                            { value: 'recurring' as EditorMode, label: 'Recurring' },
+                        ],
+                        draft.mode,
+                        (mode) => set({ mode }),
+                    )}
+                </div>
+            )}
 
             {draft.mode === 'recurring' && (
                 <>
                     <div>
                         <span style={labelStyle}>Repeats</span>
-                        {chipRow(
+                        {isAuPair ? (
+                            <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5 }}>
+                                Monthly — au pair care runs in whole months. Set how many months below.
+                            </p>
+                        ) : chipRow(
                             [
                                 { value: 'weekly' as EditorCadence, label: 'Weekly' },
                                 { value: 'biweekly' as EditorCadence, label: 'Every 2 weeks' },
@@ -504,6 +732,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                             </div>
                         )}
                     </div>
+                    {!isNanny && (
                     <div>
                         <span style={labelStyle}>Ends</span>
                         {chipRow(
@@ -525,10 +754,11 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                     aria-label="Number of times"
                                     style={{ ...inputStyle, width: 90 }}
                                 />
-                                <span style={{ fontSize: 14, color: '#5b6f63' }}>times</span>
+                                <span style={{ fontSize: 14, color: '#5b6f63' }}>{isAuPair ? 'months' : 'times'}</span>
                             </div>
                         )}
                     </div>
+                    )}
                 </>
             )}
 
@@ -541,7 +771,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
             >
                 <div style={{ minWidth: 0 }}>
                     <label htmlFor={`${idPrefix}-start`} style={labelStyle}>
-                        {draft.mode === 'once' ? 'Date' : 'Starts'}
+                        {draft.mode === 'once' ? 'Date' : 'Start date'}
                     </label>
                     <input
                         id={`${idPrefix}-start`}
@@ -553,7 +783,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </div>
                 {(draft.mode === 'range' || (draft.mode === 'recurring' && draft.endMode === 'date')) && (
                     <div style={{ minWidth: 0 }}>
-                        <label htmlFor={`${idPrefix}-end`} style={labelStyle}>Ends</label>
+                        <label htmlFor={`${idPrefix}-end`} style={labelStyle}>End date</label>
                         <input
                             id={`${idPrefix}-end`}
                             type="date"
@@ -578,7 +808,66 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </div>
             </div>
             {errors.durationError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.durationError}</p>}
-            {errors.leadError && <p role="alert" style={{ ...errorStyle, marginTop: -8 }}>{errors.leadError}</p>}
+            {errors.leadError && (
+                <p style={{ ...infoStyle, marginTop: -8 }}>
+                    <ClockCue />
+                    <span>{errors.leadError}</span>
+                </p>
+            )}
+
+            {/* Overnight stay (build #49): a modifier on the care, not
+                a kind of its own. Chunk 2: on, it adds a separate
+                per-night fee field to the rate section below — the
+                hourly rate stays primary. */}
+            <div>
+                <span style={labelStyle}>Overnight stay</span>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draft.overnight}
+                    onClick={() => set({ overnight: !draft.overnight })}
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        textAlign: 'left',
+                        padding: '11px 13px',
+                        borderRadius: 14,
+                        border: draft.overnight ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                        background: draft.overnight ? '#1E6B4E' : '#fff',
+                        color: draft.overnight ? '#FFFAF5' : '#234434',
+                        cursor: 'pointer',
+                    }}
+                >
+                    <MoonCue />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700 }}>
+                            {draft.overnight ? 'Overnight stay included' : 'Add an overnight stay'}
+                        </span>
+                        <span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, marginTop: 2, color: draft.overnight ? '#d8f5e5' : '#5b6f63' }}>
+                            Care runs through the night — your hourly rate still applies, plus a flat overnight fee you set below.
+                        </span>                    </span>
+                    <span
+                        aria-hidden="true"
+                        style={{
+                            width: 40, height: 22, borderRadius: 999, flexShrink: 0,
+                            background: draft.overnight ? '#8BD7C7' : '#E8DDD3',
+                            position: 'relative',
+                        }}
+                    >
+                        <span
+                            aria-hidden="true"
+                            style={{
+                                position: 'absolute', top: 3, left: draft.overnight ? 21 : 3,
+                                width: 16, height: 16, borderRadius: '50%',
+                                background: draft.overnight ? '#1E6B4E' : '#fff',
+                            }}
+                        />
+                    </span>
+                </button>
+            </div>
 
             {kids.length > 0 && (
                 <div>
@@ -657,66 +946,134 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </div>
             )}
 
-            <div>
-                <label htmlFor={`${idPrefix}-rate`} style={labelStyle}>Suggested rate for this job</label>
-                <div style={{ position: 'relative', width: '100%' }}>
-                    <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
-                    <input
-                        id={`${idPrefix}-rate`}
-                        type="number"
-                        min={0}
-                        step="0.50"
-                        inputMode="decimal"
-                        value={draft.rate}
-                        onChange={(e) => set({ rate: e.target.value })}
-                        placeholder="25"
-                        style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 44, boxSizing: 'border-box' }}
-                    />
-                    <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/hr</span>
+            {isAuPair ? (
+                <div>
+                    <span style={labelStyle}>Rate</span>
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.55 }}>
+                        Au pair arrangements are worked out together — there is no hourly rate to set here.
+                    </p>
                 </div>
-                <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
-                    A starting point — your sitter sees it before they accept.
-                </p>
-            </div>
+            ) : rateContext ? (
+                <div>
+                    <span style={labelStyle}>Rate</span>
+                    <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#234434' }}>
+                        {rateContext.sitterFirstName}&rsquo;s rate: ${rateContext.sitterRate}/hr
+                    </p>
+                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                        Set by {rateContext.sitterFirstName} on their profile — nothing to fill in here.
+                    </p>
+                    {draft.overnight && overnightFeeField}
+                </div>
+            ) : (
+                <div>
+                    <span style={labelStyle}>Rate for this job</span>
+                    {/* Chunk 2 rate modes: the family either names a
+                        budget (a suggestion, as before) or leaves the
+                        rate open — a caregiver then proposes her rate
+                        when she accepts, and the family confirms it.
+                        No free-form negotiation either way. */}
+                    {chipRow(
+                        [
+                            { value: 'budget' as const, label: 'My budget' },
+                            { value: 'open' as const, label: 'Open — caregiver proposes' },
+                        ],
+                        draft.rateMode,
+                        (rateMode) => set({ rateMode }),
+                    )}
+                    {draft.rateMode === 'budget' ? (
+                        <div style={{ marginTop: 10 }}>
+                            {isNanny && (
+                                <div style={{ marginBottom: 10 }}>
+                                    {chipRow(
+                                        [
+                                            { value: 'hourly' as const, label: 'Per hour' },
+                                            { value: 'monthly' as const, label: 'Per month' },
+                                        ],
+                                        draft.rateBasis,
+                                        (rateBasis) => set({ rateBasis }),
+                                    )}
+                                </div>
+                            )}
+                            <div style={{ position: 'relative', width: '100%' }}>
+                                <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
+                                <input
+                                    id={`${idPrefix}-rate`}
+                                    type="number"
+                                    min={0}
+                                    step="0.50"
+                                    inputMode="decimal"
+                                    value={draft.rate}
+                                    onChange={(e) => set({ rate: e.target.value })}
+                                    placeholder="25"
+                                    aria-label="Suggested rate for this job"
+                                    style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 44, boxSizing: 'border-box' }}
+                                />
+                                <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>
+                                    {isNanny && draft.rateBasis === 'monthly' ? '/mo' : '/hr'}
+                                </span>
+                            </div>
+                            <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                                {draft.kind === 'mothers_helper'
+                                    ? "Your suggestion — a starting point your helper sees before they accept. Most mother's helpers charge $10–20/hr, depending on your children's ages and their experience."
+                                    : 'Your suggestion — a starting point your sitter sees before they accept.'}
+                            </p>
+                        </div>
+                    ) : (
+                        <p style={{ margin: '10px 0 0', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.55 }}>
+                            No rate on this request. When a caregiver accepts, she can propose her rate — you confirm it before anything is booked.
+                        </p>
+                    )}
+                    {draft.overnight && overnightFeeField}
+                </div>
+            )}
 
             {connections.length > 0 && !hideShare && (
                 <div>
-                    <label htmlFor={`${idPrefix}-share`} style={labelStyle}>Also share with (optional)</label>
-                    <select
-                        id={`${idPrefix}-share`}
-                        value={draft.shareWithId}
-                        onChange={(e) => {
-                            const pickedId = e.target.value;
-                            const picked = connections.find((c) => c.id === pickedId);
-                            // Build #29 default: someone in your
-                            // household starts at Full access, anyone
-                            // else at View only — the creator can
-                            // change it right below, every time.
-                            set({
-                                shareWithId: pickedId,
-                                shareAccess: pickedId
-                                    ? (picked?.inHousehold ? 'full' : 'view')
-                                    : draft.shareAccess,
-                            });
-                        }}
-                        style={inputStyle}
-                    >
-                        <option value="">Just me</option>
-                        {family.length > 0 && (
-                            <optgroup label="Share with family">
-                                {family.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </optgroup>
-                        )}
-                        {others.length > 0 && (
-                            <optgroup label="Others">
-                                {others.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </optgroup>
-                        )}
-                    </select>
+                    <span style={labelStyle}>Also share with (optional)</span>
+                    <div role="radiogroup" aria-label="Also share with" style={{ display: 'grid', gap: 8 }}>
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={!draft.shareWithId}
+                            onClick={() => pickShare(null)}
+                            style={{
+                                textAlign: 'left',
+                                padding: '10px 12px',
+                                borderRadius: 12,
+                                border: !draft.shareWithId ? '1.5px solid #1E6B4E' : '1px solid #E8DDD3',
+                                background: !draft.shareWithId ? '#E9F6F0' : '#fff',
+                                cursor: 'pointer',
+                                width: '100%',
+                                boxSizing: 'border-box',
+                            }}
+                        >
+                            <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#234434' }}>Just me</span>
+                        </button>
+                        {shareShortlist.map((c) => shareRow(c, c.inHousehold ? 'In your household' : 'Shared with before'))}
+                        {selectedShare && !shareShortlist.some((c) => c.id === selectedShare.id)
+                            && shareRow(selectedShare)}
+                    </div>
+                    {shareRest.length > 0 && (
+                        <input
+                            type="search"
+                            value={shareQuery}
+                            onChange={(e) => setShareQuery(e.target.value)}
+                            placeholder="Find someone else…"
+                            aria-label="Search your other connections to share with"
+                            style={{ ...inputStyle, marginTop: 8 }}
+                        />
+                    )}
+                    {shareQueryText && (
+                        <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                            {shareSearchResults.length === 0 ? (
+                                <p style={{ margin: 0, fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                                    No one in your connections matches that name.
+                                </p>
+                            ) : (
+                                shareSearchResults.map((c) => shareRow(c))
+                            )}
+                        </div>
+                    )}
                     {!draft.shareWithId ? (
                         <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
                             They see everything for this booking — the details, the updates, the summary.

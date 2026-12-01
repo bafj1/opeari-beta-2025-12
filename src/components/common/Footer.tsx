@@ -44,7 +44,7 @@ export default function Footer() {
                     </div>
 
                     {/* Links */}
-                    <nav className="flex items-center gap-6 text-sm">
+                    <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm">
                         <Link to="/why-opeari" className="text-[#1E6B4E] hover:opacity-70 transition-opacity">
                             Why Opeari
                         </Link>

@@ -81,7 +81,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                     r.requester_id === ownerId ? String(r.recipient_id) : String(r.requester_id)),
             ));
             if (otherIds.length > 0) {
-                const [{ data: memberRows }, householdIds] = await Promise.all([
+                const [{ data: memberRows }, householdIds, { data: pastShares }] = await Promise.all([
                     supabase
                         .from('members_connected')
                         .select('id, first_name, last_name, role')
@@ -89,13 +89,24 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                     // Build #29: who shares a household with the owner
                     // drives the share picker's default level.
                     fetchHouseholdCoMemberIds(ownerId),
+                    // Build #49: people the owner has shared care with
+                    // before — the share picker's one-tap shortlist.
+                    supabase
+                        .from('care_needs')
+                        .select('co_parent_member_id')
+                        .eq('member_id', ownerId)
+                        .not('co_parent_member_id', 'is', null),
                 ]);
+                const sharedBeforeIds = new Set(
+                    ((pastShares as Record<string, unknown>[]) || []).map((r) => String(r.co_parent_member_id)),
+                );
                 if (!cancelled) {
                     setConnections(((memberRows as Record<string, unknown>[]) || []).map((m) => ({
                         id: String(m.id),
                         name: memberLabel(m as never),
                         role: (m.role as string) || null,
                         inHousehold: householdIds.has(String(m.id)),
+                        sharedBefore: sharedBeforeIds.has(String(m.id)),
                     })));
                 }
             }

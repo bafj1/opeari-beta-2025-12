@@ -5,6 +5,7 @@ import { useViewer } from '../../../hooks/useViewer';
 import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
+import CommunityRequests from './CommunityRequests';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 
 // Caregiver home. Build #22: the header, search, bell and messages
@@ -37,17 +38,13 @@ export default function CaregiverDashboard() {
     const firstName = viewer?.member?.first_name || 'Caregiver';
 
     return (
-        // Facelift pilot (V2 Build B): no 100vh min-height of its own —
-        // the app layout already stretches to the viewport, and the old
-        // one stacked on top of it, leaving a dead empty band under
-        // short home content.
         <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
                 <title>Home | Opeari</title>
             </Helmet>
 
             {/* ── V1 CONTENT ────────────────────────────────────────────── */}
-            <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 44px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
                 {/* ── SLIM HERO (greeting line + date) — Home v2 pilot:
                     same treatment as the family home, a fraction of
@@ -69,6 +66,10 @@ export default function CaregiverDashboard() {
 
                 {/* ── REQUESTS FROM YOUR CONNECTIONS (open needs, hidden when empty) ── */}
                 {effectiveUserId && <ConnectionRequests userId={effectiveUserId} />}
+
+                {/* ── COMMUNITY REQUESTS NEAR YOU (build #45: needs posted
+                    to the community, staged previews only, hidden when empty) ── */}
+                {effectiveUserId && <CommunityRequests userId={effectiveUserId} />}
 
                 {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
                 <PastSits role="caregiver" hideWhenEmpty />

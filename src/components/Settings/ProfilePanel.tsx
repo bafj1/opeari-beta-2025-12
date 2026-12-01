@@ -36,6 +36,28 @@ interface ProfilePanelProps {
     onSave: () => Promise<void> | void;
 }
 
+// Chunk 2 mascot avatars: the Opeari pear in palette colors, for
+// members who would rather not use a photo. Green, coral and gold
+// use the existing brand art in public/; mint has no art file, so
+// it is drawn as a small inline SVG (palette colors only). The
+// chosen value lands in members.avatar_url, so it renders anywhere
+// an avatar appears.
+const MINT_PEAR_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+    + '<ellipse cx="50" cy="62" rx="29" ry="33" fill="#8BD7C7"/>'
+    + '<path d="M50 30 q2 -10 10 -13" stroke="#1E6B4E" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    + '<path d="M52 24 q14 -9 21 1 q-12 9 -21 -1" fill="#1E6B4E"/>'
+    + '<circle cx="41" cy="60" r="3.5" fill="#17573F"/><circle cx="59" cy="60" r="3.5" fill="#17573F"/>'
+    + '<path d="M44 70 q6 5 12 0" stroke="#17573F" stroke-width="3" fill="none" stroke-linecap="round"/>'
+    + '</svg>',
+);
+const PEAR_AVATARS: { label: string; src: string }[] = [
+    { label: 'green', src: '/avatar-green.png' },
+    { label: 'mint', src: MINT_PEAR_SVG },
+    { label: 'coral', src: '/avatar-coral.png' },
+    { label: 'gold', src: '/avatar-gold.png' },
+];
+
 export default function ProfilePanel({ formData, setFormData, saving, onSave }: ProfilePanelProps) {
     const { viewer } = useViewer();
     const [uploading, setUploading] = useState(false);
@@ -49,6 +71,21 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
     // both writes have landed.
     const caregiverSaverRef = useRef<(() => Promise<void>) | null>(null);
     const [sectionSaving, setSectionSaving] = useState(false);
+
+    // Picking a pear (or the initial) saves immediately, like an
+    // upload does — the form's own Save would carry it too.
+    const choosePearAvatar = async (src: string | null) => {
+        setFormData({ ...formData, avatar_url: src });
+        if (!viewer?.user?.id) return;
+        try {
+            await supabase
+                .from('members')
+                .update({ avatar_url: src })
+                .eq('id', viewer.user.id);
+        } catch (err) {
+            console.error('Pear avatar save failed:', err);
+        }
+    };
 
     const handleSubmit = async () => {
         setSectionSaving(true);
@@ -406,6 +443,46 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                         accept="image/jpeg,image/png,image/webp,image/gif"
                         className="hidden"
                     />
+                    {/* Chunk 2: no photo? Pick the Opeari pear in a
+                        palette color instead. Choosing one saves it
+                        as the avatar right away (same as an upload);
+                        it renders anywhere the avatar appears. */}
+                    <div style={{ marginTop: 14 }}>
+                        <p className="text-xs text-[#546E5C] mb-2" style={{ fontFamily: 'Inter, sans-serif' }}>
+                            Or use the Opeari pear instead of a photo:
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+                            {PEAR_AVATARS.map((pear) => (
+                                <button
+                                    key={pear.label}
+                                    type="button"
+                                    onClick={() => choosePearAvatar(pear.src)}
+                                    aria-label={`Use the ${pear.label} pear as my picture`}
+                                    aria-pressed={formData.avatar_url === pear.src}
+                                    className="w-11 h-11 rounded-full overflow-hidden transition-transform hover:scale-105"
+                                    style={{
+                                        border: formData.avatar_url === pear.src ? '3px solid #1E6B4E' : '2px solid #8BD7C7',
+                                        background: '#FFFAF5', padding: 2, cursor: 'pointer',
+                                    }}
+                                >
+                                    <img src={pear.src} alt="" className="w-full h-full object-contain" />
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={() => choosePearAvatar(null)}
+                                aria-label="Use my initial instead of a picture"
+                                aria-pressed={!formData.avatar_url}
+                                className="h-11 px-3 rounded-full text-xs font-bold text-[#1E6B4E] transition-colors"
+                                style={{
+                                    border: !formData.avatar_url ? '3px solid #1E6B4E' : '2px solid #8BD7C7',
+                                    background: '#fff', cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                My initial
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -504,29 +581,6 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
                         onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                         className={inputClass}
                     />
-                </div>
-
-                {/* Row 1b: Goes by — the preferred name that headlines
-                    the profile (profile pilot). Wired to
-                    members.preferred_name from migration
-                    20261129001500, which is NOT yet applied to the live
-                    DB: the field holds its value in the form today and
-                    starts persisting the moment the migration ships
-                    (Settings.tsx keeps it out of the save whitelist
-                    until then, so saves cannot fail on the missing
-                    column). */}
-                <div className="col-span-1 md:col-span-2">
-                    <label className={labelClass}>Goes By (Optional)</label>
-                    <input
-                        type="text"
-                        value={formData.preferred_name || ''}
-                        onChange={(e) => setFormData({ ...formData, preferred_name: e.target.value })}
-                        className={inputClass}
-                        placeholder="The name people actually call you — e.g. Marie"
-                    />
-                    <p className="text-xs text-[#546E5C] mt-1.5" style={{ fontFamily: 'Inter, sans-serif' }}>
-                        Shown on your profile instead of your first name. Your full name stays on your record.
-                    </p>
                 </div>
 
                 {/* Row 2: Phone */}
