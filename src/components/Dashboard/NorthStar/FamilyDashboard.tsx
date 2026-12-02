@@ -9,6 +9,9 @@ import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
+import BriefConfirmBar from '../../sits/BriefConfirmBar';
+import { kidNapGlance } from '../../sits/CareBrief';
+import FamilyInfoWalkthrough from './FamilyInfoWalkthrough';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
@@ -103,6 +106,11 @@ export default function FamilyDashboard() {
     const [sitterAvatar, setSitterAvatar] = useState<string | null>(null);
     const [liveUpdates, setLiveUpdates] = useState<any[]>([]);
     const [careDetailsReady, setCareDetailsReady] = useState<boolean | null>(null);
+    // Walkthrough build: the standing-brief facts the per-session
+    // confirm card summarizes (children, allergy lines, nap) — read
+    // from the booking family's own kid rows, the same records the
+    // sitter's brief reads.
+    const [briefFacts, setBriefFacts] = useState<string[]>([]);
 
     const fetchHome = useCallback(async () => {
         if (!effectiveUserId) return;
@@ -219,6 +227,30 @@ export default function FamilyDashboard() {
             setCareDetailsReady(((kidRows as any[]) || []).length > 0);
         } else {
             setCareDetailsReady(null);
+        }
+
+        // Walkthrough build: brief facts for the per-session confirm
+        // card — the family's kid rows for the featured booking
+        // (next or live), summarized as plain lines. Best-effort:
+        // no rows simply means no summary lines; the confirm still
+        // renders.
+        if ((state.kind === 'next' || state.kind === 'live') && row) {
+            const { data: factKids } = await supabase
+                .from('kids')
+                .select('id, first_name, name, allergies, nap_schedule')
+                .eq('user_id', row.family_member_id)
+                .order('created_at', { ascending: true });
+            const facts: string[] = [];
+            for (const k of (factKids as any[]) || []) {
+                const name = (k.first_name || k.name || 'Child').trim();
+                const allergies = (k.allergies || []).filter(Boolean);
+                if (allergies.length > 0) facts.push(`${name} — ${allergies.join(', ')} allergy`);
+                const nap = kidNapGlance(k, 'en');
+                if (nap) facts.push(`${name} — nap ${nap}`);
+            }
+            setBriefFacts(facts);
+        } else {
+            setBriefFacts([]);
         }
     }, [effectiveUserId]);
 
@@ -455,6 +487,16 @@ export default function FamilyDashboard() {
                                     familyConfirmBlocked={confirmBlocked}
                                 />
                             )}
+                            {effectiveUserId && (homeState.kind === 'live' || homeState.kind === 'next') && (
+                                <BriefConfirmBar
+                                    sit={sit}
+                                    seat="family"
+                                    variant="card"
+                                    summaryLines={briefFacts}
+                                    canConfirm={!confirmBlocked}
+                                    onChanged={() => fetchHome()}
+                                />
+                            )}
                         </div>
                     ) : (
                         <div
@@ -487,6 +529,14 @@ export default function FamilyDashboard() {
                     <Link to="/plan" style={{ ...HOME_BUTTON_PRIMARY, display: 'block', width: '100%' }}>
                         Add a childcare need
                     </Link>
+                )}
+
+                {/* ── CHILDREN & HOME INFO WALKTHROUGH (walkthrough
+                    build): the guided completion card — sections,
+                    add-or-skip, resumable; collapses to a quiet line
+                    when everything is done or skipped. ── */}
+                {effectiveUserId && (
+                    <FamilyInfoWalkthrough memberId={effectiveUserId} />
                 )}
 
                 {/* ── INTERESTED IN YOUR NEEDS (hands raised on my open

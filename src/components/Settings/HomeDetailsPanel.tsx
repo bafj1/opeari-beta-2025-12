@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import {
-    Home, Car, PawPrint,
+    Home, Car,
     Save, Loader2, Check
 } from 'lucide-react';
 
@@ -26,6 +26,11 @@ const COMMON_ALLERGIES = [
     'Pet Dander', 'Latex', 'Bee Stings',
 ];
 
+interface OutingPlace {
+    name: string;
+    address: string;
+}
+
 interface HomeDetails {
     has_parking: boolean;
     has_stairs: boolean;
@@ -42,6 +47,14 @@ interface HomeDetails {
     home_notes: string;
     budget_min: number;
     budget_max: number;
+    // Walkthrough build (migration 20261201001600): the two
+    // checklist flags the home record did not have, and the
+    // approved outing addresses. They ride a guarded load/save —
+    // an un-migrated database keeps saving the legacy fields
+    // exactly as before.
+    has_steep_hill: boolean;
+    has_balcony_deck: boolean;
+    approved_outings: OutingPlace[];
 }
 
 export default function HomeDetailsPanel() {
@@ -64,6 +77,9 @@ export default function HomeDetailsPanel() {
         home_notes: '',
         budget_min: 0,
         budget_max: 0,
+        has_steep_hill: false,
+        has_balcony_deck: false,
+        approved_outings: [],
     });
 
     useEffect(() => {
@@ -76,7 +92,8 @@ export default function HomeDetailsPanel() {
                 .single();
 
             if (!error && data) {
-                setDetails({
+                setDetails(prev => ({
+                    ...prev,
                     has_parking: data.has_parking || false,
                     has_stairs: data.has_stairs || false,
                     home_type: data.home_type || '',
@@ -92,8 +109,32 @@ export default function HomeDetailsPanel() {
                     home_notes: data.home_notes || '',
                     budget_min: data.budget_min || 0,
                     budget_max: data.budget_max || 0,
-                });
+                }));
             }
+
+            // Guarded extras (walkthrough build): the new columns
+            // ride their own read — until the migration lands this
+            // finds nothing and the checklist simply starts empty.
+            try {
+                const { data: extra, error: extraError } = await supabase
+                    .from('members')
+                    .select('has_steep_hill, has_balcony_deck, approved_outings')
+                    .eq('id', viewer.member.id)
+                    .single();
+                if (!extraError && extra) {
+                    const outings = Array.isArray((extra as any).approved_outings)
+                        ? (extra as any).approved_outings
+                            .filter((o: any) => !!o && typeof o === 'object')
+                            .map((o: any) => ({ name: String(o.name || ''), address: String(o.address || '') }))
+                        : [];
+                    setDetails(prev => ({
+                        ...prev,
+                        has_steep_hill: !!(extra as any).has_steep_hill,
+                        has_balcony_deck: !!(extra as any).has_balcony_deck,
+                        approved_outings: outings,
+                    }));
+                }
+            } catch { /* un-migrated: checklist starts empty */ }
         }
         loadHomeDetails();
     }, [viewer?.member?.id]);
@@ -102,13 +143,32 @@ export default function HomeDetailsPanel() {
         if (!viewer?.member?.id) return;
         setSaving(true);
         try {
-            const { error } = await supabase
+            // The walkthrough columns arrive with migration
+            // 20261201001600. Until it lands, a save naming them
+            // would fail outright — so the full payload goes first
+            // and the legacy payload alone is the fallback, so
+            // editing home details never breaks on an un-migrated
+            // database (the KidsPanel pattern).
+            const cleanOutings = details.approved_outings
+                .map(o => ({ name: o.name.trim(), address: o.address.trim() }))
+                .filter(o => o.name);
+            const fullPayload = {
+                ...details,
+                approved_outings: cleanOutings,
+                updated_at: new Date().toISOString(),
+            };
+            const { has_steep_hill: _hsh, has_balcony_deck: _hbd, approved_outings: _ao, ...legacyPayload } = fullPayload;
+
+            let { error } = await supabase
                 .from('members')
-                .update({
-                    ...details,
-                    updated_at: new Date().toISOString(),
-                })
+                .update(fullPayload)
                 .eq('id', viewer.member.id);
+            if (error) {
+                ({ error } = await supabase
+                    .from('members')
+                    .update(legacyPayload)
+                    .eq('id', viewer.member.id));
+            }
 
             if (error) throw error;
             setSaved(true);
@@ -119,6 +179,21 @@ export default function HomeDetailsPanel() {
         } finally {
             setSaving(false);
         }
+    };
+
+    const setOuting = (index: number, field: keyof OutingPlace, value: string) => {
+        setDetails(prev => ({
+            ...prev,
+            approved_outings: prev.approved_outings.map((o, i) => (i === index ? { ...o, [field]: value } : o)),
+        }));
+    };
+
+    const addOuting = () => {
+        setDetails(prev => ({ ...prev, approved_outings: [...prev.approved_outings, { name: '', address: '' }] }));
+    };
+
+    const removeOuting = (index: number) => {
+        setDetails(prev => ({ ...prev, approved_outings: prev.approved_outings.filter((_, i) => i !== index) }));
     };
 
     const toggleAllergy = (allergy: string) => {
@@ -141,9 +216,21 @@ export default function HomeDetailsPanel() {
 
     const featureToggles: { key: keyof HomeDetails; label: string; icon: React.ElementType }[] = [
         { key: 'has_parking', label: 'Parking available', icon: Car },
-        { key: 'has_stairs', label: 'Has stairs', icon: Home },
         { key: 'has_yard', label: 'Has yard/outdoor space', icon: Home },
-        { key: 'has_pool', label: 'Has pool', icon: Home },
+    ];
+
+    // Sitter-awareness checklist (walkthrough build): the five
+    // things a sitter carrying a child should know before she
+    // arrives. These five toggles are the ONE control for their
+    // fields — stairs and pool moved here from Home Features, and
+    // pets mirrors the Pets section below (types + notes live
+    // there). Shown as plain awareness lines in the care details.
+    const awarenessToggles: { key: keyof HomeDetails; label: string }[] = [
+        { key: 'has_stairs', label: 'Stairs inside the home' },
+        { key: 'has_steep_hill', label: 'Steep hill or driveway' },
+        { key: 'has_balcony_deck', label: 'Balcony or deck' },
+        { key: 'has_pool', label: 'Pool or hot tub' },
+        { key: 'has_pets', label: 'Pets in the home' },
     ];
 
     return (
@@ -196,22 +283,40 @@ export default function HomeDetailsPanel() {
                 </div>
             </section>
 
-            {/* Pets */}
+            {/* Sitter-awareness checklist */}
+            <section>
+                <h3 className="text-sm font-bold text-[#1e6b4e] uppercase tracking-wide mb-1">Good for your sitter to know</h3>
+                <p className="text-xs text-[#546E5C] mb-3">
+                    Shown in the care details, so your sitter knows what to expect — carrying a sleepy toddler up a steep driveway is its own thing.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                    {awarenessToggles.map(({ key, label }) => (
+                        <button
+                            key={key}
+                            type="button"
+                            aria-pressed={!!details[key]}
+                            onClick={() => setDetails(prev => ({ ...prev, [key]: !prev[key] }))}
+                            className={`flex items-center gap-3 p-3 rounded-xl border transition-colors text-left ${details[key]
+                                ? 'bg-[#d8f5e5] border-[#8bd7c7] text-[#1e6b4e]'
+                                : 'bg-white border-[#8bd7c7]/30 text-[#546E5C] hover:border-[#8bd7c7]/50'
+                                }`}
+                        >
+                            <span className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${details[key] ? 'bg-[#1e6b4e] border-[#1e6b4e]' : 'border-[#8bd7c7]'}`}>
+                                {!!details[key] && <Check className="w-3.5 h-3.5 text-white" />}
+                            </span>
+                            <span className="text-sm font-medium">{label}</span>
+                        </button>
+                    ))}
+                </div>
+            </section>
+
+            {/* Pets — types + notes, shown when the checklist's
+                "Pets in the home" is on (the checklist toggle above
+                is the one control for has_pets). */}
+            {details.has_pets && (
             <section>
                 <h3 className="text-sm font-bold text-[#1e6b4e] uppercase tracking-wide mb-3">Pets in the Home</h3>
-                <button
-                    type="button"
-                    onClick={() => setDetails(prev => ({ ...prev, has_pets: !prev.has_pets }))}
-                    className={`flex items-center gap-3 p-3 rounded-xl border transition-colors mb-3 ${details.has_pets
-                        ? 'bg-[#d8f5e5] border-[#8bd7c7] text-[#1e6b4e]'
-                        : 'bg-white border-[#8bd7c7]/30 text-[#546E5C]'
-                        }`}
-                >
-                    <PawPrint className="w-5 h-5" />
-                    <span className="text-sm font-medium">We have pets</span>
-                </button>
-
-                {details.has_pets && (
+                {(
                     <div className="ml-2 space-y-3">
                         <div className="flex flex-wrap gap-2">
                             {PET_TYPES.map(pt => (
@@ -238,6 +343,7 @@ export default function HomeDetailsPanel() {
                     </div>
                 )}
             </section>
+            )}
 
             {/* Household Allergies */}
             <section>
@@ -280,6 +386,51 @@ export default function HomeDetailsPanel() {
                 <p className="text-xs text-[#546E5C] mt-2">
                     Helps your sitter know what to expect — shown in the care details.
                 </p>
+            </section>
+
+            {/* Approved outing addresses (walkthrough build) */}
+            <section>
+                <h3 className="text-sm font-bold text-[#1e6b4e] uppercase tracking-wide mb-1">Places your sitter may go</h3>
+                <p className="text-xs text-[#546E5C] mb-3">
+                    Only if you want outings — a park, the library, anywhere you&rsquo;ve said yes to. Your sitter sees these in the care details. Leave it empty if you&rsquo;d rather keep care at home.
+                </p>
+                <div className="space-y-3">
+                    {details.approved_outings.map((outing, i) => (
+                        <div key={i} className="flex items-start gap-2">
+                            <div className="flex-1 space-y-2">
+                                <input
+                                    type="text"
+                                    value={outing.name}
+                                    onChange={e => setOuting(i, 'name', e.target.value)}
+                                    placeholder="Place — e.g., Polliwog Park"
+                                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                                />
+                                <input
+                                    type="text"
+                                    value={outing.address}
+                                    onChange={e => setOuting(i, 'address', e.target.value)}
+                                    placeholder="Address"
+                                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => removeOuting(i)}
+                                aria-label={`Remove ${outing.name || 'this place'}`}
+                                className="px-3 py-2 rounded-full border border-[#8bd7c7]/40 text-[#546E5C] text-xs font-semibold hover:bg-[#FDECEA] hover:text-[#B3261E] transition-colors"
+                            >
+                                Remove
+                            </button>
+                        </div>
+                    ))}
+                    <button
+                        type="button"
+                        onClick={addOuting}
+                        className="px-4 py-2 rounded-full border border-dashed border-[#8bd7c7] text-[#1e6b4e] text-sm font-semibold hover:bg-[#f0faf4] transition-colors"
+                    >
+                        + Add a place
+                    </button>
+                </div>
             </section>
 
             {/* Additional Home Notes */}

@@ -704,11 +704,17 @@ export function napLabel(code: string | null | undefined, lang: Lang = 'en'): st
 }
 
 // Weight bands render with units: "15-30" → "15–30 lbs".
+// The open-ended bands read as words, not fragments: "under-10"
+// → "Under 10 lbs" (the old code produced "under–10 lbs").
 export function weightLabel(range: string | null | undefined): string {
     if (!range) return '';
     const t = range.trim();
     if (!t) return '';
     if (/lb/i.test(t)) return t;
+    const under = /^under-(\d+)$/i.exec(t);
+    if (under) return `Under ${under[1]} lbs`;
+    const over = /^over-(\d+)$/i.exec(t);
+    if (over) return `Over ${over[1]} lbs`;
     return `${t.replace(/\s*-\s*/, '–')} lbs`;
 }
 

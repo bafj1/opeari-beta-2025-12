@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Baby, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
-import { LEAVING_HOUSE_OPTIONS } from '../../lib/sitHelpers';
+import { LEAVING_HOUSE_OPTIONS, weightLabel } from '../../lib/sitHelpers';
 
 /** One structured allergy entry (kids.allergy_details, migration
  *  20261201001400) — severity + the family's safe/avoid words for
@@ -72,10 +72,17 @@ const GENDER_OPTIONS = [
     { value: 'nonbinary', label: 'Nonbinary' },
 ];
 
+// Walkthrough build: 10 lb bands (Breada's call, Dec 1 — the
+// finer grain matches what a sitter actually needs to know about
+// lifting and carrying). Stored values from the old 15 lb bands
+// still render through weightLabel and survive an edit untouched
+// (see the legacy chip in the picker below).
 const WEIGHT_RANGES = [
-    { id: 'under-15', label: 'Under 15 lbs' },
-    { id: '15-30', label: '15-30 lbs' },
-    { id: '30-50', label: '30-50 lbs' },
+    { id: 'under-10', label: 'Under 10 lbs' },
+    { id: '10-20', label: '10–20 lbs' },
+    { id: '20-30', label: '20–30 lbs' },
+    { id: '30-40', label: '30–40 lbs' },
+    { id: '40-50', label: '40–50 lbs' },
     { id: 'over-50', label: 'Over 50 lbs' },
 ];
 
@@ -549,6 +556,26 @@ export default function KidsPanel() {
                         <div>
                             <label style={labelStyle}>Weight Range (optional)</label>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                {/* A value stored under the old 15 lb
+                                    bands keeps its own chip until the
+                                    parent picks a new band — an edit
+                                    never silently re-bands a child. */}
+                                {weightRange && !WEIGHT_RANGES.some(wr => wr.id === weightRange) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setWeightRange('')}
+                                        style={{
+                                            padding: '6px 14px', borderRadius: '20px',
+                                            border: '1.5px solid #1E6B4E',
+                                            backgroundColor: '#d8f5e5',
+                                            color: '#1E6B4E', fontSize: '12px',
+                                            fontWeight: 600,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {weightLabel(weightRange)}
+                                    </button>
+                                )}
                                 {WEIGHT_RANGES.map(wr => (
                                     <button
                                         key={wr.id}

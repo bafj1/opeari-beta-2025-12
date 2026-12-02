@@ -395,6 +395,14 @@ const EN = {
         packetArrival: 'Arrival & getting in',
         packetWifi: 'WiFi & codes',
         packetHouse: 'Around the house',
+        packetOutings: 'Places the family is happy for you to go',
+        // Home-awareness checklist lines (walkthrough build): the
+        // family's own flags, as plain awareness lines — never
+        // warnings, never phrased as the home being a problem.
+        stairsLine: 'Stairs inside the home',
+        steepLine: 'Steep hill or driveway',
+        balconyLine: 'Balcony or deck',
+        poolLine: 'Pool or hot tub at home',
         codesHidden: 'Hidden now that care has ended.',
         show: 'Show',
         childrenPrefix: 'Children',
@@ -417,6 +425,26 @@ const EN = {
         confirming: 'Confirming…',
         imStillGood: "I'm still good",
         blockedNote: 'Confirming for the family is up to the parent who booked this care.',
+    },
+    // Per-session brief confirm (walkthrough build): the standing
+    // care brief is the live family profile; before a session the
+    // parent checks it once — naps, diapers and feeding change fast
+    // in the first two years — and the sitter's page shows the
+    // family's stamp. Distinct from confirmBar above: that one is
+    // "I'm still good for this booking"; this one is "the DETAILS
+    // are still right." The family's own brief text is never
+    // translated; only these labels are.
+    briefConfirm: {
+        title: 'Your care details for this session',
+        introPage: 'Naps, feeding and routines change fast. Take a quick look at the care details on this page — are they still right for this session?',
+        introCard: 'Naps, feeding and routines change fast. Are the care details still right for this session?',
+        stillAccurate: 'Still accurate',
+        somethingChanged: 'Something changed',
+        confirming: 'Confirming…',
+        confirmedFamilyBefore: 'You confirmed these details on',
+        confirmedByFamilyBefore: 'Confirmed by the family on',
+        editHint: 'Changes save to your family profile, so the next session starts from the newest version.',
+        blockedNote: 'Confirming the details is up to the parent who booked this care.',
     },
     // Reliability build: a member's OWN standing, shown only to
     // them in Settings. Factual and kind — the numbers, the line,
@@ -711,6 +739,11 @@ const ES: typeof EN = {
         packetArrival: 'Llegada y entrada',
         packetWifi: 'WiFi y códigos',
         packetHouse: 'En la casa',
+        packetOutings: 'Lugares a los que la familia está feliz de que vayan',
+        stairsLine: 'Escaleras dentro de la casa',
+        steepLine: 'Colina o entrada empinada',
+        balconyLine: 'Balcón o terraza',
+        poolLine: 'Piscina o jacuzzi en casa',
         codesHidden: 'Oculto ahora que el cuidado terminó.',
         show: 'Mostrar',
         childrenPrefix: 'Niños',
@@ -733,6 +766,18 @@ const ES: typeof EN = {
         confirming: 'Confirmando…',
         imStillGood: 'Sí, sigo disponible',
         blockedNote: 'Confirmar por la familia le corresponde a quien reservó este cuidado.',
+    },
+    briefConfirm: {
+        title: 'Los detalles de cuidado para esta sesión',
+        introPage: 'Las siestas, la alimentación y las rutinas cambian rápido. Échale un vistazo a los detalles de cuidado en esta página: ¿siguen siendo correctos para esta sesión?',
+        introCard: 'Las siestas, la alimentación y las rutinas cambian rápido. ¿Los detalles de cuidado siguen siendo correctos para esta sesión?',
+        stillAccurate: 'Sigue igual',
+        somethingChanged: 'Algo cambió',
+        confirming: 'Confirmando…',
+        confirmedFamilyBefore: 'Confirmaste estos detalles el',
+        confirmedByFamilyBefore: 'Confirmado por la familia el',
+        editHint: 'Los cambios se guardan en el perfil de tu familia, así que la próxima sesión empezará con la versión más reciente.',
+        blockedNote: 'Confirmar los detalles le corresponde a quien reservó este cuidado.',
     },
     reliability: {
         title: 'Tu confiabilidad',

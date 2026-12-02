@@ -655,9 +655,13 @@ export default function Profile() {
         )}
 
         {/* === SECTION 4: AVAILABILITY === */}
-        {/* Availability is a caregiver signal: it never renders on a
-            parent's public profile. Own view keeps it (self-management). */}
-        {(viewMode === 'own' || p.role === 'caregiver' || p.role === 'both') && (
+        {/* Availability is a caregiver signal: it renders only on
+            caregiver and 'both' profiles, in every view mode. A
+            parent-only profile never gets it — not even in own view
+            (walkthrough build; the legacy own-view render is what
+            put an AVAILABILITY block on Breada's parent profile).
+            The Settings page already gates the same way. */}
+        {(p.role === 'caregiver' || p.role === 'both') && (
         <Card style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <SectionTitle>Availability</SectionTitle>

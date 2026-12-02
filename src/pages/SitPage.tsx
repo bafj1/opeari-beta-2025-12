@@ -14,6 +14,7 @@ import { CARE_PHOTO_MAX_DIMENSION, preparePhoto, uploadPhotoVerified } from '../
 import InvitePrompt from '../components/common/InvitePrompt';
 import PhotoLightbox from '../components/common/PhotoLightbox';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
+import BriefConfirmBar from '../components/sits/BriefConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
@@ -331,6 +332,14 @@ export default function SitPage() {
     // The family's SECOND emergency contact (wave 2), fetched
     // guarded: its columns arrive with the wave-2 migration.
     const [familyContact2, setFamilyContact2] = useState<ParsedEmergencyContact | null>(null);
+    // Walkthrough build: the family's home-awareness extras + the
+    // approved outing addresses (migration 20261201001600) — a
+    // separate guarded read, merged like the second contact above.
+    const [familyHomeExtra, setFamilyHomeExtra] = useState<{
+        has_steep_hill?: boolean | null;
+        has_balcony_deck?: boolean | null;
+        approved_outings?: { name?: string; address?: string }[] | null;
+    } | null>(null);
     // Cancel + no-show (wave 2): the confirm panel, its optional
     // note, and in-flight flags.
     const [cancelOpen, setCancelOpen] = useState(false);
@@ -584,7 +593,7 @@ export default function SitPage() {
             // contact bar (build #22, Part D.10). Build #10: the
             // co-parent's row rides too (name + phone), for the
             // attribution and emergency-contact checks above.
-            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
+            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, has_stairs, has_pool, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
             .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean));
         if (memberRows) {
             setFamily(memberRows.find(m => m.id === sitRow.family_member_id) || null);
@@ -615,6 +624,25 @@ export default function SitPage() {
             }
         } catch {
             setFamilyContact2(null);
+        }
+
+        // The family's home-awareness extras + approved outings
+        // (walkthrough build) — the same guarded pattern: until the
+        // migration lands this finds nothing and Care details
+        // renders exactly as before.
+        try {
+            const { data: homeExtraRow, error: homeExtraError } = await supabase
+                .from('members')
+                .select('has_steep_hill, has_balcony_deck, approved_outings')
+                .eq('id', sitRow.family_member_id)
+                .maybeSingle();
+            if (!homeExtraError && homeExtraRow) {
+                setFamilyHomeExtra(homeExtraRow as any);
+            } else {
+                setFamilyHomeExtra(null);
+            }
+        } catch {
+            setFamilyHomeExtra(null);
         }
 
         const { data: kidRows } = await supabase
@@ -1359,6 +1387,15 @@ export default function SitPage() {
     if (family?.address) {
         arrivalLines.unshift([family.address, family.neighborhood, family.zip_code].filter(Boolean).join(' · '));
     }
+    // Home-awareness checklist (walkthrough build): the family's
+    // own flags lead the house section as plain awareness lines —
+    // what a sitter carrying a sleepy toddler needs to know before
+    // she arrives. Labels are dictionary strings; nothing here is
+    // phrased as a warning or a problem with the home.
+    if (family?.has_stairs) houseLines.push(S.stairsLine);
+    if (familyHomeExtra?.has_steep_hill) houseLines.push(S.steepLine);
+    if (familyHomeExtra?.has_balcony_deck) houseLines.push(S.balconyLine);
+    if (family?.has_pool) houseLines.push(S.poolLine);
     if (family?.home_terrain) houseLines.push(`Hills and terrain: ${family.home_terrain}`);
     if (family?.has_pets) {
         houseLines.push(`Pets: ${[family.pet_types, family.pet_notes].filter(Boolean).join(' — ') || 'There are pets at home.'}`);
@@ -1398,6 +1435,17 @@ export default function SitPage() {
         { key: 'wifi', title: S.packetWifi, lines: wifiLines },
         { key: 'house', title: S.packetHouse, lines: houseLines },
     ].filter(s => s.lines.length > 0);
+
+    // Approved outing addresses (walkthrough build): the family's
+    // own list of places the sitter may take the children. An empty
+    // list renders NO section — never a negative statement about
+    // leaving the house.
+    const outingLines = (Array.isArray(familyHomeExtra?.approved_outings) ? familyHomeExtra.approved_outings : [])
+        .filter(o => !!o && typeof o.name === 'string' && o.name.trim())
+        .map(o => [o.name!.trim(), (o.address || '').trim()].filter(Boolean).join(' — '));
+    if (outingLines.length > 0) {
+        packetSections.push({ key: 'outings', title: S.packetOutings, lines: outingLines });
+    }
 
     // Play ideas for the day (build #22): the parent's picks ride on
     // the sit (copied at accept) or the need; the age-band care notes
@@ -1837,6 +1885,21 @@ export default function SitPage() {
                                 lang={lang}
                                 familyConfirmBlocked={isCoParent && !!sit.care_need_id && myNeedAccess !== 'full'}
                             />
+                            {/* Walkthrough build: the per-session
+                                brief confirm — the DETAILS check,
+                                beside the booking check above. Family
+                                seat only; the sitter's read-back line
+                                renders with Care details below. */}
+                            {isFamilySide && (
+                                <BriefConfirmBar
+                                    sit={sit}
+                                    seat="family"
+                                    variant="page"
+                                    lang={lang}
+                                    canConfirm={!(isCoParent && !!sit.care_need_id && myNeedAccess !== 'full')}
+                                    onChanged={loadAll}
+                                />
+                            )}
                         </div>
                     )}
 
@@ -2482,6 +2545,14 @@ export default function SitPage() {
                         </div>
                     )}
                 </section>
+
+                {/* Walkthrough build: the family's brief-confirm
+                    stamp, read back to the sitter as one quiet line
+                    above the details it covers. Renders nothing
+                    until the family confirms. */}
+                {isCaregiver && (
+                    <BriefConfirmBar sit={sit} seat="caregiver" lang={lang} />
+                )}
 
                 {/* ── CARE DETAILS (collapsible, Dec 1 length pass) ──
                     The packet: arrival, codes, house notes, emergency
