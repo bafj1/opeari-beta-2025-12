@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { ensureMemberRow } from '../lib/auth/ensureMemberRow'
+import ForcePasswordChange from '../components/auth/ForcePasswordChange'
 import { strings, useLangHint } from '../lib/i18n'
 import type { Lang } from '../lib/sitHelpers'
 
@@ -75,6 +76,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 'unknown' renders the app as usual while the check runs, so an
   // approved member never flashes the pending screen.
   const [memberStatus, setMemberStatus] = useState<'unknown' | 'member' | 'pending'>('unknown')
+  // Password gate (password security, 2026-12-02): when the member's
+  // current password is a temporary one we issued (approval welcome
+  // or support reset), the app is replaced by the set-your-password
+  // screen until a successful change clears the flag. Default false
+  // and fail-open, like the deletion check — a failed read must
+  // never lock a member out; the flag is stamped server-side and
+  // cleared only inside the change-password function.
+  const [mustChangePassword, setMustChangePassword] = useState(false)
 
   const checkMembership = async (userId: string) => {
     try {
@@ -116,6 +125,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Fail open: a failed check must never lock a member out of the app.
       setDeletionPurgeAfter(null)
+    }
+  }
+
+  const checkPasswordGate = async (userId: string) => {
+    try {
+      const { data } = await supabase
+        .from('members')
+        .select('must_change_password')
+        .eq('id', userId)
+        .maybeSingle()
+      setMustChangePassword(!!data?.must_change_password)
+    } catch {
+      // Fail open: a failed check must never lock a member out of the app.
+      setMustChangePassword(false)
     }
   }
 
@@ -170,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             );
             checkDeletion(session.user.id);
             checkMembership(session.user.id);
+            checkPasswordGate(session.user.id);
           }
         }
       } catch (err) {
@@ -197,6 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setDeletionPurgeAfter(null);
           setMemberStatus('unknown');
+          setMustChangePassword(false);
         } else {
           setSession(session);
           setUser(session?.user ?? null);
@@ -207,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             );
             checkDeletion(session.user.id);
             checkMembership(session.user.id);
+            checkPasswordGate(session.user.id);
           }
         }
         setLoading(false);
@@ -226,6 +252,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null)
       setSession(null)
       setMemberStatus('unknown')
+      setMustChangePassword(false)
       // Then sign out from Supabase
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) {
@@ -280,6 +307,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </div>
+      </AuthContext.Provider>
+    )
+  }
+
+  if (user && mustChangePassword) {
+    return (
+      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+        <ForcePasswordChange
+          onDone={() => {
+            setMustChangePassword(false)
+            checkPasswordGate(user.id)
+          }}
+          onSignOut={() => { void signOut() }}
+        />
       </AuthContext.Provider>
     )
   }

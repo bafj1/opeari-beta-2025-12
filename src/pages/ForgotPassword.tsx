@@ -82,7 +82,7 @@ export default function ForgotPassword() {
                 <div className="w-full max-w-md bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8 mt-12 lg:mt-0">
                     <div className="mb-6">
                         <h1 className="text-2xl font-bold text-[#1E6B4E] mb-2">Forgot your password?</h1>
-                        <p className="text-[#5a6e5a]">We'll email a temporary password to that address. You can change it in Settings once you're in.</p>
+                        <p className="text-[#5a6e5a]">We'll email a temporary password to that address. When you sign in with it, we'll ask you to choose your own password.</p>
                     </div>
 
                     {success ? (

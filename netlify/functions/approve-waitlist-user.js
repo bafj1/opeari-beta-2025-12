@@ -110,7 +110,7 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
                 <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
             </div>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con este correo y esa contraseña, y cámbiala enseguida: Ajustes, luego Cuenta, luego Cambiar contraseña.
+                Entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con este correo y esa contraseña. Cuando entres, te pediremos que elijas tu propia contraseña enseguida: la temporal solo sirve para abrir la puerta.
             </p>` : `
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 Your account is ready. Here is a temporary password to sign in with:
@@ -119,7 +119,7 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
                 <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
             </div>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with this email address and that password — then change it right away: Settings, then Account, then Change Password.
+                Sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with this email address and that password. When you sign in, we'll ask you to choose your own password right away — the temporary one only gets you through the door.
             </p>`) : (es ? `
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 Tu cuenta está lista. Ya tienes un acceso a Opeari de un paso anterior, así que entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.
@@ -184,7 +184,7 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
                 '',
                 tempPassword,
                 '',
-                `Entra en ${siteUrl}/login con este correo y esa contraseña, y cámbiala enseguida: Ajustes, luego Cuenta, luego Cambiar contraseña.`,
+                `Entra en ${siteUrl}/login con este correo y esa contraseña. Cuando entres, te pediremos que elijas tu propia contraseña enseguida: la temporal solo sirve para abrir la puerta.`,
                 '',
             )
         } else {
@@ -193,7 +193,7 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
                 '',
                 tempPassword,
                 '',
-                `Sign in at ${siteUrl}/login with this email address and that password — then change it right away: Settings, then Account, then Change Password.`,
+                `Sign in at ${siteUrl}/login with this email address and that password. When you sign in, we'll ask you to choose your own password right away — the temporary one only gets you through the door.`,
                 '',
             )
         }
@@ -507,6 +507,36 @@ export const handler = async (event) => {
                     .eq('id', authUser.id)
             } catch (langErr) {
                 console.error('approve-waitlist-user: preferred_language stamp failed (non-fatal):', langErr)
+            }
+        }
+
+        // Password security (2026-12-02): a temporary password was
+        // issued in this approval (fresh account, or a never-used
+        // account rescued with a temp). Stamp the member
+        // must-change — the app will route their first sign-in to
+        // the set-your-password screen — and record the temp in
+        // their password history, so it can never be re-chosen
+        // later. Both best-effort in the same tolerated way: on a
+        // database where the password-security migration has not
+        // landed yet, approval behaves exactly as before.
+        if (tempPassword) {
+            try {
+                const { error: flagError } = await supabase
+                    .from('members')
+                    .update({ must_change_password: true })
+                    .eq('id', authUser.id)
+                if (flagError) console.error('approve-waitlist-user: must_change_password stamp failed (non-fatal):', flagError)
+            } catch (flagErr) {
+                console.error('approve-waitlist-user: must_change_password stamp threw (non-fatal):', flagErr)
+            }
+            try {
+                const { error: histError } = await supabase.rpc('password_history_record', {
+                    p_member_id: authUser.id,
+                    p_password: tempPassword
+                })
+                if (histError) console.error('approve-waitlist-user: temp history record failed (non-fatal):', histError)
+            } catch (histErr) {
+                console.error('approve-waitlist-user: temp history record threw (non-fatal):', histErr)
             }
         }
 
