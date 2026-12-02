@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
-import RatingAggregate from '../components/sits/RatingAggregate';
+import { SearchOptInChecklist } from '../components/profile/SearchOptIn';
 import PhotoLightbox from '../components/common/PhotoLightbox';
 import { useLang } from '../lib/i18n';
 
@@ -148,6 +148,11 @@ export default function Profile() {
   const [hasKids, setHasKids] = useState(false);
   const [profileKids, setProfileKids] = useState<{ id: string; first_name: string | null; name: string | null; birthday: string | null }[]>([]);
   const [isOwnProfile, setIsOwnProfile] = useState(true);
+  // Round 6 (fix 8): the search opt-in's answer state for the
+  // Profile Strength checklist. null = not countable yet (not a
+  // caregiver, someone else's profile, or the round-6 column has
+  // not landed); true/false once the member row says.
+  const [searchAnswered, setSearchAnswered] = useState<boolean | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -211,6 +216,16 @@ export default function Profile() {
           .single();
 
         if (!error && data) setProfile(data);
+        // Round 6 (fix 8): the opt-in's answer rides the same row —
+        // the stamp, or the flag already on (Settings counts as her
+        // answer). The column arrives with the round-6 migration;
+        // before that the key is absent and the item stays
+        // uncounted rather than unanswerable.
+        if (!error && data) {
+          setSearchAnswered('search_prompt_answered_at' in data
+            ? (!!(data as any).search_prompt_answered_at || (data as any).privacy_appear_in_search === true)
+            : null);
+        }
 
         const { data: needs } = await supabase
           .from('care_needs')
@@ -348,8 +363,16 @@ export default function Profile() {
       ? [{ done: hasKids, label: "Add children info", link: "/settings?tab=children" }]
       : []),
   ];
-  const completed = fields.filter(f => f.done).length;
-  const pct = Math.round((completed / fields.length) * 100);
+  // Round 6 (fix 8): once everything else on the checklist is
+  // done, one more item appears — "Appear in search," asked as a
+  // real choice with its own buttons (SearchOptInChecklist below),
+  // not a link. It counts toward the total only while it is being
+  // asked; either answer completes it.
+  const restComplete = fields.every(f => f.done);
+  const searchCounted = viewMode === 'own' && isCaregiverRole && searchAnswered !== null && restComplete;
+  const completed = fields.filter(f => f.done).length + (searchCounted && searchAnswered ? 1 : 0);
+  const totalFields = fields.length + (searchCounted ? 1 : 0);
+  const pct = totalFields > 0 ? Math.round((completed / totalFields) * 100) : 100;
 
   // "Open to" — the kinds of care a caregiver says yes to, from their
   // stated care kinds. Omitted entirely when nothing is stored.
@@ -532,9 +555,9 @@ export default function Profile() {
                             Since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                           </span>
                         </div>
-                        {/* Build #21: session-rating aggregate — only
-                            at 5+ completed sessions with reflections. */}
-                        <RatingAggregate memberId={p.id} role={p.role} />
+                        {/* Round 6 (fix 3): the session-rating
+                            aggregate is retired — endorsements, not
+                            reviews. See MemberProfile for the note. */}
                       </div>
 
                       {/* Header Buttons */}
@@ -746,7 +769,7 @@ export default function Profile() {
                     </p>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
+                    <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{totalFields} complete</span>
                     <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                   </div>
                   <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -767,6 +790,9 @@ export default function Profile() {
                         </Link>
                       ))}
                     </div>
+                  )}
+                  {searchCounted && !searchAnswered && (
+                    <SearchOptInChecklist memberId={p.id} lang={lang} onAnswered={() => setSearchAnswered(true)} />
                   )}
                 </Card>
 
@@ -919,7 +945,7 @@ export default function Profile() {
                       </p>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
+                      <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{totalFields} complete</span>
                       <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                     </div>
                     <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -940,6 +966,9 @@ export default function Profile() {
                           </Link>
                         ))}
                       </div>
+                    )}
+                    {searchCounted && !searchAnswered && (
+                      <SearchOptInChecklist memberId={p.id} lang={lang} onAnswered={() => setSearchAnswered(true)} />
                     )}
                   </Card>
                 )}

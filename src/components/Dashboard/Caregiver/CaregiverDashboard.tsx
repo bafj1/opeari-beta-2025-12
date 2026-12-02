@@ -7,6 +7,7 @@ import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
 import CommunityRequests from './CommunityRequests';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
+import { SearchOptInCard } from '../../profile/SearchOptIn';
 import { strings, useLang } from '../../../lib/i18n';
 
 // Caregiver home. Build #22: the header, search, bell and messages
@@ -60,6 +61,14 @@ export default function CaregiverDashboard() {
                     eyebrow={heroDateLine(new Date(), lang)}
                     title={<>{S.greeting}, {firstName}</>}
                 />
+
+                {/* ── APPEAR IN SEARCH (Round 6, fix 8) ─────────────
+                    The one-time opt-in card, right after approval:
+                    discovery defaults off, and this is where she
+                    makes it a choice. It renders only while the
+                    question is open (unanswered, flag off) and
+                    never comes back once answered or dismissed. */}
+                <SearchOptInCard memberId={effectiveUserId} lang={lang} />
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
                 {/* Navigation pilot: the tab bar's Jobs tab lands on

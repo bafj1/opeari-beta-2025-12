@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    STAR_COLOR, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
+    buildIcs, describeSitWhen, downloadIcs, formatDateLong,
     formatTime12, memberLabel, rateWithBasisText, sitStatusLabel,
 } from '../lib/sitHelpers';
 import { formatPhoneDisplay, localTodayStr } from '../lib/contactMasking';
@@ -19,7 +19,8 @@ import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
-import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, kidName } from '../components/sits/CareBrief';
+import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, kidName, kidNapGlance } from '../components/sits/CareBrief';
+import TellOpeari from '../components/sits/TellOpeari';
 import type { Lang } from '../lib/sitHelpers';
 import { strings, useLang } from '../lib/i18n';
 
@@ -31,15 +32,19 @@ import { strings, useLang } from '../lib/i18n';
 // sitter confirms arrival, posts updates and writes the summary; the
 // family reads.
 //
-// Page structure (Dec 1 length pass): header, state banners, the
-// pinned safety surface (allergies + emergency contacts), then
-// Care updates — on the day, the feed is the page. Everything
-// else is reference and folds away: Care details, Good to know
-// and Play ideas are collapsible sections under the feed, and
-// the booking’s management actions (share, cancel, no-show)
-// live in a collapsed Manage section at the very bottom. A
-// completed day still opens with its summary, above the safety
-// surface — for a finished day, the summary is the point.
+// Page structure (Dec 1 length pass; Round 6, Dec 2): header,
+// state banners, the pinned safety surface (allergies +
+// emergency contacts), then Care updates — on the day, the feed
+// is the page, and the composer now LEADS it so the urgent path
+// never sinks (Round 6 fix 2). Everything else is reference and
+// folds away: Care details, Good to know and Play ideas are
+// collapsible sections under the feed, and the booking’s
+// management actions (share, cancel, no-show, contact Opeari)
+// live in a quiet row of text links at the very bottom (fix 7).
+// While care is live, a slim safety strip pins under the app
+// header once the safety card scrolls away (fix 1). A completed
+// day still opens with its summary, above the safety surface —
+// for a finished day, the summary is the point.
 //
 // The details are staged by the booking itself: a sits row only exists
 // after the sitter accepted, so home details (address, emergency
@@ -236,32 +241,6 @@ const pillButton: CSSProperties = {
     fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer',
 };
 
-function StarInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-    return (
-        <div role="radiogroup" aria-label="How did it go, out of 5 stars" style={{ display: 'flex', gap: 6 }}>
-            {[1, 2, 3, 4, 5].map(n => (
-                <button
-                    key={n}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === n}
-                    aria-label={`${n} star${n === 1 ? '' : 's'}`}
-                    onClick={() => onChange(n)}
-                    style={{
-                        width: 40, height: 40, borderRadius: '50%',
-                        border: value >= n ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
-                        background: value >= n ? '#F8C3B3' : '#fff',
-                        color: '#1E6B4E', fontSize: 17, fontWeight: 700,
-                        cursor: 'pointer', lineHeight: 1,
-                    }}
-                >
-                    ★
-                </button>
-            ))}
-        </div>
-    );
-}
-
 // ── Collapsible section (Dec 1 length pass) ─────────────────────────
 // A brand-styled disclosure row: the page's standard card with a
 // Comfortaa heading and a chevron, so reference material (the care
@@ -362,7 +341,16 @@ export default function SitPage() {
     const [careDetailsOpen, setCareDetailsOpen] = useState<boolean | null>(null);
     const [goodToKnowOpen, setGoodToKnowOpen] = useState(false);
     const [playIdeasOpen, setPlayIdeasOpen] = useState(false);
-    const [manageOpen, setManageOpen] = useState(false);
+    // Round 6 (fix 7): Manage is a quiet footer row of text links
+    // now, not a card — each link opens its own block underneath.
+    const [shareRowOpen, setShareRowOpen] = useState(false);
+    const [contactOpen, setContactOpen] = useState(false);
+    const [noShowOpen, setNoShowOpen] = useState(false);
+    // Round 6 (fix 1): the pinned live safety strip — visible only
+    // while the safety card itself has scrolled above the viewport
+    // during a live session (the observer lives further down).
+    const safetyCardRef = useRef<HTMLElement | null>(null);
+    const [safetyPast, setSafetyPast] = useState(false);
     // The one gentle "everything okay?" banner (Part D.12) — once
     // dismissed it never nags again this session.
     const [gentleDismissed, setGentleDismissed] = useState(false);
@@ -415,8 +403,10 @@ export default function SitPage() {
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
-    // "How did it go" reflections (both sides, after care ends)
-    const [myStars, setMyStars] = useState(0);
+    // "How did it go" reflections (both sides, after care ends).
+    // Round 6 (fix 3): no stars — an optional note plus the
+    // one-tap "again" answer ('yes' | 'if_needed' | 'no').
+    const [myAgain, setMyAgain] = useState('');
     const [myReflection, setMyReflection] = useState('');
     const [savingReflection, setSavingReflection] = useState(false);
 
@@ -482,7 +472,10 @@ export default function SitPage() {
         setCareDetailsOpen(null);
         setGoodToKnowOpen(false);
         setPlayIdeasOpen(false);
-        setManageOpen(false);
+        setShareRowOpen(false);
+        setContactOpen(false);
+        setNoShowOpen(false);
+        setSafetyPast(false);
         setGentleDismissed(false);
         setEmptyFeedConfirmed(false);
         setFamily(null);
@@ -510,7 +503,7 @@ export default function SitPage() {
         setSumMood('');
         setSavingSummary(false);
         setActionError(null);
-        setMyStars(0);
+        setMyAgain('');
         setMyReflection('');
         setSavingReflection(false);
         setPhotoFile(null);
@@ -754,6 +747,25 @@ export default function SitPage() {
         summaryScrolledRef.current = true;
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, [sit, loading]);
+
+    // Round 6 (fix 1): the pinned safety strip appears only when
+    // the safety card has scrolled fully above the viewport during
+    // a live session — the moment a sitter mid-feed needs the
+    // allergy, the call path and 911 back in reach. When the card
+    // is on screen (or care is not live), the strip stays away.
+    useEffect(() => {
+        const el = safetyCardRef.current;
+        if (!el || !sit || sit.status !== 'in_progress') {
+            setSafetyPast(false);
+            return;
+        }
+        const obs = new IntersectionObserver(entries => {
+            const e = entries[0];
+            setSafetyPast(!e.isIntersecting && e.boundingClientRect.top < 0);
+        }, { threshold: 0 });
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, [sit, kids.length, loading]);
 
     // The full-size photo viewers (build #44, shared in build #7
     // as PhotoLightbox) own their Escape/arrow handling.
@@ -1207,12 +1219,12 @@ export default function SitPage() {
     };
 
     const saveReflection = async () => {
-        if (!sit || savingReflection || myStars === 0) return;
+        if (!sit || savingReflection || (!myAgain && !myReflection.trim())) return;
         setSavingReflection(true);
         const { error } = await supabase.rpc('save_care_reflection', {
             p_sit_id: sit.id,
-            p_stars: myStars,
             p_text: myReflection.trim() || null,
+            p_again: myAgain || null,
         });
         if (error) {
             console.error('Error saving reflection:', error);
@@ -1355,13 +1367,23 @@ export default function SitPage() {
     const arrivalOpen = !arrivalOpensAt || Date.now() >= arrivalOpensAt.getTime();
 
     // Reflections: mine is on the booking; the other side's shows once
-    // both are in, or 24 hours after care ended.
+    // both are in, or 24 hours after care ended. Round 6 (fix 3):
+    // a reflection is the note + the "again" answer — the star
+    // columns are no longer read here (reflections recorded before
+    // this build keep their stars in History, between the two
+    // people who were there; nothing is deleted).
     const myReflectionRow = isFamilySide
-        ? { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at }
-        : { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at };
+        ? { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at }
+        : { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at };
     const otherReflectionRow = isFamilySide
-        ? { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at }
-        : { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at };
+        ? { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at }
+        : { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at };
+    const againLabelFor = (a: string | null | undefined): string | null => {
+        if (a === 'yes') return S.againYes;
+        if (a === 'if_needed') return S.againIfNeeded;
+        if (a === 'no') return S.againNo;
+        return null;
+    };
     const endedAtMs = sit.ended_at ? new Date(sit.ended_at).getTime() : (sit.updated_at ? new Date(sit.updated_at).getTime() : 0);
     const otherReflectionVisible = !!otherReflectionRow.at && (!!myReflectionRow.at || Date.now() > endedAtMs + 24 * 60 * 60 * 1000);
 
@@ -1419,6 +1441,26 @@ export default function SitPage() {
     const kidsWithMedical = kids.filter(k =>
         (k.pediatrician_name || '').trim() || (k.medication_notes || '').trim() || (k.medication_location || '').trim(),
     );
+    // Round 6 (fix 6): during live care, the nap window is the
+    // most-asked routine fact and it used to sit two dropdowns
+    // deep. It now rides the safety card — one glance, no hunting.
+    // Bedtime joins it on evening care (the booking ends at or
+    // after 5 PM), when putting a child down is part of the job.
+    const endHour = sit.end_time ? parseInt(String(sit.end_time).slice(0, 2), 10) : NaN;
+    const isEveningCare = !isNaN(endHour) && endHour >= 17;
+    const napLines: { name: string; label: string; value: string }[] = [];
+    if (sit.status === 'in_progress') {
+        for (const k of kids) {
+            const nap = kidNapGlance(k, lang);
+            if (nap) napLines.push({ name: kidName(k, lang), label: CB.nap, value: nap });
+            const bed = (k.bedtime || '').trim();
+            if (isEveningCare && bed) napLines.push({ name: kidName(k, lang), label: CB.bedtime, value: bed });
+        }
+    }
+    // Round 6 (fix 1): the pinned strip's allergy chip — the first
+    // allergy on the page, in the same words the safety card uses.
+    const stripKid = kids.find(k => (k.allergies || []).filter(Boolean).length > 0);
+    const stripAllergy = stripKid ? (stripKid.allergies || []).filter(Boolean)[0] : null;
     // Build #10 (round 4, F4): when the co-parent IS one of the
     // listed emergency contacts — the common shape, where the first
     // contact is the other parent — the care page says so to him
@@ -1481,10 +1523,10 @@ export default function SitPage() {
         && nonArrivalUpdates.length === 0
         && !gentleDismissed
         && (Date.now() - new Date(sit.arrived_at).getTime() > 60 * 60 * 1000);
-    const showArrivalNudge = isCaregiver
-        && (sit.status === 'confirmed' || sit.status === 'in_progress')
-        && !sit.arrived_at
-        && nonArrivalUpdates.length > 0;
+    // Round 6 (fix 10): the arrival nudge that used to sit inside
+    // the feed is gone — Confirm arrival lives in the header
+    // actions, beside End care, where a step belongs. Nothing in
+    // the feed competes with it anymore.
 
     // ── The keepsake summary (build #39) ────────────────────────────
     // The completed summary renders through the ONE shared keepsake
@@ -1821,6 +1863,93 @@ export default function SitPage() {
             <Helmet>
                 <title>{S.pageTitle} | Opeari</title>
             </Helmet>
+            {/* ── PINNED LIVE SAFETY STRIP (Round 6, fix 1) ──────
+                While care is live and the safety card has scrolled
+                away, the essentials stay pinned under the app
+                header: who this care is for, the allergy, the call
+                path (same rule as the safety card — a shared number
+                or the profile setting; otherwise Message), and 911.
+                One glance, one hand, at hour three as at minute one. */}
+            {sit.status === 'in_progress' && safetyPast && (isCaregiver || isFamilySide) && (
+                <div
+                    role="region"
+                    aria-label={S.emergency911}
+                    style={{
+                        position: 'fixed', top: 64, left: 0, right: 0, zIndex: 40,
+                        padding: '0 12px', pointerEvents: 'none',
+                    }}
+                >
+                    <div style={{
+                        maxWidth: 616, margin: '0 auto', pointerEvents: 'auto',
+                        background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 50,
+                        boxShadow: '0 6px 18px rgba(30, 107, 78, 0.16)',
+                        padding: '7px 8px 7px 14px', display: 'flex', alignItems: 'center', gap: 8,
+                        fontFamily: 'Inter, sans-serif', boxSizing: 'border-box',
+                    }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#2F3E34', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {(displayChildNames || '').split(',')[0]}
+                        </span>
+                        {stripKid && stripAllergy && (
+                            <span style={{
+                                background: '#F8C3B3', color: '#7A3B24', fontSize: 11, fontWeight: 700,
+                                padding: '2px 8px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden',
+                                display: 'inline-flex', alignItems: 'center',
+                            }}>
+                                {/* The allergen itself never truncates —
+                                    the label word absorbs the squeeze
+                                    (in Spanish it comes first, so an
+                                    end-ellipsis would eat the allergen). */}
+                                {lang === 'es' ? (
+                                    <>
+                                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{CB.allergySuffix}&nbsp;</span>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>&nbsp;{CB.allergySuffix}</span>
+                                    </>
+                                )}
+                            </span>
+                        )}
+                        <span style={{ flex: 1 }} />
+                        {otherParty && (otherNumberShared || otherParty.privacy_show_phone === true) && (otherParty.phone || '').trim() ? (
+                            <a
+                                href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                style={{
+                                    background: '#1E6B4E', color: '#fff', fontSize: 12, fontWeight: 700,
+                                    padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                                }}
+                            >
+                                {isCaregiver ? S.callParent : S.callSitter}
+                            </a>
+                        ) : otherParty ? (
+                            <Link
+                                to={`/messages?to=${otherParty.id}`}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                    fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50,
+                                    textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                                }}
+                            >
+                                {isCaregiver ? S.messageParent : S.messageSitter}
+                            </Link>
+                        ) : null}
+                        <a
+                            href="tel:911"
+                            style={{
+                                color: '#B3261E', fontSize: 12, fontWeight: 700,
+                                padding: '7px 6px', textDecoration: 'none',
+                                fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                            }}
+                        >
+                            {S.call911}
+                        </a>
+                    </div>
+                </div>
+            )}
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24, boxSizing: 'border-box' }}>
                 <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
 
@@ -1920,7 +2049,11 @@ export default function SitPage() {
                                 {S.endCare}
                             </a>
                         )}
-                        {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                        {/* Round 6 (fix 10): Add to calendar is a
+                            before-the-day action — it keeps its
+                            header slot on a confirmed booking and
+                            leaves the header once care is live. */}
+                        {sit.status === 'confirmed' && (
                             <button
                                 type="button"
                                 onClick={handleAddToCalendar}
@@ -2015,6 +2148,7 @@ export default function SitPage() {
                     outranks the profile setting for this booking. */}
                 {(kids.length > 0 || ((sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty)) && (
                     <section
+                        ref={el => { safetyCardRef.current = el; }}
                         aria-label="Allergies and emergency contacts"
                         style={{
                             background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 16,
@@ -2022,6 +2156,20 @@ export default function SitPage() {
                         }}
                     >
                         <SafetyStrip kids={kids} lang={lang} />
+                        {/* Round 6 (fix 6): nap (and evening
+                            bedtime) at a glance, on the card that
+                            never collapses — the same facts Good
+                            to know holds, promoted for live care. */}
+                        {napLines.length > 0 && (
+                            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                {napLines.map((l, i) => (
+                                    <p key={i} style={{ fontSize: 12.5, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.45, margin: 0 }}>
+                                        <strong>{l.name}</strong>
+                                        <span style={{ color: '#546E5C' }}> · {l.label}: </span>{l.value}
+                                    </p>
+                                ))}
+                            </div>
+                        )}
                         {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
                             <>
                                 {kids.length > 0 && (
@@ -2165,209 +2313,14 @@ export default function SitPage() {
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
                 <section style={cardStyle}>
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>{S.careUpdates}</h2>
-                    {updates.length === 0 ? (
-                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            {sit.status === 'cancelled'
-                                ? S.noUpdatesCancelled
-                                : isCaregiver
-                                    ? S.noUpdatesCaregiver
-                                    : `${S.noUpdatesFamilyBefore} ${caregiver?.first_name || S.yourSitterFallback} ${S.noUpdatesFamilyAfter}`}
-                        </p>
-                    ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                            {updates.map(u => {
-                                const mine = !!myId && u.author_member_id === myId;
-                                const editable = mine && u.kind !== 'arrival' && u.kind !== 'summary';
-                                // Urgent updates (wave 2) render as their
-                                // own unmistakable block — the deep-red
-                                // treatment, so a parent scanning the
-                                // feed can never mistake one for a note.
-                                const isUrgent = u.kind === 'urgent';
-                                return (
-                                <div key={u.id} style={{
-                                    fontFamily: 'Inter, sans-serif',
-                                    ...(isUrgent ? {
-                                        background: '#FDECEA', border: '1.5px solid #B3261E',
-                                        borderRadius: 12, padding: '10px 12px',
-                                    } : {}),
-                                }}>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3, flexWrap: 'wrap' }}>
-                                        <span style={{
-                                            ...(KIND_CHIP_STYLES[u.kind] || KIND_CHIP_STYLES.note),
-                                            fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
-                                            fontFamily: 'Comfortaa, sans-serif',
-                                        }}>
-                                            {kindLabelFor(u.kind)}
-                                        </span>
-                                        <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(effectiveTime(u))}</span>
-                                        {u.edited_at && (
-                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.edited}</span>
-                                        )}
-                                        {loggedLater(u) && (
-                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.loggedLater}</span>
-                                        )}
-                                        {editable && editingId !== u.id && (
-                                            <button
-                                                type="button"
-                                                onClick={() => startEdit(u)}
-                                                style={{
-                                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                                                    fontSize: 12, fontWeight: 700, color: '#1E6B4E',
-                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
-                                                }}
-                                            >
-                                                {S.edit}
-                                            </button>
-                                        )}
-                                    </div>
-                                    {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const idx = feedPhotoIndexByUpdateId[u.id];
-                                                if (idx !== undefined) setFeedViewer(idx);
-                                            }}
-                                            aria-label="View this photo full size"
-                                            style={{
-                                                display: 'block', width: '100%', padding: 0, border: 'none',
-                                                background: 'none', cursor: 'zoom-in', marginBottom: 6,
-                                            }}
-                                        >
-                                            <span style={{
-                                                display: 'block', width: '100%', aspectRatio: '4 / 3',
-                                                borderRadius: 12, overflow: 'hidden', background: '#EEF3F0',
-                                            }}>
-                                                <img
-                                                    src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
-                                                    alt="Photo shared by the sitter during the day"
-                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                                />
-                                            </span>
-                                        </button>
-                                    )}
-                                    {editingId === u.id ? (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                                            <textarea
-                                                value={editText}
-                                                onChange={e => setEditText(e.target.value)}
-                                                rows={2}
-                                                aria-label="Edit this update"
-                                                style={{
-                                                    width: '100%', boxSizing: 'border-box',
-                                                    border: '2px solid #8BD7C7', borderRadius: 12,
-                                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
-                                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                                    outlineColor: '#1E6B4E', background: '#fff',
-                                                }}
-                                            />
-                                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                                                <label style={{ fontSize: 12, color: '#546E5C', fontWeight: 600 }}>
-                                                    {S.timeLabel}{' '}
-                                                    <input
-                                                        type="time"
-                                                        value={editTime}
-                                                        onChange={e => setEditTime(e.target.value)}
-                                                        aria-label="Time this happened"
-                                                        style={{
-                                                            border: '2px solid #8BD7C7', borderRadius: 10,
-                                                            padding: '6px 8px', fontSize: 13, color: '#2F3E34',
-                                                            fontFamily: 'Inter, sans-serif', background: '#fff',
-                                                        }}
-                                                    />
-                                                </label>
-                                                <button
-                                                    type="button"
-                                                    onClick={saveEdit}
-                                                    disabled={savingEdit}
-                                                    style={{
-                                                        background: '#1E6B4E', color: '#fff', border: 'none',
-                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
-                                                        cursor: savingEdit ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                    }}
-                                                >
-                                                    {savingEdit ? S.saving : S.save}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingId(null)}
-                                                    style={{
-                                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
-                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                    }}
-                                                >
-                                                    {S.cancel}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ) : u.body ? (
-                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{u.body}</p>
-                                    ) : null}
-                                    {(isFamilySide || isCaregiver) && myId && (
-                                        <UpdateReaction
-                                            sitId={sit.id}
-                                            sitUpdateId={u.id}
-                                            reactions={updateReactions.filter(r => r.sit_update_id === u.id)}
-                                            myId={myId}
-                                            canReact={isFamilySide}
-                                            isCaregiver={isCaregiver}
-                                            caregiverMemberId={sit.caregiver_member_id}
-                                            myFirstName={viewer?.member?.first_name || 'A parent'}
-                                            updateLabel={(KIND_LABELS[u.kind] || 'note').toLowerCase()}
-                                            childFirstName={firstChildName(sit.children_names)}
-                                            whenLabel={describeSitWhen(sit)}
-                                            knownFirstNames={{
-                                                ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
-                                                ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
-                                                ...(coParent?.first_name && sit.co_parent_member_id ? { [sit.co_parent_member_id]: coParent.first_name } : {}),
-                                            }}
-                                            onChanged={loadUpdateReactions}
-                                        />
-                                    )}
-                                </div>
-                                );
-                            })}
-                        </div>
-                    )}
-
-                    {showArrivalNudge && arrivalOpen && (
-                        <div style={{ marginTop: 16, background: '#FFF7F2', border: '1px solid #F8C3B3', borderRadius: 12, padding: '12px 14px', fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 8px' }}>
-                                {S.arrivalNudge}
-                            </p>
-                            <button
-                                type="button"
-                                onClick={confirmArrival}
-                                disabled={arriving}
-                                style={{
-                                    background: '#1E6B4E', color: '#fff', border: 'none',
-                                    fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
-                                    cursor: arriving ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                {S.confirmArrival}
-                            </button>
-                        </div>
-                    )}
-
-                    {showGentleBanner && (
-                        <div style={{ marginTop: 16, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '12px 14px', fontFamily: 'Inter, sans-serif', display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: 0 }}>
-                                {S.gentleBanner}
-                            </p>
-                            <button
-                                type="button"
-                                onClick={() => setGentleDismissed(true)}
-                                aria-label="Dismiss"
-                                style={{ background: 'none', border: 'none', fontSize: 16, lineHeight: 1, color: '#546E5C', cursor: 'pointer', padding: 2 }}
-                            >
-                                ×
-                            </button>
-                        </div>
-                    )}
-
+                    {/* ── Round 6 (fix 2): the composer LEADS the card now.
+                        It used to sit under the feed, so every update
+                        pushed it — and the urgent button with it — one
+                        more scroll away. Above the feed, the urgent
+                        path is one glance away at hour three exactly
+                        as at minute one; the feed reads below it. ── */}
                     {canRunSit && (
-                        <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
+                        <div style={{ marginTop: 2, borderBottom: '1px solid #e8f5f0', paddingBottom: 16, marginBottom: 16 }}>
                             {/* ── Urgent mode (wave 2) ─────────────
                                 One tap arms it: the composer turns to
                                 the urgent treatment, and posting sends
@@ -2544,6 +2497,188 @@ export default function SitPage() {
                             )}
                         </div>
                     )}
+                    {updates.length === 0 ? (
+                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            {sit.status === 'cancelled'
+                                ? S.noUpdatesCancelled
+                                : isCaregiver
+                                    ? S.noUpdatesCaregiver
+                                    : `${S.noUpdatesFamilyBefore} ${caregiver?.first_name || S.yourSitterFallback} ${S.noUpdatesFamilyAfter}`}
+                        </p>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                            {updates.map(u => {
+                                const mine = !!myId && u.author_member_id === myId;
+                                const editable = mine && u.kind !== 'arrival' && u.kind !== 'summary';
+                                // Urgent updates (wave 2) render as their
+                                // own unmistakable block — the deep-red
+                                // treatment, so a parent scanning the
+                                // feed can never mistake one for a note.
+                                const isUrgent = u.kind === 'urgent';
+                                return (
+                                <div key={u.id} style={{
+                                    fontFamily: 'Inter, sans-serif',
+                                    ...(isUrgent ? {
+                                        background: '#FDECEA', border: '1.5px solid #B3261E',
+                                        borderRadius: 12, padding: '10px 12px',
+                                    } : {}),
+                                }}>
+                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3, flexWrap: 'wrap' }}>
+                                        <span style={{
+                                            ...(KIND_CHIP_STYLES[u.kind] || KIND_CHIP_STYLES.note),
+                                            fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                        }}>
+                                            {kindLabelFor(u.kind)}
+                                        </span>
+                                        <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(effectiveTime(u))}</span>
+                                        {u.edited_at && (
+                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.edited}</span>
+                                        )}
+                                        {loggedLater(u) && (
+                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.loggedLater}</span>
+                                        )}
+                                        {editable && editingId !== u.id && (
+                                            <button
+                                                type="button"
+                                                onClick={() => startEdit(u)}
+                                                style={{
+                                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                                                    fontSize: 12, fontWeight: 700, color: '#1E6B4E',
+                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
+                                                }}
+                                            >
+                                                {S.edit}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const idx = feedPhotoIndexByUpdateId[u.id];
+                                                if (idx !== undefined) setFeedViewer(idx);
+                                            }}
+                                            aria-label="View this photo full size"
+                                            style={{
+                                                display: 'block', width: '100%', padding: 0, border: 'none',
+                                                background: 'none', cursor: 'zoom-in', marginBottom: 6,
+                                            }}
+                                        >
+                                            <span style={{
+                                                display: 'block', width: '100%', aspectRatio: '4 / 3',
+                                                borderRadius: 12, overflow: 'hidden', background: '#EEF3F0',
+                                            }}>
+                                                <img
+                                                    src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
+                                                    alt="Photo shared by the sitter during the day"
+                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                />
+                                            </span>
+                                        </button>
+                                    )}
+                                    {editingId === u.id ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                                            <textarea
+                                                value={editText}
+                                                onChange={e => setEditText(e.target.value)}
+                                                rows={2}
+                                                aria-label="Edit this update"
+                                                style={{
+                                                    width: '100%', boxSizing: 'border-box',
+                                                    border: '2px solid #8BD7C7', borderRadius: 12,
+                                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
+                                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                                    outlineColor: '#1E6B4E', background: '#fff',
+                                                }}
+                                            />
+                                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <label style={{ fontSize: 12, color: '#546E5C', fontWeight: 600 }}>
+                                                    {S.timeLabel}{' '}
+                                                    <input
+                                                        type="time"
+                                                        value={editTime}
+                                                        onChange={e => setEditTime(e.target.value)}
+                                                        aria-label="Time this happened"
+                                                        style={{
+                                                            border: '2px solid #8BD7C7', borderRadius: 10,
+                                                            padding: '6px 8px', fontSize: 13, color: '#2F3E34',
+                                                            fontFamily: 'Inter, sans-serif', background: '#fff',
+                                                        }}
+                                                    />
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={saveEdit}
+                                                    disabled={savingEdit}
+                                                    style={{
+                                                        background: '#1E6B4E', color: '#fff', border: 'none',
+                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                        cursor: savingEdit ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {savingEdit ? S.saving : S.save}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingId(null)}
+                                                    style={{
+                                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {S.cancel}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : u.body ? (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{u.body}</p>
+                                    ) : null}
+                                    {(isFamilySide || isCaregiver) && myId && (
+                                        <UpdateReaction
+                                            sitId={sit.id}
+                                            sitUpdateId={u.id}
+                                            reactions={updateReactions.filter(r => r.sit_update_id === u.id)}
+                                            myId={myId}
+                                            canReact={isFamilySide}
+                                            isCaregiver={isCaregiver}
+                                            caregiverMemberId={sit.caregiver_member_id}
+                                            myFirstName={viewer?.member?.first_name || 'A parent'}
+                                            updateLabel={(KIND_LABELS[u.kind] || 'note').toLowerCase()}
+                                            childFirstName={firstChildName(sit.children_names)}
+                                            whenLabel={describeSitWhen(sit)}
+                                            knownFirstNames={{
+                                                ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
+                                                ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
+                                                ...(coParent?.first_name && sit.co_parent_member_id ? { [sit.co_parent_member_id]: coParent.first_name } : {}),
+                                            }}
+                                            onChanged={loadUpdateReactions}
+                                        />
+                                    )}
+                                </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+
+                    {showGentleBanner && (
+                        <div style={{ marginTop: 16, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '12px 14px', fontFamily: 'Inter, sans-serif', display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: 0 }}>
+                                {S.gentleBanner}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => setGentleDismissed(true)}
+                                aria-label="Dismiss"
+                                style={{ background: 'none', border: 'none', fontSize: 16, lineHeight: 1, color: '#546E5C', cursor: 'pointer', padding: 2 }}
+                            >
+                                ×
+                            </button>
+                        </div>
+                    )}
+
                 </section>
 
                 {/* Walkthrough build: the family's brief-confirm
@@ -2718,8 +2853,12 @@ export default function SitPage() {
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.endCareTitle}</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
                             <div>
-                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{S.howDidItGo}</p>
-                                <div role="group" aria-label="How did it go?" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                {/* Round 6 (fix 9): the mood step has
+                                    its OWN heading — "How did it go?"
+                                    belongs to the reflection below,
+                                    and the two never share it again. */}
+                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{S.endCareMoodLabel}</p>
+                                <div role="group" aria-label={S.endCareMoodLabel} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     {MOODS.map(m => (
                                         <button
                                             key={m}
@@ -2819,30 +2958,67 @@ export default function SitPage() {
                     </section>
                 )}
 
-                {/* ── HOW DID IT GO (reflections, after care ends) ───── */}
+                {/* ── HOW DID IT GO (reflections, after care ends) ─────
+                    Round 6 (fix 3): the stars are GONE. A reflection
+                    is a private note between the two people who were
+                    there (blind until both share, or 24 hours) plus
+                    one tap — "would you again?" — that only they and
+                    the Opeari team ever see. Nothing is scored,
+                    nothing is aggregated, nothing reaches a profile:
+                    endorsements are the public word here, not reviews. */}
                 {sit.status === 'completed' && (isFamilySide || isCaregiver) && (
                     <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>How did it go?</h2>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.howDidItGo}</h2>
                         <div style={{ fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column', gap: 16 }}>
                             {myReflectionRow.at ? (
                                 <div>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>Your reflection</p>
-                                    <p style={{ fontSize: 15, color: STAR_COLOR, margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${myReflectionRow.stars} out of 5 stars`}>
-                                        {'★'.repeat(myReflectionRow.stars || 0)}{'☆'.repeat(5 - (myReflectionRow.stars || 0))}
-                                    </p>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.yourReflection}</p>
+                                    {againLabelFor(myReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} — {againLabelFor(myReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
                                     {myReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
                                     )}
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                    <StarInput value={myStars} onChange={setMyStars} />
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {isCaregiver ? S.againQuestionSitter : <>{S.againQuestionFamilyBefore} {otherDisplayName} {S.againQuestionFamilyAfter}</>}
+                                        </p>
+                                        <div role="group" aria-label={isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {(['yes', 'if_needed', 'no'] as const).map(a => (
+                                                <button
+                                                    key={a}
+                                                    type="button"
+                                                    aria-pressed={myAgain === a}
+                                                    onClick={() => setMyAgain(myAgain === a ? '' : a)}
+                                                    style={{
+                                                        background: myAgain === a ? '#1E6B4E' : '#fff',
+                                                        color: myAgain === a ? '#fff' : '#1E6B4E',
+                                                        border: '2px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {againLabelFor(a)}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
                                     <textarea
                                         value={myReflection}
                                         onChange={e => setMyReflection(e.target.value)}
                                         rows={3}
-                                        aria-label="How did it go?"
-                                        placeholder={isFamilySide ? 'Anything to note for next time — what worked, what to know…' : 'Anything to note for next time — what worked, what to know…'}
+                                        aria-label={S.howDidItGo}
+                                        placeholder={S.reflectionPlaceholder}
                                         style={{
                                             width: '100%', boxSizing: 'border-box',
                                             border: '2px solid #8BD7C7', borderRadius: 12,
@@ -2854,169 +3030,238 @@ export default function SitPage() {
                                     <button
                                         type="button"
                                         onClick={saveReflection}
-                                        disabled={savingReflection || myStars === 0}
+                                        disabled={savingReflection || (!myAgain && !myReflection.trim())}
                                         style={{
                                             ...pillButton, alignSelf: 'flex-start',
-                                            opacity: savingReflection || myStars === 0 ? 0.55 : 1,
+                                            opacity: savingReflection || (!myAgain && !myReflection.trim()) ? 0.55 : 1,
                                             cursor: savingReflection ? 'wait' : 'pointer',
                                         }}
                                     >
-                                        Save reflection
+                                        {S.saveReflection}
                                     </button>
                                     <p style={{ fontSize: 12, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                        Private between you and {otherDisplayName} — it appears in your History. You'll see theirs once you've both shared, or after 24 hours.
+                                        {S.reflectionPrivateBefore} {otherDisplayName} {S.reflectionPrivateAfter}
                                     </p>
                                 </div>
                             )}
                             {otherReflectionVisible ? (
                                 <div style={{ borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{otherDisplayName}'s reflection</p>
-                                    <p style={{ fontSize: 15, color: STAR_COLOR, margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${otherReflectionRow.stars} out of 5 stars`}>
-                                        {'★'.repeat(otherReflectionRow.stars || 0)}{'☆'.repeat(5 - (otherReflectionRow.stars || 0))}
-                                    </p>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.theirReflectionBefore} {otherDisplayName}{S.theirReflectionAfter}</p>
+                                    {againLabelFor(otherReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}` : S.againQuestionSitter} — {againLabelFor(otherReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
                                     {otherReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
                                     )}
                                 </div>
                             ) : otherReflectionRow.at ? (
                                 <p style={{ fontSize: 12.5, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                    {otherDisplayName} has shared their reflection — it appears here once you've shared yours, or after 24 hours.
+                                    {otherDisplayName} {S.otherSharedSuffix}
                                 </p>
                             ) : null}
                         </div>
                     </section>
                 )}
 
-                {/* ── MANAGE THIS BOOKING (collapsible, bottom) ──
-                    Sharing, cancelling and no-show noting live down
-                    here, folded away: nothing destructive lives in
-                    prime real estate, and everything is still two
-                    taps away. (The cancelled banner up top is state,
-                    not management, and stays up top.) */}
-                {showManage && (
-                    <DisclosureSection
-                        title="Manage this booking"
-                        open={manageOpen}
-                        onToggle={() => setManageOpen(o => !o)}
-                    >
-                    {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
-                        <div>
-                            <ShareCareWith
-                                sitId={sit.id}
-                                familyMemberId={sit.family_member_id}
-                                caregiverMemberId={sit.caregiver_member_id}
-                                coParentMemberId={sit.co_parent_member_id}
-                                onShared={loadAll}
-                            />
-                        </div>
-                    )}
+                {/* ── TELL OPEARI (Round 6, fix 4) ─────────────────────
+                    The sitter's private line to the Opeari team,
+                    under the reflection and visually apart from it.
+                    Sitter seat only — the family seat never renders
+                    this, and the reports table has no family-readable
+                    path behind it. */}
+                {sit.status === 'completed' && isCaregiver && (
+                    <TellOpeari
+                        sitId={sit.id}
+                        familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                        source="end_of_care"
+                        lang={lang}
+                    />
+                )}
 
-                    {/* ── Cancel this care (wave 2; in Manage
-                        since the Dec 1 length pass) ── the confirm
-                        panel says plainly what happens: the other
-                        side is told right away, and the booking
-                        stays on record. */}
-                    {canCancel && !cancelOpen && (
-                        <div style={{ marginTop: 14 }}>
-                            <button
-                                type="button"
-                                onClick={() => setCancelOpen(true)}
+                {/* ── THE MANAGE ROW (Round 6, fix 7) ──────────────
+                    Demoted from a card to what it is: the least-used,
+                    most consequential corner of the page. A quiet row
+                    of muted text links at the very bottom — share,
+                    cancel, no-show, contact — each opening its block
+                    underneath. No card, no chevron, no heading (the
+                    old title was hardcoded English on Spanish pages;
+                    every string here is dictionary copy now). Red
+                    lives only inside the cancel panel it opens. */}
+                {showManage && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <nav
+                            aria-label={S.contactOpeari}
+                            style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', padding: '0 8px' }}
+                        >
+                            {([
+                                (sit.status === 'confirmed' || sit.status === 'in_progress')
+                                    ? { key: 'share', label: S.shareCareAccess, onClick: () => setShareRowOpen(o => !o) }
+                                    : null,
+                                canCancel && !cancelOpen
+                                    ? { key: 'cancel', label: S.cancelThisCare, onClick: () => setCancelOpen(true) }
+                                    : null,
+                                canReportNoShow
+                                    ? { key: 'noshow', label: S.noteNoShow, onClick: () => setNoShowOpen(o => !o) }
+                                    : null,
+                                isCaregiver
+                                    ? { key: 'contact', label: S.contactOpeari, onClick: () => setContactOpen(o => !o) }
+                                    : null,
+                            ] as ({ key: string; label: string; onClick: () => void } | null)[]).filter(Boolean).map((link, i, arr) => (
+                                <span key={link!.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                    {i > 0 && <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>}
+                                    <button
+                                        type="button"
+                                        onClick={link!.onClick}
+                                        style={{
+                                            background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer',
+                                            fontSize: 12.5, fontWeight: 600, color: '#546E5C',
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {link!.label}
+                                    </button>
+                                    {i === arr.length - 1 && isFamilySide && (
+                                        <>
+                                            <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>
+                                            <Link
+                                                to="/contact"
+                                                style={{
+                                                    fontSize: 12.5, fontWeight: 600, color: '#546E5C',
+                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none', padding: '4px 2px',
+                                                }}
+                                            >
+                                                {S.contactOpeari}
+                                            </Link>
+                                        </>
+                                    )}
+                                </span>
+                            ))}
+                        </nav>
+
+                        {shareRowOpen && (sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                            <div>
+                                <ShareCareWith
+                                    sitId={sit.id}
+                                    familyMemberId={sit.family_member_id}
+                                    caregiverMemberId={sit.caregiver_member_id}
+                                    coParentMemberId={sit.co_parent_member_id}
+                                    onShared={loadAll}
+                                />
+                            </div>
+                        )}
+
+                        {/* The standing door (fix 4): a mid-booking
+                            problem that can't wait for end-of-care
+                            reaches the Opeari team from here — the
+                            family never sees it. */}
+                        {contactOpen && isCaregiver && (
+                            <TellOpeari
+                                sitId={sit.id}
+                                familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                                source="contact"
+                                lang={lang}
+                            />
+                        )}
+
+                        {/* ── Cancel this care (wave 2) ── the
+                            confirm panel says plainly what happens:
+                            the other side is told right away, and
+                            the booking stays on record. The panel
+                            keeps its red — it is the one destructive
+                            act on the page. */}
+                        {canCancel && cancelOpen && (
+                            <div style={{ background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 12, padding: '14px 16px', fontFamily: 'Inter, sans-serif' }}>
+                                <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                    {S.cancelTitle}
+                                </p>
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {otherDisplayName} {S.cancelToldAfter}
+                                </p>
+                                <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {cancelPolicyLine}
+                                </p>
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {S.cancelEmailBefore} {otherDisplayName} {S.cancelEmailAfter}
+                                </p>
+                                <textarea
+                                    value={cancelNote}
+                                    onChange={e => setCancelNote(e.target.value)}
+                                    rows={2}
+                                    aria-label={`${S.cancelNoteAriaBefore} ${otherDisplayName} ${S.cancelNoteAriaAfter}`}
+                                    placeholder={`${S.cancelNoteAriaBefore} ${otherDisplayName} ${S.cancelNotePlaceholderAfter}`}
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #B3261E', borderRadius: 12,
+                                        padding: '10px 12px', fontSize: 14, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                        outlineColor: '#B3261E', background: '#fff', marginBottom: 10,
+                                    }}
+                                />
+                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={doCancel}
+                                        disabled={cancelling}
+                                        style={{
+                                            background: '#B3261E', color: '#fff', border: 'none',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: cancelling ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {cancelling ? S.cancelling : S.cancelConfirm}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCancelOpen(false)}
+                                        disabled={cancelling}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {S.keepCare}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        {actionError && (
+                            <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: 0 }}>{actionError}</p>
+                        )}
+
+                        {canReportNoShow && noShowOpen && (
+                            <section
+                                aria-label={S.noteNoShow}
                                 style={{
-                                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                                    fontSize: 13, fontWeight: 700, color: '#B3261E',
-                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
+                                    background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                                    padding: '12px 16px', fontFamily: 'Inter, sans-serif',
                                 }}
                             >
-                                Cancel this care
-                            </button>
-                        </div>
-                    )}
-                    {canCancel && cancelOpen && (
-                        <div style={{ marginTop: 14, background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 12, padding: '14px 16px', fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
-                                Cancel this care?
-                            </p>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                {otherDisplayName} is told right away. The booking stays on record as cancelled — nothing is deleted.
-                            </p>
-                            <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                {cancelPolicyLine}
-                            </p>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                The email to {otherDisplayName} includes your phone number, so they can reach you about the change.
-                            </p>
-                            <textarea
-                                value={cancelNote}
-                                onChange={e => setCancelNote(e.target.value)}
-                                rows={2}
-                                aria-label={`A note for ${otherDisplayName} (optional)`}
-                                placeholder={`A note for ${otherDisplayName} (optional)…`}
-                                style={{
-                                    width: '100%', boxSizing: 'border-box',
-                                    border: '2px solid #B3261E', borderRadius: 12,
-                                    padding: '10px 12px', fontSize: 14, color: '#2F3E34',
-                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                    outlineColor: '#B3261E', background: '#fff', marginBottom: 10,
-                                }}
-                            />
-                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {S.noShowBodyBefore} {sit.start_time ? formatTime12(sit.start_time) : S.noShowPlannedTime}{S.noShowBodyMiddle} {otherDisplayName} {S.noShowBodyMiddle2} {otherDisplayName} {S.noShowBodyAfter}
+                                </p>
                                 <button
                                     type="button"
-                                    onClick={doCancel}
-                                    disabled={cancelling}
+                                    onClick={doReportNoShow}
+                                    disabled={reportingNoShow}
                                     style={{
-                                        background: '#B3261E', color: '#fff', border: 'none',
-                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                        cursor: cancelling ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        background: '#fff', color: '#B3261E', border: '2px solid #B3261E',
+                                        fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
+                                        cursor: reportingNoShow ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    {cancelling ? 'Cancelling…' : 'Yes, cancel this care'}
+                                    {reportingNoShow ? S.noting : S.noteNoShow}
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setCancelOpen(false)}
-                                    disabled={cancelling}
-                                    style={{
-                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
-                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Keep this care
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                    {actionError && (
-                        <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
-                    )}
-
-                {canReportNoShow && (
-                    <section
-                        aria-label="Note a no-show"
-                        style={{
-                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
-                            padding: '12px 16px', fontFamily: 'Inter, sans-serif', marginTop: 16,
-                        }}
-                    >
-                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
-                            This care was scheduled to start at {sit.start_time ? formatTime12(sit.start_time) : 'the planned time'}, and arrival was never confirmed. If {otherDisplayName} did not show up, you can note that here — {otherDisplayName} is told, and it stays on this booking's record.
-                        </p>
-                        <button
-                            type="button"
-                            onClick={doReportNoShow}
-                            disabled={reportingNoShow}
-                            style={{
-                                background: '#fff', color: '#B3261E', border: '2px solid #B3261E',
-                                fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
-                                cursor: reportingNoShow ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                            }}
-                        >
-                            {reportingNoShow ? 'Noting…' : 'Note a no-show'}
-                        </button>
-                    </section>
-                )}
-                    </DisclosureSection>
+                            </section>
+                        )}
+                    </div>
                 )}
             </div>
 

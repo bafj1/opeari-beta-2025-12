@@ -312,13 +312,21 @@ export function FarePanel({ kids, lang = 'en', viewerSeat = 'caregiver' }: { kid
         }))
         .filter(x => x.entries.length > 0);
     if (planKids.length === 0) return null;
+    // Round 6 (fix 5): the ONE scoped red exception. A severe
+    // allergy is the one standing fact on this page that can kill
+    // a child, and it used to render identical to a moderate one —
+    // so when any child in the panel carries a severe entry, the
+    // panel's border goes deep red and each severe entry wears a
+    // "Severe" flag. Border and flag only: no red wash over text,
+    // and a moderate-only panel renders exactly as before.
+    const anySevere = planKids.some(x => x.entries.some(d => d.severity === 'severe'));
     const labelStyle: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#546E5C', margin: '8px 0 2px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 };
     const bodyStyle: CSSProperties = { fontSize: 13.5, color: '#2F3E34', lineHeight: 1.55, margin: 0, whiteSpace: 'pre-wrap' };
     return (
         <section
             aria-label={`${F.titlePrefix}`}
             style={{
-                background: '#FFFAF5', border: '2px solid #F8C3B3', borderRadius: 16,
+                background: '#FFFAF5', border: anySevere ? '2px solid #B3261E' : '2px solid #F8C3B3', borderRadius: 16,
                 padding: '14px 16px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
                 fontFamily: 'Inter, sans-serif',
             }}
@@ -336,8 +344,17 @@ export function FarePanel({ kids, lang = 'en', viewerSeat = 'caregiver' }: { kid
                         </h2>
                         {entries.map((d, ei) => (
                             <div key={ei} style={{ marginBottom: 6 }}>
-                                <p style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34', margin: 0 }}>
+                                <p style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34', margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                     {allergenLabel(d.allergen, lang)}
+                                    {d.severity === 'severe' && (
+                                        <span style={{
+                                            background: '#B3261E', color: '#fff', fontSize: 11, fontWeight: 700,
+                                            padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            letterSpacing: 0.4, textTransform: 'uppercase',
+                                        }}>
+                                            {severityLabel('severe', lang)}
+                                        </span>
+                                    )}
                                 </p>
                                 {(d.watch_for || '').trim() && (
                                     <>

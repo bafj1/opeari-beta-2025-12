@@ -97,6 +97,20 @@ const KIND_TITLES = {
     sitter_cancel: 'Sitter cancelled upcoming care',
     sitter_no_show: 'Sitter no-show noted',
     threshold_crossing: 'Reliability review needed',
+    // Round 6: a sitter tapped "I need support from Opeari" on a
+    // private report (submit_sitter_report fires this hook). The
+    // report itself — reason, note — is re-read here from
+    // sitter_reports on the service role; the payload's reportId
+    // is a pointer, never the content.
+    sitter_support_request: 'A sitter asked for support',
+};
+
+const REPORT_REASON_LABELS = {
+    went_fine: 'Went fine',
+    felt_off: 'Something felt off',
+    felt_unsafe: 'I felt unsafe',
+    house_or_payment: 'A problem with the house or payment',
+    other: 'Other',
 };
 
 export const handler = async (event) => {
@@ -134,6 +148,7 @@ export const handler = async (event) => {
         return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid JSON body' }) };
     }
     const { sitId, kind, subjectMemberId } = payload || {};
+    const reportId = typeof payload?.reportId === 'string' ? payload.reportId : null;
     const reopened = payload?.reopened === true;
     const crossed = payload?.crossed === true;
     if (!sitId || typeof sitId !== 'string' || !KIND_TITLES[kind] || !subjectMemberId) {
@@ -193,14 +208,32 @@ export const handler = async (event) => {
         const sitterName = memberLabel(byId.get(booking.caregiver_member_id)) || 'The sitter';
 
         // The counts are re-derived here — the ledger, not the
-        // payload, is the email's source of truth.
+        // payload, is the email's source of truth. A support
+        // request is not a reliability event — it skips the ledger
+        // entirely and reads the report instead.
         let counts = null;
-        const { data: countsData, error: countsError } = await supabase
-            .rpc('reliability_counts', { p_member_id: subjectMemberId });
-        if (countsError) {
-            console.error(`send-concierge-alert: reliability_counts failed for ${subjectMemberId}:`, countsError);
+        let report = null;
+        if (kind === 'sitter_support_request') {
+            let query = supabase
+                .from('sitter_reports')
+                .select('id, reason, note, needs_support, created_at')
+                .eq('sit_id', sitId)
+                .eq('reporter_member_id', subjectMemberId);
+            query = reportId ? query.eq('id', reportId) : query.order('created_at', { ascending: false }).limit(1);
+            const { data: reportRows, error: reportError } = await query;
+            if (reportError) {
+                console.error(`send-concierge-alert: sitter report read failed for booking ${sitId}:`, reportError);
+            } else {
+                report = (reportRows || [])[0] || null;
+            }
         } else {
-            counts = countsData;
+            const { data: countsData, error: countsError } = await supabase
+                .rpc('reliability_counts', { p_member_id: subjectMemberId });
+            if (countsError) {
+                console.error(`send-concierge-alert: reliability_counts failed for ${subjectMemberId}:`, countsError);
+            } else {
+                counts = countsData;
+            }
         }
         const isSitterSubject = kind !== 'threshold_crossing' || subjectMemberId === booking.caregiver_member_id;
         const side = counts ? (isSitterSubject ? counts.sitter : counts.family) : null;
@@ -223,6 +256,13 @@ export const handler = async (event) => {
             factLines.push(`${sitterName} cancelled the care for ${familyName} — ${when}${booking.children_names ? `, care for ${booking.children_names}` : ''}.`);
         } else if (kind === 'sitter_no_show') {
             factLines.push(`${sitterName} was reported as a no-show for ${familyName}'s care — ${when}${booking.children_names ? `, care for ${booking.children_names}` : ''}.`);
+        } else if (kind === 'sitter_support_request') {
+            factLines.push(`${sitterName} asked Opeari for support on a private report about ${familyName}'s care — ${when}${booking.children_names ? `, care for ${booking.children_names}` : ''}.`);
+            if (report) {
+                factLines.push(`She said: ${REPORT_REASON_LABELS[report.reason] || report.reason}.`);
+                if (report.note) factLines.push(`Her note: ${report.note}`);
+            }
+            factLines.push('The family does not know about this report — it stays between her and the Opeari team.');
         } else {
             factLines.push(`${subjectName} reached the reliability threshold on the booking for ${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''} (family: ${familyName}, sitter: ${sitterName}).`);
         }
@@ -264,7 +304,7 @@ export const handler = async (event) => {
                 <a href="${siteUrl}/sits/${booking.id}" style="background: #1E6B4E; color: white; padding: 14px 28px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">Open the care page</a>
             </div>
             <div style="text-align: center; margin: 8px 0;">
-                <a href="${siteUrl}/admin-waitlist" style="color: #1E6B4E; font-weight: 600; font-size: 14px;">Review the reliability queue</a>
+                <a href="${siteUrl}/admin-waitlist" style="color: #1E6B4E; font-weight: 600; font-size: 14px;">${kind === 'sitter_support_request' ? 'Review sitter reports' : 'Review the reliability queue'}</a>
             </div>
         </div>
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">

@@ -9,7 +9,6 @@ import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
-import RatingAggregate from '../components/sits/RatingAggregate'
 import PhotoLightbox from '../components/common/PhotoLightbox'
 import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
@@ -1138,9 +1137,12 @@ export default function MemberProfile() {
                         : null}
                     </p>
                   )}
-                  {/* Build #21: session-rating aggregate — renders
-                      only at 5+ completed sessions with reflections. */}
-                  <RatingAggregate memberId={member.id} role={member.role} />
+                  {/* Round 6 (fix 3): the session-rating aggregate
+                      that used to render here is RETIRED — a public
+                      star score is a review system, and Opeari runs
+                      on endorsements, not reviews. The display path
+                      and the RPC's execute grant are both gone;
+                      stored reflections are untouched. */}
                   {/* No verification badge: Opeari does not run
                       background checks or verify identities. */}
                   {isConnected && (

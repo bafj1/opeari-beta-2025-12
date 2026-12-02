@@ -71,6 +71,13 @@ export default function AdminWaitlist() {
     const [caregiverInterest, setCaregiverInterest] = useState<any[]>([])
     const [reliabilityBusy, setReliabilityBusy] = useState<string | null>(null)
     const [reliabilityMsg, setReliabilityMsg] = useState('')
+    // Round 6: sitter reports — the private notes sitters send
+    // Opeari about a family or a session. Families never see these,
+    // not even that they exist; the section renders only for the
+    // operator, through the secret-gated function, fail-soft.
+    const [sitterReports, setSitterReports] = useState<any[]>([])
+    const [sitterReportBusy, setSitterReportBusy] = useState<string | null>(null)
+    const [sitterReportMsg, setSitterReportMsg] = useState('')
 
     // Check session on mount
     useEffect(() => {
@@ -80,6 +87,7 @@ export default function AdminWaitlist() {
             fetchEntries(storedSecret)
             fetchReliability(storedSecret)
             fetchCaregiverInterest(storedSecret)
+            fetchSitterReports(storedSecret)
         }
     }, [])
 
@@ -88,6 +96,7 @@ export default function AdminWaitlist() {
         fetchEntries(secret)
         fetchReliability(secret)
         fetchCaregiverInterest(secret)
+        fetchSitterReports(secret)
     }
 
     const fetchCaregiverInterest = async (adminSecret: string) => {
@@ -185,6 +194,40 @@ export default function AdminWaitlist() {
             setReliabilityMsg(err?.message || 'Could not update the flag.')
         } finally {
             setReliabilityBusy(null)
+        }
+    }
+
+    // Round 6: the sitter-report queue — same fail-soft shape as
+    // the reliability queue; the only state change is "reviewed."
+    const fetchSitterReports = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-sitter-reports', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setSitterReports(Array.isArray(data?.reports) ? data.reports : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    const resolveSitterReport = async (report: any) => {
+        setSitterReportBusy(report.id)
+        setSitterReportMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-sitter-report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ reportId: report.id, action: 'reviewed' })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
+            setSitterReportMsg(`Marked reviewed — ${report.reporter_label}'s report about ${report.family_label}.`)
+            fetchSitterReports(secret)
+        } catch (err: any) {
+            setSitterReportMsg(err?.message || 'Could not update the report.')
+        } finally {
+            setSitterReportBusy(null)
         }
     }
 
@@ -525,6 +568,66 @@ export default function AdminWaitlist() {
                                                 </button>
                                             )}
                                         </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Round 6: sitter reports — what sitters tell Opeari
+                    privately about a family or a session. The family
+                    never sees a report, its note, or that it exists;
+                    "reviewed" is the only state change, and nothing
+                    notifies anyone. */}
+                {isAuthenticated && sitterReports.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Sitter reports</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Private notes from sitters, sent to Opeari only. The family never sees these — not the note, not the flag, not that a report exists. A report marked "Needs support" also emailed you when it came in.
+                            </p>
+                            {sitterReportMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{sitterReportMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {sitterReports.map((report) => (
+                                <div key={report.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {report.reporter_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    about {report.family_label}
+                                                </span>
+                                                {report.needs_support && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-[#B3261E]">Needs support</span>
+                                                )}
+                                                {report.status === 'reviewed' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">Reviewed</span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                {report.reason_label}
+                                                {report.booking ? ` — ${report.booking.sit_date}${report.booking.children_names ? `, care for ${report.booking.children_names}` : ''}` : ''}
+                                                {report.source === 'contact' ? ' · sent during the booking' : ' · sent at end of care'}
+                                            </p>
+                                            {report.note && (
+                                                <p className="text-sm text-[#2F3E34] mt-2 mb-0 italic">“{report.note}”</p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(report.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {report.sit_id && <> · <Link to={`/sits/${report.sit_id}`} className="text-[#1E6B4E] hover:underline">Open the care page</Link></>}
+                                            </p>
+                                        </div>
+                                        {report.status === 'open' && (
+                                            <button
+                                                onClick={() => resolveSitterReport(report)}
+                                                disabled={sitterReportBusy === report.id}
+                                                className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                            >
+                                                Mark reviewed
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             ))}
