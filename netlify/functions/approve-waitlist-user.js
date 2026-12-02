@@ -146,6 +146,11 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
                     ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
                     : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends."}
             </p>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                ${es
+                    ? 'Opeari es gratis mientras estamos en beta. Cuando empecemos a cobrar, cuidaremos de las familias que ayudaron a construir esto.'
+                    : "Opeari is free while we're in beta. When we do start charging, the families who helped build this will be taken care of."}
+            </p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">
                 ${es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.'}
             </p>
@@ -207,6 +212,10 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
         es
             ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
             : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends.",
+        '',
+        es
+            ? 'Opeari es gratis mientras estamos en beta. Cuando empecemos a cobrar, cuidaremos de las familias que ayudaron a construir esto.'
+            : "Opeari is free while we're in beta. When we do start charging, the families who helped build this will be taken care of.",
         '',
         es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.',
         '',
@@ -274,6 +283,23 @@ export const handler = async (event) => {
             referrerMemberId = refRow?.referrer_member_id ?? null
             referrerWaitlistId = refRow?.referrer_waitlist_id ?? null
         } catch { /* pre-Build-#6 database: no referral columns yet */ }
+
+        // Batch 3: the sitter-invitation marker, read the same
+        // tolerated way. When set, approval stamps it onto the new
+        // member row (their home then prompts them to endorse the
+        // sitter) and creates the accepted connection between the
+        // family and the sitter — she cared for their children, so
+        // the connection is a fact, and it is what lets the
+        // endorsement form open.
+        let invitedByMemberId = null
+        try {
+            const { data: invRow } = await supabase
+                .from('waitlist')
+                .select('invited_by_member_id')
+                .eq('id', waitlistId)
+                .maybeSingle()
+            invitedByMemberId = invRow?.invited_by_member_id ?? null
+        } catch { /* pre-Batch-3 database: no invitation column yet */ }
 
         // Build #9: the row's language choice, read the same
         // tolerated way — it picks the welcome email's language and
@@ -443,6 +469,32 @@ export const handler = async (event) => {
         }
 
         await markWaitlistApproved()
+
+        // Batch 3: a sitter-invited family — stamp the invitation
+        // onto the member row and connect the two members, both
+        // best-effort as their own writes, so approval works
+        // identically on a database without the column.
+        if (invitedByMemberId) {
+            try {
+                await supabase
+                    .from('members')
+                    .update({ invited_by_member_id: invitedByMemberId })
+                    .eq('id', authUser.id)
+                const { error: connError } = await supabase
+                    .from('connections')
+                    .insert({
+                        requester_id: invitedByMemberId,
+                        recipient_id: authUser.id,
+                        status: 'accepted',
+                        responded_at: new Date().toISOString()
+                    })
+                if (connError && connError.code !== '23505') {
+                    console.error('approve-waitlist-user: sitter-invite connection failed (non-fatal):', connError)
+                }
+            } catch (inviteErr) {
+                console.error('approve-waitlist-user: sitter-invite stamp failed (non-fatal):', inviteErr)
+            }
+        }
 
         // Build #9: stamp the language onto the member row —
         // best-effort, as its own update, so approval works

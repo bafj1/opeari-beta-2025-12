@@ -25,6 +25,12 @@ interface WaitlistEntry {
     referrer_waitlist_id?: string
     referrer_display?: string
     email_referrer_display?: string
+    // Batch 3: set only by invite_family_as_sitter — this family
+    // was invited by a sitter who has cared for them. The row rides
+    // the referral lane (the RPC stamps the referral fact too) and
+    // is flagged "sitter-invited" so the operator can tell it apart
+    // from a referral-code arrival. Still never auto-approved.
+    invited_by_member_id?: string
     linkedin_url?: string
     instagram_handle?: string
     looking_for?: string    // Maps to "Timeline / Urgency" (Text)
@@ -469,7 +475,14 @@ export default function AdminWaitlist() {
     // numbers stay the true queue positions. Free-text "who
     // referred you" answers do NOT enter the lane — anyone can
     // type a name; a resolved code (or a saved invite) is proof.
-    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean } | null => {
+    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean; sitterInvited?: boolean } | null => {
+        // Batch 3: a sitter invitation is the strongest referral
+        // fact there is — the RPC composed the display server-side
+        // from the sitter's own row, so even the referred_by text
+        // on such a row is a fact, not free text.
+        if (e.invited_by_member_id) {
+            return { name: e.referrer_display || e.referred_by || 'Their sitter', viaEmail: false, sitterInvited: true }
+        }
         if (e.referrer_display) return { name: e.referrer_display, viaEmail: false }
         if (e.email_referrer_display) return { name: e.email_referrer_display, viaEmail: true }
         return null
@@ -515,6 +528,9 @@ export default function AdminWaitlist() {
                         <h1 className="text-2xl font-bold text-opeari-heading">Waitlist Admin</h1>
                     </div>
                     <div className="flex gap-2">
+                        <Link to="/admin-dashboard" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E]/70 hover:bg-[#8BD7C7]/30">
+                            Operator Dashboard
+                        </Link>
                         {['pending', 'approved', 'rejected', 'converted', 'all'].map((f) => (
                             <button
                                 key={f}
@@ -818,7 +834,9 @@ export default function AdminWaitlist() {
                                                             Referred by {referralOf(entry)!.name}
                                                         </span>
                                                         <span className="text-[11px] font-semibold text-[#9C4A1F] uppercase tracking-wide">
-                                                            {referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
+                                                            {referralOf(entry)!.sitterInvited
+                                                                ? 'Sitter-invited · referral lane'
+                                                                : referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
                                                         </span>
                                                     </div>
                                                 ) : (
@@ -886,9 +904,11 @@ export default function AdminWaitlist() {
                                                                     <span className="text-opeari-text-secondary inline-block w-20">Referral:</span>
                                                                     <span className="font-medium">
                                                                         Referred by {referralOf(entry)!.name}
-                                                                        {referralOf(entry)!.viaEmail
-                                                                            ? ' — matched to their saved email invite'
-                                                                            : ' — attached from their referral link'}
+                                                                        {referralOf(entry)!.sitterInvited
+                                                                            ? ' — invited by their sitter, who has cared for this family'
+                                                                            : referralOf(entry)!.viaEmail
+                                                                                ? ' — matched to their saved email invite'
+                                                                                : ' — attached from their referral link'}
                                                                     </span>
                                                                 </div>
                                                             )}

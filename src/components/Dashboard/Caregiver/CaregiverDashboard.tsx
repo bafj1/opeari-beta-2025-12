@@ -6,6 +6,7 @@ import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
 import CommunityRequests from './CommunityRequests';
+import InviteFamilyCard from './InviteFamilyCard';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 import { SearchOptInCard } from '../../profile/SearchOptIn';
 import { strings, useLang } from '../../../lib/i18n';
@@ -83,6 +84,12 @@ export default function CaregiverDashboard() {
                 {/* ── COMMUNITY REQUESTS NEAR YOU (build #45: needs posted
                     to the community, staged previews only, hidden when empty) ── */}
                 {effectiveUserId && <CommunityRequests userId={effectiveUserId} />}
+
+                {/* ── INVITE A FAMILY (Batch 3: the sitter-invites-
+                    family door — her invitation joins the review
+                    queue with her name attached; on approval the
+                    family is asked to endorse her) ── */}
+                <InviteFamilyCard lang={lang} />
 
                 {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
                 <PastSits role="caregiver" hideWhenEmpty />

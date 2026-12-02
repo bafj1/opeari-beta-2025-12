@@ -12,6 +12,7 @@ import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
 import BriefConfirmBar from '../../sits/BriefConfirmBar';
 import { kidNapGlance } from '../../sits/CareBrief';
 import FamilyInfoWalkthrough from './FamilyInfoWalkthrough';
+import EndorsementPromptCard from './EndorsementPromptCard';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
@@ -529,6 +530,14 @@ export default function FamilyDashboard() {
                     <Link to="/plan" style={{ ...HOME_BUTTON_PRIMARY, display: 'block', width: '100%' }}>
                         Add a childcare need
                     </Link>
+                )}
+
+                {/* ── ENDORSE THE SITTER WHO INVITED YOU (Batch 3):
+                    one-time prompt, only for a family who arrived
+                    through a sitter's invitation and has not endorsed
+                    her yet; renders nothing otherwise. ── */}
+                {effectiveUserId && (
+                    <EndorsementPromptCard memberId={effectiveUserId} />
                 )}
 
                 {/* ── CHILDREN & HOME INFO WALKTHROUGH (walkthrough

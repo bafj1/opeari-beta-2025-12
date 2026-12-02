@@ -41,6 +41,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Invite = lazy(() => import('./pages/Invite'));
 const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
@@ -111,6 +112,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
+  { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
   { pattern: /^\/settings$/, title: 'Settings | Opeari' },
   { pattern: /^\/profile$/, title: 'Profile | Opeari' },
   { pattern: /^\/village$/, title: 'Home | Opeari' },
@@ -212,6 +214,7 @@ function App() {
               {/* APP ROUTES (Authenticated) */}
               <Route element={<RequireAuth />}>
                 <Route path="/admin-waitlist" element={<AdminWaitlist />} />
+                <Route path="/admin-dashboard" element={<AdminDashboard />} />
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}

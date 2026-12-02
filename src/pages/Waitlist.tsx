@@ -916,6 +916,15 @@ export default function Waitlist() {
                 )}
               </button>
 
+              {/* Batch 3: one of exactly two "free during beta"
+                  placements (the other is the approval welcome
+                  email). Quiet, by the join button, no price and
+                  no model named — and never repeated in the
+                  booking flow. */}
+              <p className="text-center mt-3 text-[0.8rem] text-[#527a6a]">
+                {preferredLanguage === 'es' ? 'Gratis mientras estamos en beta.' : "Free while we're in beta."}
+              </p>
+
               <p className="text-center mt-4 text-[0.8rem] text-[#527a6a] opacity-80">
                 We respect your privacy. No spam, just updates.
               </p>

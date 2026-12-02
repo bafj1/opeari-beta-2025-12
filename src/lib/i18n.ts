@@ -521,6 +521,37 @@ const EN = {
         failedNote: 'That could not be saved. Please try again.',
         dismissAria: 'Dismiss',
     },
+    // Batch 3: the sitter's invite-a-family card. The invitation
+    // joins the same personal review as every arrival — the copy
+    // says so plainly, because the sitter should never promise a
+    // family instant access she cannot grant.
+    inviteFamily: {
+        cardTitle: "Invite a family you've cared for",
+        intro: "Know a family who would love Opeari? Invite them here. They join the same personal review as everyone — your name travels with the invitation, and when they're approved, they'll be asked to endorse you.",
+        inviteButton: 'Invite a family',
+        firstName: 'Their first name',
+        lastName: 'Last name',
+        email: 'Email address',
+        zip: 'ZIP code (optional)',
+        send: 'Send the invitation',
+        sending: 'Sending…',
+        cancel: 'Cancel',
+        success: "Thank you — they're in the review queue, invited by you. We'll email them when they're approved.",
+        alreadyMember: "They're already a member of Opeari — no invitation needed.",
+        alreadyWaitlisted: "They're already on the list — they'll be reviewed the same way.",
+        invalid: 'Please check the name and email, and try again.',
+        failed: 'That could not be sent. Please try again.',
+    },
+    // Batch 3: the one-time endorsement prompt on the family home,
+    // shown only to a family who arrived through a sitter's
+    // invitation and has not endorsed her yet.
+    endorsePrompt: {
+        title: 'Say thanks to {name}',
+        body: "{name} invited you to Opeari because they've cared for your family. An endorsement from you helps other families trust them — it takes a minute.",
+        endorseButton: 'Endorse {name}',
+        notNow: 'Not now',
+        failed: 'That could not be saved. Please try again.',
+    },
     confirmBar: {
         confirmedByBoth: 'Confirmed by both',
         bothStillGood: 'You are both still good for this booking.',
@@ -942,6 +973,30 @@ const ES: typeof EN = {
         shownNote: 'Estás apareciendo en las búsquedas. Puedes desactivarlo cuando quieras en Ajustes.',
         failedNote: 'No se pudo guardar. Inténtalo de nuevo.',
         dismissAria: 'Descartar',
+    },
+    inviteFamily: {
+        cardTitle: 'Invita a una familia a la que hayas cuidado',
+        intro: '¿Conoces una familia a la que le encantaría Opeari? Invítala aquí. Pasa por la misma revisión personal que todas las personas — tu nombre viaja con la invitación, y cuando la aprueben, le pediremos que te respalde.',
+        inviteButton: 'Invitar a una familia',
+        firstName: 'Su nombre',
+        lastName: 'Apellido',
+        email: 'Correo electrónico',
+        zip: 'Código postal (opcional)',
+        send: 'Enviar la invitación',
+        sending: 'Enviando…',
+        cancel: 'Cancelar',
+        success: 'Gracias — ya está en la lista de revisión, con tu invitación. Le escribiremos cuando esté aprobada.',
+        alreadyMember: 'Ya es miembro de Opeari — no necesita invitación.',
+        alreadyWaitlisted: 'Ya está en la lista — pasará por la misma revisión.',
+        invalid: 'Revisa el nombre y el correo, e inténtalo de nuevo.',
+        failed: 'No se pudo enviar. Inténtalo de nuevo.',
+    },
+    endorsePrompt: {
+        title: 'Dale las gracias a {name}',
+        body: '{name} te invitó a Opeari porque ha cuidado a tu familia. Un respaldo tuyo ayuda a que otras familias confíen en ella — toma un minuto.',
+        endorseButton: 'Respaldar a {name}',
+        notNow: 'Ahora no',
+        failed: 'No se pudo guardar. Inténtalo de nuevo.',
     },
     confirmBar: {
         confirmedByBoth: 'Confirmado por ambas partes',
