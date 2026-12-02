@@ -9,6 +9,10 @@ import SharedWithYou from '../../sits/SharedWithYou';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import InterestedInYourNeeds from './InterestedInYourNeeds';
 import SitConfirmBar, { type ConfirmableSit } from '../../sits/SitConfirmBar';
+import BriefConfirmBar from '../../sits/BriefConfirmBar';
+import { kidNapGlance } from '../../sits/CareBrief';
+import FamilyInfoWalkthrough from './FamilyInfoWalkthrough';
+import EndorsementPromptCard from './EndorsementPromptCard';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
@@ -93,11 +97,21 @@ export default function FamilyDashboard() {
     // soonest confirmed booking is NEXT; else the most recent
     // completed care is the trophy.
     const [homeState, setHomeState] = useState<HomeState>({ kind: 'empty' });
+    // Build #10: when the viewer is this booking's co-parent, whether
+    // confirming for the family is theirs to do (their own share at
+    // 'full') — below that, the confirm bar explains instead of
+    // offering a button the RPC would ignore.
+    const [confirmBlocked, setConfirmBlocked] = useState(false);
     const [sitterName, setSitterName] = useState('');
     const [sitterFirst, setSitterFirst] = useState('');
     const [sitterAvatar, setSitterAvatar] = useState<string | null>(null);
     const [liveUpdates, setLiveUpdates] = useState<any[]>([]);
     const [careDetailsReady, setCareDetailsReady] = useState<boolean | null>(null);
+    // Walkthrough build: the standing-brief facts the per-session
+    // confirm card summarizes (children, allergy lines, nap) — read
+    // from the booking family's own kid rows, the same records the
+    // sitter's brief reads.
+    const [briefFacts, setBriefFacts] = useState<string[]>([]);
 
     const fetchHome = useCallback(async () => {
         if (!effectiveUserId) return;
@@ -144,7 +158,22 @@ export default function FamilyDashboard() {
             state = row ? { kind: 'done', sit: row } : { kind: 'empty' };
         }
         setHomeState(state);
-        if (!row) return;
+        if (!row) { setConfirmBlocked(false); return; }
+        // Build #10: the confirm gate reads the viewer's OWN share —
+        // the need's level counts only when it names them (the same
+        // person-match the build #10 RPCs apply). No linked need
+        // keeps the historical default: not blocked.
+        if (row.co_parent_member_id === effectiveUserId && row.care_need_id) {
+            const { data: needRow } = await supabase
+                .from('care_needs')
+                .select('co_parent_member_id, co_parent_access')
+                .eq('id', row.care_need_id)
+                .maybeSingle();
+            setConfirmBlocked(!(needRow?.co_parent_member_id === effectiveUserId
+                && needRow?.co_parent_access === 'full'));
+        } else {
+            setConfirmBlocked(false);
+        }
 
         // Sitter identity for the card. The display name prefers the
         // sitter's goes-by name (Profile pilot) — read best-effort in
@@ -199,6 +228,30 @@ export default function FamilyDashboard() {
             setCareDetailsReady(((kidRows as any[]) || []).length > 0);
         } else {
             setCareDetailsReady(null);
+        }
+
+        // Walkthrough build: brief facts for the per-session confirm
+        // card — the family's kid rows for the featured booking
+        // (next or live), summarized as plain lines. Best-effort:
+        // no rows simply means no summary lines; the confirm still
+        // renders.
+        if ((state.kind === 'next' || state.kind === 'live') && row) {
+            const { data: factKids } = await supabase
+                .from('kids')
+                .select('id, first_name, name, allergies, nap_schedule')
+                .eq('user_id', row.family_member_id)
+                .order('created_at', { ascending: true });
+            const facts: string[] = [];
+            for (const k of (factKids as any[]) || []) {
+                const name = (k.first_name || k.name || 'Child').trim();
+                const allergies = (k.allergies || []).filter(Boolean);
+                if (allergies.length > 0) facts.push(`${name} — ${allergies.join(', ')} allergy`);
+                const nap = kidNapGlance(k, 'en');
+                if (nap) facts.push(`${name} — nap ${nap}`);
+            }
+            setBriefFacts(facts);
+        } else {
+            setBriefFacts([]);
         }
     }, [effectiveUserId]);
 
@@ -432,6 +485,17 @@ export default function FamilyDashboard() {
                                     myId={effectiveUserId}
                                     otherFirstName={sitterFirst}
                                     onChanged={() => fetchHome()}
+                                    familyConfirmBlocked={confirmBlocked}
+                                />
+                            )}
+                            {effectiveUserId && (homeState.kind === 'live' || homeState.kind === 'next') && (
+                                <BriefConfirmBar
+                                    sit={sit}
+                                    seat="family"
+                                    variant="card"
+                                    summaryLines={briefFacts}
+                                    canConfirm={!confirmBlocked}
+                                    onChanged={() => fetchHome()}
                                 />
                             )}
                         </div>
@@ -466,6 +530,22 @@ export default function FamilyDashboard() {
                     <Link to="/plan" style={{ ...HOME_BUTTON_PRIMARY, display: 'block', width: '100%' }}>
                         Add a childcare need
                     </Link>
+                )}
+
+                {/* ── ENDORSE THE SITTER WHO INVITED YOU (Batch 3):
+                    one-time prompt, only for a family who arrived
+                    through a sitter's invitation and has not endorsed
+                    her yet; renders nothing otherwise. ── */}
+                {effectiveUserId && (
+                    <EndorsementPromptCard memberId={effectiveUserId} />
+                )}
+
+                {/* ── CHILDREN & HOME INFO WALKTHROUGH (walkthrough
+                    build): the guided completion card — sections,
+                    add-or-skip, resumable; collapses to a quiet line
+                    when everything is done or skipped. ── */}
+                {effectiveUserId && (
+                    <FamilyInfoWalkthrough memberId={effectiveUserId} />
                 )}
 
                 {/* ── INTERESTED IN YOUR NEEDS (hands raised on my open

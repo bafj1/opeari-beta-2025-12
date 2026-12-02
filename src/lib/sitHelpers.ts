@@ -5,6 +5,15 @@
 // from the sits row (the single source of truth once a sit is confirmed);
 // these helpers only turn them into words.
 
+// ── Language (Build #9, Spanish MVP) ─────────────────────────────
+// Helpers that turn facts into words take an optional lang. The
+// default is 'en' everywhere, so existing callers are untouched;
+// Spanish-first surfaces pass 'es' explicitly. Dates ride Intl
+// ('es-US' — US Spanish conventions); the sentence-shaped helpers
+// carry their Spanish forms beside the English ones, in this file,
+// so a fact reads ONE way per language on every surface.
+export type Lang = 'en' | 'es';
+
 export function formatTime12(time: string | null): string {
     if (!time) return '';
     const [hStr, mStr] = time.split(':');
@@ -15,18 +24,18 @@ export function formatTime12(time: string | null): string {
     return `${hour}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-export function formatDateShort(iso: string | null): string {
+export function formatDateShort(iso: string | null, lang: Lang = 'en'): string {
     if (!iso) return '';
     const [y, mo, d] = iso.split('-').map(Number);
     const dt = new Date(y, (mo || 1) - 1, d || 1);
-    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return dt.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-export function formatDateLong(iso: string | null): string {
+export function formatDateLong(iso: string | null, lang: Lang = 'en'): string {
     if (!iso) return '';
     const [y, mo, d] = iso.split('-').map(Number);
     const dt = new Date(y, (mo || 1) - 1, d || 1);
-    return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    return dt.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 // The ONE star color (build #22): the amber the endorsement stars
@@ -197,7 +206,86 @@ export function childrenNamesOnly(need: { children_display?: string | null; note
     return names.length > 0 ? names.join(', ') : null;
 }
 
-export function sitStatusLabel(status: string | null): string {
+// ── Children's privacy (chunk 2, 2026-11-30) ─────────────────────
+// Before a caregiver accepts, no surface shows a child's NAME —
+// only how many children there are and their ages ("1 child ·
+// age 2", "2 children · ages 2 and 4"). Ages are job-fit
+// information; names are not, and they unlock with everything else
+// when the caregiver accepts (the care page, the kids rows). This
+// derives the ages-only line from the need's captured display
+// string ("Kit, 2, Sam, 4" / "Kit, 8 mo") — the names are parsed
+// out, never rendered. The family's own surfaces keep the full
+// display line.
+export function childrenAgesOnly(need: { children_display?: string | null; notes_for_caregiver?: string | null } | null | undefined, lang: Lang = 'en'): string | null {
+    const display = childrenDisplay(need);
+    if (!display) return null;
+    const parts = display.split(',').map(s => s.trim()).filter(Boolean);
+    const ages: string[] = [];
+    let count = 0;
+    for (const p of parts) {
+        if (/^\d+\s*(?:mo|mos|yr|yrs|year|years)?\.?$/i.test(p)) {
+            // Months stay explicit in Spanish ("8 meses") — a bare
+            // number beside "edad" would read as years.
+            if (lang === 'es' && /mo/i.test(p)) {
+                ages.push(`${p.replace(/\D/g, '')} meses`);
+            } else {
+                ages.push(p.replace(/\s*(yr|yrs|year|years)\.?$/i, '').trim());
+            }
+        } else if (!/^\(.*\)$/.test(p)) {
+            count += 1;
+        }
+    }
+    if (count === 0) return null;
+    if (lang === 'es') {
+        const ageList = ages.length === 0
+            ? ''
+            : ages.length === 1
+                ? ` · edad ${ages[0]}`
+                : ` · edades ${ages.slice(0, -1).join(', ')} y ${ages[ages.length - 1]}`;
+        return `${count} ${count === 1 ? 'niño' : 'niños'}${ageList}`;
+    }
+    const ageList = ages.length === 0
+        ? ''
+        : ages.length === 1
+            ? ` · age ${ages[0]}`
+            : ` · ages ${ages.slice(0, -1).join(', ')} and ${ages[ages.length - 1]}`;
+    return `${count} ${count === 1 ? 'child' : 'children'}${ageList}`;
+}
+
+// The money line for a need (chunk 2): the hourly rate and the
+// overnight fee are SEPARATE facts and read together —
+// "$25/hr + $100/night". An open-rate need (the caregiver proposes)
+// says so instead of showing a number the family never set.
+export function combinedRateText(need: {
+    hourly_rate?: number | string | null;
+    overnight?: boolean | null;
+    overnight_rate?: number | string | null;
+    rate_mode?: string | null;
+} | null | undefined, lang: Lang = 'en'): string | null {
+    if (!need) return null;
+    const parts: string[] = [];
+    const hourly = rateText(need.hourly_rate);
+    if (hourly) parts.push(hourly);
+    if (need.overnight) {
+        const on = need.overnight_rate != null && need.overnight_rate !== ''
+            ? Number(need.overnight_rate)
+            : NaN;
+        if (isFinite(on) && on > 0) parts.push(`$${Number.isInteger(on) ? on : on.toFixed(2)}/${lang === 'es' ? 'noche' : 'night'}`);
+    }
+    if (parts.length > 0) return parts.join(' + ');
+    if ((need.rate_mode || '') === 'open') return lang === 'es' ? 'Tarifa abierta: la cuidadora propone' : 'Rate open — caregiver proposes';
+    return null;
+}
+
+export function sitStatusLabel(status: string | null, lang: Lang = 'en'): string {
+    if (lang === 'es') {
+        switch (status) {
+            case 'in_progress': return 'En curso';
+            case 'completed': return 'Completado';
+            case 'cancelled': return 'Cancelado';
+            default: return 'Confirmado';
+        }
+    }
     switch (status) {
         case 'in_progress': return 'In progress';
         case 'completed': return 'Completed';
@@ -207,8 +295,8 @@ export function sitStatusLabel(status: string | null): string {
 }
 
 // "Sun, Nov 29 • 12:15 PM – 4:45 PM"
-export function describeSitWhen(sit: { sit_date?: string | null; start_time?: string | null; end_time?: string | null }): string {
-    const date = formatDateShort(sit.sit_date ?? null);
+export function describeSitWhen(sit: { sit_date?: string | null; start_time?: string | null; end_time?: string | null }, lang: Lang = 'en'): string {
+    const date = formatDateShort(sit.sit_date ?? null, lang);
     const times = sit.start_time && sit.end_time
         ? `${formatTime12(sit.start_time)} – ${formatTime12(sit.end_time)}`
         : '';
@@ -256,9 +344,42 @@ const CARE_TYPE_LABELS: Record<string, string> = {
     'travel': 'Travel help',
 };
 
-export function careTypeLabel(slug: string | null | undefined): string {
-    if (!slug) return 'Childcare';
+// Spanish forms for the same slugs (Build #9). Only the kinds a
+// sitter meets on the job surfaces are carried; an unmapped slug
+// falls back to the English label rather than a raw slug.
+const CARE_TYPE_LABELS_ES: Record<string, string> = {
+    'trusted-babysitter': 'Niñera de confianza',
+    'trusted_babysitter': 'Niñera de confianza',
+    'mothers-helper': 'Ayudante de mamá',
+    'mothers_helper': 'Ayudante de mamá',
+    'au_pair': 'Au pair',
+    'aupair': 'Au pair',
+    'au-pair': 'Au pair',
+    'overnight': 'Cuidado nocturno',
+    'nanny-share': 'Niñera compartida',
+    'nanny_share': 'Niñera compartida',
+    'co-share': 'Niñera compartida',
+    'backup-care': 'Cuidado de respaldo',
+    'backup_care': 'Cuidado de respaldo',
+    'after-school': 'Cuidado después de la escuela',
+    'after_school': 'Cuidado después de la escuela',
+    'date-night': 'Niñera para una salida',
+    'date_night': 'Niñera para una salida',
+    'occasional': 'Niñera',
+    'full-time': 'Cuidado de tiempo completo',
+    'full_time': 'Cuidado de tiempo completo',
+    'part-time': 'Cuidado de medio tiempo',
+    'part_time': 'Cuidado de medio tiempo',
+    'part-time-nanny': 'Niñera de medio tiempo',
+    'household-help': 'Ayuda en el hogar',
+    'nanny': 'Niñera',
+    'babysitter': 'Niñera',
+};
+
+export function careTypeLabel(slug: string | null | undefined, lang: Lang = 'en'): string {
+    if (!slug) return lang === 'es' ? 'Cuidado de niños' : 'Childcare';
     const key = slug.trim().toLowerCase();
+    if (lang === 'es' && CARE_TYPE_LABELS_ES[key]) return CARE_TYPE_LABELS_ES[key];
     if (CARE_TYPE_LABELS[key]) return CARE_TYPE_LABELS[key];
     // Last-resort humanize: never show a raw slug with hyphens/underscores.
     const words = key.replace(/[-_]+/g, ' ').trim();
@@ -297,36 +418,38 @@ export function durationBadgeLabel(
     durationType: string | null | undefined,
     startDate?: string | null,
     endDate?: string | null,
+    lang: Lang = 'en',
 ): string {
     switch ((durationType || '').toLowerCase()) {
-        case 'one-time': return 'One-time';
+        case 'one-time': return lang === 'es' ? 'Una vez' : 'One-time';
         case 'temporary':
         case 'short-term': {
-            const start = formatDateBare(startDate ?? null);
-            const end = formatDateBare(endDate ?? null);
+            const start = formatDateBare(startDate ?? null, lang);
+            const end = formatDateBare(endDate ?? null, lang);
             if (start && end && endDate !== startDate) return `${start} – ${end}`;
             if (start) return start;
-            return 'Short-term';
+            return lang === 'es' ? 'Temporal' : 'Short-term';
         }
         case 'regular':
-        case 'ongoing': return 'Recurring';
-        case 'backup': return 'Backup care';
-        default: return 'One-time';
+        case 'ongoing': return lang === 'es' ? 'Recurrente' : 'Recurring';
+        case 'backup': return lang === 'es' ? 'Cuidado de respaldo' : 'Backup care';
+        default: return lang === 'es' ? 'Una vez' : 'One-time';
     }
 }
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_NAMES_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 function dayIndex(name: string): number {
     const n = name.trim().toLowerCase();
     return DAY_NAMES.findIndex(d => d.toLowerCase() === n || d.toLowerCase().slice(0, 3) === n.slice(0, 3));
 }
 
-function formatDateBare(iso: string | null): string {
+function formatDateBare(iso: string | null, lang: Lang = 'en'): string {
     if (!iso) return '';
     const [y, mo, d] = iso.split('-').map(Number);
     const dt = new Date(y, (mo || 1) - 1, d || 1);
-    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return dt.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' });
 }
 
 // The human schedule for a care need — leads with the schedule itself,
@@ -343,19 +466,22 @@ export function describeNeedSchedule(need: {
     end_time?: string | null;
     cadence?: string | null;
     recur_count?: number | null;
-}): string {
+}, lang: Lang = 'en'): string {
     const times = need.start_time && need.end_time
         ? `${formatTime12(need.start_time)} – ${formatTime12(need.end_time)}`
         : need.start_time
             ? formatTime12(need.start_time)
             : '';
     const type = (need.duration_type || 'one-time').toLowerCase();
+    const es = lang === 'es';
 
     if (type === 'regular' || type === 'ongoing') {
         const days = (need.days_needed || [])
             .map(d => {
                 const idx = dayIndex(d);
-                return idx >= 0 ? `${DAY_NAMES[idx]}s` : null;
+                if (idx < 0) return null;
+                if (es) return DAY_NAMES_ES[idx].endsWith('s') ? DAY_NAMES_ES[idx] : `${DAY_NAMES_ES[idx]}s`;
+                return `${DAY_NAMES[idx]}s`;
             })
             .filter(Boolean) as string[];
         // The stored cadence (round 3) is honored: monthly reads as
@@ -365,24 +491,28 @@ export function describeNeedSchedule(need: {
         let dayPart: string;
         if (cadence === 'monthly' && need.start_date) {
             const dom = Number(need.start_date.split('-')[2]) || 1;
-            dayPart = `Monthly · on the ${dom}${ordinalSuffix(dom)}`;
+            dayPart = es ? `Mensual · el día ${dom}` : `Monthly · on the ${dom}${ordinalSuffix(dom)}`;
         } else if (cadence === 'biweekly') {
-            dayPart = days.length > 0 ? `Every 2 weeks · ${days.join(', ')}` : 'Every 2 weeks';
+            dayPart = es
+                ? (days.length > 0 ? `Cada 2 semanas · ${days.join(', ')}` : 'Cada 2 semanas')
+                : (days.length > 0 ? `Every 2 weeks · ${days.join(', ')}` : 'Every 2 weeks');
         } else {
-            dayPart = days.length > 0 ? `Weekly · ${days.join(', ')}` : 'Weekly';
+            dayPart = es
+                ? (days.length > 0 ? `Semanal · ${days.join(', ')}` : 'Semanal')
+                : (days.length > 0 ? `Weekly · ${days.join(', ')}` : 'Weekly');
         }
         const tail = need.recur_count
-            ? `${need.recur_count} times`
+            ? (es ? `${need.recur_count} veces` : `${need.recur_count} times`)
             : need.end_date
-                ? `until ${formatDateBare(need.end_date)}`
+                ? (es ? `hasta el ${formatDateBare(need.end_date, lang)}` : `until ${formatDateBare(need.end_date)}`)
                 : '';
         return [dayPart, tail, times].filter(Boolean).join(' • ');
     }
     if ((type === 'temporary' || type === 'short-term') && need.start_date && need.end_date && need.end_date !== need.start_date) {
-        const range = `${formatDateBare(need.start_date)} – ${formatDateBare(need.end_date)}`;
+        const range = `${formatDateBare(need.start_date, lang)} – ${formatDateBare(need.end_date, lang)}`;
         return [range, times].filter(Boolean).join(' • ');
     }
-    const date = formatDateShort(need.start_date ?? null);
+    const date = formatDateShort(need.start_date ?? null, lang);
     return [date, times].filter(Boolean).join(' • ');
 }
 
@@ -391,11 +521,11 @@ export function describeNeedSchedule(need: {
 // legacy rows fall back to their care_type through the same label map
 // ('occasional' reads as "Babysitter"). "Mother's helper" is a modifier,
 // never a kind.
-export function kindLabel(need: { kind?: string | null; care_type?: string | null }): string {
-    if (need.kind === 'nanny') return 'Nanny';
+export function kindLabel(need: { kind?: string | null; care_type?: string | null }, lang: Lang = 'en'): string {
+    if (need.kind === 'nanny') return lang === 'es' ? 'Niñera' : 'Nanny';
     if (need.kind === 'au_pair') return 'Au pair';
-    if (need.kind === 'babysitter') return 'Babysitter';
-    return careTypeLabel(need.care_type);
+    if (need.kind === 'babysitter') return lang === 'es' ? 'Niñera' : 'Babysitter';
+    return careTypeLabel(need.care_type, lang);
 }
 
 // The parent's own label for the request ("Date night", "Elf concert"),
@@ -413,22 +543,143 @@ export function rateText(rate: number | string | null | undefined): string | nul
     return `$${Number.isInteger(n) ? n : n.toFixed(2)}/hr`;
 }
 
+// ── Rate basis (Build #3, gap G-G) ─────────────────────────────────
+// A sitter's rate always renders WITH the basis she stated for it —
+// how many children the rate covers (caregiver_profiles.
+// rate_basis_children, set by the sitter herself in Settings). The
+// picker offers 1 / 2 / 3+, stored as 1 / 2 / 3. An unstated basis
+// renders NO annotation (the rate-basis pilot's rule): a basis is
+// the sitter's own statement, never an assumption, so nothing here
+// ever invents one — and a family's budget never carries one.
+export function rateBasisSuffix(basisChildren: number | string | null | undefined, lang: Lang = 'en'): string | null {
+    if (basisChildren === null || basisChildren === undefined || basisChildren === '') return null;
+    const n = Number(basisChildren);
+    if (!isFinite(n) || n < 1) return null;
+    if (lang === 'es') {
+        if (n === 1) return ' · para 1 niño';
+        if (n === 2) return ' · para 2 niños';
+        return ' · para 3+ niños';
+    }
+    if (n === 1) return ' · for 1 child';
+    if (n === 2) return ' · for 2 children';
+    return ' · for 3+ children';
+}
+
+/** "$25/hr · for 1 child" — a sitter's rate with her stated basis,
+ *  or the bare "$25/hr" when she hasn't stated one. Null when there
+ *  is no usable rate at all. */
+export function rateWithBasisText(
+    rate: number | string | null | undefined,
+    basisChildren: number | string | null | undefined,
+    lang: Lang = 'en',
+): string | null {
+    const base = rateText(rate);
+    if (!base) return null;
+    return base + (rateBasisSuffix(basisChildren, lang) || '');
+}
+
+// --- Booking money math (Build #2 story pass) -----------------------
+// ONE source for the rate × hours = total line, shared by the family
+// send screen (PlanSit) and the caregiver accept screen (JobDetail)
+// so the two sides of a booking always read the same numbers.
+
+export function moneyText(n: number): string {
+    return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+}
+
+/** Session length in hours from "HH:MM" start/end; null when the
+ *  pair is missing or runs under an hour (the editor's own rule). */
+export function sessionHours(startTime?: string | null, endTime?: string | null): number | null {
+    if (!startTime || !endTime) return null;
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    if ([sh, sm, eh, em].some((v) => !isFinite(v))) return null;
+    const mins = (eh * 60 + em) - (sh * 60 + sm);
+    if (mins < 60) return null;
+    return mins / 60;
+}
+
+export function hoursText(hours: number, lang: Lang = 'en'): string {
+    const h = Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
+    if (lang === 'es') return `${h} hora${hours === 1 ? '' : 's'}`;
+    return `${h} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** "$30/hr × 4.5 hours = $135" — plus the overnight fee folded in
+ *  when one applies ("… + $100 overnight fee = $235"). When the
+ *  rate is a sitter's own and she has stated its basis, the basis
+ *  rides on the rate segment ("$30/hr · for 1 child × 4.5 hours =
+ *  $135") — callers pass basisChildren only for a sitter-sourced
+ *  rate, never for a family's budget. Null when there is no usable
+ *  rate or no complete time pair. */
+export function bookingTotalText(opts: {
+    rate?: number | string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    overnightRate?: number | string | null;
+    basisChildren?: number | string | null;
+    lang?: Lang;
+}): string | null {
+    const rate = opts.rate != null && opts.rate !== '' ? Number(opts.rate) : NaN;
+    if (!isFinite(rate) || rate <= 0) return null;
+    const hours = sessionHours(opts.startTime, opts.endTime);
+    if (hours === null) return null;
+    const base = rate * hours;
+    const lang = opts.lang || 'en';
+    let text = `${rateWithBasisText(rate, opts.basisChildren, lang)} × ${hoursText(hours, lang)} = ${moneyText(base)}`;
+    const on = opts.overnightRate != null && opts.overnightRate !== '' ? Number(opts.overnightRate) : NaN;
+    if (isFinite(on) && on > 0) {
+        text += lang === 'es'
+            ? ` + ${moneyText(on)} tarifa por noche = ${moneyText(base + on)}`
+            : ` + ${moneyText(on)} overnight fee = ${moneyText(base + on)}`;
+    }
+    return text;
+}
+
+// Language names in Spanish (Build #9) — the languages a sitter
+// speaks are stored in English ("Spanish", "Tagalog"); a Spanish
+// surface names them in Spanish, lowercase as Spanish writes them.
+const LANGUAGE_NAMES_ES: Record<string, string> = {
+    'spanish': 'español',
+    'english': 'inglés',
+    'french': 'francés',
+    'mandarin': 'mandarín',
+    'mandarin chinese': 'mandarín',
+    'cantonese': 'cantonés',
+    'korean': 'coreano',
+    'tagalog': 'tagalo',
+    'vietnamese': 'vietnamita',
+    'portuguese': 'portugués',
+    'german': 'alemán',
+    'italian': 'italiano',
+    'japanese': 'japonés',
+    'hindi': 'hindi',
+    'arabic': 'árabe',
+    'russian': 'ruso',
+    'asl': 'lengua de señas',
+    'american sign language': 'lengua de señas',
+    'sign language': 'lengua de señas',
+};
+
 // "Spanish, English" from a languages array (readable, capitalized).
-export function languagesText(languages: string[] | null | undefined): string {
+export function languagesText(languages: string[] | null | undefined, lang: Lang = 'en'): string {
     const langs = (languages || []).map(l => (l || '').trim()).filter(Boolean);
     const seen = new Set<string>();
     const out: string[] = [];
     for (const l of langs) {
-        const cap = l.charAt(0).toUpperCase() + l.slice(1);
-        if (!seen.has(cap.toLowerCase())) { seen.add(cap.toLowerCase()); out.push(cap); }
+        const display = lang === 'es'
+            ? (LANGUAGE_NAMES_ES[l.toLowerCase()] || l)
+            : (l.charAt(0).toUpperCase() + l.slice(1));
+        if (!seen.has(display.toLowerCase())) { seen.add(display.toLowerCase()); out.push(display); }
     }
     return out.join(', ');
 }
 
 // "Speaks Spanish, English" — or '' when nothing is set.
-export function speaksText(languages: string[] | null | undefined): string {
-    const t = languagesText(languages);
-    return t ? `Speaks ${t}` : '';
+export function speaksText(languages: string[] | null | undefined, lang: Lang = 'en'): string {
+    const t = languagesText(languages, lang);
+    if (!t) return '';
+    return lang === 'es' ? `Habla ${t}` : `Speaks ${t}`;
 }
 
 
@@ -442,22 +693,28 @@ export function ordinalSuffix(n: number): string {
 
 // Nap codes → human: "1_nap" → "1 nap", "2_naps" → "2 naps",
 // "no_nap" → "No nap". Unknown codes get their underscores spaced.
-export function napLabel(code: string | null | undefined): string {
+export function napLabel(code: string | null | undefined, lang: Lang = 'en'): string {
     if (!code) return '';
     const key = code.trim().toLowerCase();
-    if (key === '1_nap') return '1 nap';
-    if (key === '2_naps') return '2 naps';
-    if (key === 'no_nap' || key === 'no_naps') return 'No nap';
+    if (key === '1_nap') return lang === 'es' ? '1 siesta' : '1 nap';
+    if (key === '2_naps') return lang === 'es' ? '2 siestas' : '2 naps';
+    if (key === 'no_nap' || key === 'no_naps') return lang === 'es' ? 'Sin siesta' : 'No nap';
     const spaced = key.replace(/_/g, ' ').trim();
     return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : '';
 }
 
 // Weight bands render with units: "15-30" → "15–30 lbs".
+// The open-ended bands read as words, not fragments: "under-10"
+// → "Under 10 lbs" (the old code produced "under–10 lbs").
 export function weightLabel(range: string | null | undefined): string {
     if (!range) return '';
     const t = range.trim();
     if (!t) return '';
     if (/lb/i.test(t)) return t;
+    const under = /^under-(\d+)$/i.exec(t);
+    if (under) return `Under ${under[1]} lbs`;
+    const over = /^over-(\d+)$/i.exec(t);
+    if (over) return `Over ${over[1]} lbs`;
     return `${t.replace(/\s*-\s*/, '–')} lbs`;
 }
 
@@ -500,6 +757,10 @@ export function kindChipStyle(kind: string | null | undefined): { background: st
     if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
     if (key === 'au_pair' || key === 'aupair' || key === 'au-pair') return { background: '#8BD7C7', color: '#17573F' };
     if (key === 'mothers_helper' || key === 'mothers-helper' || key === 'overnight') return { background: '#F9E3D2', color: '#17573F' };
+    // Travel (chunk 2): the gold tint — the one warm accent beyond
+    // the core palette, from the gold pear. Blue and purple stay
+    // off-palette, permanently.
+    if (key === 'travel') return { background: '#F7E3AC', color: '#17573F' };
     return { background: '#e8f5f0', color: '#17573F' };
 }
 
@@ -552,12 +813,13 @@ export function jobHeading(need: {
     care_type?: string | null;
     children_display?: string | null;
     notes_for_caregiver?: string | null;
-}): string {
+}, lang: Lang = 'en'): string {
+    // A family's own title is their words — never translated.
     const title = (need.title || need.name || '').trim();
     if (title) return title;
     const child = firstChildName(need);
-    const kind = kindLabel(need);
-    return child ? `${kind} for ${child}` : kind;
+    const kind = kindLabel(need, lang);
+    return child ? `${kind} ${lang === 'es' ? 'para' : 'for'} ${child}` : kind;
 }
 
 // ── Add to calendar (.ics) ───────────────────────────────────────────

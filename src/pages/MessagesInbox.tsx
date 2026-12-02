@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { useViewer } from '../hooks/useViewer';
 import { memberLabel } from '../lib/sitHelpers';
+import { maskContactInfo } from '../lib/contactMasking';
 import { SquarePen, Search } from 'lucide-react';
 import MessageModal from '../components/Dashboard/NorthStar/MessageModal';
 
@@ -141,7 +142,11 @@ export default function MessagesInbox() {
                     otherMemberId: otherId,
                     otherName: info.name,
                     otherAvatar: info.avatar,
-                    lastMessage: lastMsg?.content || 'No messages yet',
+                    // Build #5: a preview of someone else's message
+                    // gets the same masking as the thread itself.
+                    lastMessage: lastMsg
+                        ? (lastMsg.sender_id === effectiveUserId ? lastMsg.content : maskContactInfo(lastMsg.content))
+                        : 'No messages yet',
                     updatedAt: lastMsg?.created_at || c.updated_at,
                     unreadCount: unreadCounts[c.id] || 0
                 };

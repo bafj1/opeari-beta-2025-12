@@ -66,18 +66,18 @@ export default function Home() {
     <main className="bg-[#fffaf5] font-sans min-h-screen">
       <Helmet>
         <title>Opeari - Every family needs a village. Opeari builds yours.</title>
-        <meta name="description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
+        <meta name="description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Every family needs a village. Opeari builds yours." />
-        <meta property="og:description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
+        <meta property="og:description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
         <meta property="og:image" content="https://opeari.com/og-image.png" />
         <meta property="og:url" content="https://opeari.com/" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Every family needs a village. Opeari builds yours." />
-        <meta name="twitter:description" content="A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them." />
+        <meta name="twitter:description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
         <meta name="twitter:image" content="https://opeari.com/og-image.png" />
       </Helmet>
 
@@ -95,7 +95,7 @@ export default function Home() {
               </h1>
 
               <p className="text-lg sm:text-xl text-[#1E6B4E]/80 mb-10 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
-                A trusted network for every kind of care: a local babysitter with live updates while you're out; a nanny for the long term; even your dream au pair. Everyone here was invited by someone who knows them.
+                Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
@@ -116,7 +116,7 @@ export default function Home() {
               {/* Removed white card wrapper. Applied floating animation directly. */}
               <div className="animate-float">
                 <img
-                  src="/opeari-village-hero.png"
+                  src="/opeari-village-hero.webp"
                   alt="Families and sitters with Opeari"
                   className="w-full h-auto drop-shadow-xl" // Added drop-shadow for depth without card
                   loading="eager"
@@ -204,19 +204,19 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16">
             <StepCard
               number="STEP 1"
-              image="/opeari-explore.png"
+              image="/opeari-explore.webp"
               title="Get invited"
               description="Join through someone who knows you — a friend, a neighbor, or a sitter you already love."
             />
             <StepCard
               number="STEP 2"
-              image="/opeari-match.png"
+              image="/opeari-match.webp"
               title="Confirm your care"
               description="Send the request, your sitter confirms, and the care details live in one place — shared securely, only with them."
             />
             <StepCard
               number="STEP 3"
-              image="/opeari-happy.png"
+              image="/opeari-happy.webp"
               title="Follow the day"
               description="See updates and photos during the day, and get a simple summary when it's over."
             />
@@ -237,6 +237,37 @@ export default function Home() {
               More about how it works
             </Link>
           </p>
+        </div>
+      </section>
+
+      {/*
+        SECTION 3B: THE STORY, PLAINLY (Build #2)
+        Find-vs-manage, the money line, and the sitter pitch — what
+        Opeari is and is not, in the open, before the feature grid.
+      */}
+      <section className="py-20 sm:py-24 bg-[#1E6B4E]/5 border-y border-[#8BD7C7]/40">
+        <div className="max-w-6xl mx-auto px-6">
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Not a marketplace. Your people, organized.</h2>
+            <p className="text-[#1E6B4E]/70 text-lg leading-relaxed">
+              Opeari doesn&rsquo;t match you with strangers. It helps you run care with the sitters and families already in your life — the plan, the updates, and the summary in one place. And while we&rsquo;re small, the Opeari team personally helps local families and sitters find each other.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
+              <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">For families</h3>
+              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed">
+                Sitters set their own rates, and you see the rate and the total for the time you book before you confirm. You pay your sitter directly — Opeari is free while we start, and takes no cut of care pay.
+              </p>
+            </div>
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
+              <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">For sitters</h3>
+              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed">
+                Your rate, your terms. You set your rate and your availability, and the families who reach you already know you — or know someone who does. Endorsements come from people who have actually trusted you with their kids. And if a family cancels within 24 hours of a booking, you&rsquo;re owed an hour at your rate.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -289,7 +320,7 @@ export default function Home() {
       <section className="py-24 sm:py-32 bg-[#1E6B4E]/5 relative overflow-hidden">
         {/* Background pear decoration */}
         <img
-          src="/pears-entering.png"
+          src="/pears-entering.webp"
           alt=""
           className="absolute -bottom-10 -left-10 w-48 opacity-20 pointer-events-none"
         />
@@ -297,7 +328,7 @@ export default function Home() {
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
           <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for calmer childcare?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
-            Opeari is invite-only. Request an invite and we'll reach out personally as spots open — or join instantly with a member's invite link.
+            Opeari is invite-only. Request an invite, and we&rsquo;ll reach out personally as spots open.
           </p>
           <Link
             to="/waitlist"

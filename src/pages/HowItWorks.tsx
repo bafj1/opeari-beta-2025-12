@@ -4,19 +4,19 @@ import { Link } from 'react-router-dom';
 const steps = [
     {
         number: 'Step 1',
-        image: '/opeari-explore.png',
+        image: '/opeari-explore.webp',
         title: 'Get invited by someone who knows you',
         body: 'Opeari starts with your own circle. A friend, a neighbor, or a sitter you already love invites you in — that invitation is the trust model. There are no public profiles and no browsing strangers.',
     },
     {
         number: 'Step 2',
-        image: '/opeari-match.png',
+        image: '/opeari-match.webp',
         title: 'Confirm your care',
         body: 'Send a childcare request to a sitter in your circle — the date, the times, the kids. When they confirm, the care details come together in one place: allergies, routines, nap times, and house notes, gathered once. Your address and home details are shared securely with your confirmed sitter, closer to the day — not before.',
     },
     {
         number: 'Step 3',
-        image: '/opeari-happy.png',
+        image: '/opeari-happy.webp',
         title: 'Follow the day',
         body: 'During the day, your sitter confirms arrival and shares updates and photos as the day goes. When it is over, you get a simple summary — what they ate, how they slept, how it went.',
     },
@@ -79,7 +79,17 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
                     <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Starting personally</h2>
                     <p className="text-[#4A6163] leading-relaxed">
-                        Early on, our founder personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first booking should feel easy, and every sitter should arrive already trusted by someone.
+                        Early on, our team personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first booking should feel easy, and every sitter should arrive already trusted by someone.
+                    </p>
+                </div>
+            </section>
+
+            {/* What it costs (Build #2: the money line, stated plainly) */}
+            <section className="px-6 pb-16">
+                <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
+                    <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">What it costs</h2>
+                    <p className="text-[#4A6163] leading-relaxed">
+                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. Opeari is free while we start: no cut of anyone&rsquo;s care pay. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, the sitter is owed one hour at her rate.
                     </p>
                 </div>
             </section>

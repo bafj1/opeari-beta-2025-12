@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { describeNeedSchedule, kindLabel, rateText } from '../lib/sitHelpers';
+import { childrenAgesOnly, describeNeedSchedule, kindLabel, rateText } from '../lib/sitHelpers';
 
 // Public landing for an invite tied to one specific care need.
-// Preview rules: inviter first name + last initial, kids first names +
-// ages, date/time window, neighborhood, kind, suggested rate — never
+// Preview rules: inviter first name + last initial, kids count +
+// ages (chunk 2 — names never appear before acceptance), date/time
+// window, neighborhood, kind, suggested rate — never
 // the address, notes, or health details. Joining is a request: Breada
 // approves new members personally, and once approved, this request is
 // waiting in the new member's requests (see claim_event_invites).
@@ -39,6 +40,11 @@ export default function EventInvite() {
     const [preview, setPreview] = useState<InvitePreview | null>(null);
     const [loading, setLoading] = useState(true);
     const [claimed, setClaimed] = useState(false);
+    // Build #1 (invite-claim binding): a claim now requires the
+    // signed-in member's email or phone to match the address this
+    // invite was sent to. -1 from the RPC means the link is real but
+    // it was sent to someone else — say so plainly below.
+    const [mismatch, setMismatch] = useState(false);
 
     useEffect(() => {
         if (!token) { setLoading(false); return; }
@@ -59,6 +65,7 @@ export default function EventInvite() {
         (async () => {
             const { data } = await supabase.rpc('claim_event_invites', { p_token: token });
             if (typeof data === 'number' && data > 0) setClaimed(true);
+            if (typeof data === 'number' && data === -1) setMismatch(true);
         })();
     }, [token, user, preview]);
 
@@ -67,9 +74,7 @@ export default function EventInvite() {
         navigate('/waitlist');
     };
 
-    const firstChild = preview?.children_display
-        ? preview.children_display.split(',')[0].trim()
-        : null;
+    const childrenAges = preview?.found ? childrenAgesOnly(preview as any) : null;
     const schedule = preview?.found ? describeNeedSchedule(preview as any) : '';
     const rate = preview?.found ? rateText(preview.hourly_rate) : null;
     const kind = preview?.found ? kindLabel(preview as any) : null;
@@ -98,7 +103,7 @@ export default function EventInvite() {
                             A childcare invitation
                         </p>
                         <h1 style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 24, lineHeight: 1.35, color: '#1E6B4E', margin: '0 0 14px' }}>
-                            {preview.inviter_name} invited you to care for {firstChild || 'their family'}
+                            {preview.inviter_name} invited you to help with childcare
                         </h1>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 15, color: '#2F3E34', marginBottom: 20 }}>
                             {schedule && (
@@ -106,9 +111,9 @@ export default function EventInvite() {
                                     <span style={{ color: '#546E5C', fontWeight: 600 }}>When: </span>{schedule}
                                 </p>
                             )}
-                            {preview.children_display && (
+                            {childrenAges && (
                                 <p style={{ margin: 0 }}>
-                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>Children: </span>{preview.children_display}
+                                    <span style={{ color: '#546E5C', fontWeight: 600 }}>Children: </span>{childrenAges}
                                 </p>
                             )}
                             {preview.neighborhood && (
@@ -142,6 +147,11 @@ export default function EventInvite() {
                             </div>
                         ) : (
                             <div>
+                                {mismatch && (
+                                    <p style={{ fontSize: 14, color: '#B3261E', lineHeight: 1.6, margin: '0 0 14px' }}>
+                                        This invite was sent to a different email address or phone number than the account you are signed in with. Sign in with the address it was sent to — or ask the sender to send it to this one instead.
+                                    </p>
+                                )}
                                 <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 18px' }}>
                                     Request to join — once {preview.inviter_first_name || 'your inviter'} approves you, this request will be waiting for you. The family's address and care details are shared only after you accept.
                                 </p>

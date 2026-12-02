@@ -9,6 +9,7 @@ import MarketingLayout from './layouts/MarketingLayout';
 import AppLayout from './layouts/AppLayout';
 import RequireAuth from './components/auth/RequireAuth';
 import RequireOnboardingComplete from './components/auth/RequireOnboardingComplete';
+import ConsentGate from './components/auth/ConsentGate';
 import DevDebugPanel from './components/dev/DevDebugPanel';
 
 // ... (imports)
@@ -31,6 +32,7 @@ const HowItWorks = lazy(() => import('./pages/HowItWorks'));
 const WhyOpeari = lazy(() => import('./pages/WhyOpeari'));
 const FAQ = lazy(() => import('./pages/FAQ'));
 const Terms = lazy(() => import('./pages/Terms'));
+const Guia = lazy(() => import('./pages/Guia'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const Accessibility = lazy(() => import('./pages/Accessibility'));
 const Contact = lazy(() => import('./pages/Contact'));
@@ -39,6 +41,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Invite = lazy(() => import('./pages/Invite'));
 const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
@@ -61,7 +64,6 @@ const Settings = lazy(() => import('./pages/Settings'));
 const MemberProfile = lazy(() => import('./pages/MemberProfile'));
 const Messages = lazy(() => import('./pages/Messages'));
 const MessagesInbox = lazy(() => import('./pages/MessagesInbox'));
-const PostsPage = lazy(() => import('./pages/PostsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const Connections = lazy(() => import('./pages/Connections'));
@@ -94,6 +96,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/why-opeari$/, title: 'Why Opeari | Every family needs a village' },
   { pattern: /^\/faq$/, title: 'FAQ | Opeari' },
   { pattern: /^\/terms$/, title: 'Terms of Use | Opeari' },
+  { pattern: /^\/guia$/, title: 'Opeari en español | Opeari' },
   { pattern: /^\/privacy$/, title: 'Privacy Policy | Opeari' },
   { pattern: /^\/accessibility$/, title: 'Opeari - Accessibility Statement' },
   { pattern: /^\/contact$/, title: 'Opeari - Contact Us' },
@@ -109,6 +112,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
+  { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
   { pattern: /^\/settings$/, title: 'Settings | Opeari' },
   { pattern: /^\/profile$/, title: 'Profile | Opeari' },
   { pattern: /^\/village$/, title: 'Home | Opeari' },
@@ -122,7 +126,6 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/sits\//, title: 'Care Details | Opeari' },
   { pattern: /^\/shared-summary\//, title: 'A Care Summary | Opeari' },
   { pattern: /^\/calendar$/, title: 'Calendar | Opeari' },
-  { pattern: /^\/posts$/, title: 'Village Posts | Opeari' },
   { pattern: /^\/notifications$/, title: 'Notifications | Opeari' },
   { pattern: /^\/invite-friends$/, title: 'Invite Friends | Opeari' },
   { pattern: /^\/messages/, title: 'Messages | Opeari' },
@@ -146,6 +149,7 @@ function App() {
     <AuthProvider>
       <Router>
         <RouteTitle />
+        <ConsentGate />
         <Suspense fallback={<Loading />}>
           <RouteErrorBoundary>
             <Routes>
@@ -156,6 +160,7 @@ function App() {
                 <Route path="/why-opeari" element={<WhyOpeari />} />
                 <Route path="/faq" element={<FAQ />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/guia" element={<Guia />} />
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/accessibility" element={<Accessibility />} />
                 <Route path="/contact" element={<Contact />} />
@@ -171,6 +176,14 @@ function App() {
               {/* /signin retired (build #22) — one sign-in door: /login. */}
               <Route path="/signin" element={<Navigate to="/login" replace />} />
               <Route path="/request-link" element={<RequestNewLink />} />
+              {/* Fix pass: /caregiver-interest is the public sitter
+                  door (the Facebook-group link). It lived behind
+                  ProtectedRoute, so a signed-out sitter met a
+                  sign-in wall before the pitch — it now stands with
+                  the other standalone public routes. The page is a
+                  form, not an account: submissions land in the
+                  caregiver_interest table and Breada's admin queue. */}
+              <Route path="/caregiver-interest" element={<CaregiverInterest />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
               {/* Public shared care summary (build #39): no login —
                   the parent-created token is the key, and the payload
@@ -190,7 +203,6 @@ function App() {
                 </ProtectedRoute>
               }>
                 <Route path="/onboarding" element={<Onboarding />} />
-                <Route path="/caregiver-interest" element={<CaregiverInterest />} />
                 <Route path="/verify" element={<VerificationGate />} />
               </Route>
 
@@ -202,6 +214,7 @@ function App() {
               {/* APP ROUTES (Authenticated) */}
               <Route element={<RequireAuth />}>
                 <Route path="/admin-waitlist" element={<AdminWaitlist />} />
+                <Route path="/admin-dashboard" element={<AdminDashboard />} />
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}
@@ -224,7 +237,9 @@ function App() {
                     <Route path="/jobs/:needId" element={<JobDetail />} />
                     <Route path="/sits/:id" element={<SitPage />} />
                     <Route path="/calendar" element={<CalendarPage />} />
-                    <Route path="/posts" element={<PostsPage />} />
+                    {/* /posts retired (Batch 3): the legacy village board was
+                        reachable by URL but linked from nowhere; its page
+                        and its post modals are removed with it. */}
                     <Route path="/notifications" element={<NotificationsPage />} />
                     <Route path="/invite-friends" element={<InviteFriends />} />
                     <Route path="/messages" element={<MessagesInbox />} />

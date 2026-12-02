@@ -33,7 +33,9 @@ export function useCareNeeds() {
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
-            setCareNeeds(data || []);
+            // Archived needs (wave 1) leave every active list — the
+            // row, its bookings and their care records all survive.
+            setCareNeeds((data || []).filter(need => need.status !== 'archived'));
         } catch (err: any) {
             console.error('Error fetching care needs:', err);
             setError(err);
@@ -92,6 +94,33 @@ export function useCareNeeds() {
         }
     };
 
+    // Wave 1: archive — the safe alternative to delete for a need
+    // that has bookings. Deleting a care_needs row cascade-deletes
+    // its sits and their whole care record; archiving changes only
+    // the need's status, tells each booked caregiver, and takes the
+    // need out of the active lists. Until the wave-1 migration lands
+    // the status update is rejected by the status CHECK, the error
+    // surfaces, and nothing is destroyed — the fail-soft direction.
+    const archiveCareNeed = async (id: string) => {
+        // Port (2026-12-01, Breada's call): archiving is SILENT. It
+        // is the family's own filing — the booking is unaffected, so
+        // notifying the sitter hands her a question with no action
+        // attached. Cancel is the action that notifies; archive
+        // notifies nobody. (Wave 1 shipped this with a notification;
+        // the port removes it.)
+        const { data, error } = await supabase
+            .from('care_needs')
+            .update({ status: 'archived', updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        setCareNeeds(prev => prev.filter(need => need.id !== id));
+        return data;
+    };
+
     // Logical delete - just set is_active to false or delete row?
     // User request mentions "Delete" action. Let's assume hard delete for now or status update.
     // Based on "Mark complete" vs "Delete", "Delete" usually implies removal.
@@ -118,6 +147,7 @@ export function useCareNeeds() {
         refetch: fetchCareNeeds,
         createCareNeed,
         updateCareNeed,
+        archiveCareNeed,
         deleteCareNeed
     };
 }

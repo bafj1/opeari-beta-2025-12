@@ -1,10 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
+    bookingTotalText,
+    childrenAgesOnly,
     childrenDisplay,
+    combinedRateText,
     describeNeedSchedule,
     formatDateLong,
     formatTime12,
@@ -12,13 +15,13 @@ import {
     kindChipStyle,
     kindLabel,
     memberLabel,
-    overnightRateText,
-    rateText,
+    rateWithBasisText,
 } from '../lib/sitHelpers';
 import { respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
 import { connectedThroughLabel, distanceWords } from '../lib/distance';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
+import { strings, useLang } from '../lib/i18n';
 
 // ── Job detail (the opportunity view) ──────────────────────────────────
 // What a caregiver sees when they tap a request: the whole opportunity
@@ -31,10 +34,13 @@ import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 // Community mode (build #45): when the base row is not readable —
 // the need was posted to the community and this caregiver is not a
 // connection of the family — the page renders from the staged
-// preview RPC instead: date, time, neighborhood, children's first
-// names and ages, the family's first name + last initial, distance
-// in words and the friends-of-friends path when one exists. No
-// notes, no family rate, no message door: "I'm interested" is the
+// preview RPC instead: date, time, neighborhood, children's count
+// and ages (chunk 2 — names never render before acceptance, on any
+// surface), the family's first name + last initial, distance
+// in words and the friends-of-friends path when one exists. The
+// family's rate IS part of this single-need preview (chunk 2: it is
+// revealed on the click-in, never on the browse list). No
+// notes, no message door: "I'm interested" is the
 // only action, and the full detail unlocks when the family picks
 // her and the send path ensures the connection (build #38).
 
@@ -66,6 +72,9 @@ export default function JobDetail() {
     const { needId } = useParams<{ needId: string }>();
     const { viewer } = useViewer();
     const myId = viewer?.member?.id as string | undefined;
+    // Build #9: the job detail renders in the viewer's language.
+    const lang = useLang();
+    const S = strings(lang).jobDetail;
 
     const [need, setNeed] = useState<any | null>(null);
     const [preview, setPreview] = useState<any | null>(null);
@@ -74,10 +83,17 @@ export default function JobDetail() {
     const [hasDirectRequest, setHasDirectRequest] = useState(false);
     const [sitId, setSitId] = useState<string | null>(null);
     const [kidLine, setKidLine] = useState<string | null>(null);
-    const [sitterRate, setSitterRate] = useState<{ rate: number; name: string } | null>(null);
+    const [sitterRate, setSitterRate] = useState<{ rate: number; name: string; basis: number | null } | null>(null);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState<string | null>(null);
+    // Chunk 2: the one-step rate proposal on an open-rate need —
+    // the caregiver proposes ("Accept at $X"), the family confirms
+    // or declines on their need card, and only then does the plain
+    // Accept book the care (at the confirmed rate on the need).
+    const [myProposal, setMyProposal] = useState<{ rate: number; status: string } | null>(null);
+    const [proposalRate, setProposalRate] = useState('');
+    const viewRecorded = useRef<string | null>(null);
 
     const load = useCallback(async () => {
         if (!needId || !myId) return;
@@ -116,12 +132,16 @@ export default function JobDetail() {
             && ownerId !== myId) {
             const { data: profile } = await supabase
                 .from('caregiver_profiles')
-                .select('hourly_rate, first_name, last_name')
+                .select('hourly_rate, rate_basis_children, first_name, last_name')
                 .eq('user_id', myId)
                 .maybeSingle();
             const pr = profile?.hourly_rate != null ? Number(profile.hourly_rate) : NaN;
             if (isFinite(pr) && pr > 0) {
-                setSitterRate({ rate: pr, name: memberLabel(profile as any) });
+                setSitterRate({
+                    rate: pr,
+                    name: memberLabel(profile as any),
+                    basis: profile?.rate_basis_children != null ? Number(profile.rate_basis_children) : null,
+                });
             }
         }
 
@@ -139,6 +159,17 @@ export default function JobDetail() {
         ]);
         setInterest(ints && ints.length > 0 ? ints[0].status : null);
         setHasDirectRequest((notifs || []).length > 0);
+        // My rate proposal on this need, if I have made one.
+        const { data: proposals } = await supabase
+            .from('care_need_rate_proposals')
+            .select('rate, status')
+            .eq('care_need_id', needId)
+            .eq('caregiver_id', myId)
+            .order('created_at', { ascending: false })
+            .limit(1);
+        if (proposals && proposals.length > 0) {
+            setMyProposal({ rate: Number(proposals[0].rate), status: proposals[0].status });
+        }
         if (sitRow) {
             setSitId(sitRow.id);
             const { data: kids } = await supabase
@@ -234,10 +265,53 @@ export default function JobDetail() {
         }
     };
 
+    // Chunk 2 view tracking: a real caregiver opening this request
+    // counts once for the poster ("Viewed N times" on their card) —
+    // the care-need twin of build #53's summary stats. The family's
+    // own views never count (the RPC skips them too), bots are
+    // filtered here, and the count is only ever shown to the poster.
+    useEffect(() => {
+        if (loading || !needId || !myId) return;
+        const ownerId = need?.member_id ?? preview?.parent_id;
+        if (!ownerId || ownerId === myId) return;
+        if (viewRecorded.current === needId) return;
+        if (/bot|crawler|spider|crawling/i.test(navigator.userAgent)) return;
+        viewRecorded.current = needId;
+        void supabase.rpc('record_care_need_view', { p_need_id: needId });
+    }, [loading, needId, myId, need, preview]);
+
+    const proposeRate = async () => {
+        if (!need || busy) return;
+        const rate = Number(proposalRate);
+        if (!isFinite(rate) || rate <= 0) return;
+        setBusy(true);
+        try {
+            const { error } = await supabase
+                .from('care_need_rate_proposals')
+                .insert({ care_need_id: need.id, caregiver_id: myId, rate });
+            if (error) throw error;
+            const me = viewer?.member;
+            await supabase.from('notifications').insert({
+                user_id: need.member_id,
+                type: 'care_need',
+                title: 'A rate was proposed for your childcare need',
+                body: `${me ? memberLabel(me) : 'A sitter'} proposed $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr — confirm or decline it on your need card.`,
+                from_user_id: myId,
+                care_need_id: need.id,
+                link: `/care-needs#need-${need.id}`,
+            });
+            setMyProposal({ rate, status: 'pending' });
+        } catch (err) {
+            console.error('Error proposing a rate:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     if (loading) {
         return (
             <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>Loading the job…</p>
+                <p style={{ color: '#546E5C', fontFamily: 'Inter, sans-serif', fontSize: 14 }}>{S.loading}</p>
             </div>
         );
     }
@@ -246,10 +320,10 @@ export default function JobDetail() {
         return (
             <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
                 <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px' }}>
-                    <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                    <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
                     <section style={{ ...cardStyle, marginTop: 16 }}>
                         <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            This job could not be found.
+                            {S.notFound}
                         </p>
                     </section>
                 </div>
@@ -278,7 +352,10 @@ export default function JobDetail() {
         end_time: preview.end_time,
         children_display: preview.children_display,
         status: preview.need_status,
-        hourly_rate: null,
+        // Chunk 2: the single-need preview now carries the rate —
+        // revealed here, on the click-in, never on the browse list.
+        hourly_rate: preview.hourly_rate ?? null,
+        rate_mode: preview.hourly_rate != null ? 'budget' : null,
         notes_for_caregiver: null,
         title: null,
     };
@@ -288,14 +365,26 @@ export default function JobDetail() {
     const distance = previewMode ? distanceWords(preview.distance_miles) : null;
 
     const isOwner = src.member_id === myId;
+    // Chunk 2 privacy: until this caregiver accepts (a booking row
+    // exists) or the viewer IS the family, children render as count
+    // + ages only — in the children row AND in the heading, which
+    // used to carry the first child's name ("Babysitter for Kit").
+    const accepted = !!sitId || interest === 'accepted' || done === 'accepted';
+    const showNames = accepted || isOwner;
     // Heading: the family's title, or "Babysitter for Kit" — never the
-    // bare schedule (Date and Time are their own rows below).
-    const heading = jobHeading(src);
+    // bare schedule (Date and Time are their own rows below). Before
+    // acceptance the name-bearing sources are stripped, so the
+    // heading falls back to the kind alone.
+    const heading = showNames
+        ? jobHeading(src, lang)
+        : jobHeading({ ...src, children_display: null, notes_for_caregiver: null }, lang);
     // Post-accept, kidLine comes from the family's kids rows; before
-    // that, the need's own captured display line (names + ages).
-    const children = kidLine || childrenDisplay(src);
-    const schedule = describeNeedSchedule(src);
-    const rate = rateText(src.hourly_rate);
+    // that, the need's captured line reduced to count + ages.
+    const children = showNames
+        ? (kidLine || childrenDisplay(src))
+        : childrenAgesOnly(src, lang);
+    const schedule = describeNeedSchedule(src, lang);
+    const rate = combinedRateText(src, lang);
     const familyNotes = previewMode ? '' : (src.notes_for_caregiver || '')
         .split('\n')
         .filter((line: string) => !/^Children:\s*/.test(line.trim()))
@@ -309,29 +398,49 @@ export default function JobDetail() {
     // date part is the schedule with the times stripped; for a one-time
     // need the full long date reads better.
     const datePart = (src.duration_type || 'one-time').toLowerCase() === 'one-time' && src.start_date
-        ? formatDateLong(src.start_date)
-        : describeNeedSchedule({ ...src, start_time: null, end_time: null });
+        ? formatDateLong(src.start_date, lang)
+        : describeNeedSchedule({ ...src, start_time: null, end_time: null }, lang);
     const timePart = src.start_time && src.end_time
         ? `${formatTime12(src.start_time)} – ${formatTime12(src.end_time)}`
         : src.start_time
             ? formatTime12(src.start_time)
             : null;
     const rows: { label: string; value: string }[] = [
-        { label: 'Family', value: family ? memberLabel(family) : 'A family' },
+        { label: S.family, value: family ? memberLabel(family) : S.aFamily },
     ];
-    if (children) rows.push({ label: 'Children', value: children });
-    if (datePart) rows.push({ label: 'Date', value: datePart });
-    if (timePart) rows.push({ label: 'Time', value: timePart });
-    if (neighborhood) rows.push({ label: 'Neighborhood', value: neighborhood });
-    if (distance) rows.push({ label: 'Distance', value: distance });
-    // Overnight stay (build #49): the full-row view only — the
-    // staged community preview never carries the flag or the flat
-    // rate, so previewMode skips this by construction.
-    if (!previewMode && src.overnight) {
-        rows.push({ label: 'Overnight stay', value: overnightRateText(src.overnight_rate) || 'Flat rate for the night' });
-    }
-    if (rate) rows.push({ label: 'Rate', value: rate });
-    else if (sitterRate) rows.push({ label: `${sitterRate.name}'s rate`, value: rateText(sitterRate.rate) || '' });
+    if (children) rows.push({ label: S.children, value: children });
+    if (datePart) rows.push({ label: S.date, value: datePart });
+    if (timePart) rows.push({ label: S.time, value: timePart });
+    if (neighborhood) rows.push({ label: S.neighborhood, value: neighborhood });
+    if (distance) rows.push({ label: S.distance, value: distance });
+    // The money line (chunk 2): hourly and the overnight fee read
+    // together ("$25/hr + $100/night"); an open-rate need says so.
+    // The staged community preview carries no overnight flag, so
+    // previewMode skips that part by construction.
+    if (rate) rows.push({ label: S.rate, value: rate });
+    else if (sitterRate && src.rate_mode !== 'open') rows.push({ label: lang === 'es' ? `${S.rateOf} ${sitterRate.name}` : `${sitterRate.name}${S.rateOf}`, value: rateWithBasisText(sitterRate.rate, sitterRate.basis, lang) || '' });
+    // Build #2 (story pass): the same total the family saw before
+    // sending — one shared helper, so both sides of the booking read
+    // identical numbers. A direct send carries no rate on the need
+    // (her profile rate is the term), so fall back to that rate —
+    // with her stated basis riding on it (Build #3); a rate that
+    // came from the need (budget or confirmed proposal) never gets
+    // a basis annotation here.
+    const effectiveRate = src.hourly_rate != null && src.hourly_rate !== ''
+        ? src.hourly_rate
+        : (sitterRate && src.rate_mode !== 'open' ? sitterRate.rate : null);
+    const total = bookingTotalText({
+        rate: effectiveRate,
+        startTime: src.start_time,
+        endTime: src.end_time,
+        overnightRate: src.overnight ? src.overnight_rate : null,
+        basisChildren: src.hourly_rate != null && src.hourly_rate !== '' ? null : sitterRate?.basis,
+        lang,
+    });
+    if (total) rows.push({
+        label: (src.duration_type || 'one-time').toLowerCase() === 'one-time' ? S.total : S.totalPerSession,
+        value: total,
+    });
 
     return (
         <div style={{ minHeight: '100vh', background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
@@ -339,21 +448,21 @@ export default function JobDetail() {
                 <title>Job Details | Opeari</title>
             </Helmet>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', boxSizing: 'border-box' }}>
-                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
 
                 <section style={{ ...cardStyle, marginTop: 16 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                         <span style={{ ...kindChipStyle(src.kind || src.care_type), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                            {kindLabel(src)}
+                            {kindLabel(src, lang)}
                         </span>
                         {src.mothers_helper && (
                             <span style={{ ...kindChipStyle('mothers_helper'), fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                Mother's helper
+                                {S.mothersHelper}
                             </span>
                         )}
                         {hasDirectRequest && interest === null && (
                             <span style={{ background: '#F8C3B3', color: '#17573F', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                New request
+                                {S.newRequest}
                             </span>
                         )}
                     </div>
@@ -378,16 +487,16 @@ export default function JobDetail() {
                         ))}
                         {familyNotes && (
                             <div style={{ marginTop: 12 }}>
-                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 4px' }}>Notes from the family</p>
+                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 4px' }}>{S.notesFromFamily}</p>
                                 <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{familyNotes}</p>
                             </div>
                         )}
                         <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.6, margin: '14px 0 0' }}>
                             {previewMode
-                                ? 'The family sees your interest and chooses who to send the full request to. The address and home details unlock on the care page once you accept.'
+                                ? S.unlockPreview
                                 : interest === 'accepted' || done === 'accepted' || sitId
-                                    ? 'The address and home details are on the care page.'
-                                    : 'The address and home details are shared on the care page once you accept.'}
+                                    ? S.unlockAccepted
+                                    : S.unlockOnAccept}
                         </p>
                     </div>
 
@@ -402,7 +511,9 @@ export default function JobDetail() {
                                     fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
-                                Message {family.first_name || 'the family'}
+                                {lang === 'es'
+                                    ? (family.first_name ? `${S.message} ${family.first_name}` : S.messageTheFamily)
+                                    : `Message ${family.first_name || 'the family'}`}
                             </Link>
                         </div>
                     )}
@@ -412,28 +523,96 @@ export default function JobDetail() {
                             // Filled needs (build #22): the booking is
                             // made and completed — no respond actions.
                             <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
-                                This need has been filled — care was booked and completed.
+                                {S.filledNote}
                             </p>
                         ) : isOwner ? (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                                This is your request.{' '}
-                                <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>Manage it in Care Needs</Link>
+                                {S.yourRequest}{' '}
+                                <Link to="/care-needs" style={{ color: '#1E6B4E', fontWeight: 700 }}>{S.manageInCareNeeds}</Link>
                             </p>
                         ) : done === 'declined' || interest === 'declined' ? (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                                You declined this one. If that changes, the family can send it again.
+                                {S.declinedNote}
                             </p>
                         ) : interest === 'accepted' || done === 'accepted' ? (
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                    Confirmed
+                                    {S.confirmed}
                                 </span>
                                 {sitId && (
                                     <Link to={`/sits/${sitId}`} style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
-                                        View care details
+                                        {S.viewCareDetails}
                                     </Link>
                                 )}
                             </div>
+                        ) : src.rate_mode === 'open' && hasDirectRequest && !previewMode ? (
+                            // Chunk 2: an open-rate request is accepted
+                            // WITH a proposed rate — one step, no
+                            // negotiation thread. The family confirms
+                            // (the rate lands on the need and the plain
+                            // Accept appears here) or declines.
+                            myProposal?.status === 'pending' ? (
+                                <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
+                                    {S.proposedWaitingBefore} ${Number.isInteger(myProposal.rate) ? myProposal.rate : myProposal.rate.toFixed(2)}/{lang === 'es' ? 'hora' : 'hr'}{lang === 'es' ? '' : ' '}{S.proposedWaitingAfter}
+                                </p>
+                            ) : (
+                                <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                                    {myProposal?.status === 'declined' && (
+                                        <p style={{ fontSize: 13, color: '#9C4A1F', margin: '0 0 10px' }}>
+                                            {S.proposalDeclined}
+                                        </p>
+                                    )}
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 10px', lineHeight: 1.55 }}>
+                                        {S.openRateIntro}
+                                    </p>
+                                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                                        <span style={{ position: 'relative', display: 'inline-block' }}>
+                                            <span aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#546E5C', fontWeight: 700 }}>$</span>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                step="0.50"
+                                                inputMode="decimal"
+                                                value={proposalRate}
+                                                onChange={(e) => setProposalRate(e.target.value)}
+                                                placeholder="30"
+                                                aria-label={S.proposedRateLabel}
+                                                style={{
+                                                    width: 110, padding: '11px 40px 11px 26px', borderRadius: 999,
+                                                    border: '1px solid #8BD7C7', fontSize: 14, color: '#234434', background: '#fff',
+                                                }}
+                                            />
+                                            <span aria-hidden="true" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 13, color: '#546E5C' }}>{lang === 'es' ? '/hora' : '/hr'}</span>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            disabled={busy || !(Number(proposalRate) > 0)}
+                                            onClick={proposeRate}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', border: 'none',
+                                                fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                                boxShadow: '0 6px 16px rgba(30, 107, 78, 0.28)',
+                                                cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                opacity: Number(proposalRate) > 0 ? 1 : 0.55,
+                                            }}
+                                        >
+                                            {S.acceptAt} ${proposalRate || '…'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => respond('declined')}
+                                            style={{
+                                                background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                                fontSize: 13, fontWeight: 700, padding: '12px 24px', borderRadius: 50,
+                                                cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {S.decline}
+                                        </button>
+                                    </div>
+                                </div>
+                            )
                         ) : hasDirectRequest && !previewMode ? (
                             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                                 <button
@@ -447,7 +626,7 @@ export default function JobDetail() {
                                         cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    Accept
+                                    {S.accept}
                                 </button>
                                 <button
                                     type="button"
@@ -459,12 +638,12 @@ export default function JobDetail() {
                                         cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    Decline
+                                    {S.decline}
                                 </button>
                             </div>
                         ) : interest === 'pending' ? (
                             <span style={{ background: '#e8f5f0', color: '#17573F', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                Interest sent
+                                {S.interestSent}
                             </span>
                         ) : (
                             <button
@@ -478,7 +657,7 @@ export default function JobDetail() {
                                     cursor: busy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
-                                I'm interested
+                                {S.imInterested}
                             </button>
                         )}
                     </div>

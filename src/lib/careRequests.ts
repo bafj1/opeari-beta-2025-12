@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, overnightRateText, rateText } from './sitHelpers';
+import { childrenAgesOnly, combinedRateText, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
 import { sendCareEventEmail } from './notifications';
 
 // Event-first send flow: a family sends a request for an EXISTING care
@@ -7,8 +7,9 @@ import { sendCareEventEmail } from './notifications';
 // request is generated (build #22) — the plan form, the need card, the
 // member profile and the family home's interest inbox all call it, so
 // every request notification carries the same facts in the same words:
-// structured children (names + ages from the need's captured display,
-// never a parse of the free-text notes), the schedule, and the rate.
+// structured children (count + ages from the need's captured display
+// — chunk 2: names never appear before acceptance), the schedule,
+// and the rate.
 //
 // Rate handling lives here too (build #49): the sitter sets her
 // rate, so a directed send never writes a rate onto the need. When
@@ -46,6 +47,7 @@ export interface CareNeedLite {
     hourly_rate?: number | string | null;
     overnight?: boolean | null;
     overnight_rate?: number | string | null;
+    rate_mode?: string | null;
 }
 
 export async function sendCareRequestForNeed(args: {
@@ -96,16 +98,20 @@ async function writeCareRequestNotification(
     args: { familyId: string; familyName: { first_name?: string | null; last_name?: string | null }; recipientId: string },
     need: CareNeedLite,
 ): Promise<{ error: string | null }> {
-    const kids = childrenDisplay(need) || 'the kids';
+    // Chunk 2 privacy: the request a caregiver receives is a
+    // pre-acceptance surface — count + ages only, never names.
+    const kids = childrenAgesOnly(need) || 'the kids';
     const schedule = describeNeedSchedule(need);
     const reqTitle = needTitle(need);
-    // The rate the sitter reads (build #49): an overnight stay speaks
-    // in its flat rate; otherwise the need's own suggestion; when the
-    // need carries neither, HER profile rate — display only, looked
-    // up here and never written onto the need (the sitter sets her
+    // The rate the sitter reads (build #49, reworked chunk 2): the
+    // need's own money line — hourly and overnight fee together
+    // ("$25/hr + $100/night"), or the open-rate label; when the need
+    // carries neither, HER profile rate — display only, looked up
+    // here and never written onto the need (the sitter sets her
     // rate; build #26 renders the same fallback on the job page).
-    let rate = need.overnight ? overnightRateText(need.overnight_rate) : rateText(need.hourly_rate);
-    if (!rate) {
+    // An open-rate need never falls back: proposing is the point.
+    let rate = combinedRateText(need);
+    if (!rate && need.rate_mode !== 'open') {
         try {
             const { data: profile } = await supabase
                 .from('caregiver_profiles')

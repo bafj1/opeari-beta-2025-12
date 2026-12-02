@@ -19,6 +19,12 @@ const Terms = () => {
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto">
                         Effective Date: November 28, 2026
                     </p>
+                    <p className="text-base text-[#4A6163] max-w-2xl mx-auto mt-4">
+                        ¿Prefieres leer en español?{' '}
+                        <a href="/guia" className="text-[#1e6b4e] font-semibold hover:underline">
+                            Lee el resumen en español: cómo funciona Opeari y qué aceptas
+                        </a>
+                    </p>
                 </div>
             </section>
 
@@ -63,6 +69,14 @@ const Terms = () => {
                         </ul>
                         <p>
                             Opeari does not supervise, endorse, or guarantee any caregiver or family.
+                        </p>
+                    </section>
+
+                    {/* Paying for care */}
+                    <section>
+                        <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Paying for Care & Cancellations</h2>
+                        <p>
+                            Caregivers set their own rates. Families pay caregivers directly — Opeari does not process payments and, during beta, charges no fee and takes no cut of care pay. If a family cancels a confirmed booking within 24 hours of its start, we recommend the family send the caregiver one hour at the caregiver&rsquo;s rate for the held time, as a courtesy — paid directly to the caregiver, for example by Venmo or Zelle. Cancelling earlier carries no fee. Because payments happen directly between users, Opeari cannot enforce the courtesy and does not collect it; we recommend it, and caregivers remember the families who send it.
                         </p>
                     </section>
 

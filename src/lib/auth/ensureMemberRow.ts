@@ -16,6 +16,19 @@ export const PRIVACY_VERSION = '2026-01-01';
  * with the time and the Terms / Privacy versions in force. The signup
  * surfaces (waitlist form, onboarding account step) show the agreement
  * line with links to both pages. Existing rows are never back-stamped.
+ *
+ * THE GATE (Build #1): member creation is approval-gated at the data
+ * layer. When no row exists, this asks the server first —
+ * ensure_member_from_approval() creates the row ONLY when an
+ * approval is on file for this person (waitlist approval, an event
+ * invite addressed to them, the existing-member backfill) and
+ * answers 'pending' otherwise, creating nothing. A 'pending' answer
+ * returns { success: false, pending: true } and AuthContext shows
+ * the awaiting-approval screen. The direct upsert below survives
+ * ONLY as the pre-migration fallback: it runs when the RPC does not
+ * exist yet (PGRST202), so this client keeps working until the
+ * Build #1 migration lands — after which the members INSERT policy
+ * itself refuses unapproved rows.
  */
 export async function ensureMemberRow() {
     try {
@@ -48,7 +61,37 @@ export async function ensureMemberRow() {
             return { success: true, role: existingMember.role };
         }
 
-        // 3. If we get here, row is missing. Proceed with default creation logic.
+        // 3. If we get here, row is missing. Ask the gate first
+        // (Build #1): the server creates the row only for an
+        // approved person.
+        const { data: gateResult, error: gateError } = await supabase
+            .rpc('ensure_member_from_approval');
+
+        if (!gateError && (gateResult === 'created' || gateResult === 'member')) {
+            const { data: gatedMember } = await supabase
+                .from('members')
+                .select('email, role')
+                .eq('id', userId)
+                .maybeSingle();
+            if (gatedMember) {
+                return { success: true, role: gatedMember.role };
+            }
+            // The gate said the row exists but the read missed it —
+            // fall through to the legacy path rather than strand the
+            // member on a contradiction.
+        } else if (!gateError && gateResult === 'pending') {
+            console.log('ensureMemberRow: No approval on file — member row not created (pending approval).');
+            return { success: false, pending: true, error: new Error('Account awaiting approval') };
+        } else if (gateError && gateError.code !== 'PGRST202') {
+            // The gate exists but failed — do NOT fall back to a
+            // direct insert; that would reopen the gate on any RPC
+            // error. PGRST202 (function not in the schema cache yet)
+            // is the one pre-migration case that falls through.
+            console.error('ensureMemberRow: Approval gate check failed:', gateError);
+            return { success: false, error: gateError };
+        }
+
+        // 4. Pre-migration fallback: proceed with default creation logic.
 
         // Determine Defaults (Canonical Only)
 
@@ -104,7 +147,7 @@ export async function ensureMemberRow() {
 
         console.log('ensureMemberRow: INSERTING new member row', { id: userId, role });
 
-        // 4. Insert (using Upsert to be safe against race conditions)
+        // 5. Insert (using Upsert to be safe against race conditions)
         const { error: upsertError } = await supabase
             .from('members')
             .upsert(payload, { onConflict: 'id' });

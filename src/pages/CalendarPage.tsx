@@ -90,7 +90,7 @@ export default function CalendarPage() {
     const { viewer } = useViewer();
 
     // Data Hook
-    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed } = useCareNeeds();
+    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, archiveCareNeed } = useCareNeeds();
 
     // UI State
     const [currentDate, setCurrentDate] = useState(new Date());
@@ -222,6 +222,9 @@ export default function CalendarPage() {
                 if (day < today) return 'past';
                 return needCovered ? 'covered' : 'looking';
             };
+            // Chunk 2: travel needs wear the gold tint (blue and
+            // purple stay off-palette), whatever their status.
+            const isTravel = need.kind === 'travel' || need.care_type === 'travel';
             const pushEvent = (day: Date) => {
                 const ds = statusFor(day);
                 calendarEvents.push({
@@ -231,7 +234,7 @@ export default function CalendarPage() {
                     startTime: need.start_time || '09:00',
                     endTime: need.end_time || '17:00',
                     type: 'care_need',
-                    color: STATUS_COLORS[ds],
+                    color: isTravel ? '#C89B3C' : STATUS_COLORS[ds],
                     status: need.status,
                     careNeedId: need.id,
                     displayStatus: ds,
@@ -243,8 +246,26 @@ export default function CalendarPage() {
             if (scheduleDays.length === 0) {
                 // One-time needs have no weekday pattern — they belong
                 // on their start date (build #22: they used to never
-                // appear as need events at all).
-                if (need.start_date) pushEvent(new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`));
+                // appear as need events at all). A date RANGE with no
+                // weekday pattern (travel, chunk 2) belongs on every
+                // day of the range.
+                if (need.start_date) {
+                    const start = new Date(`${String(need.start_date).slice(0, 10)}T12:00:00`);
+                    const end = need.end_date
+                        ? new Date(`${String(need.end_date).slice(0, 10)}T12:00:00`)
+                        : start;
+                    if (!isNaN(end.getTime()) && end > start) {
+                        const cursor = new Date(start);
+                        let guard = 0;
+                        while (cursor <= end && guard < 62) {
+                            pushEvent(new Date(cursor));
+                            cursor.setDate(cursor.getDate() + 1);
+                            guard += 1;
+                        }
+                    } else {
+                        pushEvent(start);
+                    }
+                }
                 return;
             }
 
@@ -906,6 +927,7 @@ END:VCALENDAR`;
                                             setShowEditNeed(true);
                                         }}
                                         onDelete={deleteCareNeed}
+                                        onArchive={archiveCareNeed}
                                     />
                                 ))}
                             </div>

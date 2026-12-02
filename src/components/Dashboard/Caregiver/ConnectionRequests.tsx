@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
-import { childrenDisplay, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
+import { childrenAgesOnly, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
 import { sendCareEventEmail } from '../../../lib/notifications';
 
 // ── Requests from your connections ─────────────────────────────────────
@@ -152,7 +152,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
             </p>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {rows.map((row, i) => {
-                    const kids = childrenDisplay(row.need);
+                    const kids = childrenAgesOnly(row.need);
                     return (
                         <div
                             key={row.need.id}

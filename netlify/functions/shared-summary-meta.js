@@ -73,10 +73,15 @@ function summaryTitle(childrenNames, startTime, sitterFirstName) {
 }
 
 // ── The description line ────────────────────────────────────────
-// "Sunday, November 29 · 2 meals, a nap, 1 activity, 2 photos, and
-// a note from the sitter — shared with Opeari." Tallies follow the
-// keepsake's own counting (feed highlights first, stored meal/nap
-// text as the fallback) and stay inside the curated payload.
+// Build #8: the unfurl carries the sender frame too — the first
+// five seconds a cold recipient gets happen here, in the text
+// thread, before any tap. "Shared by Breada F. — Sunday,
+// November 29 · 2 meals, a nap, 1 activity, 2 photos, and a note
+// from the sitter. A peary sweet care summary by Opeari." The
+// sender is first name + last initial from the curated payload
+// (build #8); tallies follow the keepsake's own counting (feed
+// highlights first, stored meal/nap text as the fallback) and stay
+// inside the curated payload.
 function buildDescription(payload) {
     const shortDate = (payload.dateLabel || '').replace(/, \d{4}$/, '');
     const kinds = (payload.highlights || []).map(h => h.kind);
@@ -103,9 +108,10 @@ function buildDescription(payload) {
     else if (parts.length === 2) list = parts.join(' and ');
     else if (parts.length > 2) list = `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
 
-    if (shortDate && list) return `${shortDate} · ${list} — shared with Opeari.`;
-    if (shortDate) return `${shortDate} — a care summary shared with Opeari.`;
-    return 'A care summary shared with Opeari.';
+    const sharedBy = payload.senderLabel ? `Shared by ${payload.senderLabel} — ` : '';
+    if (shortDate && list) return `${sharedBy}${shortDate} · ${list}. A peary sweet care summary by Opeari.`;
+    if (shortDate) return `${sharedBy}${shortDate}. A peary sweet care summary by Opeari.`;
+    return `${sharedBy}A peary sweet care summary by Opeari.`;
 }
 
 function replaceMetaContent(html, attrName, key, value) {

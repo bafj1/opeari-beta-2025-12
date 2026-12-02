@@ -19,6 +19,15 @@ import { memberLabel } from '../../lib/sitHelpers';
 //
 // Co-parents react at any access level, including 'view': the
 // levels govern care data, and a reaction edits none of it.
+//
+// Build #8: the list also carries GUEST reactions — the love and
+// notes that arrived through the family's shared link
+// (public.summary_guest_reactions, written only by the
+// shared-summary-react function). They render attributed to "a
+// guest," for both the family side and the sitter: recognition
+// that came from outside the app is still recognition. The family
+// member (not co-parents, matching the DELETE policy) can remove
+// a guest reaction.
 
 interface ReactionRow {
     id: string;
@@ -28,10 +37,18 @@ interface ReactionRow {
     created_at: string;
 }
 
+interface GuestReactionRow {
+    id: string;
+    kind: 'love' | 'note';
+    note: string | null;
+    created_at: string;
+}
+
 interface SummaryReactionsProps {
     sitId: string;
     myId: string;
     isFamilySide: boolean;
+    isFamilyMember?: boolean;
     isCaregiver: boolean;
     caregiverMemberId: string;
     caregiverFirstName: string;
@@ -68,10 +85,11 @@ function HeartIcon({ filled, size = 20 }: { filled: boolean; size?: number }) {
 }
 
 export default function SummaryReactions({
-    sitId, myId, isFamilySide, isCaregiver, caregiverMemberId,
+    sitId, myId, isFamilySide, isFamilyMember, isCaregiver, caregiverMemberId,
     caregiverFirstName, myFirstName, childFirstName, whenLabel, knownNames,
 }: SummaryReactionsProps) {
     const [reactions, setReactions] = useState<ReactionRow[]>([]);
+    const [guestReactions, setGuestReactions] = useState<GuestReactionRow[]>([]);
     const [names, setNames] = useState<Record<string, string>>(knownNames);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -88,6 +106,17 @@ export default function SummaryReactions({
             return;
         }
         setReactions((data || []) as ReactionRow[]);
+        // Build #8: guest reactions — the answers that arrived
+        // through the shared link (public.summary_guest_reactions).
+        // Participants read them under the same RLS shape as
+        // sit_reactions. Pre-migration the table does not exist;
+        // that error is expected and simply means "no guests yet".
+        const { data: guestData, error: guestError } = await supabase
+            .from('summary_guest_reactions')
+            .select('id, kind, note, created_at')
+            .eq('sit_id', sitId)
+            .order('created_at', { ascending: true });
+        if (!guestError) setGuestReactions((guestData || []) as GuestReactionRow[]);
     }, [sitId]);
 
     useEffect(() => { load(); }, [load]);
@@ -189,9 +218,29 @@ export default function SummaryReactions({
         load();
     };
 
+    // Build #8: the sender moderates guest reactions — anonymous
+    // free text on their own summary is theirs to remove (the
+    // table's DELETE policy is family-member-only to match).
+    const removeGuest = async (id: string) => {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        const { error: deleteError } = await supabase
+            .from('summary_guest_reactions')
+            .delete()
+            .eq('id', id);
+        if (deleteError) {
+            console.error('Error removing guest reaction:', deleteError);
+            setError('That could not be removed. Please try again.');
+        }
+        setBusy(false);
+        load();
+    };
+
     // The sitter's card exists only once there is something in it;
-    // her empty state would just be one more quiet card.
-    if (isCaregiver && reactions.length === 0) return null;
+    // her empty state would just be one more quiet card. Guest
+    // reactions count — they are recognition too.
+    if (isCaregiver && reactions.length === 0 && guestReactions.length === 0) return null;
     if (!isFamilySide && !isCaregiver) return null;
 
     // The list shows every reaction except the viewer's own heart —
@@ -289,7 +338,7 @@ export default function SummaryReactions({
                     <p style={{ fontSize: 12.5, color: '#B3261E', lineHeight: 1.6, margin: '10px 0 0' }}>{error}</p>
                 )}
 
-                {listed.length > 0 && (
+                {(listed.length > 0 || guestReactions.length > 0) && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: isFamilySide ? 18 : 8 }}>
                         {listed.map(r => r.kind === 'love' ? (
                             <p key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, color: '#2F3E34', margin: 0, lineHeight: 1.55 }}>
@@ -304,6 +353,50 @@ export default function SummaryReactions({
                                 <cite style={{ display: 'block', fontStyle: 'normal', fontSize: 12, color: '#546E5C', marginTop: 5 }}>
                                     — {nameFor(r.from_member_id)}
                                 </cite>
+                            </blockquote>
+                        ))}
+
+                        {/* Build #8: answers that came back through
+                            the shared link. Attributed only as "a
+                            guest" — the recipient never gave a name,
+                            and inventing one would be a lie. The
+                            family member can remove any of them. */}
+                        {guestReactions.map(g => g.kind === 'love' ? (
+                            <p key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, color: '#2F3E34', margin: 0, lineHeight: 1.55 }}>
+                                <HeartIcon filled size={16} />
+                                <span>
+                                    <strong>A guest</strong> loved this summary
+                                    <span style={{ color: '#546E5C' }}> — from the shared link</span>
+                                </span>
+                                {isFamilyMember && (
+                                    <button
+                                        type="button"
+                                        onClick={() => removeGuest(g.id)}
+                                        disabled={busy}
+                                        style={{ background: 'none', border: 'none', color: '#546E5C', fontSize: 12, fontWeight: 600, cursor: busy ? 'wait' : 'pointer', fontFamily: 'Inter, sans-serif', textDecoration: 'underline', padding: 0 }}
+                                    >
+                                        Remove
+                                    </button>
+                                )}
+                            </p>
+                        ) : (
+                            <blockquote key={g.id} style={{ margin: 0, background: '#FFFAF5', border: '1px solid #F8C3B3', borderRadius: 14, padding: '12px 14px' }}>
+                                <p style={{ fontSize: 13.5, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
+                                    &ldquo;{g.note}&rdquo;
+                                </p>
+                                <cite style={{ display: 'block', fontStyle: 'normal', fontSize: 12, color: '#546E5C', marginTop: 5 }}>
+                                    — A guest, from the shared link
+                                </cite>
+                                {isFamilyMember && (
+                                    <button
+                                        type="button"
+                                        onClick={() => removeGuest(g.id)}
+                                        disabled={busy}
+                                        style={{ background: 'none', border: 'none', color: '#546E5C', fontSize: 12, fontWeight: 600, cursor: busy ? 'wait' : 'pointer', fontFamily: 'Inter, sans-serif', textDecoration: 'underline', padding: 0, marginTop: 6 }}
+                                    >
+                                        Remove
+                                    </button>
+                                )}
                             </blockquote>
                         ))}
                     </div>

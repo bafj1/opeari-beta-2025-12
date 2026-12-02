@@ -132,7 +132,7 @@ export const handler = async (event) => {
 
         const { data: booking, error: bookingError } = await supabase
             .from('sits')
-            .select('id, status, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time, summary_emails_sent_at, summary_share_token')
+            .select('id, status, family_member_id, co_parent_member_id, caregiver_member_id, children_names, sit_date, start_time, end_time, summary_emails_sent_at, summary_share_token, summary_share_expires_at')
             .eq('id', sitId)
             .maybeSingle();
 
@@ -167,20 +167,50 @@ export const handler = async (event) => {
 
         // Build #43: ensure a summary share token exists so the
         // email can lead with the no-sign-in public link. Same
-        // semantics as create_summary_share: an existing token is
-        // reused untouched (a link already sent to friends never
-        // rotates); a missing one is created exactly once — the
-        // conditional update only lands while the column is still
-        // NULL, so a race just re-reads the winner's token.
+        // semantics as create_summary_share: a live token is reused
+        // untouched (a link already sent to friends never rotates);
+        // a missing or expired one is replaced exactly once — the
+        // conditional update only lands while the row still holds
+        // what we read, so a race just re-reads the winner's token.
+        // Delta audit blocker 4: every token this path mints now
+        // carries the same 90-day expiry create_summary_share()
+        // sets (Wave 1 §4), and a live token minted before the
+        // expiry existed (NULL expiry — which the shared-summary
+        // reader treats as never expiring) is stamped with one
+        // here, so Fix First 4c holds on the primary path too.
+        const SHARE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
         let shareToken = booking.summary_share_token || null;
-        if (!shareToken) {
+        const shareExpiresAt = booking.summary_share_expires_at
+            ? new Date(booking.summary_share_expires_at)
+            : null;
+        if (shareToken && (!shareExpiresAt || shareExpiresAt.getTime() > Date.now())) {
+            if (!shareExpiresAt) {
+                const expiryIso = new Date(Date.now() + SHARE_TTL_MS).toISOString();
+                const { error: stampError } = await supabase
+                    .from('sits')
+                    .update({ summary_share_expires_at: expiryIso })
+                    .eq('id', sitId)
+                    .eq('summary_share_token', shareToken)
+                    .is('summary_share_expires_at', null);
+                if (stampError) {
+                    console.error(`send-summary-email: share-expiry stamp FAILED for booking ${sitId} — the existing link keeps working.`, stampError);
+                } else {
+                    console.log(`send-summary-email: stamped the 90-day share expiry for booking ${sitId}.`);
+                }
+            }
+        } else {
             const candidate = randomBytes(32).toString('hex');
-            const nowIso = new Date().toISOString();
-            const { data: tokenRow, error: tokenError } = await supabase
+            const now = new Date();
+            const nowIso = now.toISOString();
+            const expiryIso = new Date(now.getTime() + SHARE_TTL_MS).toISOString();
+            let mintUpdate = supabase
                 .from('sits')
-                .update({ summary_share_token: candidate, summary_share_created_at: nowIso, updated_at: nowIso })
-                .eq('id', sitId)
-                .is('summary_share_token', null)
+                .update({ summary_share_token: candidate, summary_share_created_at: nowIso, summary_share_expires_at: expiryIso, updated_at: nowIso })
+                .eq('id', sitId);
+            mintUpdate = shareToken
+                ? mintUpdate.eq('summary_share_token', shareToken)
+                : mintUpdate.is('summary_share_token', null);
+            const { data: tokenRow, error: tokenError } = await mintUpdate
                 .select('summary_share_token')
                 .maybeSingle();
             if (tokenError) {

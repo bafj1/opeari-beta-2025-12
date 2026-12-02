@@ -8,6 +8,7 @@ import {
     coParentAccessOf,
     formatTime12,
     kindChipStyle,
+    rateWithBasisText,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { bandsForKids } from '../../lib/playIdeas';
@@ -19,10 +20,12 @@ import { bandsForKids } from '../../lib/playIdeas';
  * Mother's helper / Au pair — each with its one-line description,
  * build #49), Once-or-Recurring frequency with a
  * Google-Calendar-style cadence + end choice, compact 12-hour time
- * pickers, an Overnight stay modifier with its flat rate (build #49 —
- * overnight is no longer a kind), children, the rate (the sitter's
- * own when sending to a rated sitter; a suggestion otherwise),
- * share-with, notes.
+ * pickers, an Overnight stay modifier (build #49 — overnight is no
+ * longer a kind; chunk 2 made its fee a separate field on top of the
+ * hourly rate), children, the rate (the sitter's own when sending
+ * directly to a sitter — no rate UI at all, set or unset; on an open
+ * post, one optional family budget plus "caregivers may propose" —
+ * Build #3), share-with, notes.
  *
  * Storage mapping (no schema change for frequency): Once → 'one-time',
  * legacy date-range rows → 'temporary', Recurring → 'regular' + the
@@ -51,8 +54,19 @@ export interface CareNeedDraft {
     selectedKids: string[]; // kid ids; [] = no specific children named
     playIdeas: string[]; // age-band activity ids the parent picked (build #22)
     overnight: boolean; // build #49: the overnight-stay modifier
-    overnightRate: string; // build #49: suggested FLAT rate for the night
+    overnightRate: string; // chunk 2: the per-night overnight FEE (on top of the hourly rate)
     rate: string;
+    // Build #3 (rates simplified): an open post carries ONE optional
+    // budget (the rate field — the family's suggestion, never a term)
+    // plus this flag: may caregivers propose their own rate instead?
+    // Stored as care_needs.rate_mode — 'open' when proposals are
+    // welcome (with or without a budget on the need), 'budget' when
+    // they are not. The third stored mode, 'sitter', is contextual
+    // (rateContext / directNoRate below): a direct send to one
+    // sitter, where her rate — set or not — is the whole story and
+    // this section renders no rate UI at all.
+    allowProposals: boolean;
+    rateBasis: 'hourly' | 'monthly'; // nanny framing (chunk 2)
     shareWithId: string; // '' = nobody
     shareAccess: CoParentAccess; // build #29: what the share allows
     notes: string;
@@ -112,6 +126,8 @@ export function emptyDraft(kidIds: string[]): CareNeedDraft {
         overnight: false,
         overnightRate: '100',
         rate: '',
+        allowProposals: true,
+        rateBasis: 'hourly',
         shareWithId: '',
         shareAccess: 'view',
         notes: '',
@@ -173,6 +189,8 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         overnight,
         overnightRate: need.overnight_rate != null ? String(need.overnight_rate) : '100',
         rate: need.hourly_rate != null ? String(need.hourly_rate) : '',
+        allowProposals: need.rate_mode === 'open',
+        rateBasis: need.rate_basis === 'monthly' ? 'monthly' : 'hourly',
         shareWithId: need.co_parent_member_id || '',
         shareAccess: coParentAccessOf(need),
         notes,
@@ -236,14 +254,23 @@ export function draftToPayload(
         end_date: endDate,
         start_time: draft.startTime,
         end_time: draft.endTime,
-        // Build #49 rate shape: an au pair carries no hourly framing
-        // at all; an overnight stay speaks in its flat rate instead
-        // of the hourly suggestion; anything else keeps the hourly
-        // suggestion (or NULL — a direct send to a rated sitter stays
-        // NULL and her profile rate is the term, build #26/#49).
-        hourly_rate: draft.kind === 'au_pair' || draft.overnight
+        // Rate shape (build #49, reworked chunk 2, simplified
+        // Build #3): an au pair carries no hourly framing at all. An
+        // overnight stay no longer replaces the hourly rate — the
+        // hourly suggestion stands and the overnight fee rides on
+        // top (both stored, read together as "$25/hr + $100/night").
+        // The optional budget is stored in BOTH proposal shapes: a
+        // budget with proposals welcome is a starting point a
+        // caregiver may answer with her own rate; without proposals
+        // it is the rate she accepts or declines. A direct send to a
+        // sitter also stays NULL — her profile rate is the term
+        // (build #26/#49); the create flow stamps rate_mode 'sitter'
+        // on those.
+        hourly_rate: draft.kind === 'au_pair'
             ? null
             : rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
+        rate_mode: draft.kind === 'au_pair' ? null : draft.allowProposals ? 'open' : 'budget',
+        rate_basis: draft.kind === 'nanny' ? draft.rateBasis : 'hourly',
         overnight: draft.overnight,
         overnight_rate: draft.overnight && overnightNum != null && !Number.isNaN(overnightNum)
             ? overnightNum
@@ -270,16 +297,34 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     const today = todayStr();
     if (draft.startDate && draft.startDate < today) {
         errors.dateError = 'That date has already passed — pick a day coming up.';
+    } else if (draft.startDate) {
+        // The settled planning horizon (Breada, 2026-11-27): care
+        // can be planned at most 60 days out. The rule was decided
+        // then but never enforced here — the rebook path (batch 2)
+        // names it as a submit validation, so the one validator
+        // both flows share now carries it.
+        const max = new Date();
+        max.setDate(max.getDate() + 60);
+        const maxStr = `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
+        if (draft.startDate > maxStr) {
+            errors.dateError = 'Care can be planned up to 60 days ahead — pick a date within the next two months.';
+        }
     }
     if ((draft.mode === 'range' || (draft.mode === 'recurring' && draft.endMode === 'date'))
         && draft.endDate && draft.endDate < draft.startDate) {
         errors.endError = 'The end date is before the start date.';
     }
+    // Batch 2: an empty time is INCOMPLETE, not invalid — the
+    // rebook form leaves both times blank for the parent to pick,
+    // and a duration complaint about a time nobody chose would be
+    // noise. (The create form's submit gate requires both times;
+    // no other flow can produce an empty one.)
+    const timesPicked = !!draft.startTime && !!draft.endTime;
     const [sh, sm] = draft.startTime.split(':').map(Number);
     const [eh, em] = draft.endTime.split(':').map(Number);
     const startMins = sh * 60 + sm;
     const endMins = eh * 60 + em;
-    if (endMins - startMins < 60) {
+    if (timesPicked && endMins - startMins < 60) {
         errors.durationError = `Care needs to run at least 1 hour — right now that's ${formatTime12(draft.startTime)} to ${formatTime12(draft.endTime)}.`;
     }
     // The 1-hour lead rule (round 2): a same-day need can't start
@@ -288,7 +333,7 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     // 12-hour strings like '9:00', and 'T9:00:00' is an Invalid Date
     // in Chromium — the rule silently never fired on Android/Chrome
     // for hours 1–9, while Safari accepted it and showed the notice.
-    if (!errors.dateError && draft.startDate === today) {
+    if (!errors.dateError && timesPicked && draft.startDate === today) {
         const [hh, mm] = draft.startTime.split(':');
         const startAt = new Date(`${draft.startDate}T${hh.padStart(2, '0')}:${mm}:00`);
         if (startAt.getTime() - Date.now() < ONE_HOUR_MS) {
@@ -443,8 +488,16 @@ interface CareNeedEditorProps {
      *  sitter who has a profile rate, the rate is settled — her rate,
      *  shown as text, no editable field (the sitter sets her rate).
      *  The create flow passes this once a sitter is picked; the edit
-     *  modal never does, so editing keeps the suggestion field. */
-    rateContext?: { sitterFirstName: string; sitterRate: number } | null;
+     *  modal never does, so editing keeps the suggestion field.
+     *  Build #3: her stated basis rides along and renders with the
+     *  rate ("$30/hr · for 1 child"). */
+    rateContext?: { sitterFirstName: string; sitterRate: number; sitterRateBasis?: number | null } | null;
+    /** Build #3: a direct send to ONE specific sitter who has NOT
+     *  set a rate. Same rule as rateContext — no rate UI on a direct
+     *  send — but the honest version: the section says she has no
+     *  rate yet and the request can still go out; no number is
+     *  invented and no budget field appears. */
+    directNoRate?: { sitterFirstName: string } | null;
 }
 
 const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
@@ -456,6 +509,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     idPrefix = 'cne',
     hideShare = false,
     rateContext = null,
+    directNoRate = null,
 }) => {
     const set = (patch: Partial<CareNeedDraft>) => onChange({ ...draft, ...patch });
     const errors = useMemo(() => validateDraft(draft), [draft]);
@@ -514,6 +568,10 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     // date asked up front — no separate frequency decision to make.
     const pickKind = (kind: EditorKind) => {
         if (kind === 'nanny') set({ kind, mode: 'recurring', endMode: 'date' });
+        // Chunk 2: an au pair engagement runs in whole months —
+        // picking the kind sets a monthly recurrence counted in
+        // months, and the cadence choice below locks to Monthly.
+        else if (kind === 'au_pair') set({ kind, mode: 'recurring', cadence: 'monthly', endMode: 'count' });
         else set({ kind });
     };
     const isNanny = draft.kind === 'nanny';
@@ -550,6 +608,33 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         if (has) set({ playIdeas: draft.playIdeas.filter((i) => i !== id) });
         else if (draft.playIdeas.length < 3) set({ playIdeas: [...draft.playIdeas, id] });
     };
+
+    // Chunk 2: the overnight fee is its OWN field, rendered inside
+    // whichever rate branch is showing — the hourly rate (or the
+    // sitter's own rate) stays primary and the fee rides on top.
+    const overnightFeeField = (
+        <div style={{ marginTop: 14 }}>
+            <label htmlFor={`${idPrefix}-overnight-rate`} style={labelStyle}>Overnight fee</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+                <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
+                <input
+                    id={`${idPrefix}-overnight-rate`}
+                    type="number"
+                    min={0}
+                    step="5"
+                    inputMode="decimal"
+                    value={draft.overnightRate}
+                    onChange={(e) => set({ overnightRate: e.target.value })}
+                    placeholder="100"
+                    style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 58, boxSizing: 'border-box' }}
+                />
+                <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/night</span>
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                A flat fee for the overnight hours, on top of the hourly rate — $100 a night is typical, usually assuming your sitter can sleep for most of the night.
+            </p>
+        </div>
+    );
 
     return (
         <div style={{ display: 'grid', gap: 16 }}>
@@ -608,6 +693,13 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                         Nanny care is regular and longer-term — set the repeating schedule, then the start and end dates below.
                     </p>
                 </div>
+            ) : isAuPair ? (
+                <div>
+                    <span style={labelStyle}>How often?</span>
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5 }}>
+                        Au pair care is a longer stay, counted in whole months — set the start date and how many months below.
+                    </p>
+                </div>
             ) : (
                 <div>
                     <span style={labelStyle}>How often?</span>
@@ -627,7 +719,11 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 <>
                     <div>
                         <span style={labelStyle}>Repeats</span>
-                        {chipRow(
+                        {isAuPair ? (
+                            <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5 }}>
+                                Monthly — au pair care runs in whole months. Set how many months below.
+                            </p>
+                        ) : chipRow(
                             [
                                 { value: 'weekly' as EditorCadence, label: 'Weekly' },
                                 { value: 'biweekly' as EditorCadence, label: 'Every 2 weeks' },
@@ -694,7 +790,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                     aria-label="Number of times"
                                     style={{ ...inputStyle, width: 90 }}
                                 />
-                                <span style={{ fontSize: 14, color: '#5b6f63' }}>times</span>
+                                <span style={{ fontSize: 14, color: '#5b6f63' }}>{isAuPair ? 'months' : 'times'}</span>
                             </div>
                         )}
                     </div>
@@ -756,8 +852,9 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
             )}
 
             {/* Overnight stay (build #49): a modifier on the care, not
-                a kind of its own. On, it turns the rate below into a
-                flat rate for the night. */}
+                a kind of its own. Chunk 2: on, it adds a separate
+                per-night fee field to the rate section below — the
+                hourly rate stays primary. */}
             <div>
                 <span style={labelStyle}>Overnight stay</span>
                 <button
@@ -786,7 +883,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                             {draft.overnight ? 'Overnight stay included' : 'Add an overnight stay'}
                         </span>
                         <span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, marginTop: 2, color: draft.overnight ? '#d8f5e5' : '#5b6f63' }}>
-                            Care runs through the night — priced as one flat rate for the night, below.
+                            Care runs through the night — your hourly rate still applies, plus a flat overnight fee you set below.
                         </span>                    </span>
                     <span
                         aria-hidden="true"
@@ -892,59 +989,93 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                         Au pair arrangements are worked out together — there is no hourly rate to set here.
                     </p>
                 </div>
-            ) : draft.overnight ? (
-                <div>
-                    <label htmlFor={`${idPrefix}-overnight-rate`} style={labelStyle}>Suggested flat rate for the night</label>
-                    <div style={{ position: 'relative', width: '100%' }}>
-                        <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
-                        <input
-                            id={`${idPrefix}-overnight-rate`}
-                            type="number"
-                            min={0}
-                            step="5"
-                            inputMode="decimal"
-                            value={draft.overnightRate}
-                            onChange={(e) => set({ overnightRate: e.target.value })}
-                            placeholder="100"
-                            style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 58, boxSizing: 'border-box' }}
-                        />
-                        <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/night</span>
-                    </div>
-                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
-                        A flat overnight rate usually assumes your sitter can sleep for most of the night (about 8 hours). If your little ones are up often, hourly may fit better.
-                    </p>
-                </div>
             ) : rateContext ? (
                 <div>
                     <span style={labelStyle}>Rate</span>
                     <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#234434' }}>
-                        {rateContext.sitterFirstName}&rsquo;s rate: ${rateContext.sitterRate}/hr
+                        {rateContext.sitterFirstName}&rsquo;s rate: {rateWithBasisText(rateContext.sitterRate, rateContext.sitterRateBasis)}
                     </p>
                     <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
                         Set by {rateContext.sitterFirstName} on their profile — nothing to fill in here.
                     </p>
+                    {draft.overnight && overnightFeeField}
+                </div>
+            ) : directNoRate ? (
+                <div>
+                    <span style={labelStyle}>Rate</span>
+                    <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#234434' }}>
+                        {directNoRate.sitterFirstName} hasn&rsquo;t set a rate yet
+                    </p>
+                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                        You can still send the request — the two of you agree the rate together. Nothing is charged or booked at a rate you haven&rsquo;t confirmed.
+                    </p>
+                    {draft.overnight && overnightFeeField}
                 </div>
             ) : (
                 <div>
-                    <label htmlFor={`${idPrefix}-rate`} style={labelStyle}>Suggested rate for this job</label>
-                    <div style={{ position: 'relative', width: '100%' }}>
-                        <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
-                        <input
-                            id={`${idPrefix}-rate`}
-                            type="number"
-                            min={0}
-                            step="0.50"
-                            inputMode="decimal"
-                            value={draft.rate}
-                            onChange={(e) => set({ rate: e.target.value })}
-                            placeholder="25"
-                            style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 44, boxSizing: 'border-box' }}
-                        />
-                        <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>/hr</span>
+                    <span style={labelStyle}>Rate for this job</span>
+                    {/* Build #3 (rates simplified, replacing chunk 2's
+                        mode chips): ONE optional budget — the family's
+                        suggestion, never a term — plus the propose
+                        checkbox. With proposals on, a caregiver may
+                        answer the budget (or the empty field) with her
+                        own rate; the family confirms it before
+                        anything is booked. No free-form negotiation
+                        either way. */}
+                    <div>
+                        {isNanny && (
+                            <div style={{ marginBottom: 10 }}>
+                                {chipRow(
+                                    [
+                                        { value: 'hourly' as const, label: 'Per hour' },
+                                        { value: 'monthly' as const, label: 'Per month' },
+                                    ],
+                                    draft.rateBasis,
+                                    (rateBasis) => set({ rateBasis }),
+                                )}
+                            </div>
+                        )}
+                        <div style={{ position: 'relative', width: '100%' }}>
+                            <span aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: '#5b6f63', fontWeight: 700, pointerEvents: 'none' }}>$</span>
+                            <input
+                                id={`${idPrefix}-rate`}
+                                type="number"
+                                min={0}
+                                step="0.50"
+                                inputMode="decimal"
+                                value={draft.rate}
+                                onChange={(e) => set({ rate: e.target.value })}
+                                placeholder="25"
+                                aria-label="Your budget for this job (optional)"
+                                style={{ ...inputStyle, width: '100%', paddingLeft: 30, paddingRight: 44, boxSizing: 'border-box' }}
+                            />
+                            <span aria-hidden="true" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: '#5b6f63', pointerEvents: 'none' }}>
+                                {isNanny && draft.rateBasis === 'monthly' ? '/mo' : '/hr'}
+                            </span>
+                        </div>
+                        <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
+                            {draft.kind === 'mothers_helper'
+                                ? "Your budget (optional) — a starting point your helper sees before they accept. Most mother's helpers charge $10–20/hr, depending on your children's ages and their experience."
+                                : 'Your budget (optional) — a starting point your sitter sees before they accept.'}
+                        </p>
                     </div>
-                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#5b6f63', lineHeight: 1.45 }}>
-                        Your suggestion — a starting point your sitter sees before they accept.
-                    </p>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginTop: 14 }}>
+                        <input
+                            type="checkbox"
+                            checked={draft.allowProposals}
+                            onChange={(e) => set({ allowProposals: e.target.checked })}
+                            style={{ width: 18, height: 18, marginTop: 2, accentColor: '#1E6B4E' }}
+                        />
+                        <span>
+                            <span style={{ display: 'block', fontWeight: 700, color: '#234434', fontSize: 14.5 }}>
+                                Caregivers may propose their rate
+                            </span>
+                            <span style={{ display: 'block', fontSize: 13, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
+                                A caregiver can propose a different rate — you confirm it before anything is booked.
+                            </span>
+                        </span>
+                    </label>
+                    {draft.overnight && overnightFeeField}
                 </div>
             )}
 
