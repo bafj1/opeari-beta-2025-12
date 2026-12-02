@@ -83,8 +83,8 @@ export default function HouseholdInvitePage() {
                 Household invitations
             </h1>
             <p style={{ fontSize: 15, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px' }}>
-                A household on Opeari is one shared family record — the same children, home details, and care,
-                kept in one place instead of two copies that drift apart.
+                A household on Opeari is one shared family record — home details kept in one place instead
+                of two copies that drift apart, and the family's children and care on every shared booking.
             </p>
 
             {error && (
@@ -96,8 +96,8 @@ export default function HouseholdInvitePage() {
             {acceptedNames.map(name => (
                 <div key={name} style={{ background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 16, padding: '16px 20px', marginBottom: 12 }}>
                     <p style={{ fontSize: 15, color: '#234434', lineHeight: 1.6, margin: 0 }}>
-                        <strong>You joined {name}.</strong> Their children, home details, and care now live on
-                        your account too — find them any time in{' '}
+                        <strong>You joined {name}.</strong> You will see their children, home details, and
+                        care on every booking they share with you — find your people any time in{' '}
                         <Link to="/connections" style={{ color: '#1E6B4E', fontWeight: 700 }}>My Village</Link>.
                     </p>
                 </div>
@@ -121,7 +121,8 @@ export default function HouseholdInvitePage() {
                         <p style={{ fontSize: 15.5, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
                             <strong>{row.inviterName}</strong> invited you to join{' '}
                             <strong>{row.invite.household_name || 'their household'}</strong> on Opeari — one shared
-                            family record, so you both see the same children, home details, and care.
+                            family record for home details, and their children and care on every booking
+                            shared with you.
                         </p>
                         <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
                             <button

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { Phone } from 'lucide-react'
 
 
 const logoImg = '/logo.svg'
@@ -16,11 +17,29 @@ interface WaitlistEntry {
     position?: number
     hear_about_us?: string  // 'friend', 'social_media', etc
     referred_by?: string    // Contains the Name (e.g. "Breada")
+    // Build #6: the referral as a fact — attached at submission
+    // from the resolved referral code, or matched by get-waitlist
+    // to a member's saved email invite. Either one puts the row in
+    // the referral lane (top of the queue, referrer named).
+    referrer_member_id?: string
+    referrer_waitlist_id?: string
+    referrer_display?: string
+    email_referrer_display?: string
+    // Batch 3: set only by invite_family_as_sitter — this family
+    // was invited by a sitter who has cared for them. The row rides
+    // the referral lane (the RPC stamps the referral fact too) and
+    // is flagged "sitter-invited" so the operator can tell it apart
+    // from a referral-code arrival. Still never auto-approved.
+    invited_by_member_id?: string
     linkedin_url?: string
     instagram_handle?: string
     looking_for?: string    // Maps to "Timeline / Urgency" (Text)
     why_join?: string       // Maps to "Why Join" (Text)
     phone?: string
+    // Fix pass: travel interest — the expansion gauge from the
+    // waitlist form (checkbox + US ZIP).
+    travel_interest?: boolean
+    travel_zip?: string
     urgency?: string        // Legacy
     converted_at?: string
 }
@@ -47,6 +66,30 @@ export default function AdminWaitlist() {
     const [isAuthenticated, setIsAuthenticated] = useState(false)
     const [authError, setAuthError] = useState('')
     const [expandedId, setExpandedId] = useState<string | null>(null)
+    // Reliability build: Breada's review queue — members whose
+    // derived 90-day counts crossed the settled thresholds. Loaded
+    // fail-soft: if the function is unavailable the section simply
+    // never appears.
+    const [reliabilityFlags, setReliabilityFlags] = useState<any[]>([])
+    // Fix pass: caregiver-interest submissions (the public sitter
+    // door), fetched through the same secret-gated function.
+    // Fail-soft like the reliability queue: no rows, no section.
+    const [caregiverInterest, setCaregiverInterest] = useState<any[]>([])
+    const [reliabilityBusy, setReliabilityBusy] = useState<string | null>(null)
+    const [reliabilityMsg, setReliabilityMsg] = useState('')
+    // Round 6: sitter reports — the private notes sitters send
+    // Opeari about a family or a session. Families never see these,
+    // not even that they exist; the section renders only for the
+    // operator, through the secret-gated function, fail-soft.
+    const [sitterReports, setSitterReports] = useState<any[]>([])
+    const [sitterReportBusy, setSitterReportBusy] = useState<string | null>(null)
+    const [sitterReportMsg, setSitterReportMsg] = useState('')
+    // Batch 2: "wouldn't book again" flags — a quiet operator flag
+    // lands here whenever either side answers No to the reflection's
+    // again-question. Neither party ever sees it; nothing emailed.
+    const [reflectionFlags, setReflectionFlags] = useState<any[]>([])
+    const [reflectionFlagBusy, setReflectionFlagBusy] = useState<string | null>(null)
+    const [reflectionFlagMsg, setReflectionFlagMsg] = useState('')
 
     // Check session on mount
     useEffect(() => {
@@ -54,12 +97,32 @@ export default function AdminWaitlist() {
         if (storedSecret) {
             setSecret(storedSecret)
             fetchEntries(storedSecret)
+            fetchReliability(storedSecret)
+            fetchCaregiverInterest(storedSecret)
+            fetchSitterReports(storedSecret)
+            fetchReflectionFlags(storedSecret)
         }
     }, [])
 
     const handleLogin = (e: React.FormEvent) => {
         e.preventDefault()
         fetchEntries(secret)
+        fetchReliability(secret)
+        fetchCaregiverInterest(secret)
+        fetchSitterReports(secret)
+        fetchReflectionFlags(secret)
+    }
+
+    const fetchCaregiverInterest = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-waitlist?kind=caregiver-interest', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setCaregiverInterest(Array.isArray(data) ? data : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
     }
 
     const fetchEntries = async (adminSecret: string) => {
@@ -107,8 +170,153 @@ export default function AdminWaitlist() {
         }
     }
 
+    // Reliability build: the review queue fetch + Breada's taps.
+    // Both go through the fail-closed admin functions; a failure
+    // here never disturbs the waitlist itself.
+    const fetchReliability = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-reliability', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setReliabilityFlags(Array.isArray(data?.flags) ? data.flags : [])
+            }
+        } catch { /* fail-soft — the queue section stays hidden */ }
+    }
+
+    const resolveFlag = async (flag: any, action: 'reviewed' | 'suspend' | 'reinstate') => {
+        if (action === 'suspend' && !window.confirm(`Suspend ${flag.member_label}? She leaves community discovery until you reinstate her. Nothing is deleted.`)) return
+        if (action === 'reinstate' && !window.confirm(`Reinstate ${flag.member_label}? She becomes discoverable again.`)) return
+        setReliabilityBusy(flag.id)
+        setReliabilityMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-reliability', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ flagId: flag.id, action })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the flag.')
+            setReliabilityMsg(action === 'suspend'
+                ? `${flag.member_label} is suspended — she is out of community discovery.`
+                : action === 'reinstate'
+                    ? `${flag.member_label} is reinstated.`
+                    : `${flag.member_label} marked reviewed.`)
+            fetchReliability(secret)
+        } catch (err: any) {
+            setReliabilityMsg(err?.message || 'Could not update the flag.')
+        } finally {
+            setReliabilityBusy(null)
+        }
+    }
+
+    // Round 6: the sitter-report queue — same fail-soft shape as
+    // the reliability queue; the only state change is "reviewed."
+    const fetchSitterReports = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-sitter-reports', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setSitterReports(Array.isArray(data?.reports) ? data.reports : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    const resolveSitterReport = async (report: any) => {
+        setSitterReportBusy(report.id)
+        setSitterReportMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-sitter-report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ reportId: report.id, action: 'reviewed' })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
+            setSitterReportMsg(`Marked reviewed — ${report.reporter_label}'s report about ${report.family_label}.`)
+            fetchSitterReports(secret)
+        } catch (err: any) {
+            setSitterReportMsg(err?.message || 'Could not update the report.')
+        } finally {
+            setSitterReportBusy(null)
+        }
+    }
+
+    // Batch 2: the "No" flag queue — same fail-soft shape, same
+    // single state change ("reviewed").
+    const fetchReflectionFlags = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-reflection-flags', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setReflectionFlags(Array.isArray(data?.flags) ? data.flags : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    const resolveReflectionFlag = async (flag: any) => {
+        setReflectionFlagBusy(flag.id)
+        setReflectionFlagMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-reflection-flag', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ flagId: flag.id, action: 'reviewed' })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the flag.')
+            setReflectionFlagMsg(`Marked reviewed — ${flag.answered_by_label} wouldn't book ${flag.about_label} again.`)
+            fetchReflectionFlags(secret)
+        } catch (err: any) {
+            setReflectionFlagMsg(err?.message || 'Could not update the flag.')
+        } finally {
+            setReflectionFlagBusy(null)
+        }
+    }
+
+    const reliabilityCountLine = (flag: any): string => {
+        const c = flag.counts
+        if (!c) return `${flag.event_count} at the crossing`
+        const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+        if (flag.reason === 'sitter_reliability') {
+            return `${c.sitter.total} of ${c.sitter.threshold} in the last 90 days — ${plural(c.sitter.cancels, 'cancellation', 'cancellations')}, ${plural(c.sitter.no_shows, 'no-show', 'no-shows')}`
+        }
+        return `${c.family.total} of ${c.family.threshold} in the last 90 days — ${plural(c.family.late_cancels, 'late cancellation', 'late cancellations')}, ${plural(c.family.no_shows, 'no-show', 'no-shows')}`
+    }
+
+    const reliabilityEventLine = (ev: any): string => {
+        const when = new Date(ev.occurred_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        const kind = ev.event_kind === 'sitter_cancel' ? 'Cancelled care'
+            : ev.event_kind === 'sitter_no_show' ? 'No-show'
+            : ev.event_kind === 'family_late_cancel' ? 'Late cancellation'
+            : 'Family no-show'
+        const day = ev.sit_date ? new Date(`${ev.sit_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''
+        return `${kind} — noted ${when}${day ? `, care was ${day}` : ''}`
+    }
+
+    // Build #1: approval creates the account server-side and emails
+    // a temporary password — there is no invite link anymore. The
+    // function answers with a state; say plainly which one happened.
+    const approvalMessage = (entry: WaitlistEntry, data: any) => {
+        if (data?.state === 'already_member') {
+            return `${entry.first_name} is already a member — nothing was changed, and no email was sent.`
+        }
+        if (data?.state === 'welcomed_existing_account') {
+            return `Approved. ${entry.first_name} already had a login, so the welcome email points them to sign in with their own password — no password was changed.`
+        }
+        if (data?.emailSent) {
+            return `Approved — ${entry.first_name}'s account is created and the welcome email (with a temporary password) was sent to ${entry.email}.`
+        }
+        return `Account created for ${entry.first_name}, but the welcome email failed to send. They can still get in: "Forgot your password?" on the sign-in page emails them a temporary password.`
+    }
+
     const handleApprove = async (entry: WaitlistEntry) => {
-        if (!confirm(`Approve ${entry.first_name}? This will send them an invite email.`)) return
+        if (!confirm(`Approve ${entry.first_name}? This creates their Opeari account and emails them a temporary password.`)) return
 
         try {
             const res = await fetch('/.netlify/functions/approve-waitlist-user', {
@@ -117,19 +325,12 @@ export default function AdminWaitlist() {
                     'Content-Type': 'application/json',
                     'x-admin-secret': secret
                 },
-                body: JSON.stringify({
-                    id: entry.id,
-                    email: entry.email,
-                    firstName: entry.first_name
-                })
+                body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
                 const data = await res.json();
-                if (data.inviteLink) {
-                    console.log("Invite Link:", data.inviteLink);
-                }
-                alert('User Approved & Email Sent!')
+                alert(approvalMessage(entry, data))
                 fetchEntries(secret) // Refresh
             } else {
                 alert('Approval failed')
@@ -186,32 +387,25 @@ export default function AdminWaitlist() {
     }
 
     const handleResend = async (entry: WaitlistEntry) => {
-        // Re-use approve logic which handles email sending
-        if (!confirm(`Resend approval email to ${entry.email}?`)) return
+        // Build #1: "resend" runs the approval again. Approval is
+        // idempotent — if they have no account yet it creates one and
+        // emails a temporary password; if they are already a member
+        // it changes nothing (and never resets their password).
+        if (!confirm(`Run approval again for ${entry.email}? If they don't have an account yet, this creates one and emails a temporary password. If they're already a member, nothing changes.`)) return
 
         try {
-            // We call the same approve endpoint, which generates a fresh link and sends email
-            // We pass the same payload
             const res = await fetch('/.netlify/functions/approve-waitlist-user', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-admin-secret': secret
                 },
-                body: JSON.stringify({
-                    id: entry.id,
-                    email: entry.email,
-                    firstName: entry.first_name
-                })
+                body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
                 const data = await res.json();
-                if (data.inviteLink) {
-                    // Copied to clipboard logic could go here, or just success
-                    console.log("Invite Link:", data.inviteLink);
-                }
-                alert(`Invite resent to ${entry.email}`)
+                alert(approvalMessage(entry, data))
                 fetchEntries(secret)
             } else {
                 alert('Resend failed')
@@ -273,9 +467,32 @@ export default function AdminWaitlist() {
         )
     }
 
-    const filteredEntries = filter === 'all'
+    // Build #6 — the referral lane: a row whose referrer is a
+    // FACT (attached from a resolved code at submission, or
+    // matched to a member's saved email invite) sorts above every
+    // cold row, in every filter view. The sort is stable, so the
+    // existing order survives inside each group, and the position
+    // numbers stay the true queue positions. Free-text "who
+    // referred you" answers do NOT enter the lane — anyone can
+    // type a name; a resolved code (or a saved invite) is proof.
+    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean; sitterInvited?: boolean } | null => {
+        // Batch 3: a sitter invitation is the strongest referral
+        // fact there is — the RPC composed the display server-side
+        // from the sitter's own row, so even the referred_by text
+        // on such a row is a fact, not free text.
+        if (e.invited_by_member_id) {
+            return { name: e.referrer_display || e.referred_by || 'Their sitter', viaEmail: false, sitterInvited: true }
+        }
+        if (e.referrer_display) return { name: e.referrer_display, viaEmail: false }
+        if (e.email_referrer_display) return { name: e.email_referrer_display, viaEmail: true }
+        return null
+    }
+
+    const filteredEntries = (filter === 'all'
         ? entries
-        : entries.filter(e => (e.status || 'pending') === filter)
+        : entries.filter(e => (e.status || 'pending') === filter))
+        .slice()
+        .sort((a, b) => Number(referralOf(b) !== null) - Number(referralOf(a) !== null))
 
     if (!isAuthenticated) {
         return (
@@ -311,6 +528,9 @@ export default function AdminWaitlist() {
                         <h1 className="text-2xl font-bold text-opeari-heading">Waitlist Admin</h1>
                     </div>
                     <div className="flex gap-2">
+                        <Link to="/admin-dashboard" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E]/70 hover:bg-[#8BD7C7]/30">
+                            Operator Dashboard
+                        </Link>
                         {['pending', 'approved', 'rejected', 'converted', 'all'].map((f) => (
                             <button
                                 key={f}
@@ -336,6 +556,238 @@ export default function AdminWaitlist() {
                     </div>
                 </div>
 
+                {/* Reliability build: the review queue. A flag is a
+                    prompt for Breada's judgment, never an automatic
+                    punishment — the buttons below are the only way a
+                    flag changes state. */}
+                {isAuthenticated && reliabilityFlags.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Reliability review</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Members who reached the line — 3 cancellations or no-shows for a sitter, 5 late cancellations or no-shows for a family, in the last 90 days. Reviewing a flag changes nothing for the member; suspending a sitter takes her out of community discovery until you reinstate her.
+                            </p>
+                            {reliabilityMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{reliabilityMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {reliabilityFlags.map((flag) => (
+                                <div key={flag.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {flag.member_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    {flag.reason === 'sitter_reliability' ? 'Sitter' : 'Family'}
+                                                </span>
+                                                {flag.status === 'suspended' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-[#B3261E]">Suspended</span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">{reliabilityCountLine(flag)}</p>
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                Flagged {new Date(flag.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                            </p>
+                                            {Array.isArray(flag.events) && flag.events.length > 0 && (
+                                                <ul className="mt-2 mb-0 pl-4 text-sm text-[#2F3E34]">
+                                                    {flag.events.map((ev: any, i: number) => (
+                                                        <li key={i}>{reliabilityEventLine(ev)}</li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {flag.status === 'open' && (
+                                                <>
+                                                    <button
+                                                        onClick={() => resolveFlag(flag, 'reviewed')}
+                                                        disabled={reliabilityBusy === flag.id}
+                                                        className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                                    >
+                                                        Mark reviewed
+                                                    </button>
+                                                    {flag.reason === 'sitter_reliability' && (
+                                                        <button
+                                                            onClick={() => resolveFlag(flag, 'suspend')}
+                                                            disabled={reliabilityBusy === flag.id}
+                                                            className="px-4 py-2 rounded-lg text-sm font-bold bg-[#B3261E] text-white hover:opacity-90 disabled:opacity-50"
+                                                        >
+                                                            Suspend
+                                                        </button>
+                                                    )}
+                                                </>
+                                            )}
+                                            {flag.status === 'suspended' && (
+                                                <button
+                                                    onClick={() => resolveFlag(flag, 'reinstate')}
+                                                    disabled={reliabilityBusy === flag.id}
+                                                    className="px-4 py-2 rounded-lg text-sm font-bold bg-[#1E6B4E] text-white hover:opacity-90 disabled:opacity-50"
+                                                >
+                                                    Reinstate
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Round 6: sitter reports — what sitters tell Opeari
+                    privately about a family or a session. The family
+                    never sees a report, its note, or that it exists;
+                    "reviewed" is the only state change, and nothing
+                    notifies anyone. */}
+                {isAuthenticated && sitterReports.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Sitter reports</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Private notes from sitters, sent to Opeari only. The family never sees these — not the note, not the flag, not that a report exists. A report marked "Needs support" also emailed you when it came in.
+                            </p>
+                            {sitterReportMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{sitterReportMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {sitterReports.map((report) => (
+                                <div key={report.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {report.reporter_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    about {report.family_label}
+                                                </span>
+                                                {report.needs_support && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-[#B3261E]">Needs support</span>
+                                                )}
+                                                {report.status === 'reviewed' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">Reviewed</span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                {report.reason_label}
+                                                {report.booking ? ` — ${report.booking.sit_date}${report.booking.children_names ? `, care for ${report.booking.children_names}` : ''}` : ''}
+                                                {report.source === 'contact' ? ' · sent during the booking' : ' · sent at end of care'}
+                                            </p>
+                                            {report.note && (
+                                                <p className="text-sm text-[#2F3E34] mt-2 mb-0 italic">“{report.note}”</p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(report.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {report.sit_id && <> · <Link to={`/sits/${report.sit_id}`} className="text-[#1E6B4E] hover:underline">Open the care page</Link></>}
+                                            </p>
+                                        </div>
+                                        {report.status === 'open' && (
+                                            <button
+                                                onClick={() => resolveSitterReport(report)}
+                                                disabled={sitterReportBusy === report.id}
+                                                className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                            >
+                                                Mark reviewed
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Batch 2: "wouldn't book again" — the quiet flag
+                    from the reflection's again-question. Operator-
+                    only by construction (the table has no app-role
+                    grants at all); neither party sees the flag, its
+                    note, or that it exists. "Reviewed" is the only
+                    state change, and nothing notifies anyone. */}
+                {isAuthenticated && reflectionFlags.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Wouldn&rsquo;t book again</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Quiet flags from the end-of-care reflection, when either side answered &ldquo;No&rdquo; to booking again. Neither side ever sees these — not the flag, not that it exists. The answer itself still reaches the other person on the normal blind reveal; this flag is only for you.
+                            </p>
+                            {reflectionFlagMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{reflectionFlagMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {reflectionFlags.map((flag) => (
+                                <div key={flag.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {flag.answered_by_label} wouldn&rsquo;t book {flag.about_label} again
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    {flag.side === 'family' ? 'the family answered' : 'the sitter answered'}
+                                                </span>
+                                                {flag.status === 'reviewed' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">Reviewed</span>
+                                                )}
+                                            </p>
+                                            {flag.booking && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    {flag.booking.sit_date}{flag.booking.children_names ? ` — care for ${flag.booking.children_names}` : ''}
+                                                </p>
+                                            )}
+                                            {Array.isArray(flag.answerer_tags) && flag.answerer_tags.length > 0 && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    What they said went well: {flag.answerer_tags.join(', ')}
+                                                </p>
+                                            )}
+                                            {flag.other_again && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    The other side answered: {flag.other_again === 'yes' ? 'Yes' : flag.other_again === 'if_needed' ? 'If needed' : 'No'}
+                                                </p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(flag.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {flag.sit_id && <> · <Link to={`/sits/${flag.sit_id}`} className="text-[#1E6B4E] hover:underline">Open the care page</Link></>}
+                                            </p>
+                                        </div>
+                                        {flag.status === 'open' && (
+                                            <button
+                                                onClick={() => resolveReflectionFlag(flag)}
+                                                disabled={reflectionFlagBusy === flag.id}
+                                                className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                            >
+                                                Mark reviewed
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Fix pass: caregiver interest — submissions from the
+                    public /caregiver-interest page (the Facebook-group
+                    sitter door), beside the waitlist they feed into.
+                    Read-only here: the follow-up is Breada's, by email. */}
+                {isAuthenticated && caregiverInterest.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-5 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Caregiver interest</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Sitters who raised a hand on the public caregiver page. They are not on the waitlist yet — invite the promising ones to it.
+                            </p>
+                        </div>
+                        <div className="divide-y divide-opeari-border">
+                            {caregiverInterest.map((row: any) => (
+                                <div key={row.id} className="p-5 flex flex-wrap gap-x-8 gap-y-2 items-baseline">
+                                    <div className="font-bold text-opeari-heading">{row.first_name} {row.last_name}</div>
+                                    <a href={`mailto:${row.email}`} className="text-sm text-[#1E6B4E] hover:underline font-medium">{row.email}</a>
+                                    {row.zip && <div className="text-sm text-opeari-text-secondary font-mono">{row.zip}</div>}
+                                    {row.role && <div className="text-sm text-opeari-text-secondary">{row.role}</div>}
+                                    {row.experience && <div className="text-sm text-opeari-text-secondary">{row.experience}</div>}
+                                    <div className="text-xs text-opeari-text-secondary">
+                                        {new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                    </div>
+                                    {row.notes && <div className="w-full text-sm text-opeari-text-secondary italic">“{row.notes}”</div>}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
@@ -356,7 +808,8 @@ export default function AdminWaitlist() {
                                     <>
                                         <tr
                                             key={entry.id}
-                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-[#e8f5f0] opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''}`}
+                                            className={`transition-colors cursor-pointer ${entry.status === 'rejected' ? 'bg-[#e8f5f0] opacity-60' : 'hover:bg-opeari-bg'} ${expandedId === entry.id ? 'bg-opeari-bg-secondary' : ''} ${referralOf(entry) ? 'bg-[#FFF6F0]' : ''}`}
+                                            style={referralOf(entry) ? { boxShadow: 'inset 4px 0 0 #F8C3B3' } : undefined}
                                             onClick={() => toggleRow(entry.id)}
                                         >
                                             <td className="p-4 text-opeari-heading font-bold">#{entry.position}</td>
@@ -375,7 +828,20 @@ export default function AdminWaitlist() {
                                                 {formatRole(entry.role)}
                                             </td>
                                             <td className="p-4">
-                                                {formatReferral(entry.hear_about_us, entry.referred_by)}
+                                                {referralOf(entry) ? (
+                                                    <div className="flex flex-col gap-1 items-start">
+                                                        <span className="px-2 py-1 rounded-full text-xs font-bold bg-[#F8C3B3] text-[#1E6B4E]">
+                                                            Referred by {referralOf(entry)!.name}
+                                                        </span>
+                                                        <span className="text-[11px] font-semibold text-[#9C4A1F] uppercase tracking-wide">
+                                                            {referralOf(entry)!.sitterInvited
+                                                                ? 'Sitter-invited · referral lane'
+                                                                : referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    formatReferral(entry.hear_about_us, entry.referred_by)
+                                                )}
                                             </td>
                                             <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                                                 {(!entry.status || entry.status === 'pending') && (
@@ -408,7 +874,7 @@ export default function AdminWaitlist() {
                                                             onClick={() => handleResend(entry)}
                                                             className="text-[10px] font-bold text-[#1E6B4E] hover:text-[#155a3e] hover:bg-[#8BD7C7]/30 px-2 py-1 rounded transition-colors"
                                                         >
-                                                            Resend Invite
+                                                            Re-run Approval
                                                         </button>
                                                     </div>
                                                 )}
@@ -433,12 +899,33 @@ export default function AdminWaitlist() {
                                                     <div className="p-6 grid grid-cols-3 gap-8 text-sm animate-in slide-in-from-top-1 duration-200 border-b border-opeari-border">
                                                         <div>
                                                             <h4 className="font-bold text-opeari-heading mb-2 uppercase tracking-wider text-xs">Application Details</h4>
+                                                            {referralOf(entry) && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Referral:</span>
+                                                                    <span className="font-medium">
+                                                                        Referred by {referralOf(entry)!.name}
+                                                                        {referralOf(entry)!.sitterInvited
+                                                                            ? ' — invited by their sitter, who has cared for this family'
+                                                                            : referralOf(entry)!.viaEmail
+                                                                                ? ' — matched to their saved email invite'
+                                                                                : ' — attached from their referral link'}
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                             <div className="mb-2">
                                                                 <span className="text-opeari-text-secondary inline-block w-20">Timeline:</span>
                                                                 <span className={`font-medium ${!entry.looking_for ? 'text-[#546E5C] italic' : ''}`}>
                                                                     {entry.looking_for || 'Not provided'}
                                                                 </span>
                                                             </div>
+                                                            {entry.travel_interest && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Travel:</span>
+                                                                    <span className="font-medium">
+                                                                        Would use Opeari while traveling{entry.travel_zip ? <> — ZIP <span className="font-mono">{entry.travel_zip}</span></> : ''}
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                             <div className="mb-2">
                                                                 <div className="text-opeari-text-secondary mb-1">Why Join:</div>
                                                                 {entry.why_join ? (
@@ -474,7 +961,7 @@ export default function AdminWaitlist() {
 
                                                                 {entry.phone && (
                                                                     <div className="flex items-center gap-1 font-medium mt-1 text-[#17573F]">
-                                                                        <span className="text-xl">📞</span> <a href={`tel:${entry.phone}`} className="hover:underline">{entry.phone}</a>
+                                                                        <Phone size={15} aria-hidden="true" /> <a href={`tel:${entry.phone}`} className="hover:underline">{entry.phone}</a>
                                                                     </div>
                                                                 )}
                                                             </div>

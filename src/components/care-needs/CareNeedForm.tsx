@@ -11,6 +11,7 @@ import CareNeedEditor, {
 } from './CareNeedEditor';
 import { memberLabel } from '../../lib/sitHelpers';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
+import ThirdAdultPrompt from './ThirdAdultPrompt';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -192,6 +193,15 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             idPrefix={careNeed ? 'edit' : 'create'}
                             hideShare={!isOwner}
                         />
+                        {/* Build #10 (G-E): the reachable-third-adult
+                            prompt rides the care-details flow too —
+                            the owner's record is the one it completes,
+                            so it shows for the owner only. */}
+                        {isOwner && (
+                            <div style={{ marginTop: 16 }}>
+                                <ThirdAdultPrompt />
+                            </div>
+                        )}
                         {error && (
                             <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0' }}>{error}</p>
                         )}

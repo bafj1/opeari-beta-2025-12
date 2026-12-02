@@ -49,6 +49,12 @@ const selectStyle: React.CSSProperties = {
 
 const TimePicker: React.FC<TimePickerProps> = ({ id, label, className, value, onChange }) => {
     const { hour12, minute, meridiem } = parse(value);
+    // Batch 2: an EMPTY value renders empty — the rebook form
+    // leaves the time blank for the parent to pick fresh, and a
+    // picker that quietly displays 9:00 AM would be lying. No
+    // existing flow passes '' (every draft defaults a time), so
+    // this state is reachable only where a form asks for it.
+    const isEmpty = value === '';
     return (
         <div className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {label && (
@@ -57,10 +63,11 @@ const TimePicker: React.FC<TimePickerProps> = ({ id, label, className, value, on
             <select
                 id={id}
                 aria-label="Hour"
-                value={hour12}
+                value={isEmpty ? '' : hour12}
                 onChange={(e) => onChange(to24(parseInt(e.target.value, 10), minute, meridiem))}
                 style={selectStyle}
             >
+                {isEmpty && <option value="" disabled>–</option>}
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                     <option key={h} value={h}>{h}</option>
                 ))}
@@ -68,10 +75,11 @@ const TimePicker: React.FC<TimePickerProps> = ({ id, label, className, value, on
             <span aria-hidden="true" style={{ color: '#8a9a90', fontWeight: 700 }}>:</span>
             <select
                 aria-label="Minutes"
-                value={minute}
+                value={isEmpty ? '' : minute}
                 onChange={(e) => onChange(to24(hour12, e.target.value, meridiem))}
                 style={selectStyle}
             >
+                {isEmpty && <option value="" disabled>––</option>}
                 {MINUTES.map((m) => (
                     <option key={m} value={m}>{m}</option>
                 ))}
@@ -87,7 +95,7 @@ const TimePicker: React.FC<TimePickerProps> = ({ id, label, className, value, on
                 }}
             >
                 {(['AM', 'PM'] as const).map((ap) => {
-                    const active = meridiem === ap;
+                    const active = !isEmpty && meridiem === ap;
                     return (
                         <button
                             key={ap}

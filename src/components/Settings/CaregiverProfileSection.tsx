@@ -39,6 +39,12 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     // Fields
     const [yearsExperience, setYearsExperience] = useState<string>('');
     const [hourlyRate, setHourlyRate] = useState<string>('');
+    // Rate basis (Build #3, gap G-G): how many children the hourly
+    // rate covers, as the caregiver states it — 1, 2, or 3 (shown as
+    // "3+"). Null = not stated; the rate then renders with no
+    // annotation anywhere. Hers to set: the founder set Carrie's
+    // original value by hand because this control did not exist.
+    const [rateBasis, setRateBasis] = useState<number | null>(null);
     const [certifications, setCertifications] = useState<string[]>([]);
     const [education, setEducation] = useState<string>('');
     const [canLift, setCanLift] = useState(false);
@@ -62,6 +68,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                 } else if (data) {
                     setYearsExperience(data.years_experience?.toString() || '');
                     setHourlyRate(data.hourly_rate?.toString() || '');
+                    setRateBasis(data.rate_basis_children != null ? Number(data.rate_basis_children) : null);
                     setCertifications(data.certifications || []);
                     setEducation(data.education || '');
                     setHelpWith(data.help_with || []);
@@ -99,6 +106,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
             years_experience: yearsExperience ? parseInt(yearsExperience) : null,
             certifications,
             hourly_rate: hourlyRate ? parseFloat(hourlyRate) : null,
+            rate_basis_children: rateBasis,
             help_with: helpWith,
         };
 
@@ -224,6 +232,45 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                         max="200"
                     />
                     <span aria-hidden="true" className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm pointer-events-none">/ hr</span>
+                </div>
+
+                {/* Rate basis (Build #3, G-G): the picker the
+                    rate-basis pilot's follow-through promised — the
+                    sitter states what her rate covers, and every
+                    surface renders it with her rate ("$25/hr · for 1
+                    child"). Stored 1 / 2 / 3, where 3 reads "3+". */}
+                <div className="mt-4">
+                    <span className="block text-xs font-bold text-[#546E5C] uppercase tracking-wide mb-2">
+                        This rate is for
+                    </span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="How many children your rate covers">
+                        {[
+                            { value: 1, label: '1 child' },
+                            { value: 2, label: '2 children' },
+                            { value: 3, label: '3+ children' },
+                        ].map(opt => {
+                            const active = rateBasis === opt.value;
+                            return (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setRateBasis(active ? null : opt.value)}
+                                    className={`px-3.5 py-2 rounded-full text-sm font-medium border transition-all ${active
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/40 hover:border-[#8bd7c7]'
+                                        }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <p className="text-xs text-[#546E5C] mt-2">
+                        {rateBasis != null && hourlyRate
+                            ? `Families see your rate as "$${hourlyRate}/hr · for ${rateBasis === 1 ? '1 child' : rateBasis === 2 ? '2 children' : '3+ children'}".`
+                            : 'Families see this with your rate — for example, "$25/hr · for 1 child". Leave it unset and your rate shows on its own.'}
+                    </p>
                 </div>
             </div>
 

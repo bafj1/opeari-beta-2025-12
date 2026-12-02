@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
-import { childrenDisplay, describeNeedSchedule, memberLabel } from '../../../lib/sitHelpers';
+import { childrenAgesOnly, describeNeedSchedule, memberLabel } from '../../../lib/sitHelpers';
 import { sendCareEventEmail } from '../../../lib/notifications';
 import { connectedThroughLabel, distanceWords } from '../../../lib/distance';
 
@@ -22,7 +22,8 @@ const HOME_CARD: CSSProperties = {
 // Care needs families chose to post to the community (build #45).
 // The rows come from the community_need_previews RPC — the staged
 // preview is all a non-connected caregiver can ever read: date,
-// time, neighborhood, children's first names and ages. No notes, no
+// time, neighborhood, children's count and ages (chunk 2 — names
+// never render before acceptance). No notes, no
 // rate, no address. The RPC itself enforces the gate (approved
 // caregiver, within the travel distance, test accounts matched to
 // test accounts) and the priority order: friends-of-friends first
@@ -141,7 +142,7 @@ export default function CommunityRequests({ userId }: { userId: string }) {
             </p>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {rows.map((row, i) => {
-                    const kids = childrenDisplay(row.need);
+                    const kids = childrenAgesOnly(row.need);
                     const dist = distanceWords(row.distance);
                     return (
                         <div

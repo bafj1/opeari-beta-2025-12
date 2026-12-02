@@ -2,12 +2,28 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
+import { setLangHint } from '../lib/i18n'
 
-const heroImg = '/opeari-waitlist.png'
+const heroImg = '/opeari-waitlist.webp'
+
+interface ResolvedReferrer {
+  kind: string
+  memberId: string | null
+  waitlistId: string | null
+  display: string
+}
 
 export default function Waitlist() {
   const [searchParams] = useSearchParams()
   const referredByCode = searchParams.get('ref')
+
+  // Build #6: a referral link is a fact, not a claim. The code is
+  // resolved server-side (resolve_referral_code) to the member or
+  // waitlist person who shared it, and the resolution — not
+  // anything typed into the form — is what gets attached to the
+  // row Breada reviews. If the visitor edits the referral fields
+  // away from the link's values, the attachment clears with them.
+  const [resolvedReferrer, setResolvedReferrer] = useState<ResolvedReferrer | null>(null)
 
 
   // Form state
@@ -17,6 +33,12 @@ export default function Waitlist() {
   const [phone, setPhone] = useState('')
   const [zipCode, setZipCode] = useState('')
   const [userType, setUserType] = useState('')
+  const [preferredLanguage, setPreferredLanguage] = useState('en')
+  // Fix pass (Breada, Dec 1): travel interest — an optional gauge
+  // for expansion. A checkbox + a US ZIP only; stored on the row,
+  // read in the admin queue as demand by ZIP.
+  const [travelInterest, setTravelInterest] = useState(false)
+  const [travelZip, setTravelZip] = useState('')
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [referralName, setReferralName] = useState('')
@@ -76,6 +98,7 @@ export default function Waitlist() {
     else if (!cleanLastName) validationError = 'Please enter your last name.'
     else if (!cleanEmail || !isValidEmail(cleanEmail)) validationError = 'Please enter a valid email address.'
     else if (!cleanZip || cleanZip.length !== 5) validationError = 'Please enter a valid 5-digit ZIP code.'
+    else if (travelInterest && !/^\d{5}$/.test(travelZip.trim())) validationError = 'Please enter the 5-digit US ZIP code of where you would travel — or uncheck the travel box.'
     else if (!urgency) validationError = 'Please select your timeline.'
     else if (!userType) validationError = 'Please select what brings you here.'
     else if (!referralSource) validationError = 'Please tell us how you heard about Opeari.'
@@ -94,30 +117,58 @@ export default function Waitlist() {
     setLoading(true)
 
     try {
-      // Direct Supabase Insert
-      const { error: dbError } = await supabase
-        .from('waitlist')
-        .insert({
-          first_name: cleanFirstName,
-          last_name: cleanLastName,
-          email: cleanEmail,
-          phone: cleanPhone || null, // Optional, digits only
-          zip_code: cleanZip,
-          role: userType,
-          // Mapping urgency to 'looking_for' column (Text) per schema Plan A
-          looking_for: urgency,
-          // Mapping 'why_join' column explicitly
-          why_join: whyJoin ? sanitize(whyJoin) : null,
-          hear_about_us: referralSource,
-          referred_by: sanitize(referralName) || null,
-          linkedin_url: linkedin ? sanitize(linkedin) : null,
-          instagram_handle: instagram ? sanitize(instagram) : null, // New field
-          referral_code: refCode,
-        })
+      // Build #6: when the arrival link resolved to a referrer,
+      // the referral on the row is that resolution — the display
+      // name Breada's queue shows and the ids that put this row in
+      // the referral lane — not the code text sitting in the form.
+      const baseRow = {
+        first_name: cleanFirstName,
+        last_name: cleanLastName,
+        email: cleanEmail,
+        phone: cleanPhone || null, // Optional, digits only
+        zip_code: cleanZip,
+        role: userType,
+        // Mapping urgency to 'looking_for' column (Text) per schema Plan A
+        looking_for: urgency,
+        // Mapping 'why_join' column explicitly
+        why_join: whyJoin ? sanitize(whyJoin) : null,
+        hear_about_us: referralSource,
+        referred_by: resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
+        linkedin_url: linkedin ? sanitize(linkedin) : null,
+        instagram_handle: instagram ? sanitize(instagram) : null, // New field
+        referral_code: refCode,
+      }
+      const insertRow = {
+        ...baseRow,
+        // Build #9: the language choice rides the same
+        // garnish-with-retry pattern as the Build #6 referral
+        // columns — the row matters, the garnish never blocks it.
+        // Fix pass: the travel fields ride it too.
+        preferred_language: preferredLanguage,
+        travel_interest: travelInterest,
+        travel_zip: travelInterest ? travelZip.trim() : null,
+        ...(resolvedReferrer
+          ? {
+              referrer_member_id: resolvedReferrer.memberId,
+              referrer_waitlist_id: resolvedReferrer.waitlistId,
+              referrer_display: resolvedReferrer.display,
+            }
+          : {}),
+      }
+
+      // Direct Supabase Insert. If the Build #6/#9/fix-pass columns
+      // are not in the database yet, retry once without them — a
+      // waitlist signup must never fail because the garnish is
+      // missing; the row itself is the important part.
+      let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
+      if (dbError && (resolvedReferrer || preferredLanguage !== 'en' || travelInterest)) {
+        const retry = await supabase.from('waitlist').insert(baseRow)
+        dbError = retry.error
+      }
 
       if (dbError) {
         if (dbError.code === '23505') { // Unique violation
-          setError("You're already on the waitlist! We'll be in touch soon.")
+          setError("You're already on the waitlist! When you're approved, your email will have everything you need to sign in.")
           window.scrollTo({ top: 0, behavior: 'smooth' })
           return
         }
@@ -154,10 +205,13 @@ export default function Waitlist() {
             zipCode: cleanZip,
             userType,
             referralSource,
-            referralName: sanitize(referralName),
+            referralName: resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
-            childcareChallenge: whyJoin
+            childcareChallenge: whyJoin,
+            language: preferredLanguage,
+            travelInterest,
+            travelZip: travelInterest ? travelZip.trim() : ''
           })
         })
 
@@ -212,7 +266,7 @@ export default function Waitlist() {
   const shareEmail = () => {
     const url = getShareURL()
     const subject = 'Join me on Opeari'
-    const body = `Hey!\n\nI signed up for Opeari — a neighborhood childcare network for nanny shares, backup care, and more.\n\nCheck it out: ${url}`
+    const body = `Hey!\n\nI signed up for Opeari — a neighborhood childcare network for coordinating care with people we already trust.\n\nCheck it out: ${url}`
     window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank')
   }
 
@@ -301,6 +355,29 @@ export default function Waitlist() {
     }
   }, [error])
 
+  // Build #6: resolve the referral code once, on arrival. A code
+  // that resolves prefills the referral fields with itself (so the
+  // form shows exactly what will be submitted); a code that
+  // resolves to nobody attaches nothing.
+  useEffect(() => {
+    if (!referredByCode) return
+    let active = true
+    ;(async () => {
+      const { data } = await supabase.rpc('resolve_referral_code', { p_code: referredByCode })
+      const row = Array.isArray(data) ? data[0] : null
+      if (!active || !row) return
+      setResolvedReferrer({
+        kind: row.kind,
+        memberId: row.member_id ?? null,
+        waitlistId: row.waitlist_id ?? null,
+        display: row.display,
+      })
+      setReferralSource('referral_code')
+      setReferralName(referredByCode)
+    })()
+    return () => { active = false }
+  }, [referredByCode])
+
 
   // Shared input styles
   const inputClass = "w-full px-3.5 py-2.5 border border-[#8BD7C7] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
@@ -310,18 +387,18 @@ export default function Waitlist() {
     <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
       <Helmet>
         <title>Opeari - Request an Invite</title>
-        <meta name="description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta name="description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Request an Invite" />
-        <meta property="og:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta property="og:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta property="og:image" content="https://opeari.com/opeari-waitlist.png" />
         <meta property="og:url" content="https://opeari.com/waitlist" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Request an Invite" />
-        <meta name="twitter:description" content="Be the first to build your village. Join neighbors sharing childcare costs and creating flexible support networks." />
+        <meta name="twitter:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta name="twitter:image" content="https://opeari.com/opeari-waitlist.png" />
       </Helmet>
       <style>{`
@@ -346,7 +423,7 @@ export default function Waitlist() {
             Welcome to the neighborhood.
           </h1>
           <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
-            Opeari is invite-only. Request an invite below — every request is reviewed personally, and members join through someone who knows them. Have an invite link from a member? Use it to join right away.
+            Opeari is invite-only. Request an invite below — we review every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with our review.
           </p>
           {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 
@@ -390,7 +467,9 @@ export default function Waitlist() {
               <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-current fill-none" strokeWidth="2">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
-              Invited by a neighbor
+              {resolvedReferrer
+                ? `Referred by ${resolvedReferrer.display} — referred requests sit at the top of the review list`
+                : 'Invited by a neighbor'}
             </div>
           )}
 
@@ -557,6 +636,99 @@ export default function Waitlist() {
                 </div>
               </div>
 
+              {/* Preferred language (Build #9): asked bilingually, in
+                  the form itself, because the approval + welcome flow
+                  happens before this person has an account or a
+                  Settings page. Stored on the waitlist row; approval
+                  copies it onto the member record. */}
+              <div className="mb-4">
+                <label id="language-label" className={labelClass}>Preferred language / Idioma preferido</label>
+                <div role="radiogroup" aria-labelledby="language-label" className="flex gap-3">
+                  {[
+                    { value: 'en', label: 'English' },
+                    { value: 'es', label: 'Español' },
+                  ].map((option) => (
+                    <label key={option.value} className="cursor-pointer flex-1">
+                      <input
+                        type="radio"
+                        name="preferredLanguage"
+                        value={option.value}
+                        checked={preferredLanguage === option.value}
+                        onChange={() => { setPreferredLanguage(option.value); setLangHint(option.value as 'en' | 'es') }}
+                        className="sr-only peer"
+                      />
+                      <div className={`border rounded-xl p-3 text-center transition-all
+                        peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
+                        ${preferredLanguage === option.value
+                          ? 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
+                          : 'border-[#8BD7C7] bg-white'}`}
+                      >
+                        <span className={`text-[0.85rem] font-bold ${preferredLanguage === option.value ? 'text-[#1e6b4e]' : 'text-[#527a6a]'}`}>
+                          {option.label}
+                        </span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Travel interest (fix pass): optional, and asked
+                  bilingually like the language question above it.
+                  We're growing city by city and prioritizing the
+                  places members want to go — the ZIP is the demand
+                  signal Breada reads in her queue. US ZIPs only. */}
+              <div className="mb-4">
+                <label id="travel-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Viajas? / Travel' : 'Travel / ¿Viajas?'}</label>
+                {/* Inline layout styles: the legacy global CSS
+                    (label{display:block}, input{width:100%}) is
+                    unlayered and beats Tailwind's layered utilities
+                    for exactly these two properties. */}
+                <label className="flex items-start gap-3 cursor-pointer border border-[#8BD7C7] rounded-xl p-3 bg-white" style={{ display: 'flex' }}>
+                  <input
+                    type="checkbox"
+                    checked={travelInterest}
+                    onChange={(e) => setTravelInterest(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#1e6b4e]"
+                    style={{ width: 16, height: 16, flexShrink: 0 }}
+                    aria-labelledby="travel-label"
+                  />
+                  <span>
+                    <span className="block text-[0.85rem] font-bold text-[#1e6b4e]">
+                      {preferredLanguage === 'es' ? 'Usaría Opeari cuando viajo' : "I'd use Opeari when traveling"}
+                    </span>
+                    <span className="block text-[0.7rem] text-[#527a6a] mt-1 leading-tight opacity-80">
+                      {preferredLanguage === 'es'
+                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para tener coincidencias verificadas allí.'
+                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to have verified matches there."}
+                    </span>
+                  </span>
+                </label>
+                {travelInterest && (
+                  <div className="mt-3">
+                    <label htmlFor="travelZip" className={labelClass}>
+                      {preferredLanguage === 'es' ? '¿A dónde? (código postal de EE. UU.)' : 'Where to? (US ZIP code)'}
+                    </label>
+                    <input
+                      id="travelZip"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={5}
+                      value={travelZip}
+                      onChange={(e) => setTravelZip(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                      placeholder="90266"
+                      className={inputClass}
+                      aria-invalid={travelZip.length > 0 && !/^\d{5}$/.test(travelZip)}
+                    />
+                    {travelZip.length > 0 && !/^\d{5}$/.test(travelZip) && (
+                      <p className="text-[0.7rem] text-[#B3261E] mt-1.5 ml-1 leading-tight">
+                        {preferredLanguage === 'es' ? 'Ingresa un código postal de 5 dígitos.' : 'Please enter a 5-digit US ZIP code.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Divider */}
               <div className="flex items-center my-7 mb-5 text-[#527a6a] text-[0.8rem]" aria-hidden="true">
                 <div className="flex-1 h-px bg-[#c8e6d9]" />
@@ -595,6 +767,9 @@ export default function Waitlist() {
                     onChange={(e) => {
                       setReferralSource(e.target.value)
                       if (e.target.value !== 'referral_code') setReferralName('')
+                      // Build #6: choosing a different source than
+                      // the link's detaches the link's referral.
+                      if (resolvedReferrer && e.target.value !== 'referral_code') setResolvedReferrer(null)
                     }}
                     className={`${inputClass} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")] bg-no-repeat bg-[right_14px_center] pr-10`}
                     aria-required="true"
@@ -615,7 +790,10 @@ export default function Waitlist() {
                   <div className="mb-4">
                     <button
                       type="button"
-                      onClick={() => setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')}
+                      onClick={() => {
+                        if (referralSource === 'referral_code' && resolvedReferrer) setResolvedReferrer(null)
+                        setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')
+                      }}
                       className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
                       aria-expanded={referralSource === 'referral_code'}
                     >
@@ -630,7 +808,12 @@ export default function Waitlist() {
                           id="referralName"
                           type="text"
                           value={referralName}
-                          onChange={(e) => setReferralName(e.target.value)}
+                          onChange={(e) => {
+                            setReferralName(e.target.value)
+                            // Build #6: editing the code away from
+                            // the link's detaches the link's referral.
+                            if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null)
+                          }}
                           placeholder="Enter referral code"
                           className={inputClass}
                         />
@@ -705,7 +888,7 @@ export default function Waitlist() {
                   id="whyJoin"
                   value={whyJoin}
                   onChange={(e) => setWhyJoin(e.target.value)}
-                  placeholder="Looking for a nanny share nearby..."
+                  placeholder="Looking for a date-night sitter nearby..."
                   className={`${inputClass} min-h-[60px] resize-y`}
                 />
                 <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
@@ -733,6 +916,15 @@ export default function Waitlist() {
                 )}
               </button>
 
+              {/* Batch 3: one of exactly two "free during beta"
+                  placements (the other is the approval welcome
+                  email). Quiet, by the join button, no price and
+                  no model named — and never repeated in the
+                  booking flow. */}
+              <p className="text-center mt-3 text-[0.8rem] text-[#527a6a]">
+                {preferredLanguage === 'es' ? 'Gratis mientras estamos en beta.' : "Free while we're in beta."}
+              </p>
+
               <p className="text-center mt-4 text-[0.8rem] text-[#527a6a] opacity-80">
                 We respect your privacy. No spam, just updates.
               </p>
@@ -745,7 +937,7 @@ export default function Waitlist() {
               <canvas ref={canvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-[999]" />
               <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-2 max-w-full h-auto" />
               <h2 className="text-[#1e6b4e] text-[2rem] mb-2 font-bold relative z-10">You're on the list!</h2>
-              <p className="text-[#527a6a] mb-5 relative z-10">Thanks, <span className="font-bold">{firstName}</span>. We'll be in touch soon.
+              <p className="text-[#527a6a] mb-5 relative z-10">Thanks, <span className="font-bold">{firstName}</span>. Your request is in — here&rsquo;s what happens next.
                 {emailStatus?.sent === false && (
                   <span className="block text-sm text-[#F8C3B3] mt-2 bg-[#1e6b4e] px-3 py-1 rounded-full font-bold">
                     Note: Confirmation email failed to send, but you are signed up.
@@ -753,15 +945,32 @@ export default function Waitlist() {
                 )}
               </p>
 
+              {/* What happens next (Build #2): the same three steps
+                  the confirmation email and the pending screen state —
+                  personal review, approval email with a temporary
+                  password, change it in Settings. */}
+              <div className="bg-[#f8fdf9] rounded-2xl p-5 mb-6 text-left border border-[#c8e6d9] relative z-10">
+                <ol className="space-y-3 text-[0.95rem] text-[#527a6a] leading-relaxed list-none">
+                  <li><span className="font-bold text-[#1e6b4e]">1.</span> We review every request personally.</li>
+                  <li><span className="font-bold text-[#1e6b4e]">2.</span> When you&rsquo;re approved, an email arrives with a temporary password and a sign-in link.</li>
+                  <li><span className="font-bold text-[#1e6b4e]">3.</span> Sign in, change your password in Settings — and you&rsquo;re in.</li>
+                </ol>
+                {resolvedReferrer && (
+                  <p className="mt-3 text-[0.9rem] text-[#527a6a]">
+                    {resolvedReferrer.display} is attached as your referrer — referred requests sit at the top of the review list.
+                  </p>
+                )}
+              </div>
+
               <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[200px] mb-6 shadow-inner relative z-10">
                 <div className="text-[3.5rem] font-bold text-[#1e6b4e] leading-none mb-1">#{queuePosition}</div>
                 <div className="text-[0.9rem] text-[#527a6a] uppercase tracking-widest font-bold">in line</div>
               </div>
 
               <div className="bg-gradient-to-br from-[#f8fdf9] to-white p-6 rounded-2xl text-left border border-[#c8e6d9] shadow-[0_4px_16px_rgba(30,107,78,0.06)] relative z-10">
-                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">Skip the wait</h4>
+                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">Grow the village</h4>
                 <p className="text-[0.9rem] text-[#527a6a] mb-5">
-                  Every neighbor who joins moves you up the list.
+                  Opeari grows through people who know each other. Share your link — it tells us who sent them, and every member here arrives through someone who knows them.
                 </p>
 
                 {/* Clean Code Display */}

@@ -8,6 +8,7 @@ import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { MessageCircle } from 'lucide-react';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
+import { maskContactInfo, containsContactInfo, formatPhoneDisplay, localTodayStr } from '../lib/contactMasking';
 
 interface Conversation {
   id: string // conversation_id
@@ -15,6 +16,7 @@ interface Conversation {
   other_member_name: string
   other_member_location: string
   last_message: string
+  last_message_sender_id: string | null
   last_message_at: string
   unread_count: number
 }
@@ -40,6 +42,11 @@ export default function Messages() {
   const [messages, setMessages] = useState<Message[]>([])
   const [newMessage, setNewMessage] = useState('')
   const [sending, setSending] = useState(false)
+  // Build #5: soft nudge when the draft contains a phone/email.
+  const [nudgeDismissed, setNudgeDismissed] = useState(false)
+  // Build #5: the other member's care-day number share for a booking
+  // today, when they have tapped "Share my number for today".
+  const [sharedNumber, setSharedNumber] = useState<{ name: string; phone: string } | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
@@ -109,6 +116,7 @@ export default function Messages() {
             other_member_name: otherMember.first_name || 'Family',
             other_member_location: otherMember.neighborhood || '',
             last_message: latestMsg?.content || 'No messages yet',
+            last_message_sender_id: latestMsg?.sender_id || null,
             last_message_at: latestMsg?.created_at || conv.updated_at,
             unread_count: unreadCount || 0,
           })
@@ -138,6 +146,7 @@ export default function Messages() {
                 other_member_name: otherMember.first_name || 'Family',
                 other_member_location: otherMember.neighborhood || '',
                 last_message: '',
+                last_message_sender_id: null,
                 last_message_at: new Date().toISOString(),
                 unread_count: 0,
               })
@@ -212,6 +221,55 @@ export default function Messages() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // Build #5 — care-day number share: if the other member on this
+  // conversation has a confirmed booking with me TODAY and has shared
+  // their number for the day, surface it here (it is also on the care
+  // page). The share columns arrive with the Build #5 migration; until
+  // then this read simply finds nothing and no banner renders.
+  useEffect(() => {
+    let cancelled = false
+    async function loadSharedNumber() {
+      setSharedNumber(null)
+      if (!activeConversation || !myMemberId) return
+      const otherId = activeConversation.other_member_id
+      try {
+        const { data: rows, error } = await supabase
+          .from('sits')
+          .select('family_member_id, caregiver_member_id, co_parent_member_id, family_number_shared_until, caregiver_number_shared_until')
+          .eq('sit_date', localTodayStr())
+          .in('status', ['confirmed', 'in_progress'])
+          // Build #10: the booking's co-parent is family side too —
+          // a sitter who shared her number for today shared it with
+          // the family, and his thread with her shows the banner the
+          // same way the family member's does. (The derivation below
+          // keys off whose row the OTHER person is, so his seat reads
+          // the caregiver's column, never the family's.)
+          .or(`and(family_member_id.eq.${myMemberId},caregiver_member_id.eq.${otherId}),and(family_member_id.eq.${otherId},caregiver_member_id.eq.${myMemberId}),and(co_parent_member_id.eq.${myMemberId},caregiver_member_id.eq.${otherId})`)
+        if (error || !rows || cancelled) return
+        const row = rows[0] as any
+        if (!row) return
+        const until = row.family_member_id === otherId
+          ? row.family_number_shared_until
+          : row.caregiver_number_shared_until
+        if (!until || new Date(until).getTime() <= Date.now()) return
+        const { data: other } = await supabase
+          .from('members')
+          .select('first_name, phone')
+          .eq('id', otherId)
+          .maybeSingle()
+        if (cancelled || !other?.phone) return
+        setSharedNumber({
+          name: other.first_name || activeConversation.other_member_name,
+          phone: other.phone,
+        })
+      } catch {
+        // Fail soft: no banner.
+      }
+    }
+    loadSharedNumber()
+    return () => { cancelled = true }
+  }, [activeConversation?.other_member_id, myMemberId])
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -296,6 +354,7 @@ export default function Messages() {
       // Add to messages list
       setMessages(prev => [...prev, data])
       setNewMessage('')
+      setNudgeDismissed(false)
 
       // Update conversations list (move to top)
       setConversations(prev => {
@@ -306,7 +365,7 @@ export default function Messages() {
           // Update existing
           updatedList = prev.map(c =>
             c.other_member_id === activeConversation.other_member_id
-              ? { ...c, last_message: newMessage.trim(), last_message_at: new Date().toISOString(), id: conversationId }
+              ? { ...c, last_message: newMessage.trim(), last_message_sender_id: myMemberId, last_message_at: new Date().toISOString(), id: conversationId }
               : c
           )
         } else {
@@ -406,7 +465,11 @@ export default function Messages() {
                           </span>
                         </div>
                         <p className={`text-sm truncate ${conv.unread_count > 0 ? 'font-semibold text-[#1E6B4E]' : 'text-[#546E5C]'}`}>
-                          {conv.last_message || 'No messages yet'}
+                          {conv.last_message
+                            ? (conv.last_message_sender_id && conv.last_message_sender_id !== myMemberId
+                              ? maskContactInfo(conv.last_message)
+                              : conv.last_message)
+                            : 'No messages yet'}
                         </p>
                       </div>
                       {conv.unread_count > 0 && (
@@ -470,6 +533,21 @@ export default function Messages() {
                     </Link>
                   </div>
 
+                  {/* Build #5: care-day number share banner */}
+                  {sharedNumber && (
+                    <div className="bg-[#E8F5F0] border-b border-[#8BD7C7]/50 px-4 py-2.5 flex items-center gap-2 flex-wrap">
+                      <p className="text-[13px] text-[#1E6B4E]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        {sharedNumber.name} shared their number for today:{' '}
+                        <a
+                          href={`tel:${sharedNumber.phone.replace(/[^0-9+]/g, '')}`}
+                          className="font-bold underline decoration-[#8BD7C7] underline-offset-2"
+                        >
+                          {formatPhoneDisplay(sharedNumber.phone)}
+                        </a>
+                      </p>
+                    </div>
+                  )}
+
                   {/* Messages */}
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#fffaf5]">
                     {messages.length === 0 ? (
@@ -490,7 +568,7 @@ export default function Messages() {
                               : 'bg-white text-[#1E6B4E] border border-[#8BD7C7] rounded-bl-md shadow-sm'
                               }`}
                           >
-                            <p className="text-sm">{msg.content}</p>
+                            <p className="text-sm">{msg.sender_id === myMemberId ? msg.content : maskContactInfo(msg.content)}</p>
                             <p className={`text-[10px] mt-1 text-right ${msg.sender_id === myMemberId ? 'text-white/70' : 'text-[#8bd7c7]'
                               }`}>
                               {formatTime(msg.created_at)}
@@ -504,11 +582,30 @@ export default function Messages() {
 
                   {/* Input */}
                   <form onSubmit={handleSend} className="bg-white border-t border-[#E8F5F0] p-4">
+                    {/* Build #5: soft nudge — never blocks the send. */}
+                    {containsContactInfo(newMessage) && !nudgeDismissed && (
+                      <div className="mb-3 flex items-start gap-2 rounded-xl bg-[#FFF6F0] border border-[#F8C3B3] px-3.5 py-2.5">
+                        <p className="flex-1 text-[13px] leading-relaxed text-[#546E5C]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                          Sharing a number? Opeari keeps numbers private — on the day of care you can share yours with one tap.
+                        </p>
+                        <button
+                          type="button"
+                          aria-label="Dismiss"
+                          onClick={() => setNudgeDismissed(true)}
+                          className="text-[#9A4A2F] font-bold leading-none px-1"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
                     <div className="flex gap-3">
                       <input
                         type="text"
                         value={newMessage}
-                        onChange={(e) => setNewMessage(e.target.value)}
+                        onChange={(e) => {
+                          setNewMessage(e.target.value)
+                          if (!e.target.value) setNudgeDismissed(false)
+                        }}
                         placeholder="Type a message..."
                         className="flex-1 px-4 py-2.5 bg-[#e8f5f0] border border-[#8bd7c7]/60 rounded-full focus:outline-none focus:border-[#8bd7c7] focus:ring-1 focus:ring-[#8bd7c7] text-[#1E6B4E] placeholder:text-[#546E5C]/60"
                       />

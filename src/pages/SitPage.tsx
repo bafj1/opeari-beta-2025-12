@@ -1,21 +1,28 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import {
-    STAR_COLOR, buildIcs, describeSitWhen, downloadIcs, formatDateLong,
-    formatTime12, memberLabel, sitStatusLabel,
+    buildIcs, describeSitWhen, downloadIcs, formatDateLong,
+    formatTime12, memberLabel, rateWithBasisText, sitStatusLabel,
 } from '../lib/sitHelpers';
+import { formatPhoneDisplay, localTodayStr } from '../lib/contactMasking';
 import { activityById, bandsForKids } from '../lib/playIdeas';
+import { CARE_PHOTO_MAX_DIMENSION, preparePhoto, uploadPhotoVerified } from '../lib/photoUpload';
 import InvitePrompt from '../components/common/InvitePrompt';
+import PhotoLightbox from '../components/common/PhotoLightbox';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
+import BriefConfirmBar from '../components/sits/BriefConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
-import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/CareBrief';
+import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, kidName, kidNapGlance } from '../components/sits/CareBrief';
+import TellOpeari from '../components/sits/TellOpeari';
+import type { Lang } from '../lib/sitHelpers';
+import { strings, useLang } from '../lib/i18n';
 
 // ── The care page ────────────────────────────────────────────────────────
 // One route (/sits/:id), opened by both participants. Everything on it —
@@ -25,8 +32,19 @@ import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/Care
 // sitter confirms arrival, posts updates and writes the summary; the
 // family reads.
 //
-// Care updates sit at the TOP (round 3): on the day, the feed is the
-// page — the details packet is reference and lives below it.
+// Page structure (Dec 1 length pass; Round 6, Dec 2): header,
+// state banners, the pinned safety surface (allergies +
+// emergency contacts), then Care updates — on the day, the feed
+// is the page, and the composer now LEADS it so the urgent path
+// never sinks (Round 6 fix 2). Everything else is reference and
+// folds away: Care details, Good to know and Play ideas are
+// collapsible sections under the feed, and the booking’s
+// management actions (share, cancel, no-show, contact Opeari)
+// live in a quiet row of text links at the very bottom (fix 7).
+// While care is live, a slim safety strip pins under the app
+// header once the safety card scrolls away (fix 1). A completed
+// day still opens with its summary, above the safety surface —
+// for a finished day, the summary is the point.
 //
 // The details are staged by the booking itself: a sits row only exists
 // after the sitter accepted, so home details (address, emergency
@@ -52,6 +70,7 @@ const KIND_LABELS: Record<string, string> = {
     diaper: 'Diaper',
     note: 'Note',
     summary: 'Summary',
+    urgent: 'Needs attention now',
 };
 
 // Update types are color-coded so a parent scanning the feed can tell
@@ -66,6 +85,9 @@ const KIND_CHIP_STYLES: Record<string, CSSProperties> = {
     note: { background: '#EEF3F0', color: '#546E5C' },
     arrival: { background: '#d8f5e5', color: '#1E6B4E' },
     summary: { background: '#1E6B4E', color: '#fff' },
+    // The one approved off-palette treatment: deep red is reserved
+    // for urgent / expired semantics, nowhere else in the product.
+    urgent: { background: '#B3261E', color: '#fff' },
 };
 
 const DIAPER_QUICK = ['Wet', 'Dry', 'BM'];
@@ -85,34 +107,56 @@ function effectiveTime(u: any): string {
 
 // The end-of-care summary is composed FROM the day's updates — the
 // feed is the record, so the summary writes itself and the sitter
-// only edits. One line per kind that actually happened.
-function composeSummary(updates: any[], arrivedAt: string | null): string {
+// only edits. One line per kind that actually happened. Build #9:
+// the frame lines compose in the SITTER's language (she reviews and
+// sends the text); the update bodies inside them are her own words
+// either way and are never translated.
+function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = 'en'): string {
+    const S = strings(lang).carePage;
     const lines: string[] = [];
     const byKind = (kind: string) => updates.filter(u => u.kind === kind);
     const timed = (u: any) => formatUpdateTime(effectiveTime(u));
+    // Round 5 F-M2: a body that already ends in '.' must not
+    // gain a second one from the line's own closing period — the
+    // summary is the shareable artifact; strip trailing periods
+    // from bodies and let the line add exactly one.
+    const stripDot = (t: string) => t.trim().replace(/\.+$/, '');
     const joined = (list: any[]) => list
-        .map(u => (u.body || '').trim())
+        .map(u => stripDot(u.body || ''))
         .filter(Boolean)
         .join('; ');
-    if (arrivedAt) lines.push(`Arrived ${formatUpdateTime(arrivedAt)}.`);
+    const timedBody = (u: any) => `${timed(u)}${u.body ? ` — ${stripDot(u.body)}` : ''}`;
+    if (arrivedAt) lines.push(`${S.summaryArrived} ${formatUpdateTime(arrivedAt)}.`);
+    // Urgent updates lead the record (wave 2): they were the moments
+    // the family was emailed about mid-care, and the summary must
+    // carry them as first-class events, not bury them in Notes.
+    const urgents = byKind('urgent');
+    if (urgents.length > 0) lines.push(`${S.summaryNeededAttention}: ${urgents.map(timedBody).join('; ')}.`);
     const meals = byKind('meal');
-    if (meals.length > 0) lines.push(`Meals: ${meals.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (meals.length > 0) lines.push(`${S.summaryMeals}: ${meals.map(timedBody).join('; ')}.`);
     const naps = byKind('nap');
-    if (naps.length > 0) lines.push(`Nap: ${naps.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (naps.length > 0) lines.push(`${S.summaryNap}: ${naps.map(timedBody).join('; ')}.`);
     const activities = byKind('activity');
     if (activities.length > 0) {
         const text = joined(activities);
-        lines.push(`What we did: ${text ? `${text}.` : `${activities.length} activit${activities.length === 1 ? 'y' : 'ies'} logged.`}`);
+        const fallback = lang === 'es'
+            ? `${activities.length} actividad${activities.length === 1 ? ' registrada' : 'es registradas'}.`
+            : `${activities.length} activit${activities.length === 1 ? 'y' : 'ies'} logged.`;
+        lines.push(`${S.summaryWhatWeDid}: ${text ? `${text}.` : fallback}`);
     }
     const diapers = byKind('diaper');
-    if (diapers.length > 0) lines.push(`Diaper: ${diapers.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (diapers.length > 0) lines.push(`${S.summaryDiaper}: ${diapers.map(timedBody).join('; ')}.`);
     const notes = byKind('note');
     if (notes.length > 0) {
         const text = joined(notes);
-        if (text) lines.push(`Notes: ${text}.`);
+        if (text) lines.push(`${S.summaryNotes}: ${text}.`);
     }
     const photoCount = updates.filter(u => u.photo_url).length;
-    if (photoCount > 0) lines.push(`Photos shared: ${photoCount}.`);
+    if (photoCount > 0) {
+        lines.push(lang === 'es'
+            ? `${photoCount} ${photoCount === 1 ? S.summaryPhotoOne : S.summaryPhotos}.`
+            : `Photos shared: ${photoCount}.`);
+    }
     return lines.join('\n');
 }
 
@@ -129,11 +173,12 @@ const RELATIONSHIP_WORDS = new Set([
     'grandparent', 'cousin', 'babysitter', 'nanny', 'guardian',
 ]);
 
-function parseEmergencyContact(family: any): { name: string; relationship: string | null; phoneDisplay: string | null; phoneHref: string | null } | null {
-    if (!family) return null;
-    const rawName = String(family.emergency_contact_name || '').trim();
-    const rawRel = String(family.emergency_contact_relationship || '').trim();
-    const rawPhone = String(family.emergency_contact_phone || '').trim();
+type ParsedEmergencyContact = { name: string; relationship: string | null; phoneDisplay: string | null; phoneHref: string | null };
+
+function parseEmergencyContactFields(rawNameIn: unknown, rawRelIn: unknown, rawPhoneIn: unknown): ParsedEmergencyContact | null {
+    const rawName = String(rawNameIn || '').trim();
+    const rawRel = String(rawRelIn || '').trim();
+    const rawPhone = String(rawPhoneIn || '').trim();
     if (!rawName && !rawPhone) return null;
     let name = rawName;
     let relationship: string | null = null;
@@ -165,115 +210,23 @@ function parseEmergencyContact(family: any): { name: string; relationship: strin
     return { name: name || 'Emergency contact', relationship, phoneDisplay, phoneHref };
 }
 
-// Photo upload (build #21 — the third failure report on this path).
-//
-// What the round-3 code did: decode the phone photo, re-encode it to
-// JPEG through a canvas with NO timeout anywhere, and upload the blob
-// labelled image/jpeg. On iPhone Chrome (CriOS — WebKit under the
-// hood) that chain has three silent ways to die:
-//   1. createImageBitmap with an options bag rejects or never settles
-//      on some WebKit builds — the awaited promise hangs and the Post
-//      button sits in its "posting" state forever. No error, no post.
-//   2. Drawing a full-resolution HEIC frame to canvas can return a
-//      null blob from toBlob on memory-constrained devices — again
-//      unobserved in the old code path's fallbacks.
-//   3. When re-encoding did fail, the original went up labelled
-//      image/jpeg regardless of its real bytes.
-// And the composer's failure note only ever appeared AFTER a storage
-// error came back — a hang produced nothing at all.
-//
-// The build-21 chain: every step races a timeout; the re-encode tries
-// createImageBitmap with resize options (far less memory than a
-// full-size decode) and falls back to an <img> decode; if re-encoding
-// fails for ANY reason the ORIGINAL file is uploaded with an explicit
-// content type sniffed from the file (HEIC/HEIF are on the bucket's
-// allowlist, so a phone original passes as itself); and postUpdate
-// verifies the inserted row carries the photo path before it clears
-// the composer or calls anything a success.
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-    return Promise.race([
-        promise,
-        new Promise<T>((_, reject) => setTimeout(() => reject(new Error(label)), ms)),
-    ]);
+// The family's first emergency contact rides the member row the page
+// already loads. The second contact (wave 2) is fetched separately
+// and guarded — its columns arrive with the wave-2 migration, and
+// until they land the packet simply stays one person deep.
+function parseEmergencyContact(family: any): ParsedEmergencyContact | null {
+    if (!family) return null;
+    return parseEmergencyContactFields(
+        family.emergency_contact_name,
+        family.emergency_contact_relationship,
+        family.emergency_contact_phone,
+    );
 }
 
-function sniffImageType(file: File): string {
-    if (file.type && file.type.startsWith('image/')) return file.type;
-    const name = (file.name || '').toLowerCase();
-    if (name.endsWith('.heic')) return 'image/heic';
-    if (name.endsWith('.heif')) return 'image/heif';
-    if (name.endsWith('.png')) return 'image/png';
-    if (name.endsWith('.webp')) return 'image/webp';
-    if (name.endsWith('.gif')) return 'image/gif';
-    return 'image/jpeg';
-}
-
-function extForType(contentType: string): string {
-    switch (contentType) {
-        case 'image/png': return 'png';
-        case 'image/webp': return 'webp';
-        case 'image/gif': return 'gif';
-        case 'image/heic': return 'heic';
-        case 'image/heif': return 'heif';
-        default: return 'jpg';
-    }
-}
-
-async function preparePhoto(file: File): Promise<{ blob: Blob; name: string; contentType: string; reencoded: boolean }> {
-    try {
-        let source: any = null;
-        try {
-            source = await withTimeout(
-                (window as any).createImageBitmap(file, {
-                    imageOrientation: 'from-image',
-                    resizeWidth: 2048,
-                    resizeQuality: 'high',
-                }),
-                8000,
-                'photo decode timed out'
-            );
-        } catch { source = null; }
-        if (!source) {
-            source = await withTimeout(
-                new Promise((resolve, reject) => {
-                    const url = URL.createObjectURL(file);
-                    const img = new Image();
-                    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-                    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
-                    img.src = url;
-                }),
-                8000,
-                'photo decode timed out'
-            );
-        }
-        const w = source.width;
-        const h = source.height;
-        if (!w || !h) throw new Error('no dimensions');
-        const scale = Math.min(1, 2048 / Math.max(w, h));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('no canvas context');
-        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-        if (typeof source.close === 'function') { try { source.close(); } catch { /* noop */ } }
-        const blob = await withTimeout(
-            new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.85)),
-            8000,
-            'photo encode timed out'
-        );
-        if (!blob) throw new Error('encode failed');
-        return { blob, name: 'photo.jpg', contentType: 'image/jpeg', reencoded: true };
-    } catch {
-        const contentType = sniffImageType(file);
-        return {
-            blob: file,
-            name: file.name && /\.[a-z0-9]+$/i.test(file.name) ? file.name : `photo.${extForType(contentType)}`,
-            contentType,
-            reencoded: false,
-        };
-    }
-}
+// Photo upload lives in lib/photoUpload.ts (build #7): the
+// build-#21 timeout-raced re-encode chain, standardized — care
+// photos re-encode to at most 1024px, and the upload is verified
+// in storage before the composer may call it posted.
 
 const cardStyle: CSSProperties = {
     background: '#fff', borderRadius: 20,
@@ -288,35 +241,55 @@ const pillButton: CSSProperties = {
     fontFamily: 'Comfortaa, sans-serif', cursor: 'pointer',
 };
 
-function StarInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+// ── Collapsible section (Dec 1 length pass) ─────────────────────────
+// A brand-styled disclosure row: the page's standard card with a
+// Comfortaa heading and a chevron, so reference material (the care
+// packet, each child's notes, play ideas, booking management) folds
+// away and the live parts of the page — safety, then the updates
+// feed — own the scroll. Open state lives with the caller and
+// persists for as long as this page view does.
+function DisclosureSection({ title, open, onToggle, children }: {
+    title: string;
+    open: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+}) {
     return (
-        <div role="radiogroup" aria-label="How did it go, out of 5 stars" style={{ display: 'flex', gap: 6 }}>
-            {[1, 2, 3, 4, 5].map(n => (
-                <button
-                    key={n}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === n}
-                    aria-label={`${n} star${n === 1 ? '' : 's'}`}
-                    onClick={() => onChange(n)}
-                    style={{
-                        width: 40, height: 40, borderRadius: '50%',
-                        border: value >= n ? '2px solid #1E6B4E' : '2px solid #8BD7C7',
-                        background: value >= n ? '#F8C3B3' : '#fff',
-                        color: '#1E6B4E', fontSize: 17, fontWeight: 700,
-                        cursor: 'pointer', lineHeight: 1,
-                    }}
-                >
-                    ★
-                </button>
-            ))}
-        </div>
+        <section style={{ ...cardStyle, padding: 0, overflow: 'hidden' }} aria-label={title}>
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                style={{
+                    width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '18px 24px', background: open ? '#F7FCF9' : '#fff',
+                    border: 'none', cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box',
+                    fontFamily: 'Comfortaa, sans-serif',
+                }}
+            >
+                <span style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E' }}>{title}</span>
+                <span aria-hidden="true" style={{ color: '#1E6B4E', fontSize: 15, fontWeight: 700, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+                    ▾
+                </span>
+            </button>
+            {open && (
+                <div style={{ padding: '2px 24px 24px' }}>
+                    {children}
+                </div>
+            )}
+        </section>
     );
 }
+
 
 export default function SitPage() {
     const { id } = useParams<{ id: string }>();
     const { viewer } = useViewer();
+    // Build #9: the care page's essentials — header, safety surface,
+    // feed, composer, end-of-care — render in the viewer's language.
+    const lang = useLang();
+    const S = strings(lang).carePage;
+    const CB = strings(lang).careBrief;
 
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const myId = viewer?.member?.id ?? authUserId;
@@ -326,9 +299,58 @@ export default function SitPage() {
     const [needRate, setNeedRate] = useState<number | null>(null);
     const [profileRate, setProfileRate] = useState<number | null>(null);
     const [needPlayIdeas, setNeedPlayIdeas] = useState<string[]>([]);
+    // The co-parent's access level on the booking's request (build
+    // #29: view / edit / full) — commitment actions like cancelling
+    // check it, mirroring the confirm_care RPC's own test.
+    const [needAccess, setNeedAccess] = useState<string | null>(null);
+    // Build #10: WHOSE level that is. The need's co-parent can be a
+    // different person from the booking's (the slots are written
+    // independently), and a level only counts for the person it
+    // names — the same person-match the build #10 RPCs apply.
+    const [needCoParentId, setNeedCoParentId] = useState<string | null>(null);
+    // The family's SECOND emergency contact (wave 2), fetched
+    // guarded: its columns arrive with the wave-2 migration.
+    const [familyContact2, setFamilyContact2] = useState<ParsedEmergencyContact | null>(null);
+    // Walkthrough build: the family's home-awareness extras + the
+    // approved outing addresses (migration 20261201001600) — a
+    // separate guarded read, merged like the second contact above.
+    const [familyHomeExtra, setFamilyHomeExtra] = useState<{
+        has_steep_hill?: boolean | null;
+        has_balcony_deck?: boolean | null;
+        approved_outings?: { name?: string; address?: string }[] | null;
+    } | null>(null);
+    // Cancel + no-show (wave 2): the confirm panel, its optional
+    // note, and in-flight flags.
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelNote, setCancelNote] = useState('');
+    const [cancelling, setCancelling] = useState(false);
+    const [reportingNoShow, setReportingNoShow] = useState(false);
     // Completed care: entry codes stay masked until a participant
     // deliberately reveals them (build #22, Part A.8).
     const [codesRevealed, setCodesRevealed] = useState(false);
+    // Care-day number share (build #5): in-flight flag + a soft
+    // failure note. The share state itself lives on the sit row
+    // (family_number_shared_until / caregiver_number_shared_until,
+    // build #5 migration) and arrives with the select('*') load.
+    const [numberShareBusy, setNumberShareBusy] = useState(false);
+    const [numberShareNote, setNumberShareNote] = useState<string | null>(null);
+    // Collapsible sections (Dec 1 length pass): whether each one is
+    // open. Care details is tri-state — null means the viewer has not
+    // toggled it yet, so the status-derived default decides (expanded
+    // before care starts, collapsed once care is underway).
+    const [careDetailsOpen, setCareDetailsOpen] = useState<boolean | null>(null);
+    const [goodToKnowOpen, setGoodToKnowOpen] = useState(false);
+    const [playIdeasOpen, setPlayIdeasOpen] = useState(false);
+    // Round 6 (fix 7): Manage is a quiet footer row of text links
+    // now, not a card — each link opens its own block underneath.
+    const [shareRowOpen, setShareRowOpen] = useState(false);
+    const [contactOpen, setContactOpen] = useState(false);
+    const [noShowOpen, setNoShowOpen] = useState(false);
+    // Round 6 (fix 1): the pinned live safety strip — visible only
+    // while the safety card itself has scrolled above the viewport
+    // during a live session (the observer lives further down).
+    const safetyCardRef = useRef<HTMLElement | null>(null);
+    const [safetyPast, setSafetyPast] = useState(false);
     // The one gentle "everything okay?" banner (Part D.12) — once
     // dismissed it never nags again this session.
     const [gentleDismissed, setGentleDismissed] = useState(false);
@@ -336,6 +358,11 @@ export default function SitPage() {
     const [emptyFeedConfirmed, setEmptyFeedConfirmed] = useState(false);
     const [family, setFamily] = useState<any | null>(null);
     const [caregiver, setCaregiver] = useState<any | null>(null);
+    // Build #10: the co-parent's member row — loaded so his name
+    // renders where he acts (reaction attribution, "cancelled by",
+    // the summary's name map) instead of the generic fallback, and
+    // so the page can tell him when HE is the emergency contact.
+    const [coParent, setCoParent] = useState<any | null>(null);
     const [kids, setKids] = useState<any[]>([]);
     const [updates, setUpdates] = useState<any[]>([]);
     // Per-update hearts (build #50) — loaded for the whole booking at
@@ -346,10 +373,18 @@ export default function SitPage() {
 
     // Composer state (caregiver)
     const [draftKind, setDraftKind] = useState('note');
+    // Urgent mode (wave 2): the composer's emergency gear — one tap
+    // arms it, and the post then goes out as kind 'urgent' (immediate
+    // email to both parents + a high-priority notification).
+    const [urgentMode, setUrgentMode] = useState(false);
     const [draftText, setDraftText] = useState('');
     const [draftTime, setDraftTime] = useState('');
     const [posting, setPosting] = useState(false);
     const [arriving, setArriving] = useState(false);
+    // Play-idea one-tap posting (build #22) — declared with the
+    // rest of the composer state so the per-booking reset below
+    // covers it too.
+    const [postingIdea, setPostingIdea] = useState<string | null>(null);
 
     // Editing one of my own updates after posting (typos happen).
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -368,8 +403,15 @@ export default function SitPage() {
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
-    // "How did it go" reflections (both sides, after care ends)
-    const [myStars, setMyStars] = useState(0);
+    // "How did it go" reflections (both sides, after care ends).
+    // Round 6 (fix 3): no stars — an optional note plus the
+    // one-tap "again" answer ('yes' | 'if_needed' | 'no').
+    // Batch 2: feedback tags ride along — what went well, tapped
+    // from the viewer's own side's set (the two sides notice
+    // different things). Positive only: a concern has private
+    // doors, never a chip.
+    const [myAgain, setMyAgain] = useState('');
+    const [myTags, setMyTags] = useState<string[]>([]);
     const [myReflection, setMyReflection] = useState('');
     const [savingReflection, setSavingReflection] = useState(false);
 
@@ -379,6 +421,10 @@ export default function SitPage() {
     const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
     const [composerNote, setComposerNote] = useState<string | null>(null);
     const photoInputRef = useRef<HTMLInputElement | null>(null);
+    // Deep-link scroll guard (build #42) — declared here so the
+    // per-booking reset below can re-arm it; the scroll effect
+    // itself lives further down.
+    const summaryScrolledRef = useRef(false);
 
     // Summary sharing (build #39): the parent can mint a public,
     // read-only link to the keepsake summary — the token rides the
@@ -391,6 +437,9 @@ export default function SitPage() {
     // keep — tapping one in the keepsake opens it here, with a save
     // action of its own.
     const [photoViewer, setPhotoViewer] = useState<number | null>(null);
+    // Photo saving (build #7): the same full-size viewer, opened
+    // from the live updates feed — its index runs over feedPhotos.
+    const [feedViewer, setFeedViewer] = useState<number | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -400,6 +449,79 @@ export default function SitPage() {
         })();
         return () => { active = false; };
     }, []);
+
+    // Per-booking state reset (delta audit blocker 7): React Router
+    // reuses this component when the route moves from one booking
+    // to another (/sits/A → /sits/B via a notification or a "last
+    // session" link), and loadAll only replaces the loaded DATA —
+    // every piece of local UI state above is per-booking too, and
+    // none of it may travel: revealed entry codes must not stay
+    // unmasked, a summary draft typed for one family must not sit
+    // in another family's composer, a cancel note and an armed
+    // urgent mode must never carry. authUserId is the viewer's own
+    // identity, not the booking's, and is deliberately kept.
+    useEffect(() => {
+        setSit(null);
+        setNeedTitleText(null);
+        setNeedRate(null);
+        setProfileRate(null);
+        setNeedPlayIdeas([]);
+        setNeedAccess(null);
+        setNeedCoParentId(null);
+        setFamilyContact2(null);
+        setCancelOpen(false);
+        setCancelNote('');
+        setCancelling(false);
+        setReportingNoShow(false);
+        setCodesRevealed(false);
+        setCareDetailsOpen(null);
+        setGoodToKnowOpen(false);
+        setPlayIdeasOpen(false);
+        setShareRowOpen(false);
+        setContactOpen(false);
+        setNoShowOpen(false);
+        setSafetyPast(false);
+        setGentleDismissed(false);
+        setEmptyFeedConfirmed(false);
+        setFamily(null);
+        setCaregiver(null);
+        setCoParent(null);
+        setKids([]);
+        setUpdates([]);
+        setUpdateReactions([]);
+        setLoading(true);
+        setNotFound(false);
+        setDraftKind('note');
+        setUrgentMode(false);
+        setDraftText('');
+        setDraftTime('');
+        setPosting(false);
+        setArriving(false);
+        setPostingIdea(null);
+        setEditingId(null);
+        setEditText('');
+        setEditTime('');
+        setSavingEdit(false);
+        setSummaryDraft('');
+        setSummaryEdited(false);
+        setSumExtra('');
+        setSumMood('');
+        setSavingSummary(false);
+        setActionError(null);
+        setMyAgain('');
+        setMyTags([]);
+        setMyReflection('');
+        setSavingReflection(false);
+        setPhotoFile(null);
+        setPhotoUrls({});
+        setComposerNote(null);
+        setShareBusy(false);
+        setShareNote(null);
+        setPhotoViewer(null);
+        setFeedViewer(null);
+        summaryScrolledRef.current = false;
+        if (photoInputRef.current) photoInputRef.current.value = '';
+    }, [id]);
 
     const loadUpdateReactions = useCallback(async () => {
         if (!id) return;
@@ -432,18 +554,25 @@ export default function SitPage() {
                 // Build #22: the agreed rate and the parent's chosen
                 // play ideas live on the need — the care page header
                 // shows the rate, Care details shows the ideas.
-                .select('title, hourly_rate, play_ideas')
+                // Wave 2: the co-parent's access level rides along —
+                // cancelling and no-show reporting check it.
+                .select('title, hourly_rate, play_ideas, co_parent_access, co_parent_member_id')
                 .eq('id', sitRow.care_need_id)
                 .maybeSingle();
+            setNeedAccess(needRow?.co_parent_access || null);
+            setNeedCoParentId(needRow?.co_parent_member_id || null);
             setNeedTitleText(needRow?.title?.trim() || null);
             setNeedRate(needRow?.hourly_rate != null ? Number(needRow.hourly_rate) : null);
             setNeedPlayIdeas(Array.isArray(needRow?.play_ideas) ? (needRow.play_ideas as string[]) : []);
-            // Rate fallback (build #26): bookings carry no rate of
-            // their own, and a posted or invite-path need may never
-            // have had one back-filled — so without this, the
+            // Rate fallback (build #26, legacy since Build #3):
+            // bookings made before the agreed-rate stamp carry no
+            // rate of their own, and a posted or invite-path need may
+            // never have had one back-filled — so without this, the
             // sitter's rate appears nowhere on the care page. Fall
             // back to the booking caregiver's own profile rate,
             // labelled as hers. Render-time only; nothing is written.
+            // (Stamped bookings read sits.agreed_rate first and only
+            // reach this when the need carries no rate either.)
             if (needRow?.hourly_rate == null) {
                 const { data: profile } = await supabase
                     .from('caregiver_profiles')
@@ -460,12 +589,59 @@ export default function SitPage() {
         const { data: memberRows } = await supabase
             .from('members')
             // phone + privacy_show_phone ride along for the emergency
-            // contact bar (build #22, Part D.10).
-            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
-            .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id]);
+            // contact bar (build #22, Part D.10). Build #10: the
+            // co-parent's row rides too (name + phone), for the
+            // attribution and emergency-contact checks above.
+            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, has_stairs, has_pool, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
+            .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean));
         if (memberRows) {
             setFamily(memberRows.find(m => m.id === sitRow.family_member_id) || null);
             setCaregiver(memberRows.find(m => m.id === sitRow.caregiver_member_id) || null);
+            setCoParent(sitRow.co_parent_member_id
+                ? memberRows.find(m => m.id === sitRow.co_parent_member_id) || null
+                : null);
+        }
+
+        // The family's second emergency contact (wave 2) — a
+        // separate, guarded read: the columns arrive with the wave-2
+        // migration, and until they land this simply finds nothing
+        // and the packet stays one person deep, exactly as before.
+        try {
+            const { data: contact2Row, error: contact2Error } = await supabase
+                .from('members')
+                .select('emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship')
+                .eq('id', sitRow.family_member_id)
+                .maybeSingle();
+            if (!contact2Error && contact2Row) {
+                setFamilyContact2(parseEmergencyContactFields(
+                    contact2Row.emergency_contact_2_name,
+                    contact2Row.emergency_contact_2_relationship,
+                    contact2Row.emergency_contact_2_phone,
+                ));
+            } else {
+                setFamilyContact2(null);
+            }
+        } catch {
+            setFamilyContact2(null);
+        }
+
+        // The family's home-awareness extras + approved outings
+        // (walkthrough build) — the same guarded pattern: until the
+        // migration lands this finds nothing and Care details
+        // renders exactly as before.
+        try {
+            const { data: homeExtraRow, error: homeExtraError } = await supabase
+                .from('members')
+                .select('has_steep_hill, has_balcony_deck, approved_outings')
+                .eq('id', sitRow.family_member_id)
+                .maybeSingle();
+            if (!homeExtraError && homeExtraRow) {
+                setFamilyHomeExtra(homeExtraRow as any);
+            } else {
+                setFamilyHomeExtra(null);
+            }
+        } catch {
+            setFamilyHomeExtra(null);
         }
 
         const { data: kidRows } = await supabase
@@ -473,7 +649,28 @@ export default function SitPage() {
             .select('id, first_name, name, birthday, birth_year, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, weight_range, leaving_house')
             .eq('user_id', sitRow.family_member_id)
             .order('created_at', { ascending: true });
-        if (kidRows) setKids(kidRows);
+        if (kidRows) {
+            // Structured allergy + G-J + feeding fields (migration
+            // 20261201001400) ride a SEPARATE guarded read, merged by
+            // id — the same pattern as the second emergency contact
+            // above. Until the migration lands the read finds
+            // nothing and every surface renders exactly as before:
+            // chips + the family's free-text note, no FARE panel.
+            try {
+                const { data: detailRows, error: detailError } = await supabase
+                    .from('kids')
+                    .select('id, allergy_details, pediatrician_name, pediatrician_phone, medication_notes, medication_location, feeding_type, feeding_notes')
+                    .eq('user_id', sitRow.family_member_id);
+                if (!detailError && detailRows) {
+                    const byId = new Map(detailRows.map(r => [r.id, r]));
+                    setKids(kidRows.map(k => ({ ...k, ...(byId.get(k.id) || {}) })));
+                } else {
+                    setKids(kidRows);
+                }
+            } catch {
+                setKids(kidRows);
+            }
+        }
 
         const { data: updateRows } = await supabase
             .from('sit_updates')
@@ -539,15 +736,14 @@ export default function SitPage() {
     useEffect(() => {
         if (!sit || summaryEdited) return;
         if (sit.status !== 'confirmed' && sit.status !== 'in_progress') return;
-        setSummaryDraft(composeSummary(updates, sit.arrived_at));
-    }, [updates, sit, summaryEdited]);
+        setSummaryDraft(composeSummary(updates, sit.arrived_at, lang));
+    }, [updates, sit, summaryEdited, lang]);
 
     // Deep link to the summary (build #42): "Read the summary"
     // lands here with #summary in the URL, but the section only
     // exists once the booking has loaded — so scroll when it
-    // first appears, and only once per page view, so later data
+    // first appears, and only once per booking view, so later data
     // refreshes never yank the reader back to the top.
-    const summaryScrolledRef = useRef(false);
     useEffect(() => {
         if (summaryScrolledRef.current) return;
         if (!sit || loading) return;
@@ -558,37 +754,172 @@ export default function SitPage() {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, [sit, loading]);
 
-    // The full-size photo viewer (build #44) closes on Escape.
+    // Round 6 (fix 1): the pinned safety strip appears only when
+    // the safety card has scrolled fully above the viewport during
+    // a live session — the moment a sitter mid-feed needs the
+    // allergy, the call path and 911 back in reach. When the card
+    // is on screen (or care is not live), the strip stays away.
     useEffect(() => {
-        if (photoViewer === null) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setPhotoViewer(null);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [photoViewer]);
+        const el = safetyCardRef.current;
+        if (!el || !sit || sit.status !== 'in_progress') {
+            setSafetyPast(false);
+            return;
+        }
+        const obs = new IntersectionObserver(entries => {
+            const e = entries[0];
+            setSafetyPast(!e.isIntersecting && e.boundingClientRect.top < 0);
+        }, { threshold: 0 });
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, [sit, kids.length, loading]);
+
+    // The full-size photo viewers (build #44, shared in build #7
+    // as PhotoLightbox) own their Escape/arrow handling.
 
     const isCaregiver = !!sit && !!myId && sit.caregiver_member_id === myId;
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
     const isFamilySide = isFamily || isCoParent;
     const otherParty = isCaregiver ? family : caregiver;
-    const otherLabel = isCaregiver ? 'Family' : 'Sitter';
+    const otherLabel = isCaregiver ? S.familyWord : S.sitterWord;
+    // Feed kind chips + composer kinds read in the viewer's language;
+    // the stored kind values never change.
+    const kindLabelFor = (kind: string): string => {
+        switch (kind) {
+            case 'meal': return S.kindMeal;
+            case 'nap': return S.kindNap;
+            case 'activity': return S.kindActivity;
+            case 'diaper': return S.kindDiaper;
+            case 'photo': return S.kindPhoto;
+            case 'arrival': return S.kindArrival;
+            case 'summary': return S.kindSummary;
+            case 'urgent': return S.needsAttentionNow;
+            default: return S.kindNote;
+        }
+    };
+    const diaperLabelFor = (q: string): string => {
+        if (q === 'Wet') return S.diaperWet;
+        if (q === 'Dry') return S.diaperDry;
+        if (q === 'BM') return S.diaperBm;
+        return q;
+    };
+    const moodLabelFor = (m: string): string => {
+        switch (m) {
+            case 'Great': return S.moodGreat;
+            case 'Good': return S.moodGood;
+            case 'Tired': return S.moodTired;
+            case 'A little tough': return S.moodTough;
+            default: return m;
+        }
+    };
+
+    // ── Care-day number share (build #5, Bambino model) ─────────────
+    // Numbers stay private by default. On the care day, either side
+    // can tap "Share my number for today": the booking counterpart
+    // then sees the real number here and in the conversation, until
+    // the end of the care day (the expiry the RPC stamps). Tapping
+    // again stops sharing. The share columns arrive with the build #5
+    // migration — until then they are absent from the sit row and the
+    // whole control stays hidden.
+    const shareColsPresent = !!sit
+        && 'family_number_shared_until' in sit
+        && 'caregiver_number_shared_until' in sit;
+    const myShareUntil = !sit ? null
+        : isFamily ? sit.family_number_shared_until
+        : isCaregiver ? sit.caregiver_number_shared_until
+        : null;
+    // The OTHER side's share, from this viewer's seat: the caregiver
+    // faces the family (family column); both parents face the
+    // caregiver (caregiver column). Build #10 fix: the co-parent's
+    // seat read the FAMILY column here, so the sitter's number lit
+    // up as "shared" whenever the family member shared THEIRS — her
+    // consent bypassed by a derivation error.
+    const otherShareUntil = !sit ? null
+        : isCaregiver ? sit.family_number_shared_until
+        : sit.caregiver_number_shared_until;
+    const nowMs = Date.now();
+    const myNumberShared = !!myShareUntil && new Date(myShareUntil).getTime() > nowMs;
+    const otherNumberShared = !!otherShareUntil && new Date(otherShareUntil).getTime() > nowMs
+        && !!(otherParty?.phone || '').trim();
+    // Build #10: the family side's share state, for the co-parent's
+    // seat — he can SEE that the family shared their number for
+    // today (build #5's design: visible, not toggleable by him).
+    const familyNumberShared = !!sit?.family_number_shared_until
+        && new Date(sit.family_number_shared_until).getTime() > nowMs;
+    const isCareDay = !!sit && (sit.status === 'in_progress'
+        || (!!sit.sit_date && sit.sit_date <= localTodayStr()));
+    const myPhone = (isCaregiver ? caregiver?.phone : family?.phone) || '';
+    const canToggleShare = shareColsPresent && isCareDay
+        && (sit.status === 'confirmed' || sit.status === 'in_progress')
+        && (isFamily || isCaregiver) && !!otherParty;
+
+    const toggleNumberShare = async () => {
+        if (!sit || numberShareBusy) return;
+        setNumberShareBusy(true);
+        setNumberShareNote(null);
+        try {
+            const { data, error } = await supabase.rpc('set_sit_number_share', {
+                p_sit_id: sit.id,
+                p_share: !myNumberShared,
+            });
+            if (error) throw error;
+            const until = (data as string | null) ?? null;
+            setSit((prev: any) => prev ? {
+                ...prev,
+                ...(isFamily
+                    ? { family_number_shared_until: until }
+                    : { caregiver_number_shared_until: until }),
+            } : prev);
+        } catch {
+            setNumberShareNote(S.shareFailed);
+        } finally {
+            setNumberShareBusy(false);
+        }
+    };
 
     // Fan-out: care events notify the other side — and when the sitter
     // acts, BOTH parents (creator + shared co-parent) hear about it.
-    const notifyOtherSide = async (title: string, body: string) => {
+    // Wave 2: urgent updates pass their own type ('care_urgent') so
+    // the notification renders as the high-priority item it is.
+    // Build #10 (round 4, F7): the fan-out finally reads the
+    // recipient's care-day digest choice (notification_prefs.care_day,
+    // set in Settings). 'key' quiets the play-by-play — routine
+    // updates only; urgent updates and the summary always go through.
+    // Unset, a co-parent defaults to 'key' (the conscript's deal:
+    // the important things, not the drip) and everyone else to 'all'.
+    // The email side needs no gate: routine updates never email, and
+    // the urgent + summary emails are exactly the 'key' set already.
+    const notifyOtherSide = async (title: string, body: string, type: string = 'village_update', priority: 'routine' | 'key' = 'routine') => {
         if (!sit || !myId) return;
         const recipients = isCaregiver
             ? [sit.family_member_id, sit.co_parent_member_id]
             : [sit.caregiver_member_id];
         const unique = [...new Set(recipients.filter(Boolean))] as string[];
-        const targets = unique.filter(uid => uid !== myId);
+        let targets = unique.filter(uid => uid !== myId);
         if (targets.length === 0) return;
+        if (priority === 'routine' && type !== 'care_urgent') {
+            try {
+                const { data: prefRows } = await supabase
+                    .from('members')
+                    .select('id, notification_prefs')
+                    .in('id', targets);
+                const modeOf = new Map<string, string>();
+                for (const row of (prefRows as any[]) || []) {
+                    const pref = (row?.notification_prefs as any)?.care_day;
+                    if (pref === 'key' || pref === 'all') modeOf.set(row.id, pref);
+                }
+                targets = targets.filter(uid => {
+                    const mode = modeOf.get(uid)
+                        ?? (uid === sit.co_parent_member_id ? 'key' : 'all');
+                    return mode === 'all';
+                });
+                if (targets.length === 0) return;
+            } catch { /* a failed prefs read never swallows a notification */ }
+        }
         await supabase.from('notifications').insert(
             targets.map(uid => ({
                 user_id: uid,
-                type: 'village_update',
+                type,
                 title,
                 body,
                 from_user_id: myId,
@@ -621,7 +952,8 @@ export default function SitPage() {
             sit_id: sit.id,
             author_member_id: myId,
             kind: 'arrival',
-            body: 'Arrived.',
+            // Her own first update, in her own language (build #9).
+            body: S.arrivedBody,
         });
         await notifyOtherSide(
             'Your sitter has arrived',
@@ -645,7 +977,11 @@ export default function SitPage() {
     const postUpdate = async () => {
         if (!sit || posting) return;
         const text = draftText.trim();
-        const wantsPhoto = draftKind === 'photo' && !!photoFile;
+        // Urgent mode (wave 2) overrides the kind chips entirely:
+        // the post is text, it goes out as 'urgent', and a photo
+        // never slows it down.
+        const kindToPost = urgentMode ? 'urgent' : draftKind;
+        const wantsPhoto = !urgentMode && draftKind === 'photo' && !!photoFile;
         if (!text && !wantsPhoto) return;
         setPosting(true);
         setActionError(null);
@@ -654,19 +990,20 @@ export default function SitPage() {
         // A photo goes to the private sit-photos bucket first, under
         // {sit_id}/{filename}; the update row then stores the path.
         // preparePhoto never hangs and never lies about the content
-        // type (see its comment). If the upload fails, NOTHING posts
-        // and the real error shows — the composer keeps the photo and
-        // caption so one tap retries.
+        // type, and uploadPhotoVerified confirms the object is in
+        // storage before anything proceeds (lib/photoUpload.ts).
+        // If either fails, NOTHING posts and the real error shows —
+        // the composer keeps the photo and caption so one tap
+        // retries.
         let photoPath: string | null = null;
         if (wantsPhoto && photoFile) {
-            const prepared = await preparePhoto(photoFile);
+            const prepared = await preparePhoto(photoFile, CARE_PHOTO_MAX_DIMENSION);
             const path = `${sit.id}/${Date.now()}-${prepared.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
-            const { error: uploadError } = await supabase.storage
-                .from('sit-photos')
-                .upload(path, prepared.blob, { contentType: prepared.contentType, upsert: false });
-            if (uploadError) {
-                console.error('Error uploading photo:', uploadError);
-                setComposerNote(`That photo could not be uploaded (${uploadError.message || 'upload failed'}). Your photo and caption are still here — check your connection and tap Post update to try again.`);
+            try {
+                await uploadPhotoVerified('sit-photos', path, prepared.blob, prepared.contentType);
+            } catch (uploadErr: any) {
+                console.error('Error uploading photo:', uploadErr);
+                setComposerNote(`That photo could not be uploaded (${uploadErr?.message || 'upload failed'}). Your photo and caption are still here — check your connection and tap Post update to try again.`);
                 setPosting(false);
                 return;
             }
@@ -678,7 +1015,7 @@ export default function SitPage() {
             .insert({
                 sit_id: sit.id,
                 author_member_id: myId,
-                kind: draftKind,
+                kind: kindToPost,
                 body: text || null,
                 photo_url: photoPath,
                 occurred_at: occurredAtFor(draftTime),
@@ -702,12 +1039,25 @@ export default function SitPage() {
         setDraftText('');
         setDraftTime('');
         setDraftKind('note');
+        setUrgentMode(false);
         setPhotoFile(null);
         if (photoInputRef.current) photoInputRef.current.value = '';
-        await notifyOtherSide(
-            'New care update',
-            `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
-        );
+        if (kindToPost === 'urgent') {
+            // The immediate email fires server-side off this insert
+            // (wave-2 trigger → send-urgent-email, the build #41
+            // pattern); here the parents get the high-priority
+            // in-app notification, with the message itself in it.
+            await notifyOtherSide(
+                `Urgent — ${caregiver ? memberLabel(caregiver) : 'your sitter'} needs attention now`,
+                `${text || 'No message was written.'} — ${describeSitWhen(sit)}.`,
+                'care_urgent'
+            );
+        } else {
+            await notifyOtherSide(
+                'New care update',
+                `${isCaregiver ? (caregiver ? memberLabel(caregiver) : 'Your sitter') : (family ? memberLabel(family) : 'The family')} posted an update — ${describeSitWhen(sit)}.`
+            );
+        }
         setPosting(false);
         loadAll();
     };
@@ -715,8 +1065,8 @@ export default function SitPage() {
     // "We did this" (build #22, play ideas): one tap posts the
     // activity to the feed under its name — the summary's "What we
     // did" line then lists it, because the summary only ever
-    // summarizes logged updates.
-    const [postingIdea, setPostingIdea] = useState<string | null>(null);
+    // summarizes logged updates. (postingIdea state is declared
+    // with the composer state above.)
     const postActivityDone = async (activityId: string) => {
         if (!sit || !myId || postingIdea) return;
         const activity = activityById(activityId);
@@ -811,7 +1161,9 @@ export default function SitPage() {
         }
         await notifyOtherSide(
             'Your care summary is ready',
-            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`,
+            'village_update',
+            'key'
         );
         // The summary emails to both parents are sent server-side
         // (build #41): a database trigger on the completion
@@ -825,13 +1177,61 @@ export default function SitPage() {
         loadAll();
     };
 
+    // ── Cancel + no-show (wave 2) ─────────────────────────────────
+    // Both go through SECURITY DEFINER RPCs that mirror
+    // confirm_care's access model (build #29): the family creator
+    // and the caregiver act directly; a co-parent needs 'full' on
+    // the booking's request. The RPCs also write the other side's
+    // notification server-side, so the notice survives this client
+    // closing. Cancelling never deletes the booking — its row stays
+    // as the record, status 'cancelled'.
+    const doCancel = async () => {
+        if (!sit || cancelling) return;
+        setCancelling(true);
+        setActionError(null);
+        const { error } = await supabase.rpc('cancel_care_booking', {
+            p_sit_id: sit.id,
+            p_note: cancelNote.trim() || null,
+        });
+        setCancelling(false);
+        if (error) {
+            console.error('Error cancelling care:', error);
+            setActionError(
+                /access level/i.test(error.message || '')
+                    ? 'Your access to this care does not include cancelling it.'
+                    : 'This care could not be cancelled. Please try again.'
+            );
+            return;
+        }
+        setCancelOpen(false);
+        setCancelNote('');
+        loadAll();
+    };
+
+    const doReportNoShow = async () => {
+        if (!sit || reportingNoShow) return;
+        setReportingNoShow(true);
+        setActionError(null);
+        const { error } = await supabase.rpc('report_care_no_show', {
+            p_sit_id: sit.id,
+        });
+        setReportingNoShow(false);
+        if (error) {
+            console.error('Error reporting no-show:', error);
+            setActionError('That could not be noted. Please try again.');
+            return;
+        }
+        loadAll();
+    };
+
     const saveReflection = async () => {
-        if (!sit || savingReflection || myStars === 0) return;
+        if (!sit || savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)) return;
         setSavingReflection(true);
         const { error } = await supabase.rpc('save_care_reflection', {
             p_sit_id: sit.id,
-            p_stars: myStars,
             p_text: myReflection.trim() || null,
+            p_again: myAgain || null,
+            p_tags: myTags.length > 0 ? myTags : null,
         });
         if (error) {
             console.error('Error saving reflection:', error);
@@ -882,19 +1282,160 @@ export default function SitPage() {
     const hasSummary = sit.status === 'completed' || sit.summary_text || sit.meals_text || sit.nap_text || sit.mood;
     const canRunSit = isCaregiver && (sit.status === 'confirmed' || sit.status === 'in_progress');
 
+    // Wave 2 — who may cancel / note a no-show from this page: the
+    // two principals, or a co-parent at 'full' (a booking with no
+    // linked request keeps the pre-#29 default of 'full', exactly
+    // as confirm_care treats it). The RPC re-checks all of this
+    // server-side; the page only decides what to offer.
+    // Build #10: the level counts only when the need's share names
+    // THIS viewer — the need's co-parent can be someone else, and
+    // their level is not the viewer's to act on (the build #10 RPCs
+    // apply the same person-match). A sit co-parent the need does
+    // not name sits at 'view' here, as they do server-side.
+    const myNeedAccess = !sit.care_need_id
+        ? 'full'
+        : needCoParentId === myId
+            ? (needAccess || 'view')
+            : 'view';
+    const canActOnBooking = isCaregiver || isFamily
+        || (isCoParent && myNeedAccess === 'full');
+    const canCancel = canActOnBooking && sit.status === 'confirmed';
+    const scheduledStart = sit.sit_date
+        ? new Date(`${sit.sit_date}T${(sit.start_time || '09:00').slice(0, 5)}:00`)
+        : null;
+    const startHasPassed = !!scheduledStart && !isNaN(scheduledStart.getTime()) && Date.now() >= scheduledStart.getTime();
+    const canReportNoShow = canActOnBooking
+        && sit.status === 'confirmed'
+        && !sit.arrived_at
+        && !sit.no_show_reported_at
+        && startHasPassed;
+    // Care details' effective open state (Dec 1 length pass): the
+    // viewer's toggle wins; until they touch it, a booking that has
+    // not started yet shows the packet (the sitter needs it at
+    // arrival) and anything underway or finished folds it away.
+    const careDetailsExpanded = careDetailsOpen ?? (sit.status === 'confirmed');
+    // The Manage section exists only while the booking is live:
+    // sharing rides a confirmed or in-progress booking, cancelling a
+    // confirmed one, and the no-show note a confirmed one whose
+    // start has passed.
+    const showManage = canCancel || canReportNoShow
+        || sit.status === 'confirmed' || sit.status === 'in_progress';
+    // Cancellation courtesy (reframed 2026-12-01): a family
+    // cancelling within 24 hours of the start is RECOMMENDED to
+    // send the sitter 1 hour at her rate, directly (Venmo/Zelle) —
+    // a courtesy Opeari encourages but cannot enforce, never a
+    // debt. The panel states it BEFORE anyone confirms — in
+    // dollars when the booking's rate is known, as the bare rule
+    // when it is not.
+    // Build #3: the rate is the BOOKING's own (sits.agreed_rate,
+    // stamped at acceptance) — a profile edit since the booking can
+    // never change what this cancellation costs. Legacy bookings
+    // without the stamp fall back to the need's rate, then the
+    // sitter's profile rate, the resolution the header also uses.
+    // A sitter cancelling carries no fee; the same panel tells her
+    // what the family would be recommended to send in the mirror
+    // case, so both sides read one policy.
+    const bookingRate = sit.agreed_rate != null && Number(sit.agreed_rate) > 0 ? Number(sit.agreed_rate) : null;
+    const agreedRate = bookingRate != null ? bookingRate : needRate != null && needRate > 0 ? needRate : profileRate;
+    const hoursUntilStart = scheduledStart
+        ? (scheduledStart.getTime() - Date.now()) / 3600000
+        : null;
+    const within24hOfStart = hoursUntilStart != null && hoursUntilStart < 24;
+    const rateDollarText = agreedRate != null
+        ? `$${Number.isInteger(agreedRate) ? String(agreedRate) : agreedRate.toFixed(2)}`
+        : null;
+    const cancelPolicyLine = isFamilySide
+        ? within24hOfStart
+            ? (rateDollarText
+                ? `This care starts within 24 hours. If you cancel now, we recommend sending the sitter 1 hour at her rate — ${rateDollarText} — as a courtesy, paid directly to her (for example by Venmo or Zelle). Opeari can't enforce it, but it's the kind thing for the time she held.`
+                : `This care starts within 24 hours. If you cancel now, we recommend sending the sitter 1 hour at her rate as a courtesy, paid directly to her (for example by Venmo or Zelle). Opeari can't enforce it, but it's the kind thing for the time she held.`)
+            : 'You are cancelling more than 24 hours before the start, so no courtesy payment is recommended.'
+        : within24hOfStart
+            ? (rateDollarText
+                ? `Nothing is owed when you cancel. If the family cancelled within 24 hours of the start, we would recommend they send you 1 hour at your rate — ${rateDollarText} — as a courtesy; Opeari recommends it but can't enforce it.`
+                : `Nothing is owed when you cancel. If the family cancelled within 24 hours of the start, we would recommend they send you 1 hour at your rate as a courtesy; Opeari recommends it but can't enforce it.`)
+            : 'Nothing is owed when you cancel — and no courtesy would be recommended this far ahead either: the 1-hour courtesy only comes up when a family cancels within 24 hours of the start.';
+    // A no-show can be noted once the scheduled start has passed
+    // with no arrival confirmed. The start is read from the
+    // booking's own date + start time (local wall time, as stored).
+    // Who cancelled / reported, in this viewer's words.
+    const memberNameFor = (memberId: string | null | undefined): string => {
+        if (!memberId) return S.someoneWord;
+        if (memberId === myId) return S.youWord;
+        if (memberId === sit.caregiver_member_id) return caregiver ? memberLabel(caregiver) : S.yourSitterWord;
+        if (memberId === sit.family_member_id) return family ? memberLabel(family) : S.theFamilyWord;
+        if (memberId === sit.co_parent_member_id) return coParent ? memberLabel(coParent) : S.someoneWord;
+        return S.someoneWord;
+    };
+
     // Arrival opens 10 minutes before the start (round 3).
     const startAt = careStartDate(sit);
     const arrivalOpensAt = startAt ? new Date(startAt.getTime() - 10 * 60 * 1000) : null;
     const arrivalOpen = !arrivalOpensAt || Date.now() >= arrivalOpensAt.getTime();
 
     // Reflections: mine is on the booking; the other side's shows once
-    // both are in, or 24 hours after care ended.
+    // both are in, or 24 hours after care ended. Round 6 (fix 3):
+    // a reflection is the note + the "again" answer — the star
+    // columns are no longer read here (reflections recorded before
+    // this build keep their stars in History, between the two
+    // people who were there; nothing is deleted). Batch 2: the tags
+    // ride the same rows and the same blind rule — mine always,
+    // theirs only when otherReflectionVisible lets the note show.
     const myReflectionRow = isFamilySide
-        ? { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at }
-        : { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at };
+        ? { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at, tags: (sit.family_tags as string[] | null) || [] }
+        : { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at, tags: (sit.caregiver_tags as string[] | null) || [] };
     const otherReflectionRow = isFamilySide
-        ? { stars: sit.caregiver_stars, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at }
-        : { stars: sit.family_stars, text: sit.family_reflection, at: sit.family_reflection_at };
+        ? { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at, tags: (sit.caregiver_tags as string[] | null) || [] }
+        : { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at, tags: (sit.family_tags as string[] | null) || [] };
+    const againLabelFor = (a: string | null | undefined): string | null => {
+        if (a === 'yes') return S.againYes;
+        if (a === 'if_needed') return S.againIfNeeded;
+        if (a === 'no') return S.againNo;
+        return null;
+    };
+    // Batch 2: the tag sets. A side's labels name what THAT side
+    // received — the family's tags describe the sitter's care, the
+    // sitter's tags describe the family's hosting — so one label
+    // map serves both seats: whichever side wrote a tag, it reads
+    // the same to whoever earned it.
+    const tagLabelFor = (t: string): string | null => {
+        switch (t) {
+            case 'on_time': return S.tagOnTime;
+            case 'great_updates': return S.tagGreatUpdates;
+            case 'followed_plan': return S.tagFollowedPlan;
+            case 'warm_with_kids': return S.tagWarmWithKids;
+            case 'calm_under_pressure': return S.tagCalmUnderPressure;
+            case 'left_tidy': return S.tagLeftTidy;
+            case 'clear_instructions': return S.tagClearInstructions;
+            case 'home_as_described': return S.tagHomeAsDescribed;
+            case 'home_on_time': return S.tagHomeOnTime;
+            case 'paid_promptly': return S.tagPaidPromptly;
+            case 'easy_to_reach': return S.tagEasyToReach;
+            default: return null;
+        }
+    };
+    const myTagKeys: string[] = isCaregiver
+        ? ['clear_instructions', 'home_as_described', 'home_on_time', 'paid_promptly', 'easy_to_reach']
+        : ['on_time', 'great_updates', 'followed_plan', 'warm_with_kids', 'calm_under_pressure', 'left_tidy'];
+    const toggleTag = (t: string) =>
+        setMyTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
+    const tagChips = (tags: string[]) => tags.length === 0 ? null : (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '2px 0 6px' }}>
+            {tags.map(t => {
+                const label = tagLabelFor(t);
+                if (!label) return null;
+                return (
+                    <span key={t} style={{
+                        background: '#FFF7F2', color: '#17573F', border: '1px solid #F8C3B3',
+                        fontSize: 11.5, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
+                        fontFamily: 'Comfortaa, sans-serif',
+                    }}>
+                        {label}
+                    </span>
+                );
+            })}
+        </div>
+    );
     const endedAtMs = sit.ended_at ? new Date(sit.ended_at).getTime() : (sit.updated_at ? new Date(sit.updated_at).getTime() : 0);
     const otherReflectionVisible = !!otherReflectionRow.at && (!!myReflectionRow.at || Date.now() > endedAtMs + 24 * 60 * 60 * 1000);
 
@@ -920,17 +1461,85 @@ export default function SitPage() {
     if (family?.address) {
         arrivalLines.unshift([family.address, family.neighborhood, family.zip_code].filter(Boolean).join(' · '));
     }
+    // Home-awareness checklist (walkthrough build): the family's
+    // own flags lead the house section as plain awareness lines —
+    // what a sitter carrying a sleepy toddler needs to know before
+    // she arrives. Labels are dictionary strings; nothing here is
+    // phrased as a warning or a problem with the home.
+    if (family?.has_stairs) houseLines.push(S.stairsLine);
+    if (familyHomeExtra?.has_steep_hill) houseLines.push(S.steepLine);
+    if (familyHomeExtra?.has_balcony_deck) houseLines.push(S.balconyLine);
+    if (family?.has_pool) houseLines.push(S.poolLine);
     if (family?.home_terrain) houseLines.push(`Hills and terrain: ${family.home_terrain}`);
     if (family?.has_pets) {
         houseLines.push(`Pets: ${[family.pet_types, family.pet_notes].filter(Boolean).join(' — ') || 'There are pets at home.'}`);
     }
     const emergency = parseEmergencyContact(family);
+    const emergency2 = familyContact2;
+    // One source of truth for the children's names (Round 5, F-M3):
+    // the header used to read sits.children_names — a snapshot
+    // minted at booking time — while the safety strip read the kids
+    // rows, and the two could diverge silently on the one surface
+    // where the name sits beside the allergy line. When the kids
+    // rows are loaded they ARE the names, for the header and the
+    // strip alike; the booking snapshot remains only as the
+    // fallback for states where the rows aren't readable yet.
+    const displayChildNames = kids.length > 0
+        ? kids.map(k => kidName(k, lang)).join(', ')
+        : (sit.children_names || '');
+    // G-J: children carrying a pediatrician or medication fact get
+    // lines in the packet's emergency section, beside the contacts.
+    // Names come from the same kids rows (kidName) — one source.
+    const kidsWithMedical = kids.filter(k =>
+        (k.pediatrician_name || '').trim() || (k.medication_notes || '').trim() || (k.medication_location || '').trim(),
+    );
+    // Round 6 (fix 6): during live care, the nap window is the
+    // most-asked routine fact and it used to sit two dropdowns
+    // deep. It now rides the safety card — one glance, no hunting.
+    // Bedtime joins it on evening care (the booking ends at or
+    // after 5 PM), when putting a child down is part of the job.
+    const endHour = sit.end_time ? parseInt(String(sit.end_time).slice(0, 2), 10) : NaN;
+    const isEveningCare = !isNaN(endHour) && endHour >= 17;
+    const napLines: { name: string; label: string; value: string }[] = [];
+    if (sit.status === 'in_progress') {
+        for (const k of kids) {
+            const nap = kidNapGlance(k, lang);
+            if (nap) napLines.push({ name: kidName(k, lang), label: CB.nap, value: nap });
+            const bed = (k.bedtime || '').trim();
+            if (isEveningCare && bed) napLines.push({ name: kidName(k, lang), label: CB.bedtime, value: bed });
+        }
+    }
+    // Round 6 (fix 1): the pinned strip's allergy chip — the first
+    // allergy on the page, in the same words the safety card uses.
+    const stripKid = kids.find(k => (k.allergies || []).filter(Boolean).length > 0);
+    const stripAllergy = stripKid ? (stripKid.allergies || []).filter(Boolean)[0] : null;
+    // Build #10 (round 4, F4): when the co-parent IS one of the
+    // listed emergency contacts — the common shape, where the first
+    // contact is the other parent — the care page says so to him
+    // plainly, before the sitter ever has to call. Matched on phone
+    // digits (last 10), the one identifier both records carry.
+    const myPhoneDigits = (coParent?.phone || '').replace(/\D/g, '').slice(-10);
+    const contactDigits = (c: ParsedEmergencyContact | null) =>
+        (c?.phoneHref || '').replace(/\D/g, '').slice(-10);
+    const iAmEmergencyContact = isCoParent && myPhoneDigits.length === 10
+        && [emergency, emergency2].some(c => !!c && contactDigits(c) === myPhoneDigits);
 
-    const packetSections: { title: string; lines: string[] }[] = [
-        { title: 'Arrival & getting in', lines: arrivalLines },
-        { title: 'WiFi & codes', lines: wifiLines },
-        { title: 'Around the house', lines: houseLines },
+    const packetSections: { key: string; title: string; lines: string[] }[] = [
+        { key: 'arrival', title: S.packetArrival, lines: arrivalLines },
+        { key: 'wifi', title: S.packetWifi, lines: wifiLines },
+        { key: 'house', title: S.packetHouse, lines: houseLines },
     ].filter(s => s.lines.length > 0);
+
+    // Approved outing addresses (walkthrough build): the family's
+    // own list of places the sitter may take the children. An empty
+    // list renders NO section — never a negative statement about
+    // leaving the house.
+    const outingLines = (Array.isArray(familyHomeExtra?.approved_outings) ? familyHomeExtra.approved_outings : [])
+        .filter(o => !!o && typeof o.name === 'string' && o.name.trim())
+        .map(o => [o.name!.trim(), (o.address || '').trim()].filter(Boolean).join(' — '));
+    if (outingLines.length > 0) {
+        packetSections.push({ key: 'outings', title: S.packetOutings, lines: outingLines });
+    }
 
     // Play ideas for the day (build #22): the parent's picks ride on
     // the sit (copied at accept) or the need; the age-band care notes
@@ -966,10 +1575,10 @@ export default function SitPage() {
         && nonArrivalUpdates.length === 0
         && !gentleDismissed
         && (Date.now() - new Date(sit.arrived_at).getTime() > 60 * 60 * 1000);
-    const showArrivalNudge = isCaregiver
-        && (sit.status === 'confirmed' || sit.status === 'in_progress')
-        && !sit.arrived_at
-        && nonArrivalUpdates.length > 0;
+    // Round 6 (fix 10): the arrival nudge that used to sit inside
+    // the feed is gone — Confirm arrival lives in the header
+    // actions, beside End care, where a step belongs. Nothing in
+    // the feed competes with it anymore.
 
     // ── The keepsake summary (build #39) ────────────────────────────
     // The completed summary renders through the ONE shared keepsake
@@ -1017,6 +1626,20 @@ export default function SitPage() {
             }))
             .filter(p => !!p.url),
     };
+
+    // The feed's photos, in feed order (build #7): the feed renders
+    // each photo in a fixed frame and a tap opens it full size —
+    // feedViewer indexes into this list. Captions ride along from
+    // the update's own text, exactly as the keepsake's do.
+    const feedPhotos: { url: string; caption: string | null }[] = [];
+    const feedPhotoIndexByUpdateId: Record<string, number> = {};
+    for (const u of updates) {
+        if (!u.photo_url) continue;
+        const url = u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url];
+        if (!url) continue;
+        feedPhotoIndexByUpdateId[u.id] = feedPhotos.length;
+        feedPhotos.push({ url, caption: (u.body || '').trim() || null });
+    }
 
     const shareUrl = sit.summary_share_token
         ? `${window.location.origin}/shared-summary/${sit.summary_share_token}`
@@ -1129,6 +1752,7 @@ export default function SitPage() {
                     sitId={sit.id}
                     myId={myId}
                     isFamilySide={isFamilySide}
+                    isFamilyMember={isFamily}
                     isCaregiver={isCaregiver}
                     caregiverMemberId={sit.caregiver_member_id}
                     caregiverFirstName={caregiver?.first_name || 'your sitter'}
@@ -1138,6 +1762,7 @@ export default function SitPage() {
                     knownNames={{
                         ...(family ? { [sit.family_member_id]: memberLabel(family) } : {}),
                         ...(caregiver ? { [sit.caregiver_member_id]: memberLabel(caregiver) } : {}),
+                        ...(coParent && sit.co_parent_member_id ? { [sit.co_parent_member_id]: memberLabel(coParent) } : {}),
                     }}
                 />
             )}
@@ -1201,6 +1826,45 @@ export default function SitPage() {
                     {shareNote && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>{shareNote}</p>
                     )}
+                    {/* Build #8: the sitter's recognition signal.
+                        Sharing being ON is itself the signal —
+                        families pass along the summaries they love —
+                        and guest answers land in the reactions card
+                        above. Said plainly, with the honest clock:
+                        the link closes on its own at the 90-day
+                        expiry unless the family turns it off first. */}
+                    {isCaregiver && shareUrl && (
+                        <p style={{ fontSize: 13, color: '#1E6B4E', lineHeight: 1.6, margin: '12px 0 0', fontWeight: 600 }}>
+                            The family shared this summary — and anything a guest sends back will appear in your reactions above.
+                            {sit.summary_share_expires_at
+                                ? ` The link stays open until ${new Date(sit.summary_share_expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} unless the family turns it off sooner.`
+                                : ''}
+                        </p>
+                    )}
+                    {/* Build #8: the growth loop's last step. The
+                        summary is shared; now the invite. One quiet
+                        block under the share controls, pointing at
+                        the member's own referral door (build #6) —
+                        no new machinery, just the prompt at the
+                        moment the pride is warmest. */}
+                    {isFamily && shareUrl && (
+                        <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 16, paddingTop: 14 }}>
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                Know a family who would love a summary like this at the end of the day? Invite them to Opeari — your invite carries your name, and every family still opens with a personal review from the Opeari team.
+                            </p>
+                            <Link
+                                to="/invite-friends"
+                                style={{
+                                    display: 'inline-block', background: '#fff', color: '#1E6B4E',
+                                    border: '2px solid #8BD7C7', fontSize: 13, fontWeight: 700,
+                                    padding: '11px 22px', borderRadius: 50, textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif',
+                                }}
+                            >
+                                Invite a friend
+                            </Link>
+                        </div>
+                    )}
                     <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                         <button
                             type="button"
@@ -1229,7 +1893,7 @@ export default function SitPage() {
                     </div>
                     {summaryData.photos.length >= 2 && (
                         <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.6, margin: '10px 0 0' }}>
-                            Saving several photos at once works best on a computer — on a phone, tap any photo in the summary to open it and save it from there.
+                            Bulk saving works best on a computer — on a phone, tap a photo to save it.
                         </p>
                     )}
                 </div>
@@ -1249,10 +1913,97 @@ export default function SitPage() {
     return (
         <div style={{ minHeight: '100vh', background: '#fffaf5', fontFamily: 'Comfortaa, sans-serif' }}>
             <Helmet>
-                <title>Care Details | Opeari</title>
+                <title>{S.pageTitle} | Opeari</title>
             </Helmet>
+            {/* ── PINNED LIVE SAFETY STRIP (Round 6, fix 1) ──────
+                While care is live and the safety card has scrolled
+                away, the essentials stay pinned under the app
+                header: who this care is for, the allergy, the call
+                path (same rule as the safety card — a shared number
+                or the profile setting; otherwise Message), and 911.
+                One glance, one hand, at hour three as at minute one. */}
+            {sit.status === 'in_progress' && safetyPast && (isCaregiver || isFamilySide) && (
+                <div
+                    role="region"
+                    aria-label={S.emergency911}
+                    style={{
+                        position: 'fixed', top: 64, left: 0, right: 0, zIndex: 40,
+                        padding: '0 12px', pointerEvents: 'none',
+                    }}
+                >
+                    <div style={{
+                        maxWidth: 616, margin: '0 auto', pointerEvents: 'auto',
+                        background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 50,
+                        boxShadow: '0 6px 18px rgba(30, 107, 78, 0.16)',
+                        padding: '7px 8px 7px 14px', display: 'flex', alignItems: 'center', gap: 8,
+                        fontFamily: 'Inter, sans-serif', boxSizing: 'border-box',
+                    }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#2F3E34', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {(displayChildNames || '').split(',')[0]}
+                        </span>
+                        {stripKid && stripAllergy && (
+                            <span style={{
+                                background: '#F8C3B3', color: '#7A3B24', fontSize: 11, fontWeight: 700,
+                                padding: '2px 8px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden',
+                                display: 'inline-flex', alignItems: 'center',
+                            }}>
+                                {/* The allergen itself never truncates —
+                                    the label word absorbs the squeeze
+                                    (in Spanish it comes first, so an
+                                    end-ellipsis would eat the allergen). */}
+                                {lang === 'es' ? (
+                                    <>
+                                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{CB.allergySuffix}&nbsp;</span>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>&nbsp;{CB.allergySuffix}</span>
+                                    </>
+                                )}
+                            </span>
+                        )}
+                        <span style={{ flex: 1 }} />
+                        {otherParty && (otherNumberShared || otherParty.privacy_show_phone === true) && (otherParty.phone || '').trim() ? (
+                            <a
+                                href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                style={{
+                                    background: '#1E6B4E', color: '#fff', fontSize: 12, fontWeight: 700,
+                                    padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                    fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                                }}
+                            >
+                                {isCaregiver ? S.callParent : S.callSitter}
+                            </a>
+                        ) : otherParty ? (
+                            <Link
+                                to={`/messages?to=${otherParty.id}`}
+                                style={{
+                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                    fontSize: 12, fontWeight: 700, padding: '6px 12px', borderRadius: 50,
+                                    textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                                }}
+                            >
+                                {isCaregiver ? S.messageParent : S.messageSitter}
+                            </Link>
+                        ) : null}
+                        <a
+                            href="tel:911"
+                            style={{
+                                color: '#B3261E', fontSize: 12, fontWeight: 700,
+                                padding: '7px 6px', textDecoration: 'none',
+                                fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                            }}
+                        >
+                            {S.call911}
+                        </a>
+                    </div>
+                </div>
+            )}
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24, boxSizing: 'border-box' }}>
-                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>Back to home</Link>
+                <Link to="/village" style={{ fontSize: 12, color: '#1E6B4E', fontWeight: 600, textDecoration: 'none' }}>{S.backHome}</Link>
 
                 {/* ── HEADER ─────────────────────────────────────────── */}
                 <section style={cardStyle}>
@@ -1263,39 +2014,44 @@ export default function SitPage() {
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                         <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: 0, lineHeight: 1.35 }}>
-                            {formatDateLong(sit.sit_date)}
+                            {formatDateLong(sit.sit_date, lang)}
                         </h1>
                         <span style={{
-                            background: sit.status === 'completed' ? '#e8f5f0' : '#d8f5e5', color: '#1E6B4E',
+                            background: sit.status === 'cancelled' ? '#FDECEA' : sit.status === 'completed' ? '#e8f5f0' : '#d8f5e5',
+                            color: sit.status === 'cancelled' ? '#B3261E' : '#1E6B4E',
                             fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 50,
                         }}>
-                            {sitStatusLabel(sit.status)}
+                            {sitStatusLabel(sit.status, lang)}
                         </span>
                     </div>
                     <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 10 }}>
                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                            {describeSitWhen(sit)}
+                            {describeSitWhen(sit, lang)}
                         </p>
-                        {sit.children_names && (
+                        {displayChildNames && (
                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                For {sit.children_names}
+                                {S.forPrefix} {displayChildNames}
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                             {otherLabel}: {otherDisplayName}
                         </p>
-                        {needRate != null && needRate > 0 ? (
+                        {bookingRate != null ? (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
-                                Agreed rate: <strong style={{ color: '#1E6B4E' }}>${needRate}/hr</strong>
+                                {S.agreedRate}: <strong style={{ color: '#1E6B4E' }}>{rateWithBasisText(bookingRate, sit.agreed_rate_basis_children, lang)}</strong>
+                            </p>
+                        ) : needRate != null && needRate > 0 ? (
+                            <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
+                                {S.agreedRate}: <strong style={{ color: '#1E6B4E' }}>${needRate}/hr</strong>
                             </p>
                         ) : profileRate != null && caregiver ? (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
-                                {memberLabel(caregiver)}'s rate: <strong style={{ color: '#1E6B4E' }}>${profileRate}/hr</strong>
+                                {lang === 'es' ? `${S.rateOf} ${memberLabel(caregiver)}` : `${memberLabel(caregiver)}${S.rateOf}`}: <strong style={{ color: '#1E6B4E' }}>${profileRate}/hr</strong>
                             </p>
                         ) : null}
                         {sit.arrived_at && (
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '4px 0 0' }}>
-                                Arrived {formatUpdateTime(sit.arrived_at)}
+                                {S.arrivedAt} {formatUpdateTime(sit.arrived_at)}
                             </p>
                         )}
                     </div>
@@ -1307,7 +2063,24 @@ export default function SitPage() {
                                 myId={myId}
                                 otherFirstName={(otherParty?.first_name || '').trim() || undefined}
                                 onChanged={loadAll}
+                                lang={lang}
+                                familyConfirmBlocked={isCoParent && !!sit.care_need_id && myNeedAccess !== 'full'}
                             />
+                            {/* Walkthrough build: the per-session
+                                brief confirm — the DETAILS check,
+                                beside the booking check above. Family
+                                seat only; the sitter's read-back line
+                                renders with Care details below. */}
+                            {isFamilySide && (
+                                <BriefConfirmBar
+                                    sit={sit}
+                                    seat="family"
+                                    variant="page"
+                                    lang={lang}
+                                    canConfirm={!(isCoParent && !!sit.care_need_id && myNeedAccess !== 'full')}
+                                    onChanged={loadAll}
+                                />
+                            )}
                         </div>
                     )}
 
@@ -1315,20 +2088,24 @@ export default function SitPage() {
                         {isCaregiver && sit.status === 'confirmed' && !sit.arrived_at && (
                             arrivalOpen ? (
                                 <button type="button" onClick={confirmArrival} disabled={arriving} style={{ ...pillButton, cursor: arriving ? 'wait' : 'pointer' }}>
-                                    Confirm arrival
+                                    {S.confirmArrival}
                                 </button>
                             ) : (
                                 <span style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
-                                    Arrival opens at {arrivalOpensAt ? formatTime12(arrivalOpensAt.toTimeString().slice(0, 5)) : ''} — 10 minutes before the start.
+                                    {S.arrivalOpensBefore} {arrivalOpensAt ? formatTime12(arrivalOpensAt.toTimeString().slice(0, 5)) : ''} {S.arrivalOpensAfter}
                                 </span>
                             )
                         )}
                         {isCaregiver && sit.status === 'in_progress' && (
                             <a href="#end-care" style={{ ...pillButton, textDecoration: 'none', display: 'inline-block' }}>
-                                End care
+                                {S.endCare}
                             </a>
                         )}
-                        {(sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                        {/* Round 6 (fix 10): Add to calendar is a
+                            before-the-day action — it keeps its
+                            header slot on a confirmed booking and
+                            leaves the header once care is live. */}
+                        {sit.status === 'confirmed' && (
                             <button
                                 type="button"
                                 onClick={handleAddToCalendar}
@@ -1338,144 +2115,480 @@ export default function SitPage() {
                                     cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                 }}
                             >
-                                Add to calendar
+                                {S.addToCalendar}
                             </button>
                         )}
                     </div>
                     {actionError && (
                         <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '12px 0 0' }}>{actionError}</p>
                     )}
-                    {sit.status !== 'completed' && (
-                        <div style={{ marginTop: 16, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                            <ShareCareWith
-                                sitId={sit.id}
-                                familyMemberId={sit.family_member_id}
-                                caregiverMemberId={sit.caregiver_member_id}
-                                coParentMemberId={sit.co_parent_member_id}
-                                onShared={loadAll}
-                            />
-                        </div>
-                    )}
                 </section>
 
+                {/* ── CANCELLED BANNER (wave 2) ────────────────────
+                    A cancelled booking keeps its page — the record
+                    is the point — and says so plainly at the top:
+                    who cancelled, when, and the note they left. */}
+                {sit.status === 'cancelled' && (
+                    <section
+                        aria-label="This care was cancelled"
+                        style={{
+                            background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 16,
+                            padding: '14px 16px', fontFamily: 'Inter, sans-serif',
+                        }}
+                    >
+                        <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 4px', fontFamily: 'Comfortaa, sans-serif' }}>
+                            {S.cancelledTitle}
+                        </p>
+                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
+                            {S.cancelledBy} {memberNameFor(sit.cancelled_by)}
+                            {sit.cancelled_at ? ` · ${new Date(sit.cancelled_at).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' })}` : ''}
+                            .
+                        </p>
+                        {sit.cancellation_note && (
+                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '6px 0 0' }}>
+                                {sit.cancelled_by === myId ? S.yourNote : S.theirNote}: “{sit.cancellation_note}”
+                            </p>
+                        )}
+                    </section>
+                )}
+
+                {/* ── NO-SHOW (wave 2) ─────────────────────────────
+                    Once the start has passed with no arrival, either
+                    side can put the no-show on the record. Before
+                    this, a no-show left no trace anywhere. */}
+                {sit.no_show_reported_at && sit.status !== 'cancelled' && (
+                    <section
+                        aria-label="No-show noted"
+                        style={{
+                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                            padding: '12px 16px', fontFamily: 'Inter, sans-serif',
+                        }}
+                    >
+                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
+                            <strong>{S.noShowNoted}</strong> {lang === 'es' ? 'por' : 'by'} {memberNameFor(sit.no_show_reported_by)} · {new Date(sit.no_show_reported_at).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric' })}. {S.noShowTail}
+                        </p>
+                    </section>
+                )}
                 {/* ── SUMMARY (build #42): a completed day opens with
                     its summary — the feed and care details below are
                     the supporting record. Nothing renders here
                     during active care. ─────────────────────────── */}
                 {summarySection}
 
-                {/* ── SAFETY STRIP (care-page pilot) ─────────────────
-                    Every child's allergies, pinned above the feed and
-                    the full details, so a safety line can never hide
-                    inside a child's prose notes. */}
-                <SafetyStrip kids={kids} />
-
-                {/* ── EMERGENCY CONTACT BAR (active care only) ──────
-                    Build #22, Part D.10: during care, reaching the
-                    other side is one thumb-tap — call or message the
-                    parent/sitter, plus the family's emergency contact.
-                    The call button shows when the counterpart has a
-                    phone number on their profile (this page is a
-                    confirmed booking between participants, where the
-                    address and entry codes already unlock); messaging
-                    is always available. */}
-                {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
+                {/* ── SAFETY SURFACE (compression pass, Dec 1) ─────
+                    One slim card holding the whole surface: every
+                    child's allergies as a single line (SafetyStrip),
+                    then — during care — one row of compact buttons
+                    to reach the other side. It compresses but never
+                    collapses: the worst-day audit's line is that a
+                    stressed sitter must never hunt through a dropdown
+                    to reach a parent, so the line and the buttons stay
+                    visible. The action row is the contacts' single
+                    home (micro-fix, Dec 1: an earlier pass repeated
+                    them as full details in an expander — duplication
+                    removed); the 911 guidance is one small muted line
+                    under the row, nothing more.
+                    Wave 1 (privacy truth) still governs the Call
+                    button: it shows only when the counterpart has a
+                    phone number on their profile AND has chosen to
+                    share it (privacy_show_phone); messaging is always
+                    available. Build #5 adds the explicit care-day
+                    share beside it: a side that taps "Share my number
+                    for today" shows their real number to the booking
+                    counterpart (here and in the conversation) until
+                    the end of the care day — that deliberate tap
+                    outranks the profile setting for this booking. */}
+                {(kids.length > 0 || ((sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty)) && (
                     <section
-                        aria-label="Emergency contacts"
+                        ref={el => { safetyCardRef.current = el; }}
+                        aria-label="Allergies and emergency contacts"
                         style={{
-                            background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
-                            padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 8,
+                            background: '#FFF6F0', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                            padding: '11px 14px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
                         }}
                     >
-                        <p style={{ fontSize: 11.5, fontWeight: 700, color: '#9A4A2F', margin: 0, fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                            NEED THEM NOW?
-                        </p>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {(otherParty.phone || '').trim() && (
-                                <a
-                                    href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
-                                    style={{
-                                        background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
-                                        padding: '9px 15px', borderRadius: 50, textDecoration: 'none',
-                                        fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Call {isCaregiver ? 'parent' : 'sitter'}
-                                </a>
-                            )}
-                            <Link
-                                to={`/messages?to=${otherParty.id}`}
-                                style={{
-                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
-                                    fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
-                                    textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                Message {isCaregiver ? 'parent' : 'sitter'}
-                            </Link>
-                            {emergency?.phoneHref && (
-                                <a
-                                    href={emergency.phoneHref}
-                                    style={{
-                                        background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
-                                        fontSize: 13, fontWeight: 700, padding: '9px 15px', borderRadius: 50,
-                                        textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
-                                    }}
-                                >
-                                    Call {emergency.name} (emergency contact)
-                                </a>
-                            )}
-                        </div>
-                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: 0 }}>
-                            In an emergency, call 911 first — then the parents.
-                        </p>
+                        <SafetyStrip kids={kids} lang={lang} />
+                        {/* Round 6 (fix 6): nap (and evening
+                            bedtime) at a glance, on the card that
+                            never collapses — the same facts Good
+                            to know holds, promoted for live care. */}
+                        {napLines.length > 0 && (
+                            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                {napLines.map((l, i) => (
+                                    <p key={i} style={{ fontSize: 12.5, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.45, margin: 0 }}>
+                                        <strong>{l.name}</strong>
+                                        <span style={{ color: '#546E5C' }}> · {l.label}: </span>{l.value}
+                                    </p>
+                                ))}
+                            </div>
+                        )}
+                        {(sit.status === 'confirmed' || sit.status === 'in_progress') && otherParty && (
+                            <>
+                                {kids.length > 0 && (
+                                    <div style={{ borderTop: '1px solid #FDECEA', marginTop: 10 }} />
+                                )}
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: kids.length > 0 ? 10 : 0 }}>
+                                    {/* Build #5: when the other side has shared
+                                        their number for today, the number itself
+                                        is the call path (it replaces the plain
+                                        Call button — one way to call, no hunting). */}
+                                    {otherNumberShared ? (
+                                        <a
+                                            href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                                                padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                                fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {isCaregiver ? S.callParent : S.callSitter} · {formatPhoneDisplay(otherParty.phone)}
+                                        </a>
+                                    ) : otherParty.privacy_show_phone === true && (otherParty.phone || '').trim() && (
+                                        <a
+                                            href={`tel:${String(otherParty.phone).replace(/[^0-9+]/g, '')}`}
+                                            style={{
+                                                background: '#1E6B4E', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                                                padding: '7px 12px', borderRadius: 50, textDecoration: 'none',
+                                                fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {isCaregiver ? S.callParent : S.callSitter}
+                                        </a>
+                                    )}
+                                    <Link
+                                        to={`/messages?to=${otherParty.id}`}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                            textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {isCaregiver ? S.messageParent : S.messageSitter}
+                                    </Link>
+                                    {/* Build #5: my care-day number share toggle. */}
+                                    {canToggleShare && (myPhone || '').trim() && (
+                                        <button
+                                            type="button"
+                                            onClick={toggleNumberShare}
+                                            disabled={numberShareBusy}
+                                            style={{
+                                                background: myNumberShared ? '#1E6B4E' : '#fff',
+                                                color: myNumberShared ? '#fff' : '#1E6B4E',
+                                                border: '2px solid #8BD7C7',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                cursor: numberShareBusy ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {numberShareBusy
+                                                ? S.sharing
+                                                : myNumberShared
+                                                    ? S.numberSharedStop
+                                                    : S.shareMyNumber}
+                                        </button>
+                                    )}
+                                    {canToggleShare && !(myPhone || '').trim() && (
+                                        <span style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', alignSelf: 'center' }}>
+                                            {S.addPhoneNote}
+                                        </span>
+                                    )}
+                                    {emergency?.phoneHref && (
+                                        <a
+                                            href={emergency.phoneHref}
+                                            style={{
+                                                background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {S.callEmergencyBefore} {emergency.name} {S.callEmergencyAfter}
+                                        </a>
+                                    )}
+                                    {emergency2?.phoneHref && (
+                                        <a
+                                            href={emergency2.phoneHref}
+                                            style={{
+                                                background: '#fff', color: '#9A4A2F', border: '2px solid #F8C3B3',
+                                                fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 50,
+                                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {S.callEmergencyBefore} {emergency2.name} {S.callEmergencyAfter}
+                                        </a>
+                                    )}
+                                </div>
+                                <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '10px 0 0' }}>
+                                    {S.emergency911}
+                                </p>
+                                {myNumberShared && (
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {S.numberVisibleBefore} {(otherParty?.first_name || '').trim() || (isCaregiver ? S.theFamily : S.yourSitter)} {S.numberVisibleAfter}
+                                    </p>
+                                )}
+                                {numberShareNote && (
+                                    <p style={{ fontSize: 12, color: '#9A4A2F', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {numberShareNote}
+                                    </p>
+                                )}
+                                {/* Build #10: the co-parent sees the family
+                                    side's share state (build #5: visible to
+                                    him, never his toggle to flip). */}
+                                {isCoParent && familyNumberShared && (
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {(family?.first_name || '').trim() || S.theFamilyWord} {S.sharedNumberBefore} {(caregiver?.first_name || '').trim() || S.yourSitter} {S.sharedNumberAfter}
+                                    </p>
+                                )}
+                                {/* Build #10 (F4): he learns he is the
+                                    emergency contact from the product,
+                                    not from the sitter's call. */}
+                                {isCoParent && iAmEmergencyContact && (
+                                    <p style={{ fontSize: 12, fontWeight: 600, color: '#9A4A2F', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {S.youAreEmergencyContact}
+                                    </p>
+                                )}
+                            </>
+                        )}
                     </section>
                 )}
 
-                {/* ── PLAY IDEAS (care-page pilot) ───────────────────
-                    A light card near the top for the caregiver —
-                    the family's picks, or age-band suggestions when
-                    none were picked. It used to render at the bottom
-                    of Care details, where it was easy to miss. */}
-                <PlayIdeasCard
-                    chosenIdeas={chosenIdeas}
-                    kidBands={kidBands}
-                    doneActivityNames={doneActivityNames}
-                    canMarkDone={canRunSit}
-                    onMarkDone={idea => postActivityDone(idea.id)}
-                    postingIdea={postingIdea}
-                />
+                {/* ── THE FAMILY'S ALLERGY PLAN (item 12) ──
+                    Renders when a child on this booking has a
+                    severe structured allergy, or any allergy the
+                    family has written a plan for. The body is the
+                    FAMILY's own words — Opeari authors nothing
+                    medical here beyond the generic 911 footer. A
+                    mild allergy never raises it; it stays a line
+                    in the safety strip above. */}
+                {(sit.status === 'confirmed' || sit.status === 'in_progress' || sit.status === 'completed') && (
+                    <FarePanel kids={kids} lang={lang} viewerSeat={isFamilySide ? 'family' : 'caregiver'} />
+                )}
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
                 <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care updates</h2>
+                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>{S.careUpdates}</h2>
+                    {/* ── Round 6 (fix 2): the composer LEADS the card now.
+                        It used to sit under the feed, so every update
+                        pushed it — and the urgent button with it — one
+                        more scroll away. Above the feed, the urgent
+                        path is one glance away at hour three exactly
+                        as at minute one; the feed reads below it. ── */}
+                    {canRunSit && (
+                        <div style={{ marginTop: 2, borderBottom: '1px solid #e8f5f0', paddingBottom: 16, marginBottom: 16 }}>
+                            {/* ── Urgent mode (wave 2) ─────────────
+                                One tap arms it: the composer turns to
+                                the urgent treatment, and posting sends
+                                the update as 'urgent' — an immediate
+                                email to both parents plus a
+                                high-priority notification, instead of
+                                a quiet row in this feed. It is placed ABOVE
+                                the everyday kind chips so it never
+                                reads as just another update type. */}
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+                                <button
+                                    type="button"
+                                    aria-pressed={urgentMode}
+                                    onClick={() => setUrgentMode(m => !m)}
+                                    style={{
+                                        background: urgentMode ? '#B3261E' : '#FDECEA',
+                                        color: urgentMode ? '#fff' : '#B3261E',
+                                        border: '2px solid #B3261E',
+                                        fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    {S.needsAttentionNow}
+                                </button>
+                                <span style={{ fontSize: 12, color: urgentMode ? '#B3261E' : '#546E5C', fontFamily: 'Inter, sans-serif', fontWeight: urgentMode ? 700 : 400 }}>
+                                    {urgentMode
+                                        ? S.urgentOn
+                                        : S.urgentOff}
+                                </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                                {UPDATE_KINDS.map(k => {
+                                    const selected = draftKind === k.value;
+                                    const chip = KIND_CHIP_STYLES[k.value] || KIND_CHIP_STYLES.note;
+                                    return (
+                                    <button
+                                        key={k.value}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() => {
+                                            // Picking an everyday kind steps
+                                            // back out of urgent mode.
+                                            setUrgentMode(false);
+                                            setDraftKind(k.value);
+                                            if (k.value !== 'photo') setPhotoFile(null);
+                                        }}
+                                        style={{
+                                            ...(selected ? chip : { background: '#fff', color: '#1E6B4E' }),
+                                            border: '2px solid #8BD7C7',
+                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {kindLabelFor(k.value)}
+                                    </button>
+                                    );
+                                })}
+                            </div>
+                            {draftKind === 'diaper' && (
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                                    {DIAPER_QUICK.map(q => (
+                                        <button
+                                            key={q}
+                                            type="button"
+                                            aria-pressed={draftText === q}
+                                            onClick={() => setDraftText(q)}
+                                            style={{
+                                                background: draftText === q ? '#F9E3D2' : '#fff',
+                                                color: '#17573F',
+                                                border: draftText === q ? '2px solid #E8A87C' : '2px solid #F9E3D2',
+                                                fontSize: 12, fontWeight: 700, padding: '8px 18px', borderRadius: 50,
+                                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {diaperLabelFor(q)}
+                                        </button>
+                                    ))}
+                                    <span style={{ fontSize: 12, color: '#546E5C', alignSelf: 'center' }}>
+                                        {S.oneTapNote}
+                                    </span>
+                                </div>
+                            )}
+                            <textarea
+                                value={draftText}
+                                onChange={e => setDraftText(e.target.value)}
+                                rows={3}
+                                aria-label={S.writeUpdateAria}
+                                placeholder={urgentMode
+                                    ? S.urgentPlaceholder
+                                    : draftKind === 'photo' ? S.photoCaptionPlaceholder : S.writePlaceholder}
+                                style={{
+                                    width: '100%', boxSizing: 'border-box',
+                                    border: urgentMode ? '2px solid #B3261E' : '2px solid #8BD7C7', borderRadius: 12,
+                                    padding: '12px 14px', fontSize: 14, color: '#2F3E34',
+                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                    outlineColor: urgentMode ? '#B3261E' : '#1E6B4E', background: '#fff',
+                                }}
+                            />
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                                <label style={{ fontSize: 12.5, color: '#546E5C', fontWeight: 600, fontFamily: 'Inter, sans-serif' }}>
+                                    {S.timeLabel}{' '}
+                                    <input
+                                        type="time"
+                                        value={draftTime}
+                                        onChange={e => setDraftTime(e.target.value)}
+                                        aria-label={S.timeAria}
+                                        style={{
+                                            border: '2px solid #8BD7C7', borderRadius: 10,
+                                            padding: '7px 9px', fontSize: 13, color: '#2F3E34',
+                                            fontFamily: 'Inter, sans-serif', background: '#fff',
+                                        }}
+                                    />
+                                </label>
+                                <span style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
+                                    {S.leaveBlankNote}
+                                </span>
+                            </div>
+                            {!urgentMode && draftKind === 'photo' && (
+                                <div style={{ marginTop: 10 }}>
+                                    <label
+                                        htmlFor="care-photo-file"
+                                        style={{
+                                            display: 'inline-block',
+                                            background: '#fff', color: '#1E6B4E',
+                                            border: '2px solid #8BD7C7',
+                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {photoFile ? S.chooseDifferentPhoto : S.choosePhoto}
+                                    </label>
+                                    <input
+                                        id="care-photo-file"
+                                        ref={photoInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={e => {
+                                            setPhotoFile(e.target.files?.[0] ?? null);
+                                            setComposerNote(null);
+                                        }}
+                                        style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
+                                    />
+                                    {photoFile && (
+                                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '8px 0 0' }}>
+                                            {lang === 'es' ? `${photoFile.name}: ${S.photoSharedSuffix}` : `${photoFile.name} ${S.photoSharedSuffix}`}
+                                        </p>
+                                    )}
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '6px 0 0' }}>
+                                        {S.photosPrivate}
+                                    </p>
+                                </div>
+                            )}
+                            <button
+                                type="button"
+                                onClick={postUpdate}
+                                disabled={posting || (urgentMode
+                                    ? !draftText.trim()
+                                    : (!draftText.trim() && !(draftKind === 'photo' && photoFile)))}
+                                style={{
+                                    ...pillButton, marginTop: 12,
+                                    ...(urgentMode ? { background: '#B3261E' } : {}),
+                                    opacity: posting || (urgentMode
+                                        ? !draftText.trim()
+                                        : (!draftText.trim() && !(draftKind === 'photo' && photoFile))) ? 0.55 : 1,
+                                    cursor: posting ? 'wait' : 'pointer',
+                                }}
+                            >
+                                {urgentMode ? S.sendUrgent : S.postUpdate}
+                            </button>
+                            {composerNote && (
+                                <p role="alert" style={{ fontSize: 12, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '10px 0 0' }}>
+                                    {composerNote}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     {updates.length === 0 ? (
                         <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            {isCaregiver
-                                ? 'No updates yet. Post the first one below.'
-                                : `No updates yet — ${caregiver?.first_name || 'your sitter'} will post here during the day.`}
+                            {sit.status === 'cancelled'
+                                ? S.noUpdatesCancelled
+                                : isCaregiver
+                                    ? S.noUpdatesCaregiver
+                                    : `${S.noUpdatesFamilyBefore} ${caregiver?.first_name || S.yourSitterFallback} ${S.noUpdatesFamilyAfter}`}
                         </p>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                             {updates.map(u => {
                                 const mine = !!myId && u.author_member_id === myId;
                                 const editable = mine && u.kind !== 'arrival' && u.kind !== 'summary';
+                                // Urgent updates (wave 2) render as their
+                                // own unmistakable block — the deep-red
+                                // treatment, so a parent scanning the
+                                // feed can never mistake one for a note.
+                                const isUrgent = u.kind === 'urgent';
                                 return (
-                                <div key={u.id} style={{ fontFamily: 'Inter, sans-serif' }}>
+                                <div key={u.id} style={{
+                                    fontFamily: 'Inter, sans-serif',
+                                    ...(isUrgent ? {
+                                        background: '#FDECEA', border: '1.5px solid #B3261E',
+                                        borderRadius: 12, padding: '10px 12px',
+                                    } : {}),
+                                }}>
                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 3, flexWrap: 'wrap' }}>
                                         <span style={{
                                             ...(KIND_CHIP_STYLES[u.kind] || KIND_CHIP_STYLES.note),
                                             fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
                                             fontFamily: 'Comfortaa, sans-serif',
                                         }}>
-                                            {KIND_LABELS[u.kind] || 'Note'}
+                                            {kindLabelFor(u.kind)}
                                         </span>
                                         <span style={{ fontSize: 12, color: '#546E5C' }}>{formatUpdateTime(effectiveTime(u))}</span>
                                         {u.edited_at && (
-                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>Edited</span>
+                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.edited}</span>
                                         )}
                                         {loggedLater(u) && (
-                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>logged later</span>
+                                            <span style={{ fontSize: 11, color: '#8A9A90', fontStyle: 'italic' }}>{S.loggedLater}</span>
                                         )}
                                         {editable && editingId !== u.id && (
                                             <button
@@ -1487,16 +2600,34 @@ export default function SitPage() {
                                                     fontFamily: 'Comfortaa, sans-serif', textDecoration: 'underline',
                                                 }}
                                             >
-                                                Edit
+                                                {S.edit}
                                             </button>
                                         )}
                                     </div>
                                     {u.photo_url && (u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]) && (
-                                        <img
-                                            src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
-                                            alt="Photo shared by the sitter during the day"
-                                            style={{ maxWidth: '100%', borderRadius: 12, marginBottom: 6 }}
-                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const idx = feedPhotoIndexByUpdateId[u.id];
+                                                if (idx !== undefined) setFeedViewer(idx);
+                                            }}
+                                            aria-label="View this photo full size"
+                                            style={{
+                                                display: 'block', width: '100%', padding: 0, border: 'none',
+                                                background: 'none', cursor: 'zoom-in', marginBottom: 6,
+                                            }}
+                                        >
+                                            <span style={{
+                                                display: 'block', width: '100%', aspectRatio: '4 / 3',
+                                                borderRadius: 12, overflow: 'hidden', background: '#EEF3F0',
+                                            }}>
+                                                <img
+                                                    src={u.photo_url.startsWith('http') ? u.photo_url : photoUrls[u.photo_url]}
+                                                    alt="Photo shared by the sitter during the day"
+                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                />
+                                            </span>
+                                        </button>
                                     )}
                                     {editingId === u.id ? (
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
@@ -1515,7 +2646,7 @@ export default function SitPage() {
                                             />
                                             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                                                 <label style={{ fontSize: 12, color: '#546E5C', fontWeight: 600 }}>
-                                                    Time{' '}
+                                                    {S.timeLabel}{' '}
                                                     <input
                                                         type="time"
                                                         value={editTime}
@@ -1538,7 +2669,7 @@ export default function SitPage() {
                                                         cursor: savingEdit ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                                     }}
                                                 >
-                                                    {savingEdit ? 'Saving…' : 'Save'}
+                                                    {savingEdit ? S.saving : S.save}
                                                 </button>
                                                 <button
                                                     type="button"
@@ -1549,7 +2680,7 @@ export default function SitPage() {
                                                         cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                                     }}
                                                 >
-                                                    Cancel
+                                                    {S.cancel}
                                                 </button>
                                             </div>
                                         </div>
@@ -1572,6 +2703,7 @@ export default function SitPage() {
                                             knownFirstNames={{
                                                 ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
                                                 ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
+                                                ...(coParent?.first_name && sit.co_parent_member_id ? { [sit.co_parent_member_id]: coParent.first_name } : {}),
                                             }}
                                             onChanged={loadUpdateReactions}
                                         />
@@ -1582,30 +2714,11 @@ export default function SitPage() {
                         </div>
                     )}
 
-                    {showArrivalNudge && arrivalOpen && (
-                        <div style={{ marginTop: 16, background: '#FFF7F2', border: '1px solid #F8C3B3', borderRadius: 12, padding: '12px 14px', fontFamily: 'Inter, sans-serif' }}>
-                            <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 8px' }}>
-                                You've posted updates, but arrival isn't confirmed yet — tap below so the family knows you're here.
-                            </p>
-                            <button
-                                type="button"
-                                onClick={confirmArrival}
-                                disabled={arriving}
-                                style={{
-                                    background: '#1E6B4E', color: '#fff', border: 'none',
-                                    fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
-                                    cursor: arriving ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                Confirm arrival
-                            </button>
-                        </div>
-                    )}
 
                     {showGentleBanner && (
                         <div style={{ marginTop: 16, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '12px 14px', fontFamily: 'Inter, sans-serif', display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between' }}>
                             <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: 0 }}>
-                                Everything okay? A quick update reassures the family.
+                                {S.gentleBanner}
                             </p>
                             <button
                                 type="button"
@@ -1618,168 +2731,30 @@ export default function SitPage() {
                         </div>
                     )}
 
-                    {canRunSit && (
-                        <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                                {UPDATE_KINDS.map(k => {
-                                    const selected = draftKind === k.value;
-                                    const chip = KIND_CHIP_STYLES[k.value] || KIND_CHIP_STYLES.note;
-                                    return (
-                                    <button
-                                        key={k.value}
-                                        type="button"
-                                        aria-pressed={selected}
-                                        onClick={() => {
-                                            setDraftKind(k.value);
-                                            if (k.value !== 'photo') setPhotoFile(null);
-                                        }}
-                                        style={{
-                                            ...(selected ? chip : { background: '#fff', color: '#1E6B4E' }),
-                                            border: '2px solid #8BD7C7',
-                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
-                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        {k.label}
-                                    </button>
-                                    );
-                                })}
-                            </div>
-                            {draftKind === 'diaper' && (
-                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                                    {DIAPER_QUICK.map(q => (
-                                        <button
-                                            key={q}
-                                            type="button"
-                                            aria-pressed={draftText === q}
-                                            onClick={() => setDraftText(q)}
-                                            style={{
-                                                background: draftText === q ? '#F9E3D2' : '#fff',
-                                                color: '#17573F',
-                                                border: draftText === q ? '2px solid #E8A87C' : '2px solid #F9E3D2',
-                                                fontSize: 12, fontWeight: 700, padding: '8px 18px', borderRadius: 50,
-                                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                            }}
-                                        >
-                                            {q}
-                                        </button>
-                                    ))}
-                                    <span style={{ fontSize: 12, color: '#546E5C', alignSelf: 'center' }}>
-                                        One tap — or add a note below.
-                                    </span>
-                                </div>
-                            )}
-                            <textarea
-                                value={draftText}
-                                onChange={e => setDraftText(e.target.value)}
-                                rows={3}
-                                aria-label="Write an update for the family"
-                                placeholder={draftKind === 'photo' ? 'Add a caption for the photo (optional)…' : 'Write an update for the family…'}
-                                style={{
-                                    width: '100%', boxSizing: 'border-box',
-                                    border: '2px solid #8BD7C7', borderRadius: 12,
-                                    padding: '12px 14px', fontSize: 14, color: '#2F3E34',
-                                    fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                    outlineColor: '#1E6B4E', background: '#fff',
-                                }}
-                            />
-                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
-                                <label style={{ fontSize: 12.5, color: '#546E5C', fontWeight: 600, fontFamily: 'Inter, sans-serif' }}>
-                                    Time{' '}
-                                    <input
-                                        type="time"
-                                        value={draftTime}
-                                        onChange={e => setDraftTime(e.target.value)}
-                                        aria-label="Time this happened (leave blank for now)"
-                                        style={{
-                                            border: '2px solid #8BD7C7', borderRadius: 10,
-                                            padding: '7px 9px', fontSize: 13, color: '#2F3E34',
-                                            fontFamily: 'Inter, sans-serif', background: '#fff',
-                                        }}
-                                    />
-                                </label>
-                                <span style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
-                                    Leave blank for now — set it if you're logging something from earlier.
-                                </span>
-                            </div>
-                            {draftKind === 'photo' && (
-                                <div style={{ marginTop: 10 }}>
-                                    <label
-                                        htmlFor="care-photo-file"
-                                        style={{
-                                            display: 'inline-block',
-                                            background: '#fff', color: '#1E6B4E',
-                                            border: '2px solid #8BD7C7',
-                                            fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
-                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                        }}
-                                    >
-                                        {photoFile ? 'Choose a different photo' : 'Choose a photo'}
-                                    </label>
-                                    <input
-                                        id="care-photo-file"
-                                        ref={photoInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={e => {
-                                            setPhotoFile(e.target.files?.[0] ?? null);
-                                            setComposerNote(null);
-                                        }}
-                                        style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
-                                    />
-                                    {photoFile && (
-                                        <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '8px 0 0' }}>
-                                            {photoFile.name} — shared with the family when you post.
-                                        </p>
-                                    )}
-                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', margin: '6px 0 0' }}>
-                                        Photos are private to this care session — only you and the family can see them.
-                                    </p>
-                                </div>
-                            )}
-                            <button
-                                type="button"
-                                onClick={postUpdate}
-                                disabled={posting || (!draftText.trim() && !(draftKind === 'photo' && photoFile))}
-                                style={{
-                                    ...pillButton, marginTop: 12,
-                                    opacity: posting || (!draftText.trim() && !(draftKind === 'photo' && photoFile)) ? 0.55 : 1,
-                                    cursor: posting ? 'wait' : 'pointer',
-                                }}
-                            >
-                                Post update
-                            </button>
-                            {composerNote && (
-                                <p role="alert" style={{ fontSize: 12, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '10px 0 0' }}>
-                                    {composerNote}
-                                </p>
-                            )}
-                        </div>
-                    )}
                 </section>
 
-                {/* ── CARE DETAILS ───────────────────────────────────── */}
-                <section style={cardStyle}>
-                    <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>Care details</h2>
+                {/* Walkthrough build: the family's brief-confirm
+                    stamp, read back to the sitter as one quiet line
+                    above the details it covers. Renders nothing
+                    until the family confirms. */}
+                {isCaregiver && (
+                    <BriefConfirmBar sit={sit} seat="caregiver" lang={lang} />
+                )}
 
-                    {kids.length > 0 && (
-                        <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>Care notes</h3>
-                    )}
-                    {kids.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            {kids.map((kid, i) => (
-                                <KidCareCard key={kid.id} kid={kid} index={i} defaultOpen={kids.length === 1} />
-                            ))}
-                        </div>
-                    ) : (
-                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                            {sit.children_names ? `Children: ${sit.children_names}` : 'Child details are in the family profile.'}
-                        </p>
-                    )}
+                {/* ── CARE DETAILS (collapsible, Dec 1 length pass) ──
+                    The packet: arrival, codes, house notes, emergency
+                    contacts. Expanded by default before care starts —
+                    the sitter needs it at arrival — and collapsed once
+                    care is underway; the safety strip above never
+                    folds either way. */}
+                <DisclosureSection
+                    title={S.careDetails}
+                    open={careDetailsExpanded}
+                    onToggle={() => setCareDetailsOpen(!careDetailsExpanded)}
+                >
 
-                    {/* Play ideas moved up the page in the care-page
-                        pilot — they render as their own light card
-                        above the updates feed (PlayIdeasCard). */}
+                    {/* Play ideas render further down, in their
+                        own collapsible section (Dec 1 length pass). */}
 
                     {packetSections.map(section => {
                         // After care ends, entry codes and the WiFi
@@ -1787,16 +2762,16 @@ export default function SitPage() {
                         // #22): the WiFi & codes section is masked
                         // behind a deliberate reveal. The address stays
                         // visible for the participants' records.
-                        const masked = section.title === 'WiFi & codes' && sit.status === 'completed' && !codesRevealed;
+                        const masked = section.key === 'wifi' && sit.status === 'completed' && !codesRevealed;
                         return (
-                        <div key={section.title} style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                        <div key={section.key} style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
                             <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
                                 {section.title}
                             </h3>
                             {masked ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                                     <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
-                                        Hidden now that care has ended.
+                                        {S.codesHidden}
                                     </p>
                                     <button
                                         type="button"
@@ -1807,7 +2782,7 @@ export default function SitPage() {
                                             cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                         }}
                                     >
-                                        Show
+                                        {S.show}
                                     </button>
                                 </div>
                             ) : (
@@ -1821,41 +2796,121 @@ export default function SitPage() {
                         );
                     })}
 
-                    {emergency && (
+                    {(emergency || emergency2 || kidsWithMedical.length > 0) && (
                         <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
                             <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                                Emergency
+                                {S.emergency}
                             </h3>
                             <p style={{ fontSize: 13.5, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.6, margin: '0 0 8px' }}>
-                                In an emergency, call 911 first — then the parents.
+                                {S.emergency911}
                             </p>
-                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 2px' }}>
-                                <strong>{emergency.name}</strong>
-                                {emergency.relationship && (
-                                    <span style={{ color: '#546E5C' }}> · {emergency.relationship}</span>
-                                )}
-                            </p>
-                            {emergency.phoneDisplay && (
-                                <p style={{ fontSize: 14, margin: 0 }}>
-                                    {emergency.phoneHref ? (
-                                        <a href={emergency.phoneHref} style={{ color: '#1E6B4E', fontWeight: 700 }}>
-                                            {emergency.phoneDisplay}
-                                        </a>
-                                    ) : emergency.phoneDisplay}
-                                </p>
-                            )}
+                            {[emergency, emergency2].filter((c): c is ParsedEmergencyContact => !!c).map((contact, ci) => (
+                                <div key={ci} style={{ marginTop: ci > 0 ? 12 : 0 }}>
+                                    <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 2px' }}>
+                                        <strong>{contact.name}</strong>
+                                        {contact.relationship && (
+                                            <span style={{ color: '#546E5C' }}> · {contact.relationship}</span>
+                                        )}
+                                    </p>
+                                    {contact.phoneDisplay && (
+                                        <p style={{ fontSize: 14, margin: 0 }}>
+                                            {contact.phoneHref ? (
+                                                <a href={contact.phoneHref} style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                                    {contact.phoneDisplay}
+                                                </a>
+                                            ) : contact.phoneDisplay}
+                                        </p>
+                                    )}
+                                </div>
+                            ))}
+                            {/* G-J lines: pediatrician + medication
+                                location, per child, in the family's
+                                own words — beside the contacts, where
+                                a sitter looks on the worst day. */}
+                            {kidsWithMedical.map(k => {
+                                const pedPhone = (k.pediatrician_phone || '').replace(/[^0-9+]/g, '');
+                                return (
+                                    <div key={`medical-${k.id}`} style={{ marginTop: 12 }}>
+                                        {(k.pediatrician_name || '').trim() && (
+                                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 2px' }}>
+                                                <span style={{ color: '#546E5C' }}>{kidName(k, lang)} · {CB.pediatrician}: </span>
+                                                <strong>{(k.pediatrician_name as string).trim()}</strong>
+                                                {pedPhone && (
+                                                    <>
+                                                        {' — '}
+                                                        <a href={`tel:${pedPhone}`} style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                                            {formatPhoneDisplay(k.pediatrician_phone)}
+                                                        </a>
+                                                    </>
+                                                )}
+                                            </p>
+                                        )}
+                                        {((k.medication_notes || '').trim() || (k.medication_location || '').trim()) && (
+                                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
+                                                <span style={{ color: '#546E5C' }}>{kidName(k, lang)} · {CB.medication}: </span>
+                                                {[(k.medication_notes || '').trim(), (k.medication_location || '').trim()].filter(Boolean).join(' — ')}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
-                </section>
+                </DisclosureSection>
+
+                {/* ── GOOD TO KNOW (collapsible) ───────────────────
+                    Each child's notes as glance cards — everything
+                    beyond the pinned allergies, one tap away. */}
+                <DisclosureSection
+                    title={S.goodToKnow}
+                    open={goodToKnowOpen}
+                    onToggle={() => setGoodToKnowOpen(o => !o)}
+                >
+                        {kids.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {kids.map((kid, i) => (
+                                    <KidCareCard key={kid.id} kid={kid} index={i} defaultOpen={kids.length === 1} lang={lang} />
+                                ))}
+                            </div>
+                        ) : (
+                            <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                                {displayChildNames ? `${S.childrenPrefix}: ${displayChildNames}` : S.childDetailsFallback}
+                            </p>
+                        )}
+                </DisclosureSection>
+
+                {/* ── PLAY IDEAS (collapsible) ─────────────────────
+                    An offer, not a content block: folded away until
+                    someone wants an idea. */}
+                {(sit.status === 'confirmed' || sit.status === 'in_progress') && (chosenIdeas.length > 0 || kidBands.length > 0) && (
+                    <DisclosureSection
+                        title={S.playIdeas}
+                        open={playIdeasOpen}
+                        onToggle={() => setPlayIdeasOpen(o => !o)}
+                    >
+                        <PlayIdeasCard
+                            chosenIdeas={chosenIdeas}
+                            kidBands={kidBands}
+                            doneActivityNames={doneActivityNames}
+                            canMarkDone={canRunSit}
+                            onMarkDone={idea => postActivityDone(idea.id)}
+                            postingIdea={postingIdea}
+                        />
+                    </DisclosureSection>
+                )}
 
                 {/* ── END CARE (the summary itself renders under the header — build #42) ── */}
                 {!hasSummary && canRunSit ? (
                     <section style={cardStyle} id="end-care">
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>End care</h2>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.endCareTitle}</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
                             <div>
-                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>How did it go?</p>
-                                <div role="group" aria-label="How did it go?" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                {/* Round 6 (fix 9): the mood step has
+                                    its OWN heading — "How did it go?"
+                                    belongs to the reflection below,
+                                    and the two never share it again. */}
+                                <p style={{ fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{S.endCareMoodLabel}</p>
+                                <div role="group" aria-label={S.endCareMoodLabel} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     {MOODS.map(m => (
                                         <button
                                             key={m}
@@ -1870,21 +2925,21 @@ export default function SitPage() {
                                                 cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
-                                            {m}
+                                            {moodLabelFor(m)}
                                         </button>
                                     ))}
                                 </div>
                             </div>
                             <div>
                                 <label htmlFor="sum-composed" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
-                                    The summary — written from today's updates. Edit anything before you share it.
+                                    {S.summaryLabel}
                                 </label>
                                 <textarea
                                     id="sum-composed"
                                     value={summaryDraft}
                                     onChange={e => { setSummaryDraft(e.target.value); setSummaryEdited(true); }}
                                     rows={6}
-                                    placeholder="As you post updates — meals, naps, activities — the summary writes itself here."
+                                    placeholder={S.summaryPlaceholder}
                                     style={{
                                         width: '100%', boxSizing: 'border-box',
                                         border: '2px solid #8BD7C7', borderRadius: 12,
@@ -1896,13 +2951,13 @@ export default function SitPage() {
                                 />
                             </div>
                             <div>
-                                <label htmlFor="sum-extra" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>Anything else (optional)</label>
+                                <label htmlFor="sum-extra" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>{S.anythingElse}</label>
                                 <textarea
                                     id="sum-extra"
                                     value={sumExtra}
                                     onChange={e => setSumExtra(e.target.value)}
                                     rows={2}
-                                    placeholder="A note for the family that isn't in the updates…"
+                                    placeholder={S.extraPlaceholder}
                                     style={{
                                         width: '100%', boxSizing: 'border-box',
                                         border: '2px solid #8BD7C7', borderRadius: 12,
@@ -1915,7 +2970,7 @@ export default function SitPage() {
                             {nonArrivalUpdates.length === 0 && !emptyFeedConfirmed ? (
                                 <div style={{ background: '#FFF7F2', border: '1px solid #F8C3B3', borderRadius: 12, padding: '12px 14px' }}>
                                     <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 10px' }}>
-                                        No updates were logged today — add a quick note about the day above, or end care without one.
+                                        {S.emptyFeedNote}
                                     </p>
                                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                                         <button
@@ -1927,7 +2982,7 @@ export default function SitPage() {
                                                 cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
                                             }}
                                         >
-                                            End care anyway
+                                            {S.endCareAnyway}
                                         </button>
                                     </div>
                                 </div>
@@ -1938,7 +2993,7 @@ export default function SitPage() {
                                     disabled={savingSummary}
                                     style={{ ...pillButton, alignSelf: 'flex-start', cursor: savingSummary ? 'wait' : 'pointer' }}
                                 >
-                                    Share summary & end care
+                                    {S.shareSummaryEnd}
                                 </button>
                             )}
                         </div>
@@ -1955,30 +3010,129 @@ export default function SitPage() {
                     </section>
                 )}
 
-                {/* ── HOW DID IT GO (reflections, after care ends) ───── */}
+                {/* ── BOOK AGAIN (Batch 2) ─────────────────────────
+                    One-tap rebook for the family who had this care:
+                    the create form arrives pre-filled from THIS
+                    booking (children, details, the brief, the agreed
+                    rate as their suggestion) with the date and time
+                    left blank to pick fresh. The sitter is picked
+                    there — the parent can always choose someone
+                    else instead. */}
+                {sit.status === 'completed' && isFamily && sit.caregiver_member_id && (
+                    <section style={cardStyle}>
+                        <Link
+                            to={`/plan?sitter=${sit.caregiver_member_id}&fromSit=${sit.id}`}
+                            style={{
+                                display: 'inline-block', background: '#1E6B4E', color: '#fff',
+                                fontSize: 14, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
+                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            {S.bookAgainBefore} {(caregiver?.preferred_name || caregiver?.first_name || '').trim() || S.yourSitterWord}{S.bookAgainAfter ? ` ${S.bookAgainAfter}` : ''}
+                        </Link>
+                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '10px 0 0' }}>
+                            {S.bookAgainSub}
+                        </p>
+                    </section>
+                )}
+
+                {/* ── HOW DID IT GO (reflections, after care ends) ─────
+                    Round 6 (fix 3): the stars are GONE. A reflection
+                    is a private note between the two people who were
+                    there (blind until both share, or 24 hours) plus
+                    one tap — "would you again?" — that only they and
+                    the Opeari team ever see. Nothing is scored,
+                    nothing is aggregated, nothing reaches a profile:
+                    endorsements are the public word here, not reviews.
+                    Batch 2: the "what went well" tags ride the same
+                    blind rule, and a "No" answer quietly flags for
+                    the operator (server-side, in save_care_reflection)
+                    — neither party ever sees the flag. */}
                 {sit.status === 'completed' && (isFamilySide || isCaregiver) && (
                     <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>How did it go?</h2>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.howDidItGo}</h2>
                         <div style={{ fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column', gap: 16 }}>
                             {myReflectionRow.at ? (
                                 <div>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>Your reflection</p>
-                                    <p style={{ fontSize: 15, color: STAR_COLOR, margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${myReflectionRow.stars} out of 5 stars`}>
-                                        {'★'.repeat(myReflectionRow.stars || 0)}{'☆'.repeat(5 - (myReflectionRow.stars || 0))}
-                                    </p>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.yourReflection}</p>
+                                    {againLabelFor(myReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} — {againLabelFor(myReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
+                                    {tagChips(myReflectionRow.tags)}
                                     {myReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
                                     )}
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                    <StarInput value={myStars} onChange={setMyStars} />
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {isCaregiver ? S.againQuestionSitter : <>{S.againQuestionFamilyBefore} {otherDisplayName} {S.againQuestionFamilyAfter}</>}
+                                        </p>
+                                        <div role="group" aria-label={isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {(['yes', 'if_needed', 'no'] as const).map(a => (
+                                                <button
+                                                    key={a}
+                                                    type="button"
+                                                    aria-pressed={myAgain === a}
+                                                    onClick={() => setMyAgain(myAgain === a ? '' : a)}
+                                                    style={{
+                                                        background: myAgain === a ? '#1E6B4E' : '#fff',
+                                                        color: myAgain === a ? '#fff' : '#1E6B4E',
+                                                        border: '2px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {againLabelFor(a)}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    {/* Batch 2: what went well, tapped.
+                                        The viewer's own side's set — the
+                                        family names the care, the sitter
+                                        names the hosting. */}
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {S.tagsPrompt}
+                                        </p>
+                                        <div role="group" aria-label={S.tagsPrompt} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {myTagKeys.map(t => {
+                                                const active = myTags.includes(t);
+                                                return (
+                                                    <button
+                                                        key={t}
+                                                        type="button"
+                                                        aria-pressed={active}
+                                                        onClick={() => toggleTag(t)}
+                                                        style={{
+                                                            background: active ? '#1E6B4E' : '#fff',
+                                                            color: active ? '#fff' : '#1E6B4E',
+                                                            border: '2px solid #8BD7C7',
+                                                            fontSize: 12, fontWeight: 700, padding: '8px 14px', borderRadius: 50,
+                                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                        }}
+                                                    >
+                                                        {tagLabelFor(t)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
                                     <textarea
                                         value={myReflection}
                                         onChange={e => setMyReflection(e.target.value)}
                                         rows={3}
-                                        aria-label="How did it go?"
-                                        placeholder={isFamilySide ? 'Anything to note for next time — what worked, what to know…' : 'Anything to note for next time — what worked, what to know…'}
+                                        aria-label={S.howDidItGo}
+                                        placeholder={S.reflectionPlaceholder}
                                         style={{
                                             width: '100%', boxSizing: 'border-box',
                                             border: '2px solid #8BD7C7', borderRadius: 12,
@@ -1990,133 +3144,261 @@ export default function SitPage() {
                                     <button
                                         type="button"
                                         onClick={saveReflection}
-                                        disabled={savingReflection || myStars === 0}
+                                        disabled={savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)}
                                         style={{
                                             ...pillButton, alignSelf: 'flex-start',
-                                            opacity: savingReflection || myStars === 0 ? 0.55 : 1,
+                                            opacity: savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0) ? 0.55 : 1,
                                             cursor: savingReflection ? 'wait' : 'pointer',
                                         }}
                                     >
-                                        Save reflection
+                                        {S.saveReflection}
                                     </button>
                                     <p style={{ fontSize: 12, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                        Private between you and {otherDisplayName} — it appears in your History. You'll see theirs once you've both shared, or after 24 hours.
+                                        {S.reflectionPrivateBefore} {otherDisplayName} {S.reflectionPrivateAfter}
                                     </p>
                                 </div>
                             )}
                             {otherReflectionVisible ? (
                                 <div style={{ borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{otherDisplayName}'s reflection</p>
-                                    <p style={{ fontSize: 15, color: STAR_COLOR, margin: '0 0 4px', letterSpacing: 2 }} aria-label={`${otherReflectionRow.stars} out of 5 stars`}>
-                                        {'★'.repeat(otherReflectionRow.stars || 0)}{'☆'.repeat(5 - (otherReflectionRow.stars || 0))}
-                                    </p>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.theirReflectionBefore} {otherDisplayName}{S.theirReflectionAfter}</p>
+                                    {againLabelFor(otherReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}` : S.againQuestionSitter} — {againLabelFor(otherReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
+                                    {tagChips(otherReflectionRow.tags)}
                                     {otherReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
                                     )}
                                 </div>
                             ) : otherReflectionRow.at ? (
                                 <p style={{ fontSize: 12.5, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                    {otherDisplayName} has shared their reflection — it appears here once you've shared yours, or after 24 hours.
+                                    {otherDisplayName} {S.otherSharedSuffix}
                                 </p>
                             ) : null}
                         </div>
                     </section>
                 )}
+
+                {/* ── TELL OPEARI (Round 6, fix 4) ─────────────────────
+                    The sitter's private line to the Opeari team,
+                    under the reflection and visually apart from it.
+                    Sitter seat only — the family seat never renders
+                    this, and the reports table has no family-readable
+                    path behind it. */}
+                {sit.status === 'completed' && isCaregiver && (
+                    <TellOpeari
+                        sitId={sit.id}
+                        familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                        source="end_of_care"
+                        lang={lang}
+                    />
+                )}
+
+                {/* ── THE MANAGE ROW (Round 6, fix 7) ──────────────
+                    Demoted from a card to what it is: the least-used,
+                    most consequential corner of the page. A quiet row
+                    of muted text links at the very bottom — share,
+                    cancel, no-show, contact — each opening its block
+                    underneath. No card, no chevron, no heading (the
+                    old title was hardcoded English on Spanish pages;
+                    every string here is dictionary copy now). Red
+                    lives only inside the cancel panel it opens. */}
+                {showManage && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <nav
+                            aria-label={S.contactOpeari}
+                            style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', padding: '0 8px' }}
+                        >
+                            {([
+                                (sit.status === 'confirmed' || sit.status === 'in_progress')
+                                    ? { key: 'share', label: S.shareCareAccess, onClick: () => setShareRowOpen(o => !o) }
+                                    : null,
+                                canCancel && !cancelOpen
+                                    ? { key: 'cancel', label: S.cancelThisCare, onClick: () => setCancelOpen(true) }
+                                    : null,
+                                canReportNoShow
+                                    ? { key: 'noshow', label: S.noteNoShow, onClick: () => setNoShowOpen(o => !o) }
+                                    : null,
+                                isCaregiver
+                                    ? { key: 'contact', label: S.contactOpeari, onClick: () => setContactOpen(o => !o) }
+                                    : null,
+                            ] as ({ key: string; label: string; onClick: () => void } | null)[]).filter(Boolean).map((link, i, arr) => (
+                                <span key={link!.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                    {i > 0 && <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>}
+                                    <button
+                                        type="button"
+                                        onClick={link!.onClick}
+                                        style={{
+                                            background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer',
+                                            fontSize: 12.5, fontWeight: 600, color: '#546E5C',
+                                            fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {link!.label}
+                                    </button>
+                                    {i === arr.length - 1 && isFamilySide && (
+                                        <>
+                                            <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>
+                                            <Link
+                                                to="/contact"
+                                                style={{
+                                                    fontSize: 12.5, fontWeight: 600, color: '#546E5C',
+                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none', padding: '4px 2px',
+                                                }}
+                                            >
+                                                {S.contactOpeari}
+                                            </Link>
+                                        </>
+                                    )}
+                                </span>
+                            ))}
+                        </nav>
+
+                        {shareRowOpen && (sit.status === 'confirmed' || sit.status === 'in_progress') && (
+                            <div>
+                                <ShareCareWith
+                                    sitId={sit.id}
+                                    familyMemberId={sit.family_member_id}
+                                    caregiverMemberId={sit.caregiver_member_id}
+                                    coParentMemberId={sit.co_parent_member_id}
+                                    onShared={loadAll}
+                                />
+                            </div>
+                        )}
+
+                        {/* The standing door (fix 4): a mid-booking
+                            problem that can't wait for end-of-care
+                            reaches the Opeari team from here — the
+                            family never sees it. */}
+                        {contactOpen && isCaregiver && (
+                            <TellOpeari
+                                sitId={sit.id}
+                                familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                                source="contact"
+                                lang={lang}
+                            />
+                        )}
+
+                        {/* ── Cancel this care (wave 2) ── the
+                            confirm panel says plainly what happens:
+                            the other side is told right away, and
+                            the booking stays on record. The panel
+                            keeps its red — it is the one destructive
+                            act on the page. */}
+                        {canCancel && cancelOpen && (
+                            <div style={{ background: '#FDECEA', border: '1.5px solid #B3261E', borderRadius: 12, padding: '14px 16px', fontFamily: 'Inter, sans-serif' }}>
+                                <p style={{ fontSize: 14, fontWeight: 700, color: '#B3261E', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                    {S.cancelTitle}
+                                </p>
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {otherDisplayName} {S.cancelToldAfter}
+                                </p>
+                                <p style={{ fontSize: 13, fontWeight: 600, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {cancelPolicyLine}
+                                </p>
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {S.cancelEmailBefore} {otherDisplayName} {S.cancelEmailAfter}
+                                </p>
+                                <textarea
+                                    value={cancelNote}
+                                    onChange={e => setCancelNote(e.target.value)}
+                                    rows={2}
+                                    aria-label={`${S.cancelNoteAriaBefore} ${otherDisplayName} ${S.cancelNoteAriaAfter}`}
+                                    placeholder={`${S.cancelNoteAriaBefore} ${otherDisplayName} ${S.cancelNotePlaceholderAfter}`}
+                                    style={{
+                                        width: '100%', boxSizing: 'border-box',
+                                        border: '2px solid #B3261E', borderRadius: 12,
+                                        padding: '10px 12px', fontSize: 14, color: '#2F3E34',
+                                        fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                        outlineColor: '#B3261E', background: '#fff', marginBottom: 10,
+                                    }}
+                                />
+                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={doCancel}
+                                        disabled={cancelling}
+                                        style={{
+                                            background: '#B3261E', color: '#fff', border: 'none',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: cancelling ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {cancelling ? S.cancelling : S.cancelConfirm}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCancelOpen(false)}
+                                        disabled={cancelling}
+                                        style={{
+                                            background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                            fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {S.keepCare}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        {actionError && (
+                            <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: 0 }}>{actionError}</p>
+                        )}
+
+                        {canReportNoShow && noShowOpen && (
+                            <section
+                                aria-label={S.noteNoShow}
+                                style={{
+                                    background: '#FFF7F2', border: '1.5px solid #F8C3B3', borderRadius: 16,
+                                    padding: '12px 16px', fontFamily: 'Inter, sans-serif',
+                                }}
+                            >
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 10px' }}>
+                                    {S.noShowBodyBefore} {sit.start_time ? formatTime12(sit.start_time) : S.noShowPlannedTime}{S.noShowBodyMiddle} {otherDisplayName} {S.noShowBodyMiddle2} {otherDisplayName} {S.noShowBodyAfter}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={doReportNoShow}
+                                    disabled={reportingNoShow}
+                                    style={{
+                                        background: '#fff', color: '#B3261E', border: '2px solid #B3261E',
+                                        fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 50,
+                                        cursor: reportingNoShow ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    {reportingNoShow ? S.noting : S.noteNoShow}
+                                </button>
+                            </section>
+                        )}
+                    </div>
+                )}
             </div>
 
-            {/* ── Full-size photo viewer (build #44) ─────────────
-                A keepsake photo, opened: the photo itself, its
-                caption, and its own Save photo action — the
-                guaranteed per-photo save path on any phone. */}
-            {photoViewer !== null && summaryData.photos[photoViewer] && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Photo from the day, full size"
-                    onClick={() => setPhotoViewer(null)}
-                    style={{
-                        position: 'fixed', inset: 0, zIndex: 1000,
-                        background: 'rgba(23, 87, 63, 0.95)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                        padding: 20, boxSizing: 'border-box',
-                    }}
-                >
-                    <img
-                        src={summaryData.photos[photoViewer].url}
-                        alt={summaryData.photos[photoViewer].caption || 'A photo from the day'}
-                        onClick={e => e.stopPropagation()}
-                        style={{
-                            maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain',
-                            borderRadius: 16, boxShadow: '0 18px 48px rgba(0, 0, 0, 0.35)',
-                            background: '#FFFAF5',
-                        }}
-                    />
-                    {summaryData.photos[photoViewer].caption && (
-                        <p style={{ color: '#FFFAF5', fontSize: 14, lineHeight: 1.6, margin: '16px 0 0', textAlign: 'center', fontFamily: 'Inter, sans-serif', maxWidth: 480 }}>
-                            {summaryData.photos[photoViewer].caption}
-                        </p>
-                    )}
-                    <p style={{ color: '#8BD7C7', fontSize: 12.5, fontWeight: 700, margin: '10px 0 0', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.4 }}>
-                        {photoViewer + 1} of {summaryData.photos.length}
-                    </p>
-                    <div
-                        onClick={e => e.stopPropagation()}
-                        style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 18 }}
-                    >
-                        {summaryData.photos.length > 1 && (
-                            <button
-                                type="button"
-                                aria-label="Previous photo"
-                                onClick={() => setPhotoViewer((photoViewer - 1 + summaryData.photos.length) % summaryData.photos.length)}
-                                style={{
-                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
-                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                &larr;
-                            </button>
-                        )}
-                        <a
-                            href={photoDownloadHref(summaryData.photos[photoViewer].url, photoViewer)}
-                            download={`opeari-care-photo-${photoViewer + 1}.jpg`}
-                            style={{
-                                ...pillButton, textDecoration: 'none',
-                                display: 'inline-flex', alignItems: 'center',
-                                background: '#FFFAF5', color: '#1E6B4E',
-                                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
-                            }}
-                        >
-                            Save photo
-                        </a>
-                        {summaryData.photos.length > 1 && (
-                            <button
-                                type="button"
-                                aria-label="Next photo"
-                                onClick={() => setPhotoViewer((photoViewer + 1) % summaryData.photos.length)}
-                                style={{
-                                    background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                    fontSize: 15, fontWeight: 700, width: 46, height: 46, borderRadius: 50,
-                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                }}
-                            >
-                                &rarr;
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setPhotoViewer(null)}
-                            style={{
-                                background: 'transparent', color: '#FFFAF5', border: '2px solid #8BD7C7',
-                                fontSize: 13, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
-                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                            }}
-                        >
-                            Close
-                        </button>
-                    </div>
-                </div>
-            )}
+            {/* ── Full-size photo viewers (build #44; shared
+                PhotoLightbox since build #7) ──────────────────
+                The keepsake's viewer keeps its Save photo action —
+                the guaranteed per-photo save path on any phone —
+                and the feed's photos open in the same viewer. */}
+            <PhotoLightbox
+                photos={summaryData.photos}
+                index={photoViewer}
+                onClose={() => setPhotoViewer(null)}
+                onNavigate={setPhotoViewer}
+                saveHrefFor={(p, i) => photoDownloadHref(p.url, i)}
+            />
+            <PhotoLightbox
+                photos={feedPhotos}
+                index={feedViewer}
+                onClose={() => setFeedViewer(null)}
+                onNavigate={setFeedViewer}
+                saveHrefFor={(p, i) => photoDownloadHref(p.url, i)}
+            />
         </div>
     );
 }

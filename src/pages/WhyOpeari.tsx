@@ -39,7 +39,7 @@ const WhyOpeari = () => {
                     {/* Illustration: Hero */}
                     <div className="flex justify-center mb-8">
                         <img
-                            src="/opeari-village-hero.png"
+                            src="/opeari-village-hero.webp"
                             alt="A friendly village scene with Opeari characters"
                             className="w-full max-w-lg rounded-3xl"
                             onError={(e) => {
@@ -77,7 +77,7 @@ const WhyOpeari = () => {
                     </div>
                     <div className="mt-16 flex flex-col items-center justify-center">
                         <img
-                            src="/opeari-why.png"
+                            src="/opeari-why.webp"
                             alt="From juggling responsibilities to relaxing with support"
                             style={{ filter: 'brightness(1.02)' }}
                             className="w-full max-w-4xl h-auto object-contain mb-6"
@@ -98,7 +98,7 @@ const WhyOpeari = () => {
                     <h2 className="text-2xl md:text-3xl font-bold text-[#1e6b4e] mb-12 text-center">What We Believe</h2>
                     <div className="flex justify-center mb-10">
                         <img
-                            src="/opeari-waving.png"
+                            src="/opeari-waving.webp"
                             alt="Welcoming new friends"
                             className="w-full max-w-sm rounded-2xl opacity-90"
                             onError={(e) => {
@@ -144,7 +144,7 @@ const WhyOpeari = () => {
                     </div>
                     <div className="flex justify-center">
                         <img
-                            src="/modern-village-text.jpg"
+                            src="/modern-village-text.webp"
                             alt="Opeari families and sitters"
                             className="w-full max-w-sm rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-300"
                             onError={(e) => {
@@ -203,7 +203,7 @@ const WhyOpeari = () => {
                     </p>
                     <div className="flex justify-center mt-8">
                         <img
-                            src="/opeari-connect-new.png"
+                            src="/opeari-connect-new.webp"
                             alt="Generations connecting"
                             className="w-64 h-auto object-contain opacity-90"
                             onError={(e) => {
@@ -223,7 +223,7 @@ const WhyOpeari = () => {
                     </p>
                     <div className="flex justify-center mt-10">
                         <img
-                            src="/opeari-family.png"
+                            src="/opeari-family.webp"
                             alt="The Opeari Family"
                             className="w-48 h-auto object-contain"
                             onError={(e) => {

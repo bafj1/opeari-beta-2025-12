@@ -5,14 +5,23 @@ import { useCareNeeds } from '../hooks/useCareNeeds';
 import { CareNeedCard } from '../components/care-needs/CareNeedCard';
 import { CareNeedForm } from '../components/care-needs/CareNeedForm';
 import { supabase } from '../lib/supabase';
-import { coParentAccessOf, type CoParentAccess } from '../lib/sitHelpers';
+import {
+    accessLevelEmailLine,
+    childrenNamesOnly,
+    coParentAccessOf,
+    describeNeedSchedule,
+    memberLabel,
+    type CoParentAccess,
+} from '../lib/sitHelpers';
+import { sendCareEventEmail } from '../lib/notifications';
+import { offerHouseholdInvite } from '../lib/household';
 import { Plus } from 'lucide-react';
 import type { CareNeed } from '../types/careNeed';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
 
 export default function CareNeedsPage() {
     const { viewer } = useViewer();
-    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, refetch } = useCareNeeds();
+    const { careNeeds, isLoading, createCareNeed, updateCareNeed, deleteCareNeed, archiveCareNeed, refetch } = useCareNeeds();
     const [showForm, setShowForm] = useState(false);
     const [editingNeed, setEditingNeed] = useState<CareNeed | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -35,7 +44,8 @@ export default function CareNeedsPage() {
             .eq('co_parent_member_id', myMemberId)
             .neq('member_id', myMemberId)
             .order('created_at', { ascending: false });
-        setSharedNeeds((data as CareNeed[]) || []);
+        // Archived needs (wave 1) leave the shared list too.
+        setSharedNeeds(((data as CareNeed[]) || []).filter(n => n.status !== 'archived'));
         setSharedLoading(false);
     }, [myMemberId]);
     useEffect(() => { refreshShared(); }, [refreshShared]);
@@ -57,6 +67,49 @@ export default function CareNeedsPage() {
 
     const effectiveUserId = viewer?.member?.id;
 
+    // Build #10 (round 4, F3): a share made HERE — from the editor,
+    // on create or when the shared-with person changes — reaches the
+    // new co-parent the same way the PlanSit and care-page shares
+    // do: an in-app notice AND the care_shared email with the access
+    // sentence. Until now this path wrote the row and told no one,
+    // so a co-parent added from the editor learned about the share
+    // only if they happened to open the app. (A LEVEL change for the
+    // same person already notifies via the build #29 trigger, and
+    // removing a share stays silent, as everywhere else.)
+    const notifyNewCoParent = async (need: CareNeed, coParentId: string) => {
+        if (!effectiveUserId || coParentId === effectiveUserId) return;
+        const senderName = viewer?.member ? memberLabel(viewer.member) : 'A member';
+        const names = childrenNamesOnly(need) || 'the children';
+        const when = describeNeedSchedule(need);
+        try {
+            await supabase.from('notifications').insert({
+                user_id: coParentId,
+                type: 'village_update',
+                title: 'Childcare shared with you',
+                body: `${senderName} shared the care for ${names} with you — ${when}.`,
+                from_user_id: effectiveUserId,
+                care_need_id: need.id,
+                link: `/care-needs#need-${need.id}`,
+            });
+        } catch (err) {
+            console.error('Error notifying new co-parent:', err);
+        }
+        void (async () => {
+            try {
+                const offer = await offerHouseholdInvite(coParentId);
+                await sendCareEventEmail({
+                    recipientId: coParentId,
+                    kind: 'care_shared',
+                    senderName,
+                    detailText: `${senderName} shared the care for ${names} with you — ${when}.`,
+                    needId: need.id,
+                    accessText: accessLevelEmailLine(coParentAccessOf(need)),
+                    householdName: offer?.householdName ?? null,
+                });
+            } catch { /* the share already landed; email is a courtesy copy */ }
+        })();
+    };
+
     const handleSave = async (data: Partial<CareNeed>) => {
         if (!effectiveUserId) return;
         try {
@@ -66,13 +119,28 @@ export default function CareNeedsPage() {
                 // A shared need lives in the shared list, not in
                 // useCareNeeds' own-needs state — refresh that list.
                 if (editingShared) await refreshShared();
+                // Build #10 (F3): the shared-with PERSON changed —
+                // the new co-parent hears about it (in-app + email).
+                if (!editingShared
+                    && data.co_parent_member_id
+                    && data.co_parent_member_id !== editingNeed.co_parent_member_id) {
+                    await notifyNewCoParent(
+                        { ...editingNeed, ...data } as CareNeed,
+                        data.co_parent_member_id,
+                    );
+                }
             } else {
-                await createCareNeed({
+                const created = await createCareNeed({
                     ...data,
                     member_id: effectiveUserId,
                     is_active: true,
                     area_bucket: 'local',
                 } as any);
+                // Build #10 (F3): a need created from this page with
+                // a share reaches its co-parent too.
+                if (created?.co_parent_member_id) {
+                    await notifyNewCoParent(created as CareNeed, created.co_parent_member_id);
+                }
 
                 // Sync schedule to member if regular
                 if (data.duration_type === 'regular' && data.days_needed?.length) {
@@ -113,6 +181,18 @@ export default function CareNeedsPage() {
     // delete, then the shared list refreshes (the row is gone).
     const handleDeleteShared = async (id: string) => {
         await handleDelete(id);
+        await refreshShared();
+    };
+
+    // Wave 1: archiving a booked need (the card offers Archive
+    // instead of Delete whenever a booking exists). Errors propagate
+    // to the card's confirm panel, which shows them in place.
+    const handleArchive = async (id: string) => {
+        await archiveCareNeed(id);
+    };
+
+    const handleArchiveShared = async (id: string) => {
+        await archiveCareNeed(id);
         await refreshShared();
     };
 
@@ -186,6 +266,7 @@ export default function CareNeedsPage() {
                                                 setShowForm(true);
                                             }}
                                             onDelete={handleDelete}
+                                            onArchive={handleArchive}
                                             onShareAccessChange={handleShareAccessChange}
                                         />
                                     </div>
@@ -209,6 +290,7 @@ export default function CareNeedsPage() {
                                                         setShowForm(true);
                                                     }}
                                                     onDelete={handleDelete}
+                                                    onArchive={handleArchive}
                                                     onShareAccessChange={handleShareAccessChange}
                                                 />
                                             </div>
@@ -263,6 +345,7 @@ export default function CareNeedsPage() {
                                                     setShowForm(true);
                                                 } : undefined}
                                                 onDelete={level === 'full' ? handleDeleteShared : undefined}
+                                                onArchive={level === 'full' ? handleArchiveShared : undefined}
                                             />
                                         </div>
                                     );

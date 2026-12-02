@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Star, Users, Award, Send } from 'lucide-react';
+import { Star, Users, Award, Send, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { memberLabel } from '../../lib/sitHelpers';
@@ -19,6 +19,7 @@ export default function ReviewsPanel() {
     const [connections, setConnections] = useState<any[]>([]);
     const [requestedIds, setRequestedIds] = useState<Set<string>>(new Set());
     const [requestingId, setRequestingId] = useState<string | null>(null);
+    const [togglingId, setTogglingId] = useState<string | null>(null);
 
     useEffect(() => {
         const myId = viewer?.member?.id;
@@ -81,17 +82,54 @@ export default function ReviewsPanel() {
         }
     };
 
+    // Hide / show an endorsement on your own profile. The data
+    // layer already reserves this exact power to the recipient
+    // (Wave 1's hide-only update guard); this is the control that
+    // was missing. The writer is not notified either way.
+    const toggleVisibility = async (endorsement: any) => {
+        if (togglingId) return;
+        setTogglingId(endorsement.id);
+        try {
+            const next = endorsement.is_visible === false;
+            const { error } = await supabase
+                .from('endorsements')
+                .update({ is_visible: next })
+                .eq('id', endorsement.id);
+            if (error) {
+                console.error('Error updating endorsement visibility:', error);
+                return;
+            }
+            const updated = endorsements.map((e: any) =>
+                e.id === endorsement.id ? { ...e, is_visible: next } : e
+            );
+            setEndorsements(updated);
+            const visible = updated.filter((e: any) => e.is_visible !== false);
+            const ratings = visible.filter((e: any) => e.rating).map((e: any) => e.rating as number);
+            setStats({
+                count: visible.length,
+                avgRating: ratings.length > 0
+                    ? Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10
+                    : 0,
+            });
+        } finally {
+            setTogglingId(null);
+        }
+    };
+
     useEffect(() => {
         if (!viewer?.user?.id) return;
 
         async function fetchEndorsements() {
             setLoading(true);
             try {
+                // All of the member's endorsements, hidden ones
+                // included — the hide control below has to be able
+                // to bring one back. (The public profile only ever
+                // shows the visible ones; stats count those.)
                 const { data, error } = await supabase
                     .from('endorsements')
                     .select('*')
                     .eq('recipient_id', viewer?.user?.id)
-                    .eq('is_visible', true)
                     .order('created_at', { ascending: false });
 
                 if (error) {
@@ -112,9 +150,10 @@ export default function ReviewsPanel() {
                     }
                 } else if (data) {
                     setEndorsements(data);
-                    const ratings = data.filter((e: any) => e.rating).map((e: any) => e.rating as number);
+                    const visible = data.filter((e: any) => e.is_visible !== false);
+                    const ratings = visible.filter((e: any) => e.rating).map((e: any) => e.rating as number);
                     setStats({
-                        count: data.length,
+                        count: visible.length,
                         avgRating: ratings.length > 0
                             ? Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10
                             : 0,
@@ -217,7 +256,10 @@ export default function ReviewsPanel() {
 
             {/* Endorsements List */}
             <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
-                <h3 className="text-base font-bold text-[#1e6b4e] mb-3">Endorsements from Your Village</h3>
+                <h3 className="text-base font-bold text-[#1e6b4e] mb-1">Endorsements from Your Village</h3>
+                <p className="text-sm text-[#546E5C] mb-4">
+                    These show on your profile. You can hide any of them — it comes off your profile right away, and the person who wrote it is not told.
+                </p>
 
                 {endorsements.length === 0 ? (
                     <div className="border-2 border-dashed border-[#8bd7c7]/30 rounded-xl p-6 text-center">
@@ -230,7 +272,13 @@ export default function ReviewsPanel() {
                 ) : (
                     <div className="space-y-3">
                         {endorsements.map((endorsement: any) => (
-                            <div key={endorsement.id} className="p-4 bg-[#f0faf4] rounded-xl">
+                            <div
+                                key={endorsement.id}
+                                className={`p-4 rounded-xl ${endorsement.is_visible === false
+                                    ? 'bg-white border border-dashed border-[#8bd7c7]/50'
+                                    : 'bg-[#f0faf4]'
+                                    }`}
+                            >
                                 <div className="flex items-center justify-between mb-2">
                                     <div className="flex items-center gap-2">
                                         <div className="w-8 h-8 rounded-full bg-[#1e6b4e] flex items-center justify-center">
@@ -246,6 +294,11 @@ export default function ReviewsPanel() {
                                                 {relationshipLabel(endorsement.relationship)}
                                             </p>
                                         </div>
+                                        {endorsement.is_visible === false && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#8bd7c7]/25 text-[#1E6B4E]">
+                                                Hidden
+                                            </span>
+                                        )}
                                     </div>
                                     {endorsement.rating && (
                                         <div className="flex items-center gap-0.5">
@@ -266,9 +319,29 @@ export default function ReviewsPanel() {
                                         &ldquo;{endorsement.note}&rdquo;
                                     </p>
                                 )}
-                                <p className="text-[10px] text-[#546E5C]/60 mt-2">
-                                    {new Date(endorsement.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                </p>
+                                <div className="flex items-center justify-between mt-2">
+                                    <p className="text-[10px] text-[#546E5C]/60">
+                                        {new Date(endorsement.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        disabled={togglingId === endorsement.id}
+                                        onClick={() => toggleVisibility(endorsement)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-[#1E6B4E] border border-[#8bd7c7]/60 hover:bg-[#f0faf4] transition-colors disabled:opacity-50"
+                                    >
+                                        {endorsement.is_visible === false ? (
+                                            <>
+                                                <Eye className="w-3 h-3" />
+                                                {togglingId === endorsement.id ? 'Showing…' : 'Show on my profile'}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <EyeOff className="w-3 h-3" />
+                                                {togglingId === endorsement.id ? 'Hiding…' : 'Hide'}
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
                             </div>
                         ))}
                     </div>

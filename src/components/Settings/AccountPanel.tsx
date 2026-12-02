@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
-import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2, CheckCircle2, Check } from 'lucide-react';
+import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2, CheckCircle2, Check, Globe } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import SettingsCard from './SettingsCard';
+import { setLangHint, strings, useLang } from '../../lib/i18n';
+import type { Lang } from '../../lib/sitHelpers';
 
 interface AccountPanelProps {
     displayEmail: string;
@@ -36,6 +39,41 @@ export default function AccountPanel({
 
     // Sign out state
     const [signingOut, setSigningOut] = useState(false);
+
+    // Language preference (Build #9): stored on the member row
+    // (members.preferred_language) and drives the sitter-critical
+    // surfaces + the transactional emails. Saving also updates the
+    // device hint and notifies every mounted surface, so the app
+    // flips language immediately — no reload.
+    const lang = useLang();
+    const S = strings(lang).settings;
+    const [langSaving, setLangSaving] = useState(false);
+    const [langSaved, setLangSaved] = useState(false);
+    const [langError, setLangError] = useState(false);
+
+    const handleLanguageChange = async (next: Lang) => {
+        if (next === lang || langSaving) return;
+        setLangSaving(true);
+        setLangError(false);
+        setLangSaved(false);
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) throw new Error('No user found');
+            const { error } = await supabase
+                .from('members')
+                .update({ preferred_language: next })
+                .eq('auth_user_id', user.id);
+            if (error) throw error;
+            setLangHint(next);
+            setLangSaved(true);
+            setTimeout(() => setLangSaved(false), 4000);
+        } catch (err) {
+            console.error('Language save error:', err);
+            setLangError(true);
+        } finally {
+            setLangSaving(false);
+        }
+    };
 
     // Email confirmation state (build #22): the "Verified" badge used
     // to render unconditionally. null = not yet known — no badge.
@@ -282,6 +320,60 @@ export default function AccountPanel({
                             </button>
                         </div>
                     </div>
+                </div>
+            </SettingsCard>
+
+            {/* === LANGUAGE (Build #9) === */}
+            <SettingsCard title={S.languageTitle} icon={Globe}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: '#1E6B4E' }}>
+                        {S.preferredLanguage}
+                    </label>
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }} role="group" aria-label={S.preferredLanguage}>
+                        {(['en', 'es'] as Lang[]).map((option) => {
+                            const active = lang === option;
+                            return (
+                                <button
+                                    key={option}
+                                    type="button"
+                                    onClick={() => handleLanguageChange(option)}
+                                    disabled={langSaving}
+                                    aria-pressed={active}
+                                    style={{
+                                        padding: '11px 26px',
+                                        borderRadius: '50px',
+                                        border: '2px solid #8BD7C7',
+                                        backgroundColor: active ? '#1E6B4E' : 'transparent',
+                                        color: active ? '#fff' : '#1E6B4E',
+                                        fontWeight: 700,
+                                        fontSize: '14px',
+                                        fontFamily: 'Comfortaa, sans-serif',
+                                        cursor: langSaving ? 'wait' : 'pointer',
+                                        transition: 'all 0.2s',
+                                    }}
+                                >
+                                    {option === 'en' ? S.english : S.espanol}
+                                </button>
+                            );
+                        })}
+                        {langSaving && (
+                            <span style={{ fontSize: '13px', color: '#546E5C', alignSelf: 'center', fontFamily: 'Inter, sans-serif' }}>{S.saving}</span>
+                        )}
+                        {langSaved && !langSaving && (
+                            <span style={{ fontSize: '13px', color: '#1E6B4E', alignSelf: 'center', fontFamily: 'Inter, sans-serif', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <Check size={14} /> {S.saved}
+                            </span>
+                        )}
+                    </div>
+                    {langError && (
+                        <p role="alert" style={{ fontSize: '13px', color: '#B3261E', margin: 0, fontFamily: 'Inter, sans-serif' }}>{S.saveFailed}</p>
+                    )}
+                    <p style={{ fontSize: '13px', color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>
+                        {S.languageNote}
+                    </p>
+                    <Link to="/guia" style={{ fontSize: '13px', fontWeight: 700, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
+                        {S.languageGuideLink}
+                    </Link>
                 </div>
             </SettingsCard>
 

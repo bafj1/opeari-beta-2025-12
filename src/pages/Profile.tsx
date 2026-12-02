@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, needTitle, speaksText } from '../lib/sitHelpers';
-import RatingAggregate from '../components/sits/RatingAggregate';
+import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
+import { SearchOptInChecklist } from '../components/profile/SearchOptIn';
+import PhotoLightbox from '../components/common/PhotoLightbox';
+import { useLang } from '../lib/i18n';
 
 // --- Shared Components ---
 
@@ -131,7 +133,13 @@ const allDays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export default function Profile() {
   const { id: routeId } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Build #9: a sitter's languages render in the viewer's language —
+  // on her own profile in Spanish, "Habla español, inglés" reads as
+  // the asset it is.
+  const lang = useLang();
   const [profile, setProfile] = useState<any>(null);
+  // Tap-to-enlarge for the profile photo (build #7).
+  const [avatarViewer, setAvatarViewer] = useState<number | null>(null);
   const [careNeeds, setCareNeeds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'own' | 'public'>('own');
@@ -140,6 +148,11 @@ export default function Profile() {
   const [hasKids, setHasKids] = useState(false);
   const [profileKids, setProfileKids] = useState<{ id: string; first_name: string | null; name: string | null; birthday: string | null }[]>([]);
   const [isOwnProfile, setIsOwnProfile] = useState(true);
+  // Round 6 (fix 8): the search opt-in's answer state for the
+  // Profile Strength checklist. null = not countable yet (not a
+  // caregiver, someone else's profile, or the round-6 column has
+  // not landed); true/false once the member row says.
+  const [searchAnswered, setSearchAnswered] = useState<boolean | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -203,6 +216,16 @@ export default function Profile() {
           .single();
 
         if (!error && data) setProfile(data);
+        // Round 6 (fix 8): the opt-in's answer rides the same row —
+        // the stamp, or the flag already on (Settings counts as her
+        // answer). The column arrives with the round-6 migration;
+        // before that the key is absent and the item stays
+        // uncounted rather than unanswerable.
+        if (!error && data) {
+          setSearchAnswered('search_prompt_answered_at' in data
+            ? (!!(data as any).search_prompt_answered_at || (data as any).privacy_appear_in_search === true)
+            : null);
+        }
 
         const { data: needs } = await supabase
           .from('care_needs')
@@ -235,6 +258,23 @@ export default function Profile() {
           });
         }
       } catch { /* additive only */ }
+
+      // Rate basis (Build #3, G-G): its own best-effort query, like
+      // MemberProfile's — it feeds the Profile Strength checklist's
+      // basis item, and a missing column must never take the rate
+      // merge above down with it.
+      try {
+        const profId = targetId ?? user.id;
+        const { data: basisRow } = await supabase
+          .from('caregiver_profiles')
+          .select('rate_basis_children')
+          .eq('user_id', profId)
+          .maybeSingle();
+        const basis = (basisRow as any)?.rate_basis_children;
+        if (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) {
+          setProfile((prev: any) => (prev ? { ...prev, cgRateBasis: basis } : prev));
+        }
+      } catch { /* basis is annotation only */ }
 
       // Endorsement count + children existence — the truthful inputs
       // to the Profile Strength checklist (round 3).
@@ -307,6 +347,14 @@ export default function Profile() {
     ...(isCaregiverRole
       ? [
           { done: (profile as any).cgRate != null, label: "Set your hourly rate", link: "/settings?tab=profile" },
+          // Build #3 (G-G): a rate without its basis renders bare
+          // everywhere — prompt for the basis only once a rate
+          // exists (the rate item above owns the no-rate case). The
+          // checklist is the skip-and-edit-later surface: the item
+          // waits here until she sets it in Caregiver Details.
+          ...((profile as any).cgRate != null
+            ? [{ done: (profile as any).cgRateBasis != null, label: "Say how many children your rate covers", link: "/settings?tab=profile" }]
+            : []),
           { done: availDays.length > 0, label: "Set your availability", link: "/settings?tab=schedule" },
         ]
       : []),
@@ -315,8 +363,16 @@ export default function Profile() {
       ? [{ done: hasKids, label: "Add children info", link: "/settings?tab=children" }]
       : []),
   ];
-  const completed = fields.filter(f => f.done).length;
-  const pct = Math.round((completed / fields.length) * 100);
+  // Round 6 (fix 8): once everything else on the checklist is
+  // done, one more item appears — "Appear in search," asked as a
+  // real choice with its own buttons (SearchOptInChecklist below),
+  // not a link. It counts toward the total only while it is being
+  // asked; either answer completes it.
+  const restComplete = fields.every(f => f.done);
+  const searchCounted = viewMode === 'own' && isCaregiverRole && searchAnswered !== null && restComplete;
+  const completed = fields.filter(f => f.done).length + (searchCounted && searchAnswered ? 1 : 0);
+  const totalFields = fields.length + (searchCounted ? 1 : 0);
+  const pct = totalFields > 0 ? Math.round((completed / totalFields) * 100) : 100;
 
   // "Open to" — the kinds of care a caregiver says yes to, from their
   // stated care kinds. Omitted entirely when nothing is stored.
@@ -454,7 +510,14 @@ export default function Profile() {
                 boxShadow: '0 4px 12px rgba(30, 107, 78, 0.18)',
               }}>
                 {p.avatar_url ? (
-                  <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <button
+                    type="button"
+                    onClick={() => setAvatarViewer(0)}
+                    aria-label="View your photo full size"
+                    style={{ display: 'block', width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'zoom-in' }}
+                  >
+                    <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  </button>
                 ) : (
                   <span style={{ fontSize: '36px', fontWeight: 700, color: '#1E6B4E' }}>{p.first_name?.[0]}</span>
                 )}
@@ -492,9 +555,9 @@ export default function Profile() {
                             Since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                           </span>
                         </div>
-                        {/* Build #21: session-rating aggregate — only
-                            at 5+ completed sessions with reflections. */}
-                        <RatingAggregate memberId={p.id} role={p.role} />
+                        {/* Round 6 (fix 3): the session-rating
+                            aggregate is retired — endorsements, not
+                            reviews. See MemberProfile for the note. */}
                       </div>
 
                       {/* Header Buttons */}
@@ -615,9 +678,13 @@ export default function Profile() {
         )}
 
         {/* === SECTION 4: AVAILABILITY === */}
-        {/* Availability is a caregiver signal: it never renders on a
-            parent's public profile. Own view keeps it (self-management). */}
-        {(viewMode === 'own' || p.role === 'caregiver' || p.role === 'both') && (
+        {/* Availability is a caregiver signal: it renders only on
+            caregiver and 'both' profiles, in every view mode. A
+            parent-only profile never gets it — not even in own view
+            (walkthrough build; the legacy own-view render is what
+            put an AVAILABILITY block on Breada's parent profile).
+            The Settings page already gates the same way. */}
+        {(p.role === 'caregiver' || p.role === 'both') && (
         <Card style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <SectionTitle>Availability</SectionTitle>
@@ -702,7 +769,7 @@ export default function Profile() {
                     </p>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
+                    <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{totalFields} complete</span>
                     <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                   </div>
                   <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -723,6 +790,9 @@ export default function Profile() {
                         </Link>
                       ))}
                     </div>
+                  )}
+                  {searchCounted && !searchAnswered && (
+                    <SearchOptInChecklist memberId={p.id} lang={lang} onAnswered={() => setSearchAnswered(true)} />
                   )}
                 </Card>
 
@@ -766,7 +836,7 @@ export default function Profile() {
                 {/* 5. Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Socials</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -798,7 +868,7 @@ export default function Profile() {
                   </Card>
                 ) : (
                   // Collapsed Social
-                  <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
+                  <CollapsedEmptyState label="Socials" linkText="Add social connections" link="/settings?tab=profile" />
                 )}
               </div>
             )
@@ -840,10 +910,13 @@ export default function Profile() {
                   <Card>
                     <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Languages</SectionTitleWithEdit>
                     <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '0 0 10px 0', fontFamily: 'Inter, sans-serif' }}>
-                      {speaksText(p.languages)}
+                      {speaksText(p.languages, lang)}
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {p.languages.map((l: string) => <Tag key={l}>{l}</Tag>)}
+                      {p.languages.map((l: string) => {
+                        const esName = languagesText([l], 'es');
+                        return <Tag key={l}>{lang === 'es' && esName ? esName.charAt(0).toUpperCase() + esName.slice(1) : l}</Tag>;
+                      })}
                     </div>
                   </Card>
                 ) : (
@@ -872,7 +945,7 @@ export default function Profile() {
                       </p>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{fields.length} complete</span>
+                      <span style={{ fontSize: '13px', color: '#546E5C' }}>{completed}/{totalFields} complete</span>
                       <span style={{ fontSize: '14px', fontWeight: 700, color: '#1E6B4E' }}>{pct}%</span>
                     </div>
                     <div style={{ height: '8px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden' }}>
@@ -893,6 +966,9 @@ export default function Profile() {
                           </Link>
                         ))}
                       </div>
+                    )}
+                    {searchCounted && !searchAnswered && (
+                      <SearchOptInChecklist memberId={p.id} lang={lang} onAnswered={() => setSearchAnswered(true)} />
                     )}
                   </Card>
                 )}
@@ -926,7 +1002,7 @@ export default function Profile() {
                 {/* Card H: Social Connections */}
                 {(p.instagram_handle || p.linkedin_url || p.facebook_url) ? (
                   <Card>
-                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Social Connections</SectionTitleWithEdit>
+                    <SectionTitleWithEdit to="/settings?tab=profile" show={viewMode === 'own'}>Socials</SectionTitleWithEdit>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {p.instagram_handle && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -959,7 +1035,7 @@ export default function Profile() {
                 ) : (
                   // Collapsed when empty in own view
                   viewMode === 'own' && (
-                    <CollapsedEmptyState label="Social Connections" linkText="Add social connections" link="/settings?tab=profile" />
+                    <CollapsedEmptyState label="Socials" linkText="Add social connections" link="/settings?tab=profile" />
                   )
                 )}
 
@@ -968,6 +1044,14 @@ export default function Profile() {
           );
         })()}
       </div>
+      {p.avatar_url && (
+        <PhotoLightbox
+          photos={[{ url: p.avatar_url, caption: null }]}
+          index={avatarViewer}
+          onClose={() => setAvatarViewer(null)}
+          onNavigate={setAvatarViewer}
+        />
+      )}
     </div >
   );
 }

@@ -8,7 +8,7 @@ import InvitePrompt from './InvitePrompt'
 // leaked a member's code onto the public landing this way.
 const APP_ROUTE_PREFIXES = [
     '/village', '/connections', '/care-needs', '/plan', '/jobs', '/sits',
-    '/calendar', '/posts', '/notifications', '/invite-friends', '/messages',
+    '/calendar', '/notifications', '/invite-friends', '/messages',
     '/member', '/profile', '/settings', '/matches', '/discover', '/dashboard',
     '/onboarding', '/caregiver-interest', '/verify', '/admin-waitlist',
 ]

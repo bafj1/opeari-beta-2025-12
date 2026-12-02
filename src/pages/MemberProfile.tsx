@@ -7,9 +7,9 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule } from '../lib/sitHelpers'
+import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
-import RatingAggregate from '../components/sits/RatingAggregate'
+import PhotoLightbox from '../components/common/PhotoLightbox'
 import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
 
@@ -197,6 +197,8 @@ export default function MemberProfile() {
 
   const [loading, setLoading] = useState(true)
   const [member, setMember] = useState<MemberData | null>(null)
+  // Tap-to-enlarge for the profile photo (build #7).
+  const [avatarViewer, setAvatarViewer] = useState<number | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null)
   const [incomingRequest, setIncomingRequest] = useState<string | null>(null) // ID of request if they sent it
@@ -962,7 +964,11 @@ export default function MemberProfile() {
   // preview tier never even fetches the handles; this gate is the
   // explicit second lock on the connected tier.
   const isSelf = !!user && user.id === member.id;
-  const canSeeSocials = isConnected || isSelf;
+  // Fix pass (Round 5 F-B1): the socials opt-in must be the
+  // PROFILE OWNER's explicit choice — an absent flag (pre-migration
+  // row) hides the card from connections exactly like false does.
+  // The owner always sees their own handles.
+  const canSeeSocials = isSelf || (isConnected && (member as any)?.privacy_show_socials === true);
 
   // Profile pilot: the structured chips that sit under the rate —
   // languages and transportation as scannable facts, not prose.
@@ -1042,7 +1048,14 @@ export default function MemberProfile() {
                   flexShrink: 0, overflow: 'hidden',
                 }}>
                   {(member.avatar_url || member.photo_url) ? (
-                    <img src={member.avatar_url || member.photo_url} alt={member.first_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <button
+                      type="button"
+                      onClick={() => setAvatarViewer(0)}
+                      aria-label={`View ${member.first_name}'s photo full size`}
+                      style={{ display: 'block', width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: 'zoom-in' }}
+                    >
+                      <img src={member.avatar_url || member.photo_url} alt={member.first_name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </button>
                   ) : (
                     <div style={{ width: '100%', height: '100%', background: COLORS.mint, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <span style={{ fontSize: 28, fontWeight: 700, color: COLORS.primary }}>{(member.first_name || '?').charAt(0)}</span>
@@ -1119,14 +1132,17 @@ export default function MemberProfile() {
                   )}
                   {isCaregiver && member.cg_rate != null && (
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
-                      ${member.cg_rate}/hr{member.cg_rate_basis_children
-                        ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}> · for {member.cg_rate_basis_children} {member.cg_rate_basis_children === 1 ? 'child' : 'children'}</span>
+                      ${member.cg_rate}/hr{rateBasisSuffix(member.cg_rate_basis_children)
+                        ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}>{rateBasisSuffix(member.cg_rate_basis_children)}</span>
                         : null}
                     </p>
                   )}
-                  {/* Build #21: session-rating aggregate — renders
-                      only at 5+ completed sessions with reflections. */}
-                  <RatingAggregate memberId={member.id} role={member.role} />
+                  {/* Round 6 (fix 3): the session-rating aggregate
+                      that used to render here is RETIRED — a public
+                      star score is a review system, and Opeari runs
+                      on endorsements, not reviews. The display path
+                      and the RPC's execute grant are both gone;
+                      stored reflections are untouched. */}
                   {/* No verification badge: Opeari does not run
                       background checks or verify identities. */}
                   {isConnected && (
@@ -1806,7 +1822,7 @@ export default function MemberProfile() {
               is now explicit: isConnected || isSelf. */}
           {canSeeSocials && (member.instagram_handle || member.linkedin_handle || member.facebook_handle) && (
             <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Connect Elsewhere</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Socials</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {member.instagram_handle && (
                   <a href={`https://instagram.com/${member.instagram_handle}`} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 14px', borderRadius: 20, background: TALLY_WASH, fontSize: 12, color: COLORS.primary, fontWeight: 500, textDecoration: 'none', border: '1px solid rgba(139, 215, 199, 0.45)' }}>
@@ -1979,6 +1995,14 @@ export default function MemberProfile() {
 
         </div>
       </div >
+      {(member.avatar_url || member.photo_url) && (
+        <PhotoLightbox
+          photos={[{ url: (member.avatar_url || member.photo_url) as string, caption: null }]}
+          index={avatarViewer}
+          onClose={() => setAvatarViewer(null)}
+          onNavigate={setAvatarViewer}
+        />
+      )}
     </>
   )
 }

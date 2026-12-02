@@ -197,8 +197,8 @@ export const PEACH_CARD_CLASS =
 export const PRIMARY_BUTTON_SHADOW_CLASS = 'shadow-[0_6px_16px_rgba(30,107,78,0.28)]';
 
 /** Friendly date line for the hero eyebrow ("Sunday, November 29"). */
-export function heroDateLine(now = new Date()): string {
-    return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+export function heroDateLine(now = new Date(), lang: 'en' | 'es' = 'en'): string {
+    return now.toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 /**

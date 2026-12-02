@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HOME_PAGE_BACKGROUND, PearDisc } from '../components/Dashboard/homeChrome';
+import { CheckCircle2, HelpCircle, Frown } from 'lucide-react';
 
 export default function RequestNewLink() {
     const [email, setEmail] = useState('');
@@ -111,7 +112,7 @@ export default function RequestNewLink() {
                         </>
                     ) : status === 'success' ? (
                         <div style={{ textAlign: 'center' }}>
-                            <span style={{ fontSize: '48px' }}>✅</span>
+                            <CheckCircle2 size={48} color="#1E6B4E" aria-hidden="true" style={{ display: 'block', margin: '0 auto' }} />
                             <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 Check your inbox!
                             </h2>
@@ -142,7 +143,7 @@ export default function RequestNewLink() {
                         </div>
                     ) : status === 'not_found' ? (
                         <div style={{ textAlign: 'center' }}>
-                            <span style={{ fontSize: '48px' }}>🤔</span>
+                            <HelpCircle size={48} color="#1E6B4E" aria-hidden="true" style={{ display: 'block', margin: '0 auto' }} />
                             <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 We couldn't find your invite
                             </h2>
@@ -192,7 +193,7 @@ export default function RequestNewLink() {
                         </div>
                     ) : (
                         <div style={{ textAlign: 'center' }}>
-                            <span style={{ fontSize: '48px' }}>😕</span>
+                            <Frown size={48} color="#1E6B4E" aria-hidden="true" style={{ display: 'block', margin: '0 auto' }} />
                             <h2 style={{ color: '#17573F', fontSize: '24px', margin: '16px 0 12px 0' }}>
                                 Something went wrong
                             </h2>

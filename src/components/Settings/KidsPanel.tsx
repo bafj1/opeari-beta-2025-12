@@ -2,7 +2,23 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Baby, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
-import { LEAVING_HOUSE_OPTIONS } from '../../lib/sitHelpers';
+import { LEAVING_HOUSE_OPTIONS, weightLabel } from '../../lib/sitHelpers';
+
+/** One structured allergy entry (kids.allergy_details, migration
+ *  20261201001400) — severity + the family's safe/avoid words for
+ *  one allergen. Additive beside allergies[] + allergy_notes: the
+ *  note stays the family's free text, exactly as written. */
+interface AllergyDetail {
+    allergen: string;
+    severity?: 'mild' | 'moderate' | 'severe' | null;
+    safe_forms?: string | null;
+    avoid_forms?: string | null;
+    // Fix pass item 12: the family's OWN emergency plan, in their
+    // words — watch_for + action_steps. Opeari prompts for these
+    // and displays them verbatim; it never writes medical steps.
+    watch_for?: string | null;
+    action_steps?: string | null;
+}
 
 interface Kid {
     id: string;
@@ -18,6 +34,13 @@ interface Kid {
     weight_range?: string | null;
     allergies?: string[];
     allergy_notes?: string | null;
+    allergy_details?: AllergyDetail[] | null;
+    pediatrician_name?: string | null;
+    pediatrician_phone?: string | null;
+    medication_notes?: string | null;
+    medication_location?: string | null;
+    feeding_type?: string | null;
+    feeding_notes?: string | null;
     special_needs?: string | null;
     personality_notes?: string | null;
     nap_schedule?: string | null;
@@ -28,6 +51,20 @@ interface Kid {
     birthday?: string | null;
 }
 
+const SEVERITY_OPTIONS: { value: 'mild' | 'moderate' | 'severe'; label: string }[] = [
+    { value: 'mild', label: 'Mild' },
+    { value: 'moderate', label: 'Moderate' },
+    { value: 'severe', label: 'Severe — can cause anaphylaxis' },
+];
+
+const FEEDING_OPTIONS = [
+    { value: '', label: 'Select...' },
+    { value: 'breast_milk', label: 'Breast milk' },
+    { value: 'formula', label: 'Formula' },
+    { value: 'whole_milk', label: "Whole (cow's) milk" },
+    { value: 'other', label: 'Other' },
+];
+
 const GENDER_OPTIONS = [
     { value: '', label: 'Prefer not to say' },
     { value: 'boy', label: 'Boy' },
@@ -35,10 +72,17 @@ const GENDER_OPTIONS = [
     { value: 'nonbinary', label: 'Nonbinary' },
 ];
 
+// Walkthrough build: 10 lb bands (Breada's call, Dec 1 — the
+// finer grain matches what a sitter actually needs to know about
+// lifting and carrying). Stored values from the old 15 lb bands
+// still render through weightLabel and survive an edit untouched
+// (see the legacy chip in the picker below).
 const WEIGHT_RANGES = [
-    { id: 'under-15', label: 'Under 15 lbs' },
-    { id: '15-30', label: '15-30 lbs' },
-    { id: '30-50', label: '30-50 lbs' },
+    { id: 'under-10', label: 'Under 10 lbs' },
+    { id: '10-20', label: '10–20 lbs' },
+    { id: '20-30', label: '20–30 lbs' },
+    { id: '30-40', label: '30–40 lbs' },
+    { id: '40-50', label: '40–50 lbs' },
     { id: 'over-50', label: 'Over 50 lbs' },
 ];
 
@@ -76,6 +120,14 @@ export default function KidsPanel() {
     const [weightRange, setWeightRange] = useState('');
     const [allergies, setAllergies] = useState<string[]>([]);
     const [allergyNotes, setAllergyNotes] = useState('');
+    const [allergyDetails, setAllergyDetails] = useState<Record<string, AllergyDetail>>({});
+    const [otherAllergy, setOtherAllergy] = useState('');
+    const [pediatricianName, setPediatricianName] = useState('');
+    const [pediatricianPhone, setPediatricianPhone] = useState('');
+    const [medicationNotes, setMedicationNotes] = useState('');
+    const [medicationLocation, setMedicationLocation] = useState('');
+    const [feedingType, setFeedingType] = useState('');
+    const [feedingNotes, setFeedingNotes] = useState('');
     const [specialNeeds, setSpecialNeeds] = useState('');
     const [personalityNotes, setPersonalityNotes] = useState('');
     const [napSchedule, setNapSchedule] = useState('');
@@ -121,6 +173,14 @@ export default function KidsPanel() {
         setWeightRange('');
         setAllergies([]);
         setAllergyNotes('');
+        setAllergyDetails({});
+        setOtherAllergy('');
+        setPediatricianName('');
+        setPediatricianPhone('');
+        setMedicationNotes('');
+        setMedicationLocation('');
+        setFeedingType('');
+        setFeedingNotes('');
         setSpecialNeeds('');
         setPersonalityNotes('');
         setNapSchedule('');
@@ -140,6 +200,25 @@ export default function KidsPanel() {
         setSaving(true);
         try {
             const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+
+            // Structured entries ride only for allergens still
+            // selected, and only when the family filled something
+            // in — an untouched allergen writes no structure, so
+            // the record stays exactly as free-text as it was.
+            const structuredDetails: AllergyDetail[] = allergies
+                .map(a => allergyDetails[a])
+                .filter((d): d is AllergyDetail => !!d && !!(
+                    d.severity || (d.safe_forms || '').trim() || (d.avoid_forms || '').trim()
+                    || (d.watch_for || '').trim() || (d.action_steps || '').trim()
+                ))
+                .map(d => ({
+                    allergen: d.allergen,
+                    severity: d.severity || null,
+                    safe_forms: (d.safe_forms || '').trim() || null,
+                    avoid_forms: (d.avoid_forms || '').trim() || null,
+                    watch_for: (d.watch_for || '').trim() || null,
+                    action_steps: (d.action_steps || '').trim() || null,
+                }));
 
             const payload: Record<string, any> = {
                 user_id: viewer.user.id,
@@ -163,19 +242,33 @@ export default function KidsPanel() {
                 notes: notes || null,
             };
 
-            console.log('KidsPanel save payload:', JSON.stringify(payload, null, 2));
+            // The structured/G-J/feeding columns arrive with
+            // migration 20261201001400. Until it lands, a save that
+            // names them would fail outright — so the new fields
+            // ride a second attempt: full payload first, and on
+            // error the legacy payload alone, so editing a child
+            // never breaks on an un-migrated database.
+            const structuredPayload: Record<string, any> = {
+                ...payload,
+                allergy_details: structuredDetails,
+                pediatrician_name: pediatricianName.trim() || null,
+                pediatrician_phone: pediatricianPhone.trim() || null,
+                medication_notes: medicationNotes.trim() || null,
+                medication_location: medicationLocation.trim() || null,
+                feeding_type: feedingType || null,
+                feeding_notes: feedingNotes.trim() || null,
+            };
 
-            if (editingKid) {
-                const { error } = await supabase
-                    .from('kids')
-                    .update(payload)
-                    .eq('id', editingKid.id);
-                if (error) throw error;
-            } else {
-                const { error } = await supabase
-                    .from('kids')
-                    .insert([payload]);
-                if (error) throw error;
+            console.log('KidsPanel save payload:', JSON.stringify(structuredPayload, null, 2));
+
+            const writeKid = async (body: Record<string, any>) => editingKid
+                ? supabase.from('kids').update(body).eq('id', editingKid.id)
+                : supabase.from('kids').insert([body]);
+
+            const { error } = await writeKid(structuredPayload);
+            if (error) {
+                const { error: legacyError } = await writeKid(payload);
+                if (legacyError) throw legacyError;
             }
 
             await fetchKids();
@@ -231,6 +324,16 @@ export default function KidsPanel() {
         setWeightRange(kid.weight_range || '');
         setAllergies(kid.allergies || []);
         setAllergyNotes(kid.allergy_notes || '');
+        setAllergyDetails(Object.fromEntries(
+            (kid.allergy_details || []).map(d => [d.allergen, d]),
+        ));
+        setOtherAllergy('');
+        setPediatricianName(kid.pediatrician_name || '');
+        setPediatricianPhone(kid.pediatrician_phone || '');
+        setMedicationNotes(kid.medication_notes || '');
+        setMedicationLocation(kid.medication_location || '');
+        setFeedingType(kid.feeding_type || '');
+        setFeedingNotes(kid.feeding_notes || '');
         setSpecialNeeds(kid.special_needs || '');
         setPersonalityNotes(kid.personality_notes || '');
         setNapSchedule(kid.nap_schedule || '');
@@ -298,12 +401,15 @@ export default function KidsPanel() {
     };
 
     const genderColors: Record<string, { bg: string; text: string }> = {
-        boy: { bg: '#E3F2FD', text: '#1976D2' },
-        male: { bg: '#E3F2FD', text: '#1976D2' },
-        girl: { bg: '#FCE4EC', text: '#C2185B' },
-        female: { bg: '#FCE4EC', text: '#C2185B' },
-        nonbinary: { bg: '#F3E5F5', text: '#7B1FA2' },
-        'non-binary': { bg: '#F3E5F5', text: '#7B1FA2' },
+        // Fix pass (Round 5 F-B1): the material blue/purple/pink
+        // washes were off-palette. Brand washes only — mint for
+        // boy, coral for girl, warm white/green for nonbinary.
+        boy: { bg: 'rgba(139,215,199,0.30)', text: '#17573F' },
+        male: { bg: 'rgba(139,215,199,0.30)', text: '#17573F' },
+        girl: { bg: 'rgba(248,195,179,0.45)', text: '#7A3B24' },
+        female: { bg: 'rgba(248,195,179,0.45)', text: '#7A3B24' },
+        nonbinary: { bg: '#FFFAF5', text: '#1E6B4E' },
+        'non-binary': { bg: '#FFFAF5', text: '#1E6B4E' },
         default: { bg: 'rgba(139,215,199,0.15)', text: '#1E6B4E' },
     };
 
@@ -450,6 +556,26 @@ export default function KidsPanel() {
                         <div>
                             <label style={labelStyle}>Weight Range (optional)</label>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                {/* A value stored under the old 15 lb
+                                    bands keeps its own chip until the
+                                    parent picks a new band — an edit
+                                    never silently re-bands a child. */}
+                                {weightRange && !WEIGHT_RANGES.some(wr => wr.id === weightRange) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setWeightRange('')}
+                                        style={{
+                                            padding: '6px 14px', borderRadius: '20px',
+                                            border: '1.5px solid #1E6B4E',
+                                            backgroundColor: '#d8f5e5',
+                                            color: '#1E6B4E', fontSize: '12px',
+                                            fontWeight: 600,
+                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                        }}
+                                    >
+                                        {weightLabel(weightRange)}
+                                    </button>
+                                )}
                                 {WEIGHT_RANGES.map(wr => (
                                     <button
                                         key={wr.id}
@@ -516,15 +642,211 @@ export default function KidsPanel() {
                                                 {allergy}
                                             </button>
                                         ))}
+                                        {allergies.filter(a => !CHILD_ALLERGIES.includes(a)).map(allergy => (
+                                            <button
+                                                key={allergy}
+                                                type="button"
+                                                onClick={() => setAllergies(prev => prev.filter(a => a !== allergy))}
+                                                style={{
+                                                    padding: '5px 12px', borderRadius: '20px',
+                                                    border: '1.5px solid #FCD34D',
+                                                    backgroundColor: '#FEF3C7',
+                                                    color: '#92400E',
+                                                    fontSize: '11px',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                }}
+                                            >
+                                                {allergy} ×
+                                            </button>
+                                        ))}
                                     </div>
+                                    {/* A family's own allergen, in their
+                                        own words — stored and shown
+                                        verbatim, never rewritten. */}
+                                    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                                        <input
+                                            type="text"
+                                            value={otherAllergy}
+                                            onChange={e => setOtherAllergy(e.target.value)}
+                                            placeholder="Other allergen (your words)"
+                                            style={{ ...inputStyle, flex: 1 }}
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={!otherAllergy.trim() || allergies.some(a => a.toLowerCase() === otherAllergy.trim().toLowerCase())}
+                                            onClick={() => {
+                                                setAllergies(prev => [...prev, otherAllergy.trim()]);
+                                                setOtherAllergy('');
+                                            }}
+                                            style={{
+                                                padding: '10px 18px', border: '2px solid rgba(139,215,199,0.5)',
+                                                borderRadius: '50px', color: '#1E6B4E', fontWeight: 600,
+                                                fontSize: '13px', fontFamily: 'Comfortaa, sans-serif',
+                                                backgroundColor: 'transparent', cursor: 'pointer', flexShrink: 0,
+                                            }}
+                                        >
+                                            Add
+                                        </button>
+                                    </div>
+
+                                    {/* Structured detail per allergen —
+                                        all optional, all skippable. The
+                                        severity + safe/avoid forms are
+                                        what let the care page show a
+                                        clear line (and, at Severe, the
+                                        emergency plan) instead of prose
+                                        a sitter has to interpret. */}
+                                    {allergies.map(allergy => {
+                                        const detail = allergyDetails[allergy] || { allergen: allergy };
+                                        const setDetail = (patch: Partial<AllergyDetail>) =>
+                                            setAllergyDetails(prev => ({
+                                                ...prev,
+                                                [allergy]: { ...(prev[allergy] || { allergen: allergy }), ...patch },
+                                            }));
+                                        return (
+                                            <div key={allergy} style={{
+                                                border: '1.5px solid rgba(248,195,179,0.7)', borderRadius: '14px',
+                                                padding: '12px 14px', marginBottom: '10px', backgroundColor: '#FFFAF5',
+                                            }}>
+                                                <p style={{ fontSize: '13px', fontWeight: 700, color: '#7A3B24', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                                    {allergy}
+                                                </p>
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                                                    {SEVERITY_OPTIONS.map(opt => (
+                                                        <button
+                                                            key={opt.value}
+                                                            type="button"
+                                                            onClick={() => setDetail({ severity: detail.severity === opt.value ? null : opt.value })}
+                                                            style={{
+                                                                padding: '5px 12px', borderRadius: '20px',
+                                                                border: `1.5px solid ${detail.severity === opt.value ? '#F8C3B3' : 'rgba(139,215,199,0.3)'}`,
+                                                                backgroundColor: detail.severity === opt.value ? '#F8C3B3' : 'white',
+                                                                color: detail.severity === opt.value ? '#7A3B24' : '#546E5C',
+                                                                fontSize: '11px',
+                                                                fontWeight: detail.severity === opt.value ? 600 : 400,
+                                                                cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                            }}
+                                                        >
+                                                            {opt.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                                                    <div>
+                                                        <label style={{ ...labelStyle, fontSize: '12px' }}>Forms to avoid</label>
+                                                        <input
+                                                            type="text"
+                                                            value={detail.avoid_forms || ''}
+                                                            onChange={e => setDetail({ avoid_forms: e.target.value })}
+                                                            placeholder="e.g. scrambled, fried"
+                                                            style={inputStyle}
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label style={{ ...labelStyle, fontSize: '12px' }}>Safe forms (ok to eat)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={detail.safe_forms || ''}
+                                                            onChange={e => setDetail({ safe_forms: e.target.value })}
+                                                            placeholder="e.g. baked in muffins, cakes"
+                                                            style={inputStyle}
+                                                        />
+                                                    </div>
+                                                </div>
+                                                {/* Item 12: the family's own plan.
+                                                    Shown for moderate/severe (or once
+                                                    started). Opeari prompts; the
+                                                    family writes; the sitter reads
+                                                    the family's words. */}
+                                                {(detail.severity === 'moderate' || detail.severity === 'severe' || (detail.watch_for || '').trim() || (detail.action_steps || '').trim()) ? (
+                                                    <div style={{ marginTop: '12px', borderTop: '1px dashed rgba(248,195,179,0.8)', paddingTop: '10px' }}>
+                                                        <div style={{ marginBottom: '10px' }}>
+                                                            <label style={{ ...labelStyle, fontSize: '12px' }}>What should the sitter watch for?</label>
+                                                            <textarea
+                                                                value={detail.watch_for || ''}
+                                                                onChange={e => setDetail({ watch_for: e.target.value })}
+                                                                placeholder="In your words — the signs you would want noticed right away."
+                                                                rows={2}
+                                                                style={{ ...inputStyle, resize: 'vertical' }}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label style={{ ...labelStyle, fontSize: '12px' }}>What should the sitter do?</label>
+                                                            <textarea
+                                                                value={detail.action_steps || ''}
+                                                                onChange={e => setDetail({ action_steps: e.target.value })}
+                                                                placeholder="In your words — the steps you want followed, exactly."
+                                                                rows={2}
+                                                                style={{ ...inputStyle, resize: 'vertical' }}
+                                                            />
+                                                        </div>
+                                                        <p style={{ fontSize: '11.5px', color: '#546E5C', lineHeight: 1.5, margin: '8px 0 0' }}>
+                                                            Your words here are what your sitter sees. If your pediatrician has given you a FARE Emergency Care Plan, copy from it — it is the source to trust.
+                                                        </p>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        );
+                                    })}
+
+                                    <label style={{ ...labelStyle, marginTop: '4px' }}>Anything else about allergies (optional)</label>
                                     <textarea
                                         value={allergyNotes}
                                         onChange={e => setAllergyNotes(e.target.value)}
-                                        placeholder="Severity details, EpiPen info, etc."
+                                        placeholder="In your own words — shown to your sitter exactly as you write it."
                                         rows={2}
                                         spellCheck={true}
                                         style={textareaStyle}
                                     />
+                                </div>
+
+                                {/* Pediatrician (G-J) */}
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                    <div>
+                                        <label style={labelStyle}>Pediatrician (optional)</label>
+                                        <input
+                                            type="text"
+                                            value={pediatricianName}
+                                            onChange={e => setPediatricianName(e.target.value)}
+                                            placeholder="Dr. name / practice"
+                                            style={inputStyle}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>Pediatrician phone (optional)</label>
+                                        <input
+                                            type="tel"
+                                            value={pediatricianPhone}
+                                            onChange={e => setPediatricianPhone(e.target.value)}
+                                            placeholder="(310) 555-0100"
+                                            style={inputStyle}
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Medication + where it lives (G-J) */}
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                    <div>
+                                        <label style={labelStyle}>Medication (optional)</label>
+                                        <input
+                                            type="text"
+                                            value={medicationNotes}
+                                            onChange={e => setMedicationNotes(e.target.value)}
+                                            placeholder="e.g. EpiPen Jr, two-pack"
+                                            style={inputStyle}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>Where it is (optional)</label>
+                                        <input
+                                            type="text"
+                                            value={medicationLocation}
+                                            onChange={e => setMedicationLocation(e.target.value)}
+                                            placeholder="e.g. kitchen drawer by the fridge"
+                                            style={inputStyle}
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Special Needs */}
@@ -559,6 +881,25 @@ export default function KidsPanel() {
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                                         ))}
                                     </select>
+                                </div>
+
+                                {/* Feeding (under-2s): what the family
+                                    actually feeds — milk is confirmed
+                                    here, never assumed. */}
+                                <div>
+                                    <label style={labelStyle}>Feeding, for under-2s (optional)</label>
+                                    <select value={feedingType} onChange={e => setFeedingType(e.target.value)} style={inputStyle}>
+                                        {FEEDING_OPTIONS.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                    </select>
+                                    <input
+                                        type="text"
+                                        value={feedingNotes}
+                                        onChange={e => setFeedingNotes(e.target.value)}
+                                        placeholder="Brand, amounts, how often — in your words"
+                                        style={{ ...inputStyle, marginTop: '8px' }}
+                                    />
                                 </div>
 
                                 {/* Leaving the house */}

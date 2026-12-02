@@ -1,6 +1,6 @@
 import type { CareNeed } from '../../types/careNeed';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, Edit2, Trash2, Users, UserPlus, Copy, Check } from 'lucide-react';
+import { MoreHorizontal, Edit2, Trash2, Archive, Users, UserPlus, Copy, Check, RefreshCw } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
@@ -8,20 +8,20 @@ import {
     accessLevelDetail,
     accessLevelLabel,
     accessLevelSentence,
+    childrenAgesOnly,
     childrenDisplay,
+    combinedRateText,
     communityRadiusWords,
     coParentAccessOf,
     describeNeedSchedule,
     durationBadgeLabel,
-    firstChildName,
     kindChipStyle,
     kindLabel,
     languagesText,
     memberLabel,
     needTitle,
-    overnightRateText,
     pickerChipLabel,
-    rateText,
+    rateWithBasisText,
     CO_PARENT_ACCESS_LEVELS,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
@@ -32,6 +32,10 @@ interface CareNeedCardProps {
     careNeed: CareNeed;
     onEdit?: (careNeed: CareNeed) => void;
     onDelete?: (id: string) => void | Promise<void>;
+    // Wave 1: when this need has a booking, Delete is replaced by
+    // Archive (the booking and its care record must survive). Pages
+    // pass this wherever they pass onDelete.
+    onArchive?: (id: string) => void | Promise<void>;
     // Read mode (build #28): the co-parent's view of a shared request.
     // Everything about the posting is visible — schedule, children,
     // notes, rate, who it went to and their status — but editing,
@@ -57,6 +61,7 @@ interface Person {
     role: string;
     isSitter: boolean;
     hourlyRate: string | null;
+    rateBasis: number | null;
     languages: string[];
     neighborhood: string | null;
     hadSit: boolean;
@@ -87,7 +92,7 @@ function detectInviteContactKind(raw: string): InviteContactKind | null {
     return null;
 }
 
-export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
+export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
     const { viewer } = useViewer();
     const myId = viewer?.member?.id;
     // Build #29 capability split. No accessLevel (and not the legacy
@@ -108,6 +113,21 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleteError, setDeleteError] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    // Wave 1: a need with any booking on it is never deletable from
+    // this card — deleting the row would cascade-destroy the booking
+    // and its care record. It archives instead.
+    const [hasBooking, setHasBooking] = useState(false);
+    const [confirmingArchive, setConfirmingArchive] = useState(false);
+    const [archiveError, setArchiveError] = useState(false);
+    const [archiving, setArchiving] = useState(false);
+    // Build #6: repost — refresh this same need's visibility (the
+    // community feed orders by coalesce(reposted_at, created_at)
+    // within tier + schedule fit). Never a duplicate row, never a
+    // new notification; the per-person resend stays the nudge.
+    const [repostedAt, setRepostedAt] = useState<string | null>(careNeed.reposted_at ?? null);
+    const [reposting, setReposting] = useState(false);
+    const [repostError, setRepostError] = useState(false);
+    const [justReposted, setJustReposted] = useState(false);
 
     // Interest rows on this need (round 3 breakout): every status is
     // kept so the parent can act on pending hands, and dismissed ones
@@ -119,6 +139,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         firstName: string;
         role: string;
         hourlyRate: string | null;
+        rateBasis: number | null;
         // Priority context (build #45): connections first, then
         // friends-of-friends with the path in words, then community;
         // distance in words when both zips are known.
@@ -127,6 +148,14 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         distance: number | null;
     }
     const [interests, setInterests] = useState<InterestRow[]>([]);
+    // Chunk 2 engagement (the creator's card only): how many real
+    // caregiver views this need has had — only the poster sees the
+    // count — and any pending rate proposals on an open-rate need,
+    // which the poster confirms or declines right here.
+    const [viewCount, setViewCount] = useState<number | null>(null);
+    const [proposals, setProposals] = useState<{ id: string; caregiverId: string; name: string; rate: number }[]>([]);
+    const [proposalBusy, setProposalBusy] = useState<string | null>(null);
+    const [proposalError, setProposalError] = useState<string | null>(null);
     // Resend (nudge) state for the Sent-to breakout (build #38).
     const [resendingId, setResendingId] = useState<string | null>(null);
     const [resentId, setResentId] = useState<string | null>(null);
@@ -172,7 +201,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
     // lecture. The parent can edit it in the panel before copying.
     const buildInviteMessage = (inviteeName: string, link: string): string => {
         const first = inviteeName.split(/\s+/)[0] || inviteeName;
-        const children = childrenDisplay(careNeed) || firstChildName(careNeed) || 'your child';
+        // Chunk 2 privacy: the invite goes out before acceptance —
+        // count + ages, never names.
+        const children = childrenAgesOnly(careNeed) || 'your child';
         const hood = (viewer?.member?.neighborhood || '').trim();
         const place = hood || 'our neighborhood';
         return `Hi ${first} — here's your link for today: ${link} It shows the basics — ${children}, ${describeNeedSchedule(careNeed)}, ${place} — and will ask you to set up a quick login. It works a lot like Procare: once you're in you'll see the care details, and you can send updates and photos during the day. I'll approve you right away. Text me if anything looks off!`;
@@ -254,6 +285,61 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         }
     };
 
+    const handleArchive = async () => {
+        if (!onArchive) return;
+        setArchiving(true);
+        setArchiveError(false);
+        try {
+            await onArchive(careNeed.id);
+            setShowMenu(false);
+            setConfirmingArchive(false);
+        } catch (err) {
+            console.error('Error archiving care need:', err);
+            setArchiveError(true);
+        } finally {
+            setArchiving(false);
+        }
+    };
+
+    // Build #6: the repost goes through the definer RPC (owner-only,
+    // open needs) and comes back with the new reposted_at — the one
+    // timestamp the community feed's freshness order reads.
+    const handleRepost = async () => {
+        if (reposting) return;
+        setReposting(true);
+        setRepostError(false);
+        try {
+            const { data, error } = await supabase.rpc('repost_care_need', { p_need_id: careNeed.id });
+            if (error) throw error;
+            setRepostedAt(typeof data === 'string' ? data : new Date().toISOString());
+            setJustReposted(true);
+            setShowMenu(false);
+        } catch (err) {
+            console.error('Error reposting care need:', err);
+            setRepostError(true);
+        } finally {
+            setReposting(false);
+        }
+    };
+
+    // Does any booking hang off this need? The sits read is RLS-gated
+    // to bookings the viewer is part of — for the creator that is
+    // every booking on their need. Only checked when the destructive
+    // menu can render at all.
+    useEffect(() => {
+        if (!canFull || !onDelete) return;
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('sits')
+                .select('id')
+                .eq('care_need_id', careNeed.id)
+                .limit(1);
+            if (!cancelled && data && data.length > 0) setHasBooking(true);
+        })();
+        return () => { cancelled = true; };
+    }, [canFull, onDelete, careNeed.id]);
+
     // Expired: the need's dates are entirely in the past.
     const todayLocal = (() => {
         const d = new Date();
@@ -276,7 +362,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         const ids = data.map(i => i.caregiver_id);
         const [{ data: members }, { data: profiles }, { data: contexts }] = await Promise.all([
             supabase.from('members_preview').select('id, first_name, last_initial, role, is_test').in('id', ids),
-            supabase.from('caregiver_profiles').select('user_id, hourly_rate').in('user_id', ids),
+            supabase.from('caregiver_profiles').select('user_id, hourly_rate, rate_basis_children').in('user_id', ids),
             // Priority context (build #45), computed server-side.
             supabase.rpc('interest_context_for_parent', { p_need_ids: [careNeed.id] }),
         ]);
@@ -284,6 +370,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         const visibleMembers = (members || []).filter(m => !m.is_test);
         const byId = new Map(visibleMembers.map(m => [m.id, m]));
         const rateById = new Map((profiles || []).map(p => [p.user_id, p.hourly_rate]));
+        const basisById = new Map((profiles || []).map(p => [p.user_id, p.rate_basis_children]));
         const contextByCaregiver = new Map(
             ((contexts as any[]) || []).map(c => [c.caregiver_id, c]),
         );
@@ -299,6 +386,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                     firstName: (m.first_name || '').trim(),
                     role: m.role || 'caregiver',
                     hourlyRate: rateById.get(i.caregiver_id) ? String(rateById.get(i.caregiver_id)) : null,
+                    rateBasis: basisById.get(i.caregiver_id) != null ? Number(basisById.get(i.caregiver_id)) : null,
                     tier: ctx?.tier ?? 3,
                     viaLabel: connectedThroughLabel(ctx ? { first_name: ctx.via_first_name, last_initial: ctx.via_last_initial } : null),
                     distance: ctx?.distance_miles ?? null,
@@ -317,6 +405,111 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
 
     useEffect(() => { fetchInterested(); }, [fetchInterested]);
 
+    const fetchEngagement = useCallback(async () => {
+        if (isSharedView || !myId) return;
+        try {
+            const { data: stats } = await supabase
+                .from('care_need_view_stats')
+                .select('view_count')
+                .eq('care_need_id', careNeed.id)
+                .maybeSingle();
+            if (stats) setViewCount(Number(stats.view_count) || 0);
+            const { data: props } = await supabase
+                .from('care_need_rate_proposals')
+                .select('id, caregiver_id, rate')
+                .eq('care_need_id', careNeed.id)
+                .eq('status', 'pending')
+                .order('created_at', { ascending: true });
+            if (props && props.length > 0) {
+                const ids = [...new Set(props.map(p => p.caregiver_id))];
+                const { data: people } = await supabase
+                    .from('members_preview')
+                    .select('id, first_name, last_initial')
+                    .in('id', ids);
+                const byId = new Map((people || []).map(p => [p.id, p]));
+                setProposals(props.map(p => ({
+                    id: p.id,
+                    caregiverId: p.caregiver_id,
+                    name: byId.has(p.caregiver_id) ? memberLabel(byId.get(p.caregiver_id) as any) : 'A sitter',
+                    rate: Number(p.rate),
+                })));
+            } else {
+                setProposals([]);
+            }
+        } catch {
+            // Engagement is a nicety — the card works without it.
+        }
+    }, [careNeed.id, myId, isSharedView]);
+
+    useEffect(() => { fetchEngagement(); }, [fetchEngagement]);
+
+    // Confirm or decline a proposed rate (chunk 2's one-step
+    // counter; Build #3 makes the answer atomic). Confirming writes
+    // the rate onto the need and tells the caregiver she can accept
+    // at it; declining leaves the need open for a different proposal.
+    // The state change runs through respond_to_rate_proposal — ONE
+    // database transaction (proposal + need + retiring the need's
+    // other pending proposals). The pre-Build #3 client sequence
+    // could confirm the proposal, fail the need write UNCHECKED, and
+    // still notify "Your rate was confirmed" (delta audit FE-H2):
+    // a misled caregiver and a need with no rate. Here the
+    // notification is written only after the settled state is known,
+    // and a failure keeps the proposal on the card with an error
+    // line instead of vanishing silently.
+    const respondToProposal = async (proposalId: string, caregiverId: string, rate: number, confirm: boolean) => {
+        setProposalBusy(proposalId);
+        setProposalError(null);
+        try {
+            const { error: rpcError } = await supabase.rpc('respond_to_rate_proposal', {
+                p_proposal_id: proposalId,
+                p_confirm: confirm,
+            });
+            if (rpcError) {
+                // Pre-migration database (the RPC not there yet):
+                // the legacy two-step writes, but with BOTH steps'
+                // errors checked — the FE-H2 hole stays closed even
+                // on the fallback path.
+                if ((rpcError as { code?: string }).code !== 'PGRST202') throw rpcError;
+                const { error: proposalError2 } = await supabase
+                    .from('care_need_rate_proposals')
+                    .update({ status: confirm ? 'confirmed' : 'declined', responded_at: new Date().toISOString() })
+                    .eq('id', proposalId);
+                if (proposalError2) throw proposalError2;
+                if (confirm) {
+                    const { error: needError } = await supabase
+                        .from('care_needs')
+                        .update({ hourly_rate: rate, rate_mode: 'budget' })
+                        .eq('id', careNeed.id);
+                    if (needError) throw needError;
+                }
+            }
+            const me = viewer?.member;
+            const { error: notifError } = await supabase.from('notifications').insert({
+                user_id: caregiverId,
+                type: 'care_need',
+                title: confirm ? 'Your rate was confirmed' : 'Your proposed rate was not confirmed',
+                body: confirm
+                    ? `${me ? memberLabel(me) : 'The family'} confirmed your rate of $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr — you can accept the request now.`
+                    : `${me ? memberLabel(me) : 'The family'} did not confirm $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr for this request. You can propose a different rate on the request.`,
+                from_user_id: myId,
+                care_need_id: careNeed.id,
+                link: `/jobs/${careNeed.id}`,
+            });
+            if (notifError) {
+                // The rate answer itself is settled — only the
+                // notification failed. Log it; the caregiver still
+                // sees the settled rate on the job page.
+                console.error('Rate proposal settled but notification failed:', notifError);
+            }
+            setProposals(prev => prev.filter(p => p.id !== proposalId));
+        } catch (err) {
+            console.error('Error responding to a rate proposal:', err);
+            setProposalError('That didn\u2019t go through — the proposal is still waiting. Please try again.');
+        } finally {
+            setProposalBusy(null);
+        }
+    };
+
     const loadPeople = useCallback(async () => {
         if (!myId) return;
         setPeopleLoading(true);
@@ -333,7 +526,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
 
             const [{ data: members }, { data: profiles }, { data: pastSits }, { data: sentNotifs }, { data: needSits }] = await Promise.all([
                 supabase.from('members_connected').select('id, first_name, last_name, avatar_url, role, neighborhood, languages').in('id', otherIds),
-                supabase.from('caregiver_profiles').select('user_id, hourly_rate, languages').in('user_id', otherIds),
+                supabase.from('caregiver_profiles').select('user_id, hourly_rate, rate_basis_children, languages').in('user_id', otherIds),
                 supabase.from('sits').select('caregiver_member_id').eq('family_member_id', myId).in('caregiver_member_id', otherIds),
                 supabase.from('notifications').select('user_id').eq('from_user_id', myId).eq('type', 'care_need').eq('care_need_id', careNeed.id),
                 supabase.from('sits').select('caregiver_member_id').eq('care_need_id', careNeed.id),
@@ -355,6 +548,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                     role: m.role || 'parent',
                     isSitter,
                     hourlyRate: prof?.hourly_rate ? String(prof.hourly_rate) : null,
+                    rateBasis: prof?.rate_basis_children != null ? Number(prof.rate_basis_children) : null,
                     languages: langs,
                     neighborhood: m.neighborhood || null,
                     hadSit: satBefore.has(m.id),
@@ -620,6 +814,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
             role: row.role,
             isSitter: row.role === 'caregiver' || row.role === 'both',
             hourlyRate: row.hourlyRate,
+            rateBasis: row.rateBasis,
             languages: [],
             neighborhood: null,
             hadSit: false,
@@ -654,13 +849,12 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
         }
     };
     const durationType = careNeed.duration_type || 'one-time';
-    // The money line (build #49): an overnight stay speaks in its
-    // flat rate; anything else in the hourly suggestion (or nothing —
-    // a direct send to a rated sitter leaves the rate NULL and her
-    // profile rate is the term, shown on the job and care pages).
-    const rateLabel = careNeed.overnight
-        ? overnightRateText(careNeed.overnight_rate)
-        : rateText(careNeed.hourly_rate);
+    // The money line (build #49, reworked chunk 2): the hourly
+    // suggestion and the overnight fee read together ("$25/hr +
+    // $100/night"); an open-rate need says so; a direct send to a
+    // rated sitter leaves the rate NULL and her profile rate is the
+    // term, shown on the job and care pages.
+    const rateLabel = combinedRateText(careNeed);
 
     // Shared view (build #28): the posting's own details, the way the
     // family wrote them — children as captured on the request, and
@@ -873,6 +1067,48 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                     </div>
                 </div>
 
+                {/* Chunk 2 engagement: the poster's view count and
+                    pending rate proposals (creator's card only). */}
+                {!isSharedView && (viewCount !== null || proposals.length > 0) && (
+                    <div className="mt-3" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        {viewCount !== null && (
+                            <p className="text-[13px] text-[#546E5C] m-0">
+                                {viewCount > 0 ? `Viewed ${viewCount} time${viewCount === 1 ? '' : 's'} by caregivers` : 'Not viewed by a caregiver yet'}
+                            </p>
+                        )}
+                        {proposals.map(p => (
+                            <div key={p.id} className="flex items-center gap-2 flex-wrap mt-2 bg-[#FFFAF5] border border-[#F8C3B3] rounded-xl px-3 py-2">
+                                <span className="text-sm text-[#2F3E34]">
+                                    <strong>{p.name}</strong> proposed <strong>${Number.isInteger(p.rate) ? p.rate : p.rate.toFixed(2)}/hr</strong>
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={proposalBusy === p.id}
+                                    onClick={() => respondToProposal(p.id, p.caregiverId, p.rate, true)}
+                                    className="px-3 py-1.5 rounded-full bg-[#1e6b4e] text-white text-[11px] font-bold hover:bg-[#17573f] transition-colors disabled:opacity-50"
+                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    Confirm rate
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={proposalBusy === p.id}
+                                    onClick={() => respondToProposal(p.id, p.caregiverId, p.rate, false)}
+                                    className="px-3 py-1.5 rounded-full bg-white border border-[#8bd7c7] text-[#1e6b4e] text-[11px] font-bold hover:bg-[#e8f5f0] transition-colors disabled:opacity-50"
+                                    style={{ fontFamily: 'Comfortaa, sans-serif' }}
+                                >
+                                    Decline
+                                </button>
+                            </div>
+                        ))}
+                        {proposalError && (
+                            <p role="alert" className="text-[13px] m-0 mt-2" style={{ color: '#9C4A1F' }}>
+                                {proposalError}
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 {/* Actions — the creator holds all of these; a shared
                     viewer sees Edit at 'edit'/'full' and the delete
                     menu only at 'full' (build #29). */}
@@ -906,6 +1142,8 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                             setShowMenu(false);
                                             setConfirmingDelete(false);
                                             setDeleteError(false);
+                                            setConfirmingArchive(false);
+                                            setArchiveError(false);
                                         }}
                                     />
                                     <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-2xl shadow-[0_10px_32px_rgba(30,107,78,0.18)] border border-[#8BD7C7] z-20 p-3">
@@ -939,15 +1177,93 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                     </button>
                                                 </div>
                                             </div>
+                                        ) : confirmingArchive ? (
+                                            <div>
+                                                <p className="text-sm text-[#2F3E34] mb-1 font-semibold">Archive this care need?</p>
+                                                <p className="text-xs text-[#546E5C] mb-3">The booking and its care record stay saved. The request simply leaves your active list — the sitter is not notified.</p>
+                                                {archiveError && (
+                                                    <p className="text-xs mb-3" style={{ color: '#B3261E' }}>
+                                                        It could not be archived. Please try again.
+                                                    </p>
+                                                )}
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={handleArchive}
+                                                        disabled={archiving}
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                                        style={{ backgroundColor: '#1E6B4E' }}
+                                                    >
+                                                        {archiving ? 'Archiving...' : 'Archive'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setConfirmingArchive(false);
+                                                            setArchiveError(false);
+                                                        }}
+                                                        disabled={archiving}
+                                                        className="px-3 py-2 rounded-full text-xs font-semibold border border-[#8bd7c7] text-[#1e6b4e] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:ring-offset-1"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            </div>
                                         ) : (
-                                            <button
-                                                onClick={() => setConfirmingDelete(true)}
-                                                className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
-                                                style={{ color: '#B3261E' }}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                                Delete
-                                            </button>
+                                            <>
+                                                {/* Build #6: repost — the
+                                                    owner's refresh. Same
+                                                    row, same audience; the
+                                                    feed just sees it fresh
+                                                    again. Owner-only: a
+                                                    shared viewer never
+                                                    reposts someone else's
+                                                    need. */}
+                                                {!isSharedView && careNeed.status === 'open' && (
+                                                    <div className="border-b border-[#E8F5F0] mb-1 pb-1">
+                                                        <button
+                                                            onClick={handleRepost}
+                                                            disabled={reposting}
+                                                            className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        >
+                                                            <RefreshCw className="w-3.5 h-3.5" />
+                                                            {reposting ? 'Reposting...' : 'Repost to my village'}
+                                                        </button>
+                                                        <p className="px-2 pb-1.5 text-xs text-[#546E5C] leading-relaxed">
+                                                            Shows this need fresh again to your village
+                                                            {careNeed.visibility === 'community' ? ' and nearby approved caregivers' : ''} — no new post, no duplicate.
+                                                        </p>
+                                                        {repostError && (
+                                                            <p className="px-2 pb-1.5 text-xs" style={{ color: '#B3261E' }}>
+                                                                It could not be reposted. Please try again.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                {hasBooking ? (
+                                                    // Wave 1: a booked need is never
+                                                    // deletable here — the delete
+                                                    // would cascade-destroy the
+                                                    // booking and its care record.
+                                                    // Archive is the only action.
+                                                    onArchive ? (
+                                                        <button
+                                                            onClick={() => setConfirmingArchive(true)}
+                                                            className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 text-[#2F3E34] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        >
+                                                            <Archive className="w-3.5 h-3.5" />
+                                                            Archive
+                                                        </button>
+                                                    ) : null
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setConfirmingDelete(true)}
+                                                        className="w-full text-left px-2 py-2.5 text-sm hover:bg-[#fffaf5] rounded flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e]"
+                                                        style={{ color: '#B3261E' }}
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 </>
@@ -957,6 +1273,43 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                 </div>
                 )}
             </div>
+
+            {/* Build #6: the repost receipt — the refresh is a fact
+                on the row, and the card says when it last happened. */}
+            {!isSharedView && (justReposted || repostedAt) && careNeed.status === 'open' && (
+                <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                        {justReposted
+                            ? <>Reposted just now — fresh again for your village{careNeed.visibility === 'community' ? ' and nearby approved caregivers' : ''}.</>
+                            : <>Reposted {new Date(repostedAt!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} — still the same post, shown fresh again.</>}
+                    </p>
+                </div>
+            )}
+
+            {/* Reliability build: the auto-reopen receipt — when a
+                sitter cancellation or no-show put this need back
+                live, the card says so plainly. The family's in-app
+                notice carries the same fact; this is the standing
+                line on the need itself. */}
+            {!isSharedView && careNeed.reopened_at && careNeed.status === 'open' && (
+                <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                        Reopened {new Date(careNeed.reopened_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} after a cancellation — this need is live again, and the Opeari team has been alerted.
+                        {/* Batch 2: backups-first, stated plainly on
+                            the family's own card — their past sitters
+                            and connected caregivers were asked first;
+                            the community opening time shows while the
+                            head-start is still running. */}
+                        {careNeed.backups_asked_at && (
+                            <> We asked your backups first — your past sitters and connected caregivers got the first chance to help.
+                                {careNeed.community_opens_at && new Date(careNeed.community_opens_at).getTime() > Date.now() && (
+                                    <> It opens to nearby caregivers at {new Date(careNeed.community_opens_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</>
+                                )}
+                            </>
+                        )}
+                    </p>
+                </div>
+            )}
 
             {/* The creator's share line (build #29): who holds the
                 share, at what level, and the way to change it. The
@@ -1148,7 +1501,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, readOnly = false, acc
                                                     </p>
                                                     <p className="text-xs text-[#546E5C] leading-relaxed">
                                                         {[
-                                                            person.isSitter && person.hourlyRate ? `$${person.hourlyRate}/hr` : null,
+                                                            person.isSitter && person.hourlyRate ? rateWithBasisText(person.hourlyRate, person.rateBasis) : null,
                                                             langs ? `Speaks ${langs}` : null,
                                                             person.neighborhood,
                                                         ].filter(Boolean).join(' · ')}

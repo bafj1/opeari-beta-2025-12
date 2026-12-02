@@ -2,6 +2,54 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { ensureMemberRow } from '../lib/auth/ensureMemberRow'
+import { strings, useLangHint } from '../lib/i18n'
+import type { Lang } from '../lib/sitHelpers'
+
+// The awaiting-approval screen (Build #1 gate), in the reader's
+// language (Build #9): a pending account has no member row yet, so
+// the language is the device hint — set on the waitlist form or the
+// sign-in toggle — with an on-screen switch, because this screen
+// may be a Spanish-first sitter's first page inside Opeari.
+function PendingApprovalScreen({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+  const [lang, setLang] = useLangHint()
+  const S = strings(lang).pending
+  const SS = strings(lang).settings
+  const toggleStyle = (active: boolean): React.CSSProperties => ({
+    background: active ? '#1E6B4E' : '#fff',
+    color: active ? '#fff' : '#1E6B4E',
+    border: '2px solid #8BD7C7',
+    fontSize: 12, fontWeight: 700, padding: '7px 16px', borderRadius: 50,
+    cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+  })
+  return (
+    <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
+      <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }} role="group" aria-label="Language / Idioma">
+          <button type="button" onClick={() => setLang('en' as Lang)} style={toggleStyle(lang === 'en')}>{SS.english}</button>
+          <button type="button" onClick={() => setLang('es' as Lang)} style={toggleStyle(lang === 'es')}>{SS.espanol}</button>
+        </div>
+        <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
+          {S.title}
+        </h1>
+        <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
+          {S.body1}
+        </p>
+        <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
+          {S.body2Before} <strong>{email}</strong> {S.body2After}
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button
+            type="button"
+            onClick={onSignOut}
+            style={{ background: '#1E6B4E', color: '#fff', border: 'none', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
+          >
+            {S.signOut}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 interface AuthContextType {
   user: User | null
@@ -21,6 +69,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // with a one-tap cancel until they cancel or sign out.
   const [deletionPurgeAfter, setDeletionPurgeAfter] = useState<string | null>(null)
   const [cancellingDeletion, setCancellingDeletion] = useState(false)
+  // Approval gate (Build #1): a signed-in user with NO member row and
+  // no approval on file is not a member yet — the app is replaced by
+  // the awaiting-approval screen until an approval creates their row.
+  // 'unknown' renders the app as usual while the check runs, so an
+  // approved member never flashes the pending screen.
+  const [memberStatus, setMemberStatus] = useState<'unknown' | 'member' | 'pending'>('unknown')
+
+  const checkMembership = async (userId: string) => {
+    try {
+      const { data } = await supabase
+        .from('members')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle()
+      if (data) {
+        setMemberStatus('member')
+        return
+      }
+      // No row yet: give the approval gate its chance to create one
+      // (it does, server-side, when an approval is on file), then
+      // look once more before calling this account pending.
+      await ensureMemberRow().catch(() => undefined)
+      const { data: after } = await supabase
+        .from('members')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle()
+      setMemberStatus(after ? 'member' : 'pending')
+    } catch {
+      // Fail open, like the deletion check: a failed read must never
+      // lock a real member out of the app. The data layer still
+      // enforces the gate on writes.
+      setMemberStatus('member')
+    }
+  }
 
   const checkDeletion = async (userId: string) => {
     try {
@@ -86,6 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               console.error('Background member row check failed:', err)
             );
             checkDeletion(session.user.id);
+            checkMembership(session.user.id);
           }
         }
       } catch (err) {
@@ -112,6 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setSession(null);
           setUser(null);
           setDeletionPurgeAfter(null);
+          setMemberStatus('unknown');
         } else {
           setSession(session);
           setUser(session?.user ?? null);
@@ -121,6 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               console.error('Background member row check failed:', err)
             );
             checkDeletion(session.user.id);
+            checkMembership(session.user.id);
           }
         }
         setLoading(false);
@@ -139,6 +225,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear state first
       setUser(null)
       setSession(null)
+      setMemberStatus('unknown')
       // Then sign out from Supabase
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) {
@@ -147,6 +234,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Sign out exception:', err)
     }
+  }
+
+  if (user && memberStatus === 'pending') {
+    return (
+      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+        <PendingApprovalScreen email={user.email || ''} onSignOut={() => { void signOut() }} />
+      </AuthContext.Provider>
+    )
   }
 
   if (user && deletionPurgeAfter !== null) {

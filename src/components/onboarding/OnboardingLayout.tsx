@@ -78,7 +78,7 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
                             {/* Mobile Step 1 Illustration - Only show on relevant steps if needed, or keeping generic for now */}
                             {step === 1 && (
                                 <div className="md:hidden flex justify-center mb-4">
-                                    <img src="/opeari-welcome-green.png" alt="Welcome" className="w-32 h-32 object-contain" />
+                                    <img src="/opeari-welcome-green.webp" alt="Welcome" className="w-32 h-32 object-contain" />
                                 </div>
                             )}
 

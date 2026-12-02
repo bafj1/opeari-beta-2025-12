@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { MessageCircle, Loader2, UserPlus, Search } from 'lucide-react';
-import { careTypePhrase, memberLabel } from '../lib/sitHelpers';
+import { careTypePhrase, memberLabel, rateWithBasisText } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
 
@@ -30,6 +30,8 @@ export default function Connections() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+  // Chunk 2: the Family strip starts collapsed (slim row).
+  const [familyExpanded, setFamilyExpanded] = useState(false);
 
   const toggleSection = (key: string) => {
     setExpandedSections(prev => {
@@ -78,7 +80,7 @@ export default function Connections() {
             .from('caregiver_profiles')
             // Build #22: profiles are keyed by user_id — the old
             // member_id column doesn't exist, so rates never loaded.
-            .select('user_id, hourly_rate')
+            .select('user_id, hourly_rate, rate_basis_children')
             .in('user_id', connectedIds),
         ]);
 
@@ -86,9 +88,12 @@ export default function Connections() {
 
         // Caregiver rate per member — caregiver cards show role ·
         // neighborhood · rate, never a looking-for line (round 3).
+        // Build #3: the rate carries the basis she stated for it.
         const rateById = new Map<string, number>();
+        const basisById = new Map<string, number | null>();
         (cgProfiles || []).forEach(p => {
           if (p.hourly_rate != null) rateById.set(p.user_id, Number(p.hourly_rate));
+          basisById.set(p.user_id, p.rate_basis_children != null ? Number(p.rate_basis_children) : null);
         });
 
         // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
@@ -102,7 +107,7 @@ export default function Connections() {
 
         // Test accounts never surface to real members (build #22).
         const realMembers = (members || []).filter(m => !m.is_test);
-        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null }));
+        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null, cgRateBasis: basisById.get(m.id) ?? null }));
         const sorted = [...withRates].sort((a, b) => {
           const ra = rank.get(a.id) ?? 2;
           const rb = rank.get(b.id) ?? 2;
@@ -130,11 +135,11 @@ export default function Connections() {
     : connections;
 
   // Section order follows the viewer's seat (2026-11-30 feedback):
-  // a parent sees Family first — in its own coral band, visually
-  // distinct from everyone else — then Caregivers, then Friends.
+  // a parent sees Family first, then Caregivers, then Friends.
   // A caregiver sees Families (the parents they work for) first,
-  // then fellow Caregivers, then Family. Family keeps the same
-  // coral band treatment from either seat.
+  // then fellow Caregivers, then Family. Chunk 2 slimmed Family
+  // down from the big coral band to a one-row strip (avatars +
+  // names) that expands to the full coral cards on tap.
   const familyGroup = {
     key: 'family', heading: 'Family', band: true,
     tint: 'bg-[#FFF1EA] border-[#F8C3B3]',
@@ -235,6 +240,37 @@ export default function Connections() {
               // would hide the very person being searched for.
               const expanded = !!query || expandedSections.has(group.key);
               const visibleMembers = expanded ? group.members : group.members.slice(0, SECTION_PREVIEW_COUNT);
+              // Chunk 2: Family is a slim one-row strip by default —
+              // the big coral band was too much (Breada, 2026-11-30).
+              // Tapping it expands to the full cards below.
+              if (group.key === 'family' && !familyExpanded && !query) {
+                return (
+                  <button
+                    key={group.key}
+                    type="button"
+                    onClick={() => setFamilyExpanded(true)}
+                    aria-expanded={false}
+                    className="mb-8 w-full flex items-center gap-3 rounded-full border border-[#F8C3B3] bg-[#F8C3B3]/15 px-4 py-2.5 text-left hover:bg-[#F8C3B3]/25 transition-colors"
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-[#17573F] shrink-0" style={{ fontFamily: 'Inter, sans-serif' }}>Family</span>
+                    <span className="flex items-center gap-2 flex-wrap min-w-0">
+                      {group.members.map((member) => (
+                        <span key={member.id} className="flex items-center gap-1.5">
+                          <span className="w-7 h-7 rounded-full overflow-hidden flex items-center justify-center shrink-0" style={{ border: '2px solid #F8C3B3', background: '#d8f5e5' }}>
+                            {member.avatar_url ? (
+                              <img src={member.avatar_url} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-[11px] font-bold text-[#1e6b4e]">{(member.first_name || '?').charAt(0)}</span>
+                            )}
+                          </span>
+                          <span className="text-[13px] font-semibold text-[#234434]">{memberLabel(member)}</span>
+                        </span>
+                      ))}
+                    </span>
+                    <span className="ml-auto text-[11px] font-bold text-[#1e6b4e] shrink-0" style={{ fontFamily: 'Inter, sans-serif' }}>Details</span>
+                  </button>
+                );
+              }
               return (
               <div
                 key={group.key}
@@ -278,7 +314,7 @@ export default function Connections() {
                   <div className="text-xs text-[#546E5C] leading-relaxed mb-3" style={{ fontFamily: 'Inter, sans-serif' }}>
                     {member.neighborhood && member.privacy_show_location && <p className="m-0">{member.neighborhood}</p>}
                     {(member.role === 'caregiver' || member.role === 'both')
-                      ? (member.cgRate != null && <p className="m-0">${member.cgRate}/hr</p>)
+                      ? (member.cgRate != null && <p className="m-0">{rateWithBasisText(member.cgRate, member.cgRateBasis)}</p>)
                       : (looking && <p className="m-0">{looking}</p>)}
                   </div>
 
@@ -310,6 +346,17 @@ export default function Connections() {
                     style={{ fontFamily: 'Inter, sans-serif' }}
                   >
                     {expanded ? 'Show fewer' : `Show all ${group.members.length}`}
+                  </button>
+                )}
+                {group.key === 'family' && familyExpanded && !query && (
+                  <button
+                    type="button"
+                    onClick={() => setFamilyExpanded(false)}
+                    aria-expanded={true}
+                    className="mt-4 mx-auto block px-5 py-2 rounded-full bg-white border border-[#F8C3B3] text-xs font-bold text-[#1e6b4e] hover:bg-[#FFF1EA] transition-colors"
+                    style={{ fontFamily: 'Inter, sans-serif' }}
+                  >
+                    Collapse family
                   </button>
                 )}
               </div>
