@@ -70,6 +70,17 @@ export interface HouseholdKid {
     weight_range: string | null;
     allergies: string[] | null;
     allergy_notes: string | null;
+    // Structured-allergy / G-J / feeding fields (migration
+    // 20261201001400) — optional here: KID_COLUMNS does not select
+    // them (see the note there); a caller that loads them separately
+    // can attach them to this shape.
+    allergy_details?: unknown;
+    pediatrician_name?: string | null;
+    pediatrician_phone?: string | null;
+    medication_notes?: string | null;
+    medication_location?: string | null;
+    feeding_type?: string | null;
+    feeding_notes?: string | null;
     special_needs: string | null;
     favorite_foods: string | null;
     nap_schedule: string | null;
@@ -83,6 +94,11 @@ export interface HouseholdKid {
 const HOUSEHOLD_COLUMNS =
     'id, display_name, address, neighborhood, zip_code, has_parking, home_type, home_notes, home_terrain, home_allergies, home_allergy_notes, emergency_contact_name, emergency_contact_relationship, emergency_contact_phone, emergency_contact_2_name, emergency_contact_2_relationship, emergency_contact_2_phone, created_at, updated_at';
 
+// NOTE: the structured-allergy / G-J / feeding columns (migration
+// 20261201001400) are deliberately NOT in KID_COLUMNS — this list is
+// a single shared select, and naming a not-yet-migrated column here
+// would fail every household read. Surfaces that need the new
+// fields read them in their own guarded query (the care page does).
 const KID_COLUMNS =
     'id, household_id, user_id, name, first_name, last_name, birthday, birth_month, birth_year, gender, weight_range, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, leaving_house, notes';
 

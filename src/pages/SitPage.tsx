@@ -18,7 +18,7 @@ import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
-import { KidCareCard, PlayIdeasCard, SafetyStrip } from '../components/sits/CareBrief';
+import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, kidName } from '../components/sits/CareBrief';
 import type { Lang } from '../lib/sitHelpers';
 import { strings, useLang } from '../lib/i18n';
 
@@ -303,6 +303,7 @@ export default function SitPage() {
     // feed, composer, end-of-care — render in the viewer's language.
     const lang = useLang();
     const S = strings(lang).carePage;
+    const CB = strings(lang).careBrief;
 
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const myId = viewer?.member?.id ?? authUserId;
@@ -615,7 +616,28 @@ export default function SitPage() {
             .select('id, first_name, name, birthday, birth_year, allergies, allergy_notes, special_needs, favorite_foods, nap_schedule, bedtime, daily_routines, personality_notes, weight_range, leaving_house')
             .eq('user_id', sitRow.family_member_id)
             .order('created_at', { ascending: true });
-        if (kidRows) setKids(kidRows);
+        if (kidRows) {
+            // Structured allergy + G-J + feeding fields (migration
+            // 20261201001400) ride a SEPARATE guarded read, merged by
+            // id — the same pattern as the second emergency contact
+            // above. Until the migration lands the read finds
+            // nothing and every surface renders exactly as before:
+            // chips + the family's free-text note, no FARE panel.
+            try {
+                const { data: detailRows, error: detailError } = await supabase
+                    .from('kids')
+                    .select('id, allergy_details, pediatrician_name, pediatrician_phone, medication_notes, medication_location, feeding_type, feeding_notes')
+                    .eq('user_id', sitRow.family_member_id);
+                if (!detailError && detailRows) {
+                    const byId = new Map(detailRows.map(r => [r.id, r]));
+                    setKids(kidRows.map(k => ({ ...k, ...(byId.get(k.id) || {}) })));
+                } else {
+                    setKids(kidRows);
+                }
+            } catch {
+                setKids(kidRows);
+            }
+        }
 
         const { data: updateRows } = await supabase
             .from('sit_updates')
@@ -1335,6 +1357,23 @@ export default function SitPage() {
     }
     const emergency = parseEmergencyContact(family);
     const emergency2 = familyContact2;
+    // One source of truth for the children's names (Round 5, F-M3):
+    // the header used to read sits.children_names — a snapshot
+    // minted at booking time — while the safety strip read the kids
+    // rows, and the two could diverge silently on the one surface
+    // where the name sits beside the allergy line. When the kids
+    // rows are loaded they ARE the names, for the header and the
+    // strip alike; the booking snapshot remains only as the
+    // fallback for states where the rows aren't readable yet.
+    const displayChildNames = kids.length > 0
+        ? kids.map(k => kidName(k, lang)).join(', ')
+        : (sit.children_names || '');
+    // G-J: children carrying a pediatrician or medication fact get
+    // lines in the packet's emergency section, beside the contacts.
+    // Names come from the same kids rows (kidName) — one source.
+    const kidsWithMedical = kids.filter(k =>
+        (k.pediatrician_name || '').trim() || (k.medication_notes || '').trim() || (k.medication_location || '').trim(),
+    );
     // Build #10 (round 4, F4): when the co-parent IS one of the
     // listed emergency contacts — the common shape, where the first
     // contact is the other parent — the care page says so to him
@@ -1752,9 +1791,9 @@ export default function SitPage() {
                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
                             {describeSitWhen(sit, lang)}
                         </p>
-                        {sit.children_names && (
+                        {displayChildNames && (
                             <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 4px' }}>
-                                {S.forPrefix} {sit.children_names}
+                                {S.forPrefix} {displayChildNames}
                             </p>
                         )}
                         <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
@@ -2038,6 +2077,17 @@ export default function SitPage() {
                             </>
                         )}
                     </section>
+                )}
+
+                {/* ── FARE EMERGENCY PANEL (structured allergies) ──
+                    Renders only when a child on this booking has a
+                    severe (anaphylaxis-risk) structured allergy and
+                    care is live or done — the FARE action plan:
+                    symptoms, epinephrine first, 911, then parents.
+                    A mild allergy never raises it; it stays a line
+                    in the safety strip above. */}
+                {(sit.status === 'confirmed' || sit.status === 'in_progress' || sit.status === 'completed') && (
+                    <FarePanel kids={kids} lang={lang} />
                 )}
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
@@ -2479,7 +2529,7 @@ export default function SitPage() {
                         );
                     })}
 
-                    {(emergency || emergency2) && (
+                    {(emergency || emergency2 || kidsWithMedical.length > 0) && (
                         <div style={{ fontFamily: 'Inter, sans-serif', marginTop: 18, borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
                             <h3 style={{ fontWeight: 700, fontSize: 13, color: '#546E5C', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
                                 {S.emergency}
@@ -2506,6 +2556,37 @@ export default function SitPage() {
                                     )}
                                 </div>
                             ))}
+                            {/* G-J lines: pediatrician + medication
+                                location, per child, in the family's
+                                own words — beside the contacts, where
+                                a sitter looks on the worst day. */}
+                            {kidsWithMedical.map(k => {
+                                const pedPhone = (k.pediatrician_phone || '').replace(/[^0-9+]/g, '');
+                                return (
+                                    <div key={`medical-${k.id}`} style={{ marginTop: 12 }}>
+                                        {(k.pediatrician_name || '').trim() && (
+                                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: '0 0 2px' }}>
+                                                <span style={{ color: '#546E5C' }}>{kidName(k, lang)} · {CB.pediatrician}: </span>
+                                                <strong>{(k.pediatrician_name as string).trim()}</strong>
+                                                {pedPhone && (
+                                                    <>
+                                                        {' — '}
+                                                        <a href={`tel:${pedPhone}`} style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                                            {formatPhoneDisplay(k.pediatrician_phone)}
+                                                        </a>
+                                                    </>
+                                                )}
+                                            </p>
+                                        )}
+                                        {((k.medication_notes || '').trim() || (k.medication_location || '').trim()) && (
+                                            <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>
+                                                <span style={{ color: '#546E5C' }}>{kidName(k, lang)} · {CB.medication}: </span>
+                                                {[(k.medication_notes || '').trim(), (k.medication_location || '').trim()].filter(Boolean).join(' — ')}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
                 </DisclosureSection>
@@ -2526,7 +2607,7 @@ export default function SitPage() {
                             </div>
                         ) : (
                             <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
-                                {sit.children_names ? `${S.childrenPrefix}: ${sit.children_names}` : S.childDetailsFallback}
+                                {displayChildNames ? `${S.childrenPrefix}: ${displayChildNames}` : S.childDetailsFallback}
                             </p>
                         )}
                 </DisclosureSection>

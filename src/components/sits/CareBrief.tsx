@@ -17,6 +17,18 @@ import type { Lang } from '../../lib/sitHelpers';
 import { strings } from '../../lib/i18n';
 import type { AgeBand, PlayActivity } from '../../lib/playIdeas';
 
+/** One structured allergy entry (kids.allergy_details, migration
+ *  20261201001400). `allergen` matches the family's entry in
+ *  allergies[] — a canonical list pick or their own words. The
+ *  safe/avoid forms are the family's free text: rendered verbatim,
+ *  never translated. severity 'severe' is the anaphylaxis flag. */
+export interface AllergyDetail {
+    allergen: string;
+    severity?: 'mild' | 'moderate' | 'severe' | null;
+    safe_forms?: string | null;
+    avoid_forms?: string | null;
+}
+
 /** The subset of a kids row the care page reads. */
 export interface CareKid {
     id?: string | null;
@@ -25,6 +37,13 @@ export interface CareKid {
     birthday?: string | null;
     allergies?: string[] | null;
     allergy_notes?: string | null;
+    allergy_details?: AllergyDetail[] | string | null;
+    pediatrician_name?: string | null;
+    pediatrician_phone?: string | null;
+    medication_notes?: string | null;
+    medication_location?: string | null;
+    feeding_type?: string | null;
+    feeding_notes?: string | null;
     special_needs?: string | null;
     favorite_foods?: string | null;
     nap_schedule?: string | null;
@@ -41,6 +60,66 @@ export function kidName(kid: CareKid, lang: Lang = 'en'): string {
 
 export function kidAllergies(kid: CareKid): string[] {
     return (kid.allergies || []).filter(Boolean);
+}
+
+/** The structured entries for one child. Tolerates the jsonb
+ *  arriving as a parsed array or (from some drivers) a string;
+ *  anything unparseable reads as "no structure" — the free-text
+ *  surfaces carry the day exactly as before. */
+export function kidAllergyDetails(kid: CareKid): AllergyDetail[] {
+    let raw: unknown = kid.allergy_details;
+    if (typeof raw === 'string') {
+        try { raw = JSON.parse(raw); } catch { return []; }
+    }
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+        (d): d is AllergyDetail =>
+            !!d && typeof d === 'object' && typeof (d as AllergyDetail).allergen === 'string' && !!(d as AllergyDetail).allergen.trim(),
+    );
+}
+
+/** The structured entry for one of the child's allergens, if the
+ *  family has filled one in. */
+export function allergyDetailFor(kid: CareKid, allergen: string): AllergyDetail | null {
+    const want = allergen.trim().toLowerCase();
+    return kidAllergyDetails(kid).find(d => d.allergen.trim().toLowerCase() === want) || null;
+}
+
+/** A canonical list pick renders its dictionary translation in
+ *  Spanish; a family's own free-text allergen renders verbatim —
+ *  their word for it is never silently rewritten (Build #9 rule). */
+export function allergenLabel(allergen: string, lang: Lang = 'en'): string {
+    if (lang === 'en') return allergen;
+    return strings(lang).allergens[allergen] || allergen;
+}
+
+export function severityLabel(severity: AllergyDetail['severity'], lang: Lang = 'en'): string | null {
+    const S = strings(lang).careBrief;
+    if (severity === 'mild') return S.severityMild;
+    if (severity === 'moderate') return S.severityModerate;
+    if (severity === 'severe') return S.severitySevere;
+    return null;
+}
+
+/** The anaphylaxis flag: any structured entry at 'severe'. This is
+ *  the one condition that raises the FARE panel — a mild allergy
+ *  never does (no alarm furniture). */
+export function kidHasSevereAllergy(kid: CareKid): boolean {
+    return kidAllergyDetails(kid).some(d => d.severity === 'severe');
+}
+
+/** The under-2 feeding line: the type renders as a dictionary
+ *  label; the family's notes (brand, amounts) stay verbatim. */
+export function kidFeedingLine(kid: CareKid, lang: Lang = 'en'): string | null {
+    const S = strings(lang).careBrief;
+    const typeLabel =
+        kid.feeding_type === 'breast_milk' ? S.feedingBreastMilk
+        : kid.feeding_type === 'formula' ? S.feedingFormula
+        : kid.feeding_type === 'whole_milk' ? S.feedingWholeMilk
+        : kid.feeding_type === 'other' ? S.feedingOther
+        : null;
+    const parts = [typeLabel, (kid.feeding_notes || '').trim() || null].filter(Boolean);
+    return parts.length > 0 ? parts.join(' — ') : null;
 }
 
 /** Nap at a glance: a stored window ("12:30–2:00 PM") wins over the code label. */
@@ -60,9 +139,40 @@ export function kidDetailRows(kid: CareKid, lang: Lang = 'en'): { label: string;
     const allergies = kidAllergies(kid);
     const rows: { label: string; value: string }[] = [];
     if (allergies.length > 0 || kid.allergy_notes) {
-        rows.push({ label: S.allergies, value: [allergies.join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
+        rows.push({ label: S.allergies, value: [allergies.map(a => allergenLabel(a, lang)).join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
     } else {
         rows.push({ label: S.allergies, value: S.noKnownAllergies });
+    }
+    // Structured lines ride directly under the allergy row: the
+    // label and severity translate; the safe/avoid words are the
+    // family's own and stay verbatim.
+    for (const a of allergies) {
+        const d = allergyDetailFor(kid, a);
+        if (!d) continue;
+        const sev = severityLabel(d.severity, lang);
+        const forms = [
+            (d.avoid_forms || '').trim() ? `${S.avoidLabel}: ${(d.avoid_forms as string).trim()}` : null,
+            (d.safe_forms || '').trim() ? `${S.safeLabel}: ${(d.safe_forms as string).trim()}` : null,
+        ].filter(Boolean);
+        if (!sev && forms.length === 0) continue;
+        rows.push({
+            label: allergenLabel(a, lang),
+            value: [sev, ...forms].filter(Boolean).join(' · '),
+        });
+    }
+    const feeding = kidFeedingLine(kid, lang);
+    if (feeding) rows.push({ label: S.feeding, value: feeding });
+    if ((kid.pediatrician_name || '').trim()) {
+        rows.push({
+            label: S.pediatrician,
+            value: [(kid.pediatrician_name as string).trim(), (kid.pediatrician_phone || '').trim()].filter(Boolean).join(' · '),
+        });
+    }
+    if ((kid.medication_notes || '').trim() || (kid.medication_location || '').trim()) {
+        rows.push({
+            label: S.medication,
+            value: [(kid.medication_notes || '').trim(), (kid.medication_location || '').trim()].filter(Boolean).join(' — '),
+        });
     }
     if (kid.nap_schedule) rows.push({ label: S.nap, value: kidNapGlance(kid, lang) || kid.nap_schedule });
     if (kid.leaving_house) rows.push({ label: S.leavingHouse, value: leavingHouseLabel(kid.leaving_house) });
@@ -125,7 +235,7 @@ export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lan
                                         padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    {lang === 'es' ? `${S.allergySuffix} ${a}` : `${a} ${S.allergySuffix}`}
+                                    {lang === 'es' ? `${S.allergySuffix} ${allergenLabel(a, lang)}` : `${a} ${S.allergySuffix}`}
                                 </span>
                             )) : (
                                 <span
@@ -138,6 +248,29 @@ export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lan
                                 </span>
                             )}
                         </div>
+                        {/* Structured lines (additive): severity +
+                            the family's safe/avoid words, one line
+                            per structured allergen. A child with no
+                            structured entries renders exactly as
+                            before — chips, then the note verbatim. */}
+                        {allergies.map(a => {
+                            const d = allergyDetailFor(kid, a);
+                            if (!d) return null;
+                            const sev = severityLabel(d.severity, lang);
+                            const forms = [
+                                (d.avoid_forms || '').trim() ? `${S.avoidLabel}: ${(d.avoid_forms as string).trim()}` : null,
+                                (d.safe_forms || '').trim() ? `${S.safeLabel}: ${(d.safe_forms as string).trim()}` : null,
+                            ].filter(Boolean);
+                            if (!sev && forms.length === 0) return null;
+                            return (
+                                <p key={`detail-${a}`} style={{ fontSize: 12.5, color: '#7A3B24', lineHeight: 1.45, margin: '3px 0 0' }}>
+                                    <strong>{allergenLabel(a, lang)}</strong>
+                                    {[sev, ...forms].filter(Boolean).map((part, i) => (
+                                        <span key={i}> · {part}</span>
+                                    ))}
+                                </p>
+                            );
+                        })}
                         {kid.allergy_notes && (
                             <p style={{ fontSize: 12.5, color: '#7A3B24', lineHeight: 1.45, margin: '3px 0 0' }}>
                                 {kid.allergy_notes}
@@ -147,6 +280,90 @@ export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lan
                 );
             })}
         </div>
+    );
+}
+
+// ── FARE emergency panel ────────────────────────────────────────────────
+// The Food Allergy & Anaphylaxis Emergency Care Plan (FARE) in plain
+// language: recognize the symptoms, epinephrine FIRST for severe
+// symptoms, 911, then the parents. It renders ONLY when a child on
+// this booking carries a severe (anaphylaxis-risk) structured
+// allergy — a mild allergy stays in the safety strip and never
+// raises this furniture. One block per severe-allergic child, each
+// carrying that child's medication location when the family gave
+// one: in the moment, "EpiPen: kitchen drawer by the fridge" is the
+// difference between a plan and a search.
+
+export function FarePanel({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lang }) {
+    const F = strings(lang).fare;
+    const severeKids = kids
+        .map(kid => ({ kid, severe: kidAllergyDetails(kid).filter(d => d.severity === 'severe') }))
+        .filter(x => x.severe.length > 0);
+    if (severeKids.length === 0) return null;
+    const stepCircle: CSSProperties = {
+        flexShrink: 0, width: 22, height: 22, borderRadius: '50%',
+        background: '#F8C3B3', color: '#7A3B24', fontSize: 12.5, fontWeight: 700,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        fontFamily: 'Comfortaa, sans-serif', marginTop: 1,
+    };
+    const stepText: CSSProperties = { fontSize: 13.5, color: '#2F3E34', lineHeight: 1.55, margin: 0 };
+    return (
+        <section
+            aria-label={F.title}
+            style={{
+                background: '#FFFAF5', border: '2px solid #F8C3B3', borderRadius: 16,
+                padding: '14px 16px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
+                fontFamily: 'Inter, sans-serif',
+            }}
+        >
+            <h2 style={{ fontWeight: 700, fontSize: 15.5, color: '#7A3B24', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>
+                {F.title}
+            </h2>
+            {severeKids.map(({ kid, severe }, ki) => {
+                const name = kidName(kid, lang);
+                const medName = (kid.medication_notes || '').trim();
+                const medLoc = (kid.medication_location || '').trim();
+                return (
+                    <div key={kid.id || name} style={{ marginTop: ki > 0 ? 14 : 0, borderTop: ki > 0 ? '1px solid #FDECEA' : 'none', paddingTop: ki > 0 ? 12 : 0 }}>
+                        <p style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34', margin: '0 0 6px' }}>
+                            {F.forPrefix} {name}: {severe.map(d => allergenLabel(d.allergen, lang)).join(', ')}
+                        </p>
+                        <p style={{ fontSize: 12, fontWeight: 700, color: '#546E5C', margin: '0 0 3px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
+                            {F.watchTitle}
+                        </p>
+                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 10px' }}>
+                            {F.symptoms}
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
+                                <span style={stepCircle}>1</span>
+                                <span style={{ flex: 1, minWidth: 0 }}>
+                                    <p style={stepText}>{F.step1}</p>
+                                    {(medName || medLoc) && (
+                                        <p style={{ fontSize: 13, fontWeight: 700, color: '#7A3B24', lineHeight: 1.55, margin: '2px 0 0' }}>
+                                            {medName.toLowerCase().includes('epipen') || medName.toLowerCase().includes('epinephrine')
+                                                ? `${F.epipenLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`
+                                                : `${F.medicationLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`}
+                                        </p>
+                                    )}
+                                </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
+                                <span style={stepCircle}>2</span>
+                                <p style={{ ...stepText, flex: 1 }}>{F.step2}</p>
+                            </div>
+                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
+                                <span style={stepCircle}>3</span>
+                                <p style={{ ...stepText, flex: 1 }}>{F.step3}</p>
+                            </div>
+                        </div>
+                        <p style={{ fontSize: 12.5, fontWeight: 600, color: '#7A3B24', lineHeight: 1.5, margin: '10px 0 0' }}>
+                            {F.note}
+                        </p>
+                    </div>
+                );
+            })}
+        </section>
     );
 }
 
@@ -184,7 +401,7 @@ export function KidCareCard({ kid, index = 0, defaultOpen = false, lang = 'en' }
                     <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 5 }}>
                         {allergies.length > 0 ? (
                             <span style={{ background: '#F8C3B3', color: '#7A3B24', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                {lang === 'es' ? `${S.allergySuffix} ${allergies.join(' + ')}` : `${allergies.join(' + ')} ${S.allergySuffix}`}
+                                {lang === 'es' ? `${S.allergySuffix} ${allergies.map(a => allergenLabel(a, lang)).join(' + ')}` : `${allergies.join(' + ')} ${S.allergySuffix}`}
                             </span>
                         ) : (
                             <span style={{ background: '#E9F6F0', color: '#1E6B4E', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
