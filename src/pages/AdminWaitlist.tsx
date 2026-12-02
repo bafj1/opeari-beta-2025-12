@@ -78,6 +78,12 @@ export default function AdminWaitlist() {
     const [sitterReports, setSitterReports] = useState<any[]>([])
     const [sitterReportBusy, setSitterReportBusy] = useState<string | null>(null)
     const [sitterReportMsg, setSitterReportMsg] = useState('')
+    // Batch 2: "wouldn't book again" flags — a quiet operator flag
+    // lands here whenever either side answers No to the reflection's
+    // again-question. Neither party ever sees it; nothing emailed.
+    const [reflectionFlags, setReflectionFlags] = useState<any[]>([])
+    const [reflectionFlagBusy, setReflectionFlagBusy] = useState<string | null>(null)
+    const [reflectionFlagMsg, setReflectionFlagMsg] = useState('')
 
     // Check session on mount
     useEffect(() => {
@@ -88,6 +94,7 @@ export default function AdminWaitlist() {
             fetchReliability(storedSecret)
             fetchCaregiverInterest(storedSecret)
             fetchSitterReports(storedSecret)
+            fetchReflectionFlags(storedSecret)
         }
     }, [])
 
@@ -97,6 +104,7 @@ export default function AdminWaitlist() {
         fetchReliability(secret)
         fetchCaregiverInterest(secret)
         fetchSitterReports(secret)
+        fetchReflectionFlags(secret)
     }
 
     const fetchCaregiverInterest = async (adminSecret: string) => {
@@ -228,6 +236,40 @@ export default function AdminWaitlist() {
             setSitterReportMsg(err?.message || 'Could not update the report.')
         } finally {
             setSitterReportBusy(null)
+        }
+    }
+
+    // Batch 2: the "No" flag queue — same fail-soft shape, same
+    // single state change ("reviewed").
+    const fetchReflectionFlags = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-reflection-flags', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setReflectionFlags(Array.isArray(data?.flags) ? data.flags : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    const resolveReflectionFlag = async (flag: any) => {
+        setReflectionFlagBusy(flag.id)
+        setReflectionFlagMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-reflection-flag', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ flagId: flag.id, action: 'reviewed' })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the flag.')
+            setReflectionFlagMsg(`Marked reviewed — ${flag.answered_by_label} wouldn't book ${flag.about_label} again.`)
+            fetchReflectionFlags(secret)
+        } catch (err: any) {
+            setReflectionFlagMsg(err?.message || 'Could not update the flag.')
+        } finally {
+            setReflectionFlagBusy(null)
         }
     }
 
@@ -623,6 +665,71 @@ export default function AdminWaitlist() {
                                             <button
                                                 onClick={() => resolveSitterReport(report)}
                                                 disabled={sitterReportBusy === report.id}
+                                                className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                            >
+                                                Mark reviewed
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Batch 2: "wouldn't book again" — the quiet flag
+                    from the reflection's again-question. Operator-
+                    only by construction (the table has no app-role
+                    grants at all); neither party sees the flag, its
+                    note, or that it exists. "Reviewed" is the only
+                    state change, and nothing notifies anyone. */}
+                {isAuthenticated && reflectionFlags.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Wouldn&rsquo;t book again</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Quiet flags from the end-of-care reflection, when either side answered &ldquo;No&rdquo; to booking again. Neither side ever sees these — not the flag, not that it exists. The answer itself still reaches the other person on the normal blind reveal; this flag is only for you.
+                            </p>
+                            {reflectionFlagMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{reflectionFlagMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {reflectionFlags.map((flag) => (
+                                <div key={flag.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {flag.answered_by_label} wouldn&rsquo;t book {flag.about_label} again
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    {flag.side === 'family' ? 'the family answered' : 'the sitter answered'}
+                                                </span>
+                                                {flag.status === 'reviewed' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">Reviewed</span>
+                                                )}
+                                            </p>
+                                            {flag.booking && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    {flag.booking.sit_date}{flag.booking.children_names ? ` — care for ${flag.booking.children_names}` : ''}
+                                                </p>
+                                            )}
+                                            {Array.isArray(flag.answerer_tags) && flag.answerer_tags.length > 0 && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    What they said went well: {flag.answerer_tags.join(', ')}
+                                                </p>
+                                            )}
+                                            {flag.other_again && (
+                                                <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                    The other side answered: {flag.other_again === 'yes' ? 'Yes' : flag.other_again === 'if_needed' ? 'If needed' : 'No'}
+                                                </p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(flag.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {flag.sit_id && <> · <Link to={`/sits/${flag.sit_id}`} className="text-[#1E6B4E] hover:underline">Open the care page</Link></>}
+                                            </p>
+                                        </div>
+                                        {flag.status === 'open' && (
+                                            <button
+                                                onClick={() => resolveReflectionFlag(flag)}
+                                                disabled={reflectionFlagBusy === flag.id}
                                                 className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
                                             >
                                                 Mark reviewed

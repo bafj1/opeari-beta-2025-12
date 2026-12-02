@@ -196,6 +196,17 @@ export default function PastSits({ role, hideWhenEmpty = false }: PastSitsProps)
                                     >
                                         {sit.status === 'completed' ? 'View summary' : 'View care details'}
                                     </Link>
+                                    {/* Batch 2: one-tap rebook — the
+                                        create form pre-filled from this
+                                        booking, date and time blank. */}
+                                    {isCompleted && iAmFamily && sit.caregiver_member_id && (
+                                        <Link
+                                            to={`/plan?sitter=${sit.caregiver_member_id}&fromSit=${sit.id}`}
+                                            style={{ fontSize: 13, fontWeight: 700, color: '#1E6B4E', textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif' }}
+                                        >
+                                            Book {(otherName || '').split(/\s+/)[0] || 'them'} again
+                                        </Link>
+                                    )}
                                     {isCompleted && (
                                         <ShareCareWith
                                             compact

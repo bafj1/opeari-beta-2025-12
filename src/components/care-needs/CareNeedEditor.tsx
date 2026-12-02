@@ -297,16 +297,34 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     const today = todayStr();
     if (draft.startDate && draft.startDate < today) {
         errors.dateError = 'That date has already passed — pick a day coming up.';
+    } else if (draft.startDate) {
+        // The settled planning horizon (Breada, 2026-11-27): care
+        // can be planned at most 60 days out. The rule was decided
+        // then but never enforced here — the rebook path (batch 2)
+        // names it as a submit validation, so the one validator
+        // both flows share now carries it.
+        const max = new Date();
+        max.setDate(max.getDate() + 60);
+        const maxStr = `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
+        if (draft.startDate > maxStr) {
+            errors.dateError = 'Care can be planned up to 60 days ahead — pick a date within the next two months.';
+        }
     }
     if ((draft.mode === 'range' || (draft.mode === 'recurring' && draft.endMode === 'date'))
         && draft.endDate && draft.endDate < draft.startDate) {
         errors.endError = 'The end date is before the start date.';
     }
+    // Batch 2: an empty time is INCOMPLETE, not invalid — the
+    // rebook form leaves both times blank for the parent to pick,
+    // and a duration complaint about a time nobody chose would be
+    // noise. (The create form's submit gate requires both times;
+    // no other flow can produce an empty one.)
+    const timesPicked = !!draft.startTime && !!draft.endTime;
     const [sh, sm] = draft.startTime.split(':').map(Number);
     const [eh, em] = draft.endTime.split(':').map(Number);
     const startMins = sh * 60 + sm;
     const endMins = eh * 60 + em;
-    if (endMins - startMins < 60) {
+    if (timesPicked && endMins - startMins < 60) {
         errors.durationError = `Care needs to run at least 1 hour — right now that's ${formatTime12(draft.startTime)} to ${formatTime12(draft.endTime)}.`;
     }
     // The 1-hour lead rule (round 2): a same-day need can't start
@@ -315,7 +333,7 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     // 12-hour strings like '9:00', and 'T9:00:00' is an Invalid Date
     // in Chromium — the rule silently never fired on Android/Chrome
     // for hours 1–9, while Safari accepted it and showed the notice.
-    if (!errors.dateError && draft.startDate === today) {
+    if (!errors.dateError && timesPicked && draft.startDate === today) {
         const [hh, mm] = draft.startTime.split(':');
         const startAt = new Date(`${draft.startDate}T${hh.padStart(2, '0')}:${mm}:00`);
         if (startAt.getTime() - Date.now() < ONE_HOUR_MS) {

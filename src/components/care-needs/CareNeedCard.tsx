@@ -1295,6 +1295,18 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
                     <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
                         Reopened {new Date(careNeed.reopened_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} after a cancellation — this need is live again, and the Opeari team has been alerted.
+                        {/* Batch 2: backups-first, stated plainly on
+                            the family's own card — their past sitters
+                            and connected caregivers were asked first;
+                            the community opening time shows while the
+                            head-start is still running. */}
+                        {careNeed.backups_asked_at && (
+                            <> We asked your backups first — your past sitters and connected caregivers got the first chance to help.
+                                {careNeed.community_opens_at && new Date(careNeed.community_opens_at).getTime() > Date.now() && (
+                                    <> It opens to nearby caregivers at {new Date(careNeed.community_opens_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</>
+                                )}
+                            </>
+                        )}
                     </p>
                 </div>
             )}

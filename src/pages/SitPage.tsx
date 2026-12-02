@@ -406,7 +406,12 @@ export default function SitPage() {
     // "How did it go" reflections (both sides, after care ends).
     // Round 6 (fix 3): no stars — an optional note plus the
     // one-tap "again" answer ('yes' | 'if_needed' | 'no').
+    // Batch 2: feedback tags ride along — what went well, tapped
+    // from the viewer's own side's set (the two sides notice
+    // different things). Positive only: a concern has private
+    // doors, never a chip.
     const [myAgain, setMyAgain] = useState('');
+    const [myTags, setMyTags] = useState<string[]>([]);
     const [myReflection, setMyReflection] = useState('');
     const [savingReflection, setSavingReflection] = useState(false);
 
@@ -504,6 +509,7 @@ export default function SitPage() {
         setSavingSummary(false);
         setActionError(null);
         setMyAgain('');
+        setMyTags([]);
         setMyReflection('');
         setSavingReflection(false);
         setPhotoFile(null);
@@ -1219,12 +1225,13 @@ export default function SitPage() {
     };
 
     const saveReflection = async () => {
-        if (!sit || savingReflection || (!myAgain && !myReflection.trim())) return;
+        if (!sit || savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)) return;
         setSavingReflection(true);
         const { error } = await supabase.rpc('save_care_reflection', {
             p_sit_id: sit.id,
             p_text: myReflection.trim() || null,
             p_again: myAgain || null,
+            p_tags: myTags.length > 0 ? myTags : null,
         });
         if (error) {
             console.error('Error saving reflection:', error);
@@ -1371,19 +1378,64 @@ export default function SitPage() {
     // a reflection is the note + the "again" answer — the star
     // columns are no longer read here (reflections recorded before
     // this build keep their stars in History, between the two
-    // people who were there; nothing is deleted).
+    // people who were there; nothing is deleted). Batch 2: the tags
+    // ride the same rows and the same blind rule — mine always,
+    // theirs only when otherReflectionVisible lets the note show.
     const myReflectionRow = isFamilySide
-        ? { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at }
-        : { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at };
+        ? { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at, tags: (sit.family_tags as string[] | null) || [] }
+        : { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at, tags: (sit.caregiver_tags as string[] | null) || [] };
     const otherReflectionRow = isFamilySide
-        ? { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at }
-        : { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at };
+        ? { again: sit.caregiver_again as string | null, text: sit.caregiver_reflection, at: sit.caregiver_reflection_at, tags: (sit.caregiver_tags as string[] | null) || [] }
+        : { again: sit.family_again as string | null, text: sit.family_reflection, at: sit.family_reflection_at, tags: (sit.family_tags as string[] | null) || [] };
     const againLabelFor = (a: string | null | undefined): string | null => {
         if (a === 'yes') return S.againYes;
         if (a === 'if_needed') return S.againIfNeeded;
         if (a === 'no') return S.againNo;
         return null;
     };
+    // Batch 2: the tag sets. A side's labels name what THAT side
+    // received — the family's tags describe the sitter's care, the
+    // sitter's tags describe the family's hosting — so one label
+    // map serves both seats: whichever side wrote a tag, it reads
+    // the same to whoever earned it.
+    const tagLabelFor = (t: string): string | null => {
+        switch (t) {
+            case 'on_time': return S.tagOnTime;
+            case 'great_updates': return S.tagGreatUpdates;
+            case 'followed_plan': return S.tagFollowedPlan;
+            case 'warm_with_kids': return S.tagWarmWithKids;
+            case 'calm_under_pressure': return S.tagCalmUnderPressure;
+            case 'left_tidy': return S.tagLeftTidy;
+            case 'clear_instructions': return S.tagClearInstructions;
+            case 'home_as_described': return S.tagHomeAsDescribed;
+            case 'home_on_time': return S.tagHomeOnTime;
+            case 'paid_promptly': return S.tagPaidPromptly;
+            case 'easy_to_reach': return S.tagEasyToReach;
+            default: return null;
+        }
+    };
+    const myTagKeys: string[] = isCaregiver
+        ? ['clear_instructions', 'home_as_described', 'home_on_time', 'paid_promptly', 'easy_to_reach']
+        : ['on_time', 'great_updates', 'followed_plan', 'warm_with_kids', 'calm_under_pressure', 'left_tidy'];
+    const toggleTag = (t: string) =>
+        setMyTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
+    const tagChips = (tags: string[]) => tags.length === 0 ? null : (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '2px 0 6px' }}>
+            {tags.map(t => {
+                const label = tagLabelFor(t);
+                if (!label) return null;
+                return (
+                    <span key={t} style={{
+                        background: '#FFF7F2', color: '#17573F', border: '1px solid #F8C3B3',
+                        fontSize: 11.5, fontWeight: 700, padding: '3px 10px', borderRadius: 50,
+                        fontFamily: 'Comfortaa, sans-serif',
+                    }}>
+                        {label}
+                    </span>
+                );
+            })}
+        </div>
+    );
     const endedAtMs = sit.ended_at ? new Date(sit.ended_at).getTime() : (sit.updated_at ? new Date(sit.updated_at).getTime() : 0);
     const otherReflectionVisible = !!otherReflectionRow.at && (!!myReflectionRow.at || Date.now() > endedAtMs + 24 * 60 * 60 * 1000);
 
@@ -2958,6 +3010,32 @@ export default function SitPage() {
                     </section>
                 )}
 
+                {/* ── BOOK AGAIN (Batch 2) ─────────────────────────
+                    One-tap rebook for the family who had this care:
+                    the create form arrives pre-filled from THIS
+                    booking (children, details, the brief, the agreed
+                    rate as their suggestion) with the date and time
+                    left blank to pick fresh. The sitter is picked
+                    there — the parent can always choose someone
+                    else instead. */}
+                {sit.status === 'completed' && isFamily && sit.caregiver_member_id && (
+                    <section style={cardStyle}>
+                        <Link
+                            to={`/plan?sitter=${sit.caregiver_member_id}&fromSit=${sit.id}`}
+                            style={{
+                                display: 'inline-block', background: '#1E6B4E', color: '#fff',
+                                fontSize: 14, fontWeight: 700, padding: '12px 22px', borderRadius: 50,
+                                textDecoration: 'none', fontFamily: 'Comfortaa, sans-serif',
+                            }}
+                        >
+                            {S.bookAgainBefore} {(caregiver?.preferred_name || caregiver?.first_name || '').trim() || S.yourSitterWord}{S.bookAgainAfter ? ` ${S.bookAgainAfter}` : ''}
+                        </Link>
+                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '10px 0 0' }}>
+                            {S.bookAgainSub}
+                        </p>
+                    </section>
+                )}
+
                 {/* ── HOW DID IT GO (reflections, after care ends) ─────
                     Round 6 (fix 3): the stars are GONE. A reflection
                     is a private note between the two people who were
@@ -2965,7 +3043,11 @@ export default function SitPage() {
                     one tap — "would you again?" — that only they and
                     the Opeari team ever see. Nothing is scored,
                     nothing is aggregated, nothing reaches a profile:
-                    endorsements are the public word here, not reviews. */}
+                    endorsements are the public word here, not reviews.
+                    Batch 2: the "what went well" tags ride the same
+                    blind rule, and a "No" answer quietly flags for
+                    the operator (server-side, in save_care_reflection)
+                    — neither party ever sees the flag. */}
                 {sit.status === 'completed' && (isFamilySide || isCaregiver) && (
                     <section style={cardStyle}>
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.howDidItGo}</h2>
@@ -2983,6 +3065,7 @@ export default function SitPage() {
                                             </span>
                                         </p>
                                     )}
+                                    {tagChips(myReflectionRow.tags)}
                                     {myReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
                                     )}
@@ -3013,6 +3096,37 @@ export default function SitPage() {
                                             ))}
                                         </div>
                                     </div>
+                                    {/* Batch 2: what went well, tapped.
+                                        The viewer's own side's set — the
+                                        family names the care, the sitter
+                                        names the hosting. */}
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {S.tagsPrompt}
+                                        </p>
+                                        <div role="group" aria-label={S.tagsPrompt} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {myTagKeys.map(t => {
+                                                const active = myTags.includes(t);
+                                                return (
+                                                    <button
+                                                        key={t}
+                                                        type="button"
+                                                        aria-pressed={active}
+                                                        onClick={() => toggleTag(t)}
+                                                        style={{
+                                                            background: active ? '#1E6B4E' : '#fff',
+                                                            color: active ? '#fff' : '#1E6B4E',
+                                                            border: '2px solid #8BD7C7',
+                                                            fontSize: 12, fontWeight: 700, padding: '8px 14px', borderRadius: 50,
+                                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                        }}
+                                                    >
+                                                        {tagLabelFor(t)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
                                     <textarea
                                         value={myReflection}
                                         onChange={e => setMyReflection(e.target.value)}
@@ -3030,10 +3144,10 @@ export default function SitPage() {
                                     <button
                                         type="button"
                                         onClick={saveReflection}
-                                        disabled={savingReflection || (!myAgain && !myReflection.trim())}
+                                        disabled={savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)}
                                         style={{
                                             ...pillButton, alignSelf: 'flex-start',
-                                            opacity: savingReflection || (!myAgain && !myReflection.trim()) ? 0.55 : 1,
+                                            opacity: savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0) ? 0.55 : 1,
                                             cursor: savingReflection ? 'wait' : 'pointer',
                                         }}
                                     >
@@ -3057,6 +3171,7 @@ export default function SitPage() {
                                             </span>
                                         </p>
                                     )}
+                                    {tagChips(otherReflectionRow.tags)}
                                     {otherReflectionRow.text && (
                                         <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
                                     )}

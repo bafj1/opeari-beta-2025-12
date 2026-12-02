@@ -439,6 +439,28 @@ const EN = {
         reflectionPrivateBefore: 'Private between you and',
         reflectionPrivateAfter: "— it appears in your History. You'll see theirs once you've both shared, or after 24 hours.",
         otherSharedSuffix: "has shared their reflection — it appears here once you've shared yours, or after 24 hours.",
+        // Batch 2: feedback tags in the reflection — what went
+        // well, tapped, never typed. Positive only, by design: a
+        // concern has private doors (Tell Opeari, the operator
+        // flag), never a chip. The two sets are different because
+        // the two sides notice different things.
+        tagsPrompt: 'What went well?',
+        tagOnTime: 'On time',
+        tagGreatUpdates: 'Great updates',
+        tagFollowedPlan: 'Followed the care plan',
+        tagWarmWithKids: 'Warm with the kids',
+        tagCalmUnderPressure: 'Calm under pressure',
+        tagLeftTidy: 'Left things tidy',
+        tagClearInstructions: 'Clear instructions',
+        tagHomeAsDescribed: 'Home as described',
+        tagHomeOnTime: 'Home on time',
+        tagPaidPromptly: 'Paid promptly',
+        tagEasyToReach: 'Easy to reach',
+        // Batch 2: one-tap rebook on the completed care page —
+        // same children and details, a fresh date and time.
+        bookAgainBefore: 'Book',
+        bookAgainAfter: 'again',
+        bookAgainSub: 'Same children and care details as last time — you just pick the new date and time.',
         // Round 6 (fix 7): the demoted Manage row — quiet text
         // links at the very bottom, and the panels they open. Red
         // lives only inside the cancel panel, as before.
@@ -855,6 +877,21 @@ const ES: typeof EN = {
         reflectionPrivateBefore: 'Privado entre tú y',
         reflectionPrivateAfter: '— aparece en tu Historial. Verás el suyo cuando ambas partes lo hayan compartido, o después de 24 horas.',
         otherSharedSuffix: 'ya compartió su reflexión — aparecerá aquí cuando compartas la tuya, o después de 24 horas.',
+        tagsPrompt: '¿Qué salió bien?',
+        tagOnTime: 'Puntual',
+        tagGreatUpdates: 'Me mantuvo al tanto',
+        tagFollowedPlan: 'Siguió el plan de cuidado',
+        tagWarmWithKids: 'Excelente con los niños',
+        tagCalmUnderPressure: 'Calma bajo presión',
+        tagLeftTidy: 'Dejó todo ordenado',
+        tagClearInstructions: 'Instrucciones claras',
+        tagHomeAsDescribed: 'La casa tal como se describió',
+        tagHomeOnTime: 'Volvió a tiempo',
+        tagPaidPromptly: 'Pagó a tiempo',
+        tagEasyToReach: 'Fácil de contactar',
+        bookAgainBefore: 'Volver a reservar a',
+        bookAgainAfter: '',
+        bookAgainSub: 'Los mismos niños y detalles de cuidado que la última vez: solo eliges la nueva fecha y la nueva hora.',
         shareCareAccess: 'Compartir el acceso al cuidado',
         cancelThisCare: 'Cancelar este cuidado',
         noteNoShow: 'Registrar una ausencia',

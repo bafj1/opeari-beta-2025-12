@@ -21,6 +21,12 @@ export interface CareNeed {
     // Reliability build: stamped by the follow-up trigger when a
     // sitter-side cancellation or no-show reopened this need.
     reopened_at?: string | null;
+    // Batch 2 (backups-first reopen): stamped by the same trigger
+    // when the family's backups were asked first; community_opens_at
+    // is when the wider community may start seeing the need (null
+    // when the need is directed/shared rather than community).
+    backups_asked_at?: string | null;
+    community_opens_at?: string | null;
 
     // Round-2 request fields (additive columns, 2026-11-28)
     title?: string | null;

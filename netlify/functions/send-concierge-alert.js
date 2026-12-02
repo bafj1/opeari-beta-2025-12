@@ -189,7 +189,7 @@ export const handler = async (event) => {
 
         const { data: booking, error: bookingError } = await supabase
             .from('sits')
-            .select('id, family_member_id, co_parent_member_id, caregiver_member_id, cancelled_by, status, children_names, sit_date, start_time, end_time, need_reopened_at')
+            .select('id, family_member_id, co_parent_member_id, caregiver_member_id, cancelled_by, status, children_names, sit_date, start_time, end_time, need_reopened_at, care_need_id')
             .eq('id', sitId)
             .maybeSingle();
         if (bookingError || !booking) {
@@ -277,7 +277,23 @@ export const handler = async (event) => {
             factLines.push(`That makes ${side.total} of ${side.threshold} in the last 90 days (${cancelCount} ${cancelWord}, ${noShowCount} ${noShowWord}).`);
         }
         if (reopened || booking.need_reopened_at) {
-            factLines.push('The need reopened automatically — it is live again for the family\'s caregivers and community.');
+            // Batch 2: a reopen asks the family's backups first;
+            // the line says so when this one did (guarded read —
+            // the column arrives with the batch 2 migration).
+            let backupsAsked = false;
+            if (booking.care_need_id) {
+                try {
+                    const { data: needRow } = await supabase
+                        .from('care_needs')
+                        .select('backups_asked_at')
+                        .eq('id', booking.care_need_id)
+                        .maybeSingle();
+                    backupsAsked = !!needRow?.backups_asked_at;
+                } catch { /* pre-batch-2 database — the plain line stands */ }
+            }
+            factLines.push(backupsAsked
+                ? 'The need reopened automatically — the family\'s backups (past sitters and connected caregivers) were asked first, ahead of the wider opening.'
+                : 'The need reopened automatically — it is live again for the family\'s caregivers and community.');
         }
         if (crossed) {
             factLines.push('The threshold was reached — the account is flagged for your review in the admin queue.');

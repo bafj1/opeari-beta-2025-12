@@ -6,10 +6,12 @@ import CareNeedEditor, {
     draftIsComplete,
     draftToPayload,
     emptyDraft,
+    needToDraft,
     type CareNeedDraft,
     type EditorConnection,
     type EditorKid,
 } from '../components/care-needs/CareNeedEditor';
+import type { CareNeed } from '../types/careNeed';
 import { accessLevelEmailLine, bookingTotalText, childrenNamesOnly, communityRadiusWords, describeNeedSchedule, memberLabel, moneyText, rateWithBasisText, sessionHours } from '../lib/sitHelpers';
 import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
 import { sendCareEventEmail } from '../lib/notifications';
@@ -66,6 +68,15 @@ const PlanSit: React.FC = () => {
     const preselectSitterId = searchParams.get('sitter');
     const preselectApplied = useRef(false);
     const [fromBookAgain, setFromBookAgain] = useState(false);
+    // Batch 2 (one-tap rebook): the completed care page and History
+    // land here as /plan?sitter=<memberId>&fromSit=<sitId>. Once the
+    // base data loads, the draft is pre-filled from that booking's
+    // need — children, details, the brief, the agreed rate as the
+    // suggestion — with the date and time left EMPTY to pick fresh.
+    const fromSitId = searchParams.get('fromSit');
+    const rebookApplied = useRef(false);
+    const [isRebook, setIsRebook] = useState(false);
+    const [kidsLoaded, setKidsLoaded] = useState(false);
     const [draft, setDraft] = useState<CareNeedDraft>(() => emptyDraft([]));
     const [kids, setKids] = useState<EditorKid[]>([]);
     const [connections, setConnections] = useState<EditorConnection[]>([]);
@@ -125,6 +136,7 @@ const PlanSit: React.FC = () => {
                 };
             });
             setKids(kidRows);
+            setKidsLoaded(true);
             setDraft((d) => (d.selectedKids.length === 0 ? { ...d, selectedKids: kidRows.map((k) => k.id) } : d));
 
             // Chunk 2: completed bookings with each caregiver, for
@@ -218,6 +230,66 @@ const PlanSit: React.FC = () => {
         setFromBookAgain(true);
     }, [preselectSitterId, sitters]);
 
+    // Batch 2: apply the rebook pre-fill exactly once, after the
+    // kids load (the draft's children are matched against them).
+    // The booking must be the viewer's own completed care — any
+    // other row (someone else's, a stale link) simply leaves the
+    // plain form standing. The home and address are NOT copied:
+    // they live on the family's profile, the packet's one source,
+    // and the sitter reads them there at booking time as always.
+    useEffect(() => {
+        if (!fromSitId || !user?.id || !kidsLoaded || rebookApplied.current) return;
+        rebookApplied.current = true;
+        (async () => {
+            const { data: sit } = await supabase
+                .from('sits')
+                .select('id, family_member_id, caregiver_member_id, care_need_id, agreed_rate')
+                .eq('id', fromSitId)
+                .maybeSingle();
+            if (!sit || sit.family_member_id !== user.id) return;
+            let next: CareNeedDraft | null = null;
+            if (sit.care_need_id) {
+                const { data: need } = await supabase
+                    .from('care_needs')
+                    .select('*')
+                    .eq('id', sit.care_need_id)
+                    .maybeSingle();
+                if (need) {
+                    next = needToDraft(need as unknown as CareNeed, kids.map((k) => k.id));
+                    // The source need's own children, matched back
+                    // to today's kid rows by first name (the need
+                    // stores the display line, not ids). No match
+                    // keeps needToDraft's all-kids default.
+                    const tokens = String((need as Record<string, unknown>).children_display || '')
+                        .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+                    const matched = kids.filter((k) =>
+                        tokens.includes((k.name || '').split(/\s+/)[0].toLowerCase()));
+                    if (matched.length > 0) next.selectedKids = matched.map((k) => k.id);
+                }
+            }
+            if (!next) next = emptyDraft(kids.map((k) => k.id));
+            // Date and time start EMPTY — the parent picks them
+            // fresh (the settled validations apply at submit:
+            // at least an hour's notice, within 60 days).
+            next.startDate = '';
+            next.endDate = '';
+            next.startTime = '';
+            next.endTime = '';
+            // The rate: last time's agreed rate, carried as the
+            // family's SUGGESTION — the budget field's own framing
+            // ("a starting point your sitter sees before they
+            // accept"), proposals open so she can answer with her
+            // own rate and the family confirms before anything is
+            // booked. Her profile rate is never written anywhere.
+            if (sit.agreed_rate != null && Number(sit.agreed_rate) > 0) {
+                next.rate = String(sit.agreed_rate);
+            }
+            next.allowProposals = true;
+            setDraft(next);
+            setIsRebook(true);
+        })();
+    }, [fromSitId, user?.id, kidsLoaded, kids]);
+
     const visibleSitters = useMemo(() => {
         const filtered = sitters.filter((s) => s.isCaregiver || includeFriends);
         // Chunk 2: caregivers the family has actually booked come
@@ -246,14 +318,21 @@ const PlanSit: React.FC = () => {
     const directTarget = chosen && !postToVillage && !postToCommunity && !inviteNew ? chosen : null;
     const chosenRateNum = directTarget ? Number(directTarget.rate) : NaN;
     const chosenHasRate = isFinite(chosenRateNum) && chosenRateNum > 0;
-    const rateContext = directTarget && chosenHasRate
+    // Batch 2: a REBOOK is the one directed send that carries a
+    // family number — last time's agreed rate, pre-filled as the
+    // suggestion the budget field exists for. So in rebook mode
+    // the rate section stays the editor's own (budget + proposals),
+    // and neither contextual state applies: what is shown — the
+    // suggestion, editable — is what gets saved (build #3's
+    // honesty rule, honored the other way).
+    const rateContext = !isRebook && directTarget && chosenHasRate
         ? {
             sitterFirstName: directTarget.name.split(/\s+/)[0] || directTarget.name,
             sitterRate: chosenRateNum,
             sitterRateBasis: directTarget.rateBasis,
         }
         : null;
-    const directNoRate = directTarget && !chosenHasRate
+    const directNoRate = !isRebook && directTarget && !chosenHasRate
         ? { sitterFirstName: directTarget.name.split(/\s+/)[0] || directTarget.name }
         : null;
 
@@ -344,7 +423,12 @@ const PlanSit: React.FC = () => {
         setDraft(next);
     };
 
-    const complete = draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0);
+    // Batch 2: a date and both times must actually be picked —
+    // draftIsComplete treats an empty field as incomplete-but-not-
+    // invalid (the rebook form starts with all three blank), and
+    // an un-picked schedule must never reach the insert.
+    const schedulePicked = !!draft.startDate && !!draft.startTime && !!draft.endTime;
+    const complete = draftIsComplete(draft) && schedulePicked && (kids.length === 0 || draft.selectedKids.length > 0);
     const canSubmit = complete && !sending && (postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
@@ -354,7 +438,7 @@ const PlanSit: React.FC = () => {
         try {
             const kidsById = new Map(kids.map((k) => [k.id, k]));
             const payload = draftToPayload(draft, kidsById);
-            if (directTarget) {
+            if (directTarget && !isRebook) {
                 payload.hourly_rate = null;
                 // Chunk 2, completed by Build #3: EVERY direct send
                 // stamps the mode, rated or not, so every surface can
@@ -362,6 +446,11 @@ const PlanSit: React.FC = () => {
                 // set". A direct send never carries a family number —
                 // if the parent typed a suggestion before picking her,
                 // it is set aside here (the editor showed none).
+                // Batch 2's rebook is the single exception, and it
+                // is not one in spirit: the editor SHOWED the number
+                // (last time's agreed rate in the budget field), so
+                // what was shown is what gets saved — the payload
+                // keeps draftToPayload's suggestion + 'open' mode.
                 payload.rate_mode = 'sitter';
             }
             const { data: need, error: insertError } = await supabase
@@ -620,7 +709,9 @@ const PlanSit: React.FC = () => {
 
                     {fromBookAgain && chosen && (
                         <p style={{ background: '#E9F6F0', border: '1px solid #8BD7C7', color: '#17573F', fontSize: 13.5, fontWeight: 600, borderRadius: 12, padding: '10px 14px', margin: '0 0 14px', lineHeight: 1.5 }}>
-                            Booking again with {chosen.name} — their card is picked below. Add the new date and time above, or tap someone else to change it.
+                            {isRebook
+                                ? <>Booking again with {chosen.name} — we filled in the details from your last care together, including last time&rsquo;s rate as your suggestion. Just pick the new date and time above; everything can still be changed.</>
+                                : <>Booking again with {chosen.name} — their card is picked below. Add the new date and time above, or tap someone else to change it.</>}
                         </p>
                     )}
 
