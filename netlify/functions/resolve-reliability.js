@@ -78,7 +78,7 @@ export const handler = async (event) => {
             if (flag.status !== 'open') {
                 return { statusCode: 409, headers, body: JSON.stringify({ error: 'Only an open flag can be marked reviewed' }) }
             }
-            update = { status: 'reviewed', resolved_at: nowIso, resolution_note: 'Reviewed by Breada — no action taken.' }
+            update = { status: 'reviewed', resolved_at: nowIso, resolution_note: 'Reviewed by the Opeari team — no action taken.' }
         } else if (action === 'suspend') {
             if (flag.reason !== 'sitter_reliability') {
                 return { statusCode: 409, headers, body: JSON.stringify({ error: 'Family flags are review-only — the settled policy never suspends a family' }) }
@@ -86,12 +86,12 @@ export const handler = async (event) => {
             if (flag.status !== 'open') {
                 return { statusCode: 409, headers, body: JSON.stringify({ error: 'Only an open flag can be suspended' }) }
             }
-            update = { status: 'suspended', resolution_note: `Suspended by Breada on ${nowIso.slice(0, 10)} pending her review conversation.` }
+            update = { status: 'suspended', resolution_note: `Suspended by the Opeari team on ${nowIso.slice(0, 10)} pending a review conversation.` }
         } else if (action === 'reinstate') {
             if (flag.status !== 'suspended') {
                 return { statusCode: 409, headers, body: JSON.stringify({ error: 'Only a suspended flag can be reinstated' }) }
             }
-            update = { status: 'reviewed', resolved_at: nowIso, resolution_note: `Reinstated by Breada on ${nowIso.slice(0, 10)}.` }
+            update = { status: 'reviewed', resolved_at: nowIso, resolution_note: `Reinstated by the Opeari team on ${nowIso.slice(0, 10)}.` }
         }
 
         const { data: updated, error: updateError } = await supabase

@@ -76,7 +76,7 @@ const Terms = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Paying for Care & Cancellations</h2>
                         <p>
-                            Caregivers set their own rates. Families pay caregivers directly — Opeari does not process payments and, during beta, charges no fee and takes no cut of care pay. If a family cancels a confirmed booking within 24 hours of its start, the family owes the caregiver one hour at the caregiver&rsquo;s rate for the held time; cancelling earlier carries no fee. Because payments happen directly between users, Opeari states this policy but does not collect it.
+                            Caregivers set their own rates. Families pay caregivers directly — Opeari does not process payments and, during beta, charges no fee and takes no cut of care pay. If a family cancels a confirmed booking within 24 hours of its start, we recommend the family send the caregiver one hour at the caregiver&rsquo;s rate for the held time, as a courtesy — paid directly to the caregiver, for example by Venmo or Zelle. Cancelling earlier carries no fee. Because payments happen directly between users, Opeari cannot enforce the courtesy and does not collect it; we recommend it, and caregivers remember the families who send it.
                         </p>
                     </section>
 

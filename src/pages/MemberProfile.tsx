@@ -965,7 +965,11 @@ export default function MemberProfile() {
   // preview tier never even fetches the handles; this gate is the
   // explicit second lock on the connected tier.
   const isSelf = !!user && user.id === member.id;
-  const canSeeSocials = isConnected || isSelf;
+  // Fix pass (Round 5 F-B1): the socials opt-in must be the
+  // PROFILE OWNER's explicit choice — an absent flag (pre-migration
+  // row) hides the card from connections exactly like false does.
+  // The owner always sees their own handles.
+  const canSeeSocials = isSelf || (isConnected && (member as any)?.privacy_show_socials === true);
 
   // Profile pilot: the structured chips that sit under the rate —
   // languages and transportation as scannable facts, not prose.

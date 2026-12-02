@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { Phone } from 'lucide-react'
 
 
 const logoImg = '/logo.svg'
@@ -29,6 +30,10 @@ interface WaitlistEntry {
     looking_for?: string    // Maps to "Timeline / Urgency" (Text)
     why_join?: string       // Maps to "Why Join" (Text)
     phone?: string
+    // Fix pass: travel interest — the expansion gauge from the
+    // waitlist form (checkbox + US ZIP).
+    travel_interest?: boolean
+    travel_zip?: string
     urgency?: string        // Legacy
     converted_at?: string
 }
@@ -60,6 +65,10 @@ export default function AdminWaitlist() {
     // fail-soft: if the function is unavailable the section simply
     // never appears.
     const [reliabilityFlags, setReliabilityFlags] = useState<any[]>([])
+    // Fix pass: caregiver-interest submissions (the public sitter
+    // door), fetched through the same secret-gated function.
+    // Fail-soft like the reliability queue: no rows, no section.
+    const [caregiverInterest, setCaregiverInterest] = useState<any[]>([])
     const [reliabilityBusy, setReliabilityBusy] = useState<string | null>(null)
     const [reliabilityMsg, setReliabilityMsg] = useState('')
 
@@ -70,6 +79,7 @@ export default function AdminWaitlist() {
             setSecret(storedSecret)
             fetchEntries(storedSecret)
             fetchReliability(storedSecret)
+            fetchCaregiverInterest(storedSecret)
         }
     }, [])
 
@@ -77,6 +87,19 @@ export default function AdminWaitlist() {
         e.preventDefault()
         fetchEntries(secret)
         fetchReliability(secret)
+        fetchCaregiverInterest(secret)
+    }
+
+    const fetchCaregiverInterest = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-waitlist?kind=caregiver-interest', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setCaregiverInterest(Array.isArray(data) ? data : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
     }
 
     const fetchEntries = async (adminSecret: string) => {
@@ -509,6 +532,36 @@ export default function AdminWaitlist() {
                     </div>
                 )}
 
+                {/* Fix pass: caregiver interest — submissions from the
+                    public /caregiver-interest page (the Facebook-group
+                    sitter door), beside the waitlist they feed into.
+                    Read-only here: the follow-up is Breada's, by email. */}
+                {isAuthenticated && caregiverInterest.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-5 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Caregiver interest</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Sitters who raised a hand on the public caregiver page. They are not on the waitlist yet — invite the promising ones to it.
+                            </p>
+                        </div>
+                        <div className="divide-y divide-opeari-border">
+                            {caregiverInterest.map((row: any) => (
+                                <div key={row.id} className="p-5 flex flex-wrap gap-x-8 gap-y-2 items-baseline">
+                                    <div className="font-bold text-opeari-heading">{row.first_name} {row.last_name}</div>
+                                    <a href={`mailto:${row.email}`} className="text-sm text-[#1E6B4E] hover:underline font-medium">{row.email}</a>
+                                    {row.zip && <div className="text-sm text-opeari-text-secondary font-mono">{row.zip}</div>}
+                                    {row.role && <div className="text-sm text-opeari-text-secondary">{row.role}</div>}
+                                    {row.experience && <div className="text-sm text-opeari-text-secondary">{row.experience}</div>}
+                                    <div className="text-xs text-opeari-text-secondary">
+                                        {new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                    </div>
+                                    {row.notes && <div className="w-full text-sm text-opeari-text-secondary italic">“{row.notes}”</div>}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
@@ -635,6 +688,14 @@ export default function AdminWaitlist() {
                                                                     {entry.looking_for || 'Not provided'}
                                                                 </span>
                                                             </div>
+                                                            {entry.travel_interest && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Travel:</span>
+                                                                    <span className="font-medium">
+                                                                        Would use Opeari while traveling{entry.travel_zip ? <> — ZIP <span className="font-mono">{entry.travel_zip}</span></> : ''}
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                             <div className="mb-2">
                                                                 <div className="text-opeari-text-secondary mb-1">Why Join:</div>
                                                                 {entry.why_join ? (
@@ -670,7 +731,7 @@ export default function AdminWaitlist() {
 
                                                                 {entry.phone && (
                                                                     <div className="flex items-center gap-1 font-medium mt-1 text-[#17573F]">
-                                                                        <span className="text-xl">📞</span> <a href={`tel:${entry.phone}`} className="hover:underline">{entry.phone}</a>
+                                                                        <Phone size={15} aria-hidden="true" /> <a href={`tel:${entry.phone}`} className="hover:underline">{entry.phone}</a>
                                                                     </div>
                                                                 )}
                                                             </div>

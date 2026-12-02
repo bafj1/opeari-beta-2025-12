@@ -1294,7 +1294,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
             {!isSharedView && careNeed.reopened_at && careNeed.status === 'open' && (
                 <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
                     <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
-                        Reopened {new Date(careNeed.reopened_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} after a cancellation — this need is live again, and Breada has been alerted.
+                        Reopened {new Date(careNeed.reopened_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} after a cancellation — this need is live again, and the Opeari team has been alerted.
                     </p>
                 </div>
             )}

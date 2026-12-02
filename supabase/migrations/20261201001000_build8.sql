@@ -67,12 +67,16 @@
 --  11. 20261201000900_build6.sql
 --  12. 20261201001000_build8.sql  (this file)
 --
+-- Fix pass (2026-12-01): table/index/policy creation is now
+-- idempotent (IF NOT EXISTS / DROP POLICY IF EXISTS) so a
+-- rehearsal re-run cannot strand the chain half-applied. No
+-- effect change on a fresh database.
 -- Out-of-band config: NONE. The react function reuses the service
 -- role key + SUPABASE_URL the shared-summary function already
 -- needs; no new private_config keys, no new Netlify env vars.
 -- ============================================================================
 
-CREATE TABLE public.summary_guest_reactions (
+CREATE TABLE IF NOT EXISTS public.summary_guest_reactions (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   sit_id uuid NOT NULL,
   token_hash text NOT NULL,
@@ -90,16 +94,16 @@ CREATE TABLE public.summary_guest_reactions (
 );
 
 -- One heart per shared link per booking.
-CREATE UNIQUE INDEX summary_guest_reactions_one_love_per_token
+CREATE UNIQUE INDEX IF NOT EXISTS summary_guest_reactions_one_love_per_token
   ON public.summary_guest_reactions (sit_id, token_hash)
   WHERE kind = 'love';
 
 -- One note per shared link per booking (send-once, as in build #44).
-CREATE UNIQUE INDEX summary_guest_reactions_one_note_per_token
+CREATE UNIQUE INDEX IF NOT EXISTS summary_guest_reactions_one_note_per_token
   ON public.summary_guest_reactions (sit_id, token_hash)
   WHERE kind = 'note';
 
-CREATE INDEX summary_guest_reactions_sit_id_idx ON public.summary_guest_reactions (sit_id);
+CREATE INDEX IF NOT EXISTS summary_guest_reactions_sit_id_idx ON public.summary_guest_reactions (sit_id);
 
 ALTER TABLE public.summary_guest_reactions ENABLE ROW LEVEL SECURITY;
 
@@ -108,6 +112,7 @@ ALTER TABLE public.summary_guest_reactions ENABLE ROW LEVEL SECURITY;
 -- function is the only writer.
 GRANT SELECT, DELETE ON public.summary_guest_reactions TO authenticated;
 
+DROP POLICY IF EXISTS "Sit participants can view guest reactions" ON public.summary_guest_reactions;
 CREATE POLICY "Sit participants can view guest reactions"
   ON public.summary_guest_reactions FOR SELECT
   USING (EXISTS (
@@ -118,6 +123,7 @@ CREATE POLICY "Sit participants can view guest reactions"
         OR s.co_parent_member_id = auth.uid())
   ));
 
+DROP POLICY IF EXISTS "Family member can remove guest reactions" ON public.summary_guest_reactions;
 CREATE POLICY "Family member can remove guest reactions"
   ON public.summary_guest_reactions FOR DELETE
   USING (EXISTS (

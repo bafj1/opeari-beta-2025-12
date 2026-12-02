@@ -114,7 +114,7 @@ export default function InviteFriends() {
           </div>
           <h1 className="text-2xl font-bold text-[#1e6b4e] mb-2">Grow Your Village</h1>
           <p className="text-sm text-[#546E5C]">
-            Your link attaches your name to their request — referred requests sit at the top of Breada&rsquo;s review list, and every account still opens with her approval.
+            Your link attaches your name to their request — referred requests sit at the top of our review list, and every account still opens with our approval.
           </p>
         </div>
 

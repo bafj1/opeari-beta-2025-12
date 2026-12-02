@@ -110,20 +110,26 @@ function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = '
     const lines: string[] = [];
     const byKind = (kind: string) => updates.filter(u => u.kind === kind);
     const timed = (u: any) => formatUpdateTime(effectiveTime(u));
+    // Round 5 F-M2: a body that already ends in '.' must not
+    // gain a second one from the line's own closing period — the
+    // summary is the shareable artifact; strip trailing periods
+    // from bodies and let the line add exactly one.
+    const stripDot = (t: string) => t.trim().replace(/\.+$/, '');
     const joined = (list: any[]) => list
-        .map(u => (u.body || '').trim())
+        .map(u => stripDot(u.body || ''))
         .filter(Boolean)
         .join('; ');
+    const timedBody = (u: any) => `${timed(u)}${u.body ? ` — ${stripDot(u.body)}` : ''}`;
     if (arrivedAt) lines.push(`${S.summaryArrived} ${formatUpdateTime(arrivedAt)}.`);
     // Urgent updates lead the record (wave 2): they were the moments
     // the family was emailed about mid-care, and the summary must
     // carry them as first-class events, not bury them in Notes.
     const urgents = byKind('urgent');
-    if (urgents.length > 0) lines.push(`${S.summaryNeededAttention}: ${urgents.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (urgents.length > 0) lines.push(`${S.summaryNeededAttention}: ${urgents.map(timedBody).join('; ')}.`);
     const meals = byKind('meal');
-    if (meals.length > 0) lines.push(`${S.summaryMeals}: ${meals.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (meals.length > 0) lines.push(`${S.summaryMeals}: ${meals.map(timedBody).join('; ')}.`);
     const naps = byKind('nap');
-    if (naps.length > 0) lines.push(`${S.summaryNap}: ${naps.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (naps.length > 0) lines.push(`${S.summaryNap}: ${naps.map(timedBody).join('; ')}.`);
     const activities = byKind('activity');
     if (activities.length > 0) {
         const text = joined(activities);
@@ -133,7 +139,7 @@ function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = '
         lines.push(`${S.summaryWhatWeDid}: ${text ? `${text}.` : fallback}`);
     }
     const diapers = byKind('diaper');
-    if (diapers.length > 0) lines.push(`${S.summaryDiaper}: ${diapers.map(u => `${timed(u)}${u.body ? ` — ${u.body.trim()}` : ''}`).join('; ')}.`);
+    if (diapers.length > 0) lines.push(`${S.summaryDiaper}: ${diapers.map(timedBody).join('; ')}.`);
     const notes = byKind('note');
     if (notes.length > 0) {
         const text = joined(notes);
@@ -1267,19 +1273,21 @@ export default function SitPage() {
     // start has passed.
     const showManage = canCancel || canReportNoShow
         || sit.status === 'confirmed' || sit.status === 'in_progress';
-    // Cancellation policy (decided 2026-12-01): a family cancelling
-    // within 24 hours of the start owes the sitter 1 hour at her
-    // rate; outside 24 hours, no fee. The panel states the
-    // consequence BEFORE anyone confirms — in dollars when the
-    // booking's rate is known, as the bare rule when it is not.
+    // Cancellation courtesy (reframed 2026-12-01): a family
+    // cancelling within 24 hours of the start is RECOMMENDED to
+    // send the sitter 1 hour at her rate, directly (Venmo/Zelle) —
+    // a courtesy Opeari encourages but cannot enforce, never a
+    // debt. The panel states it BEFORE anyone confirms — in
+    // dollars when the booking's rate is known, as the bare rule
+    // when it is not.
     // Build #3: the rate is the BOOKING's own (sits.agreed_rate,
     // stamped at acceptance) — a profile edit since the booking can
     // never change what this cancellation costs. Legacy bookings
     // without the stamp fall back to the need's rate, then the
     // sitter's profile rate, the resolution the header also uses.
-    // A sitter cancelling owes no fee; the same panel tells her
-    // what the family would owe her in the mirror case, so both
-    // sides read one policy.
+    // A sitter cancelling carries no fee; the same panel tells her
+    // what the family would be recommended to send in the mirror
+    // case, so both sides read one policy.
     const bookingRate = sit.agreed_rate != null && Number(sit.agreed_rate) > 0 ? Number(sit.agreed_rate) : null;
     const agreedRate = bookingRate != null ? bookingRate : needRate != null && needRate > 0 ? needRate : profileRate;
     const hoursUntilStart = scheduledStart
@@ -1292,14 +1300,14 @@ export default function SitPage() {
     const cancelPolicyLine = isFamilySide
         ? within24hOfStart
             ? (rateDollarText
-                ? `This care starts within 24 hours, so cancelling now means 1 hour at the sitter's rate is owed to the sitter — ${rateDollarText}.`
-                : `This care starts within 24 hours, so cancelling now means 1 hour at the sitter's rate is owed to the sitter.`)
-            : 'You are cancelling more than 24 hours before the start, so no cancellation fee is owed.'
+                ? `This care starts within 24 hours. If you cancel now, we recommend sending the sitter 1 hour at her rate — ${rateDollarText} — as a courtesy, paid directly to her (for example by Venmo or Zelle). Opeari can't enforce it, but it's the kind thing for the time she held.`
+                : `This care starts within 24 hours. If you cancel now, we recommend sending the sitter 1 hour at her rate as a courtesy, paid directly to her (for example by Venmo or Zelle). Opeari can't enforce it, but it's the kind thing for the time she held.`)
+            : 'You are cancelling more than 24 hours before the start, so no courtesy payment is recommended.'
         : within24hOfStart
             ? (rateDollarText
-                ? `No fee is owed when you cancel. If the family cancelled within 24 hours of the start, they would owe you 1 hour at your rate — ${rateDollarText}.`
-                : `No fee is owed when you cancel. If the family cancelled within 24 hours of the start, they would owe you 1 hour at your rate.`)
-            : 'No fee is owed when you cancel — and none would be owed to you this far ahead either: the 1-hour fee only applies to a family cancelling within 24 hours of the start.';
+                ? `Nothing is owed when you cancel. If the family cancelled within 24 hours of the start, we would recommend they send you 1 hour at your rate — ${rateDollarText} — as a courtesy; Opeari recommends it but can't enforce it.`
+                : `Nothing is owed when you cancel. If the family cancelled within 24 hours of the start, we would recommend they send you 1 hour at your rate as a courtesy; Opeari recommends it but can't enforce it.`)
+            : 'Nothing is owed when you cancel — and no courtesy would be recommended this far ahead either: the 1-hour courtesy only comes up when a family cancels within 24 hours of the start.';
     // A no-show can be noted once the scheduled start has passed
     // with no arrival confirmed. The start is read from the
     // booking's own date + start time (local wall time, as stored).
@@ -1700,7 +1708,7 @@ export default function SitPage() {
                     {isFamily && shareUrl && (
                         <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 16, paddingTop: 14 }}>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 10px' }}>
-                                Know a family who would love a summary like this at the end of the day? Invite them to Opeari — your invite carries your name, and every family still opens with Breada&rsquo;s personal review.
+                                Know a family who would love a summary like this at the end of the day? Invite them to Opeari — your invite carries your name, and every family still opens with a personal review from the Opeari team.
                             </p>
                             <Link
                                 to="/invite-friends"
@@ -2079,15 +2087,16 @@ export default function SitPage() {
                     </section>
                 )}
 
-                {/* ── FARE EMERGENCY PANEL (structured allergies) ──
-                    Renders only when a child on this booking has a
-                    severe (anaphylaxis-risk) structured allergy and
-                    care is live or done — the FARE action plan:
-                    symptoms, epinephrine first, 911, then parents.
-                    A mild allergy never raises it; it stays a line
+                {/* ── THE FAMILY'S ALLERGY PLAN (item 12) ──
+                    Renders when a child on this booking has a
+                    severe structured allergy, or any allergy the
+                    family has written a plan for. The body is the
+                    FAMILY's own words — Opeari authors nothing
+                    medical here beyond the generic 911 footer. A
+                    mild allergy never raises it; it stays a line
                     in the safety strip above. */}
                 {(sit.status === 'confirmed' || sit.status === 'in_progress' || sit.status === 'completed') && (
-                    <FarePanel kids={kids} lang={lang} />
+                    <FarePanel kids={kids} lang={lang} viewerSeat={isFamilySide ? 'family' : 'caregiver'} />
                 )}
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}

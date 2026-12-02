@@ -52,6 +52,65 @@ export const handler = async (event) => {
         const supabase = createClient(supabaseUrl, supabaseServiceKey);
         const resend = new Resend(resendApiKey);
 
+        // Fix pass gate (Round 5 B-F4): a verified JWT proves the
+        // caller is A member — it never proved they may mail THIS
+        // member. Before any branded mail moves, require a real
+        // platform footprint between caller and recipient: a
+        // connection in either direction at any status (the request
+        // email rides the pending row), a shared booking in any
+        // seats, a shared household, a conversation, an interest a
+        // caregiver left on the other side's need, or an endorsement
+        // between them. Every legitimate sender in the app has one
+        // of these by the time an email is composed; a zero-
+        // footprint pair is exactly the arbitrary-inbox cannon the
+        // audit found, and it gets a 403. A failed check errors
+        // closed (no send), never open.
+        if (caller.id === recipientId) {
+            return { statusCode: 403, headers, body: JSON.stringify({ error: 'No relationship between sender and recipient' }) };
+        }
+        let hasFootprint = false;
+        try {
+            const a = caller.id;
+            const b = recipientId;
+            const pairOr = (f1, f2) => `and(${f1}.eq.${a},${f2}.eq.${b}),and(${f1}.eq.${b},${f2}.eq.${a})`;
+            const [connRes, convRes, sitRes, endorseRes] = await Promise.all([
+                supabase.from('connections').select('id').or(pairOr('requester_id', 'recipient_id')).limit(1),
+                supabase.from('conversations').select('id').or(pairOr('participant_1', 'participant_2')).limit(1),
+                supabase.from('sits').select('family_member_id, caregiver_member_id, co_parent_member_id')
+                    .or(`family_member_id.eq.${a},caregiver_member_id.eq.${a},co_parent_member_id.eq.${a}`).limit(100),
+                supabase.from('endorsements').select('id').or(pairOr('endorser_id', 'recipient_id')).limit(1),
+            ]);
+            hasFootprint =
+                (connRes.data?.length > 0) ||
+                (convRes.data?.length > 0) ||
+                (endorseRes.data?.length > 0) ||
+                (sitRes.data || []).some(r => [r.family_member_id, r.caregiver_member_id, r.co_parent_member_id].includes(b));
+            if (!hasFootprint) {
+                // Shared household?
+                const { data: hh } = await supabase.from('household_members').select('household_id, member_id').in('member_id', [a, b]);
+                const householdsOf = (mid) => new Set((hh || []).filter(r => r.member_id === mid).map(r => r.household_id));
+                const ha = householdsOf(a);
+                hasFootprint = [...householdsOf(b)].some(h => ha.has(h));
+            }
+            if (!hasFootprint) {
+                // A caregiver's interest on the other side's need?
+                const interestEitherWay = async (caregiver, owner) => {
+                    const { data: ir } = await supabase.from('interest_requests').select('request_id').eq('caregiver_id', caregiver).limit(50);
+                    const needIds = (ir || []).map(r => r.request_id).filter(Boolean);
+                    if (needIds.length === 0) return false;
+                    const { data: needs } = await supabase.from('care_needs').select('id').eq('member_id', owner).in('id', needIds).limit(1);
+                    return (needs?.length || 0) > 0;
+                };
+                hasFootprint = (await interestEitherWay(a, b)) || (await interestEitherWay(b, a));
+            }
+        } catch (gateErr) {
+            console.error('send-notification-email: relationship check failed; refusing to send:', gateErr);
+            return { statusCode: 503, headers, body: JSON.stringify({ error: 'Relationship check unavailable' }) };
+        }
+        if (!hasFootprint) {
+            return { statusCode: 403, headers, body: JSON.stringify({ error: 'No relationship between sender and recipient' }) };
+        }
+
         // 1. Fetch recipient's email and notification preferences
         const { data: recipient, error: recipientError } = await supabase
             .from('members')

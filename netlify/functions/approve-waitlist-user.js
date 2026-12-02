@@ -137,8 +137,8 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${greeting}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 ${es
-                    ? 'Soy Breada. Reviso a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
-                    : "I'm Breada — I review every new member personally, and yours is approved. Glad you're here."}
+                    ? 'Revisamos a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
+                    : "We review every new member personally, and yours is approved. Glad you're here."}
             </p>
             ${passwordBlock}
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
@@ -149,7 +149,7 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">
                 ${es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.'}
             </p>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 16px 0 0;">— Breada</p>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 16px 0 0;">${es ? '— El equipo de Opeari' : '— The Opeari Team'}</p>
         </div>
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
             <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari Support</p>
@@ -168,8 +168,8 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
         es ? (firstName ? `Hola, ${firstName}:` : 'Hola:') : (firstName ? `Hi ${firstName},` : 'Hi,'),
         '',
         es
-            ? 'Soy Breada. Reviso a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
-            : "I'm Breada — I review every new member personally, and yours is approved. Glad you're here.",
+            ? 'Revisamos a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
+            : "We review every new member personally, and yours is approved. Glad you're here.",
         '',
     ]
     if (tempPassword) {
@@ -210,7 +210,7 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
         '',
         es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.',
         '',
-        '— Breada',
+        es ? '— El equipo de Opeari' : '— The Opeari Team',
     )
     return lines.join('\n')
 }

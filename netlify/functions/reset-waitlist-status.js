@@ -23,7 +23,11 @@ export const handler = async (event) => {
 
     // 2. Security Check (Admin Secret)
     const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (secret !== process.env.NETLIFY_ADMIN_SECRET) {
+    // Fix pass (Round 5 B-F1): fail CLOSED. The old check passed
+    // when the env var was unset and no header was sent
+    // (undefined !== undefined is false) — approve-waitlist-user's
+    // guard, copied here: no configured secret, no data, ever.
+    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
         return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
     }
 

@@ -112,7 +112,7 @@ export default function Settings() {
         // ships in this same bundle; until both land, this reads
         // undefined and initializes off.
         privacy_show_socials: viewer.member.privacy_show_socials ?? false,
-        privacy_appear_in_search: viewer.member.privacy_appear_in_search ?? true,
+        privacy_appear_in_search: viewer.member.privacy_appear_in_search ?? false,
 
         // Village Intent (Members - Shared)
         support_needed: viewer.member.support_needed || [],

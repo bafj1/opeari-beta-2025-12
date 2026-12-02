@@ -47,7 +47,7 @@ const faqCategories = [
             },
             {
                 q: "What if I don't know anyone yet?",
-                a: "Opeari starts with the people already in your life — the sitter you love, the friend who can vouch for theirs. Early on, our founder personally helps connect families and sitters. And inviting even one person you trust is enough to start your circle."
+                a: "Opeari starts with the people already in your life — the sitter you love, the friend who can vouch for theirs. Early on, our team personally helps connect families and sitters. And inviting even one person you trust is enough to start your circle."
             },
             {
                 q: "How does care work on Opeari?",
@@ -85,7 +85,7 @@ const faqCategories = [
             },
             {
                 q: "What happens if someone cancels?",
-                a: "Life happens — cancel as early as you can, and the other person is told right away. If a family cancels within 24 hours of the start, the caregiver is owed one hour at her rate for the held time; cancelling earlier costs nothing. Payments happen directly between you for now, so Opeari states the policy but doesn't collect it."
+                a: "Life happens — cancel as early as you can, and the other person is told right away. If a family cancels within 24 hours of the start, we recommend they send the caregiver one hour at her rate for the held time, as a courtesy — paid directly, for example by Venmo or Zelle. Cancelling earlier costs nothing. Payments happen directly between you for now, so Opeari can't enforce the courtesy and doesn't collect it — but caregivers remember the families who send it."
             }
         ]
     }
@@ -168,7 +168,7 @@ const FAQ = () => {
                         <h2 className="text-xl font-bold text-[#1e6b4e] mb-4">A quick note about beta</h2>
                         <div className="text-[#4A6163] leading-relaxed space-y-4">
                             <p>
-                                During beta, we’re focused on the care itself — helping families coordinate care with sitters they already know and trust: clear care details before, updates during, and a summary after. Our founder personally connects early families and sitters while we start small.
+                                During beta, we’re focused on the care itself — helping families coordinate care with sitters they already know and trust: clear care details before, updates during, and a summary after. Our team personally connects early families and sitters while we start small.
                             </p>
                             <p>
                                 We’ll always be clear about what’s live and what’s still being built.

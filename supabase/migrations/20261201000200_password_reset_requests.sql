@@ -82,6 +82,7 @@ alter table public.password_reset_requests enable row level security;
 -- Insert only, with a sane email shape. (The trigger normalizes case
 -- and whitespace; this check rejects anything that is not plainly an
 -- email address before it can land.)
+drop policy if exists "Anyone may request a password reset" on public.password_reset_requests;
 create policy "Anyone may request a password reset"
     on public.password_reset_requests for insert to anon, authenticated
     with check (
@@ -92,6 +93,7 @@ create policy "Anyone may request a password reset"
 
 -- Processing is service-role only (the waitlist "Admin full access"
 -- pattern).
+drop policy if exists "Admin full access" on public.password_reset_requests;
 create policy "Admin full access"
     on public.password_reset_requests for all to service_role
     using (true) with check (true);

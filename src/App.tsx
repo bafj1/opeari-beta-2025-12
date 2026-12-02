@@ -174,6 +174,14 @@ function App() {
               {/* /signin retired (build #22) — one sign-in door: /login. */}
               <Route path="/signin" element={<Navigate to="/login" replace />} />
               <Route path="/request-link" element={<RequestNewLink />} />
+              {/* Fix pass: /caregiver-interest is the public sitter
+                  door (the Facebook-group link). It lived behind
+                  ProtectedRoute, so a signed-out sitter met a
+                  sign-in wall before the pitch — it now stands with
+                  the other standalone public routes. The page is a
+                  form, not an account: submissions land in the
+                  caregiver_interest table and Breada's admin queue. */}
+              <Route path="/caregiver-interest" element={<CaregiverInterest />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
               {/* Public shared care summary (build #39): no login —
                   the parent-created token is the key, and the payload
@@ -193,7 +201,6 @@ function App() {
                 </ProtectedRoute>
               }>
                 <Route path="/onboarding" element={<Onboarding />} />
-                <Route path="/caregiver-interest" element={<CaregiverInterest />} />
                 <Route path="/verify" element={<VerificationGate />} />
               </Route>
 

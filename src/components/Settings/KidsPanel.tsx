@@ -13,6 +13,11 @@ interface AllergyDetail {
     severity?: 'mild' | 'moderate' | 'severe' | null;
     safe_forms?: string | null;
     avoid_forms?: string | null;
+    // Fix pass item 12: the family's OWN emergency plan, in their
+    // words — watch_for + action_steps. Opeari prompts for these
+    // and displays them verbatim; it never writes medical steps.
+    watch_for?: string | null;
+    action_steps?: string | null;
 }
 
 interface Kid {
@@ -197,12 +202,15 @@ export default function KidsPanel() {
                 .map(a => allergyDetails[a])
                 .filter((d): d is AllergyDetail => !!d && !!(
                     d.severity || (d.safe_forms || '').trim() || (d.avoid_forms || '').trim()
+                    || (d.watch_for || '').trim() || (d.action_steps || '').trim()
                 ))
                 .map(d => ({
                     allergen: d.allergen,
                     severity: d.severity || null,
                     safe_forms: (d.safe_forms || '').trim() || null,
                     avoid_forms: (d.avoid_forms || '').trim() || null,
+                    watch_for: (d.watch_for || '').trim() || null,
+                    action_steps: (d.action_steps || '').trim() || null,
                 }));
 
             const payload: Record<string, any> = {
@@ -386,12 +394,15 @@ export default function KidsPanel() {
     };
 
     const genderColors: Record<string, { bg: string; text: string }> = {
-        boy: { bg: '#E3F2FD', text: '#1976D2' },
-        male: { bg: '#E3F2FD', text: '#1976D2' },
-        girl: { bg: '#FCE4EC', text: '#C2185B' },
-        female: { bg: '#FCE4EC', text: '#C2185B' },
-        nonbinary: { bg: '#F3E5F5', text: '#7B1FA2' },
-        'non-binary': { bg: '#F3E5F5', text: '#7B1FA2' },
+        // Fix pass (Round 5 F-B1): the material blue/purple/pink
+        // washes were off-palette. Brand washes only — mint for
+        // boy, coral for girl, warm white/green for nonbinary.
+        boy: { bg: 'rgba(139,215,199,0.30)', text: '#17573F' },
+        male: { bg: 'rgba(139,215,199,0.30)', text: '#17573F' },
+        girl: { bg: 'rgba(248,195,179,0.45)', text: '#7A3B24' },
+        female: { bg: 'rgba(248,195,179,0.45)', text: '#7A3B24' },
+        nonbinary: { bg: '#FFFAF5', text: '#1E6B4E' },
+        'non-binary': { bg: '#FFFAF5', text: '#1E6B4E' },
         default: { bg: 'rgba(139,215,199,0.15)', text: '#1E6B4E' },
     };
 
@@ -716,11 +727,38 @@ export default function KidsPanel() {
                                                         />
                                                     </div>
                                                 </div>
-                                                {detail.severity === 'severe' && (
-                                                    <p style={{ fontSize: '12px', color: '#7A3B24', lineHeight: 1.5, margin: '10px 0 0' }}>
-                                                        Marked severe, your sitter's care page shows the standard allergy emergency plan: the symptoms to watch for, epinephrine first, then 911, then you.
-                                                    </p>
-                                                )}
+                                                {/* Item 12: the family's own plan.
+                                                    Shown for moderate/severe (or once
+                                                    started). Opeari prompts; the
+                                                    family writes; the sitter reads
+                                                    the family's words. */}
+                                                {(detail.severity === 'moderate' || detail.severity === 'severe' || (detail.watch_for || '').trim() || (detail.action_steps || '').trim()) ? (
+                                                    <div style={{ marginTop: '12px', borderTop: '1px dashed rgba(248,195,179,0.8)', paddingTop: '10px' }}>
+                                                        <div style={{ marginBottom: '10px' }}>
+                                                            <label style={{ ...labelStyle, fontSize: '12px' }}>What should the sitter watch for?</label>
+                                                            <textarea
+                                                                value={detail.watch_for || ''}
+                                                                onChange={e => setDetail({ watch_for: e.target.value })}
+                                                                placeholder="In your words — the signs you would want noticed right away."
+                                                                rows={2}
+                                                                style={{ ...inputStyle, resize: 'vertical' }}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label style={{ ...labelStyle, fontSize: '12px' }}>What should the sitter do?</label>
+                                                            <textarea
+                                                                value={detail.action_steps || ''}
+                                                                onChange={e => setDetail({ action_steps: e.target.value })}
+                                                                placeholder="In your words — the steps you want followed, exactly."
+                                                                rows={2}
+                                                                style={{ ...inputStyle, resize: 'vertical' }}
+                                                            />
+                                                        </div>
+                                                        <p style={{ fontSize: '11.5px', color: '#546E5C', lineHeight: 1.5, margin: '8px 0 0' }}>
+                                                            Your words here are what your sitter sees. If your pediatrician has given you a FARE Emergency Care Plan, copy from it — it is the source to trust.
+                                                        </p>
+                                                    </div>
+                                                ) : null}
                                             </div>
                                         );
                                     })}

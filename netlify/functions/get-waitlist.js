@@ -23,7 +23,11 @@ export const handler = async (event) => {
 
     // 2. Security Check (Admin Secret)
     const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (secret !== process.env.NETLIFY_ADMIN_SECRET) {
+    // Fix pass (Round 5 B-F1): fail CLOSED. The old check passed
+    // when the env var was unset and no header was sent
+    // (undefined !== undefined is false) — approve-waitlist-user's
+    // guard, copied here: no configured secret, no data, ever.
+    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
         return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
     }
 
@@ -34,6 +38,26 @@ export const handler = async (event) => {
         }
 
         const supabase = createClient(supabaseUrl, supabaseServiceKey)
+
+        // Fix pass: the caregiver-interest queue rides this same
+        // secret-gated door (?kind=caregiver-interest) so the sitter
+        // door's submissions land in the admin page beside the
+        // waitlist. Fail-soft by design: if the table is not there
+        // yet, the section simply reads empty — the waitlist itself
+        // must never break over a garnish.
+        if ((event.queryStringParameters || {}).kind === 'caregiver-interest') {
+            try {
+                const { data: interest, error: interestError } = await supabase
+                    .from('caregiver_interest')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                if (interestError) throw interestError
+                return { statusCode: 200, headers, body: JSON.stringify(interest || []) }
+            } catch (interestErr) {
+                console.error('get-waitlist: caregiver interest fetch failed (section reads empty):', interestErr)
+                return { statusCode: 200, headers, body: JSON.stringify([]) }
+            }
+        }
 
         const { data, error } = await supabase
             .from('waitlist')

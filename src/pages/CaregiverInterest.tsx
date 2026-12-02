@@ -14,6 +14,10 @@ export default function CaregiverInterest() {
     });
 
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'duplicate' | 'error'>('idle');
+    // Fix pass: the page is public now, so it carries the same
+    // honeypot the waitlist form uses — a filled trap field reads
+    // as a quiet success and writes nothing.
+    const [honeypot, setHoneypot] = useState('');
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -21,6 +25,10 @@ export default function CaregiverInterest() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (honeypot) {
+            setStatus('success');
+            return;
+        }
         setStatus('submitting');
 
         const { error } = await supabase
@@ -50,7 +58,7 @@ export default function CaregiverInterest() {
                         You're on the list!
                     </h1>
                     <div className="space-y-4 text-[#546E5C] mb-8">
-                        <p>Thanks — we're invite-only right now, and Breada reviews every request personally. If there's a fit nearby, she'll reach out with next steps.</p>
+                        <p>Thanks — we're invite-only right now, and we review every request personally. If there's a fit nearby, we'll reach out with next steps.</p>
                     </div>
                 </div>
             </div>
@@ -82,10 +90,21 @@ export default function CaregiverInterest() {
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-2">Want to provide care through Opeari?</h1>
-                                <p className="text-[#546E5C]">We're invite-only for caregivers right now, and Breada reviews every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. Opeari takes no cut of your pay while we're in beta, and if a family cancels within 24 hours of a booking, you're owed an hour at your rate. Share a few details and Breada will reach out if there's a fit nearby.</p>
+                                <p className="text-[#546E5C]">We're invite-only for caregivers right now, and we review every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. Opeari takes no cut of your pay while we're in beta, and if a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy. Share a few details and we'll reach out if there's a fit nearby.</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-4">
+                                {/* Honeypot — invisible to people, tempting to bots */}
+                                <input
+                                    type="text"
+                                    name="website"
+                                    value={honeypot}
+                                    onChange={e => setHoneypot(e.target.value)}
+                                    tabIndex={-1}
+                                    autoComplete="off"
+                                    aria-hidden="true"
+                                    style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+                                />
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-1">
                                         <label className="text-sm font-bold text-[#17573F] ml-1">First Name</label>

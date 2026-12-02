@@ -250,7 +250,7 @@ export default function Home() {
           <div className="text-center max-w-2xl mx-auto mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Not a marketplace. Your people, organized.</h2>
             <p className="text-[#1E6B4E]/70 text-lg leading-relaxed">
-              Opeari doesn&rsquo;t match you with strangers. It helps you run care with the sitters and families already in your life — the plan, the updates, and the summary in one place. And while we&rsquo;re small, Breada, Opeari&rsquo;s founder, personally helps local families and sitters find each other.
+              Opeari doesn&rsquo;t match you with strangers. It helps you run care with the sitters and families already in your life — the plan, the updates, and the summary in one place. And while we&rsquo;re small, the Opeari team personally helps local families and sitters find each other.
             </p>
           </div>
 
@@ -328,7 +328,7 @@ export default function Home() {
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
           <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for calmer childcare?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
-            Opeari is invite-only. Request an invite, and Breada will reach out personally as spots open.
+            Opeari is invite-only. Request an invite, and we&rsquo;ll reach out personally as spots open.
           </p>
           <Link
             to="/waitlist"

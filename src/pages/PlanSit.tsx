@@ -267,7 +267,7 @@ const PlanSit: React.FC = () => {
         if (draft.kind === 'au_pair') return null;
         const perSession = draft.mode !== 'once' ? ' per session' : '';
         const overnightRate = draft.overnight ? draft.overnightRate : null;
-        const cancelGeneric = 'If you cancel within 24 hours of the start, 1 hour at the agreed rate is owed to your sitter. Cancelling earlier costs nothing.';
+        const cancelGeneric = 'If you cancel within 24 hours of the start, we recommend sending your sitter 1 hour at the agreed rate as a courtesy. Cancelling earlier costs nothing.';
         if (rateContext) {
             const total = bookingTotalText({
                 rate: rateContext.sitterRate, startTime: draft.startTime, endTime: draft.endTime, overnightRate,
@@ -278,7 +278,7 @@ const PlanSit: React.FC = () => {
                     ? `${rateContext.sitterFirstName}'s rate: ${total}${perSession}`
                     : `${rateContext.sitterFirstName}'s rate: ${rateWithBasisText(rateContext.sitterRate, rateContext.sitterRateBasis)}`,
                 sub: `You pay ${rateContext.sitterFirstName} directly — Opeari takes no cut of care pay.`,
-                cancel: `If you cancel within 24 hours of the start, 1 hour at ${rateContext.sitterFirstName}'s rate (${moneyText(rateContext.sitterRate)}) is owed to ${rateContext.sitterFirstName}. Cancelling earlier costs nothing.`,
+                cancel: `If you cancel within 24 hours of the start, we recommend sending ${rateContext.sitterFirstName} 1 hour at her rate (${moneyText(rateContext.sitterRate)}) as a courtesy. Cancelling earlier costs nothing.`,
             };
         }
         if (directNoRate) {

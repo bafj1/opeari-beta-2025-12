@@ -11,6 +11,7 @@
 // these components and renders once, in Care details, as before.
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { CSSProperties, ReactNode } from 'react';
 import { ageLabelFromKid, leavingHouseLabel, napLabel, weightLabel } from '../../lib/sitHelpers';
 import type { Lang } from '../../lib/sitHelpers';
@@ -27,6 +28,11 @@ export interface AllergyDetail {
     severity?: 'mild' | 'moderate' | 'severe' | null;
     safe_forms?: string | null;
     avoid_forms?: string | null;
+    // Item 12 (fix pass): the family's own emergency plan, in their
+    // words. Opeari prompts for it and shows it verbatim — it never
+    // authors medical steps of its own.
+    watch_for?: string | null;
+    action_steps?: string | null;
 }
 
 /** The subset of a kids row the care page reads. */
@@ -283,86 +289,95 @@ export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lan
     );
 }
 
-// ── FARE emergency panel ────────────────────────────────────────────────
-// The Food Allergy & Anaphylaxis Emergency Care Plan (FARE) in plain
-// language: recognize the symptoms, epinephrine FIRST for severe
-// symptoms, 911, then the parents. It renders ONLY when a child on
-// this booking carries a severe (anaphylaxis-risk) structured
-// allergy — a mild allergy stays in the safety strip and never
-// raises this furniture. One block per severe-allergic child, each
-// carrying that child's medication location when the family gave
-// one: in the moment, "EpiPen: kitchen drawer by the fridge" is the
-// difference between a plan and a search.
+// ── The family's allergy plan (item 12, fix pass) ──────────────────────
+// Breada's call (Dec 1): the emergency plan for a child is written by
+// the PARENTS, not by Opeari. This panel shows the family's own
+// watch-for / do-this words, attributed to them, plus the medication
+// location and ONE generic platform line — "In an emergency, call
+// 911." Opeari's earlier authored symptom list and epinephrine steps
+// are GONE: a family's pediatrician writes their FARE plan; Opeari
+// carries it. The panel renders for a child with a severe allergy,
+// or with any allergy the family has written a plan for. A severe
+// allergy with NO plan yet gets an honest state instead: the family
+// seat is prompted (skippable, G-E pattern — booking never blocks),
+// the sitter seat is told to ask the family.
 
-export function FarePanel({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lang }) {
+export function FarePanel({ kids, lang = 'en', viewerSeat = 'caregiver' }: { kids: CareKid[]; lang?: Lang; viewerSeat?: 'family' | 'caregiver' }) {
     const F = strings(lang).fare;
-    const severeKids = kids
-        .map(kid => ({ kid, severe: kidAllergyDetails(kid).filter(d => d.severity === 'severe') }))
-        .filter(x => x.severe.length > 0);
-    if (severeKids.length === 0) return null;
-    const stepCircle: CSSProperties = {
-        flexShrink: 0, width: 22, height: 22, borderRadius: '50%',
-        background: '#F8C3B3', color: '#7A3B24', fontSize: 12.5, fontWeight: 700,
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        fontFamily: 'Comfortaa, sans-serif', marginTop: 1,
-    };
-    const stepText: CSSProperties = { fontSize: 13.5, color: '#2F3E34', lineHeight: 1.55, margin: 0 };
+    const planKids = kids
+        .map(kid => ({
+            kid,
+            entries: kidAllergyDetails(kid).filter(d =>
+                d.severity === 'severe' || (d.watch_for || '').trim() || (d.action_steps || '').trim()),
+        }))
+        .filter(x => x.entries.length > 0);
+    if (planKids.length === 0) return null;
+    const labelStyle: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#546E5C', margin: '8px 0 2px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 };
+    const bodyStyle: CSSProperties = { fontSize: 13.5, color: '#2F3E34', lineHeight: 1.55, margin: 0, whiteSpace: 'pre-wrap' };
     return (
         <section
-            aria-label={F.title}
+            aria-label={`${F.titlePrefix}`}
             style={{
                 background: '#FFFAF5', border: '2px solid #F8C3B3', borderRadius: 16,
                 padding: '14px 16px', boxShadow: '0 2px 10px rgba(30, 107, 78, 0.05)',
                 fontFamily: 'Inter, sans-serif',
             }}
         >
-            <h2 style={{ fontWeight: 700, fontSize: 15.5, color: '#7A3B24', margin: '0 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>
-                {F.title}
-            </h2>
-            {severeKids.map(({ kid, severe }, ki) => {
+            {planKids.map(({ kid, entries }, ki) => {
                 const name = kidName(kid, lang);
                 const medName = (kid.medication_notes || '').trim();
                 const medLoc = (kid.medication_location || '').trim();
+                const hasPlan = entries.some(d => (d.watch_for || '').trim() || (d.action_steps || '').trim());
+                const hasSevere = entries.some(d => d.severity === 'severe');
                 return (
                     <div key={kid.id || name} style={{ marginTop: ki > 0 ? 14 : 0, borderTop: ki > 0 ? '1px solid #FDECEA' : 'none', paddingTop: ki > 0 ? 12 : 0 }}>
-                        <p style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34', margin: '0 0 6px' }}>
-                            {F.forPrefix} {name}: {severe.map(d => allergenLabel(d.allergen, lang)).join(', ')}
-                        </p>
-                        <p style={{ fontSize: 12, fontWeight: 700, color: '#546E5C', margin: '0 0 3px', fontFamily: 'Comfortaa, sans-serif', letterSpacing: 0.3 }}>
-                            {F.watchTitle}
-                        </p>
-                        <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 10px' }}>
-                            {F.symptoms}
-                        </p>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
-                                <span style={stepCircle}>1</span>
-                                <span style={{ flex: 1, minWidth: 0 }}>
-                                    <p style={stepText}>{F.step1}</p>
-                                    {(medName || medLoc) && (
-                                        <p style={{ fontSize: 13, fontWeight: 700, color: '#7A3B24', lineHeight: 1.55, margin: '2px 0 0' }}>
-                                            {medName.toLowerCase().includes('epipen') || medName.toLowerCase().includes('epinephrine')
-                                                ? `${F.epipenLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`
-                                                : `${F.medicationLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`}
-                                        </p>
-                                    )}
-                                </span>
+                        <h2 style={{ fontWeight: 700, fontSize: 15.5, color: '#7A3B24', margin: '0 0 6px', fontFamily: 'Comfortaa, sans-serif' }}>
+                            {F.titlePrefix} {name}{F.titleSuffix}
+                        </h2>
+                        {entries.map((d, ei) => (
+                            <div key={ei} style={{ marginBottom: 6 }}>
+                                <p style={{ fontSize: 13.5, fontWeight: 700, color: '#2F3E34', margin: 0 }}>
+                                    {allergenLabel(d.allergen, lang)}
+                                </p>
+                                {(d.watch_for || '').trim() && (
+                                    <>
+                                        <p style={labelStyle}>{F.watchFor}</p>
+                                        <p style={bodyStyle}>{d.watch_for}</p>
+                                    </>
+                                )}
+                                {(d.action_steps || '').trim() && (
+                                    <>
+                                        <p style={labelStyle}>{F.doThis}</p>
+                                        <p style={bodyStyle}>{d.action_steps}</p>
+                                    </>
+                                )}
                             </div>
-                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
-                                <span style={stepCircle}>2</span>
-                                <p style={{ ...stepText, flex: 1 }}>{F.step2}</p>
-                            </div>
-                            <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start' }}>
-                                <span style={stepCircle}>3</span>
-                                <p style={{ ...stepText, flex: 1 }}>{F.step3}</p>
-                            </div>
-                        </div>
-                        <p style={{ fontSize: 12.5, fontWeight: 600, color: '#7A3B24', lineHeight: 1.5, margin: '10px 0 0' }}>
-                            {F.note}
-                        </p>
+                        ))}
+                        {(medName || medLoc) && (
+                            <p style={{ fontSize: 13, fontWeight: 700, color: '#7A3B24', lineHeight: 1.55, margin: '6px 0 0' }}>
+                                {medName.toLowerCase().includes('epipen') || medName.toLowerCase().includes('epinephrine')
+                                    ? `${F.epipenLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`
+                                    : `${F.medicationLabel}: ${[medName, medLoc].filter(Boolean).join(' — ')}`}
+                            </p>
+                        )}
+                        {!hasPlan && hasSevere && (
+                            viewerSeat === 'family' ? (
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '8px 0 0' }}>
+                                    {F.noPlanFamily}{' '}
+                                    <Link to="/settings" style={{ color: '#1E6B4E', fontWeight: 700 }}>{F.addPlan}</Link>
+                                </p>
+                            ) : (
+                                <p style={{ fontSize: 13, color: '#2F3E34', lineHeight: 1.55, margin: '8px 0 0' }}>
+                                    {F.noPlanSitter}
+                                </p>
+                            )
+                        )}
                     </div>
                 );
             })}
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#7A3B24', lineHeight: 1.5, margin: '12px 0 0', borderTop: '1px solid #FDECEA', paddingTop: 10 }}>
+                {F.emergencyLine}
+            </p>
         </section>
     );
 }

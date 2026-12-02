@@ -66,6 +66,36 @@ function describeWhen(booking, lang = 'en') {
 }
 
 // memberLabel's rule: first name + last initial ("Khamarie S.").
+// Fix pass helpers for the courtesy line: a rate as dollars, and
+// a booking's start instant — sit_date + start_time read in the
+// household timezone (the same reading the reliability ledger's
+// late-cancel definition uses), via the Intl offset round-trip.
+function moneyText(n) {
+    const v = Number(n);
+    if (!isFinite(v)) return '';
+    return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
+}
+
+function zonedTimeToUtc(dateStr, timeStr, timeZone) {
+    try {
+        const [y, mo, d] = String(dateStr).split('-').map(Number);
+        const [hh, mi] = String(timeStr).split(':').map(Number);
+        if (!y || !mo || !d) return null;
+        const guess = Date.UTC(y, mo - 1, d, hh || 0, mi || 0);
+        const dtf = new Intl.DateTimeFormat('en-US', {
+            timeZone, hourCycle: 'h23',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit',
+        });
+        const parts = {};
+        for (const p of dtf.formatToParts(new Date(guess))) parts[p.type] = p.value;
+        const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+        return guess - (asUtc - guess);
+    } catch {
+        return null;
+    }
+}
+
 function memberLabel(m) {
     if (!m) return null;
     const first = (m.first_name || '').trim();
@@ -127,7 +157,7 @@ export const handler = async (event) => {
 
         const { data: booking, error: bookingError } = await supabase
             .from('sits')
-            .select('id, family_member_id, co_parent_member_id, caregiver_member_id, cancelled_by, cancellation_note, cancellation_email_sent_at, status, children_names, sit_date, start_time, end_time')
+            .select('id, family_member_id, co_parent_member_id, caregiver_member_id, cancelled_by, cancelled_at, agreed_rate, cancellation_note, cancellation_email_sent_at, status, children_names, sit_date, start_time, end_time')
             .eq('id', sitId)
             .maybeSingle();
 
@@ -220,6 +250,27 @@ export const handler = async (event) => {
             const detailLine = es
                 ? `${when}${booking.children_names ? ` — cuidado de ${booking.children_names}` : ''}.`
                 : `${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''}.`;
+            // Fix pass (Dec 1): the courtesy line, for the sitter
+            // only, when the FAMILY side cancelled late (within 24
+            // hours of the start — the reliability ledger's own
+            // definition). It is a recommendation, stated honestly:
+            // Opeari recommends the family send 1 hour at the
+            // booking's rate directly (Venmo/Zelle); it cannot
+            // enforce it, and the email never says "owed".
+            let courtesyLine = '';
+            if (recipientId === booking.caregiver_member_id
+                && (booking.cancelled_by === booking.family_member_id || booking.cancelled_by === booking.co_parent_member_id)
+                && booking.cancelled_at && booking.sit_date) {
+                const startUtc = zonedTimeToUtc(booking.sit_date, booking.start_time || '09:00', 'America/Los_Angeles');
+                const cancelledUtc = new Date(booking.cancelled_at).getTime();
+                if (startUtc !== null && cancelledUtc > startUtc - 24 * 60 * 60 * 1000 && cancelledUtc <= startUtc) {
+                    const rateBit = booking.agreed_rate ? ` (${moneyText(booking.agreed_rate)})` : '';
+                    courtesyLine = es
+                        ? `Como este cuidado se canceló dentro de las 24 horas previas a su inicio, recomendamos que la familia te envíe 1 hora a tu tarifa${rateBit} como cortesía por el tiempo que reservaste — pagado directamente a ti, por ejemplo por Venmo o Zelle. Opeari lo recomienda, pero no puede obligarlo.`
+                        : `Because this care was cancelled within 24 hours of its start, we recommend the family send you 1 hour at your rate${rateBit} as a courtesy for the time you held — paid directly to you, for example by Venmo or Zelle. Opeari recommends it, but we can't enforce it.`;
+                }
+            }
+
             const recipientName = recipient.first_name || '';
             const greeting = es
                 ? (recipientName ? `Hola, ${escapeHtml(recipientName)}:` : 'Hola:')
@@ -246,6 +297,9 @@ export const handler = async (event) => {
                     : `${escapeHtml(cancellerName)} cancelled this care. The booking stays on record as cancelled — nothing was deleted.`}
             </p>
             <p style="color: #333; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">${escapeHtml(detailLine)}</p>
+
+            ${courtesyLine ? `
+            <p style="color: #333; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">${escapeHtml(courtesyLine)}</p>` : ''}
 
             ${noteText ? `
             <!-- The note they left, set apart -->

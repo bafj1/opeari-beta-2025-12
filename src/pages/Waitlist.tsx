@@ -34,6 +34,11 @@ export default function Waitlist() {
   const [zipCode, setZipCode] = useState('')
   const [userType, setUserType] = useState('')
   const [preferredLanguage, setPreferredLanguage] = useState('en')
+  // Fix pass (Breada, Dec 1): travel interest — an optional gauge
+  // for expansion. A checkbox + a US ZIP only; stored on the row,
+  // read in the admin queue as demand by ZIP.
+  const [travelInterest, setTravelInterest] = useState(false)
+  const [travelZip, setTravelZip] = useState('')
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [referralName, setReferralName] = useState('')
@@ -93,6 +98,7 @@ export default function Waitlist() {
     else if (!cleanLastName) validationError = 'Please enter your last name.'
     else if (!cleanEmail || !isValidEmail(cleanEmail)) validationError = 'Please enter a valid email address.'
     else if (!cleanZip || cleanZip.length !== 5) validationError = 'Please enter a valid 5-digit ZIP code.'
+    else if (travelInterest && !/^\d{5}$/.test(travelZip.trim())) validationError = 'Please enter the 5-digit US ZIP code of where you would travel — or uncheck the travel box.'
     else if (!urgency) validationError = 'Please select your timeline.'
     else if (!userType) validationError = 'Please select what brings you here.'
     else if (!referralSource) validationError = 'Please tell us how you heard about Opeari.'
@@ -137,7 +143,10 @@ export default function Waitlist() {
         // Build #9: the language choice rides the same
         // garnish-with-retry pattern as the Build #6 referral
         // columns — the row matters, the garnish never blocks it.
+        // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
+        travel_interest: travelInterest,
+        travel_zip: travelInterest ? travelZip.trim() : null,
         ...(resolvedReferrer
           ? {
               referrer_member_id: resolvedReferrer.memberId,
@@ -147,12 +156,12 @@ export default function Waitlist() {
           : {}),
       }
 
-      // Direct Supabase Insert. If the Build #6/#9 columns are not
-      // in the database yet, retry once without them — a waitlist
-      // signup must never fail because the garnish is missing; the
-      // row itself is the important part.
+      // Direct Supabase Insert. If the Build #6/#9/fix-pass columns
+      // are not in the database yet, retry once without them — a
+      // waitlist signup must never fail because the garnish is
+      // missing; the row itself is the important part.
       let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
-      if (dbError && (resolvedReferrer || preferredLanguage !== 'en')) {
+      if (dbError && (resolvedReferrer || preferredLanguage !== 'en' || travelInterest)) {
         const retry = await supabase.from('waitlist').insert(baseRow)
         dbError = retry.error
       }
@@ -200,7 +209,9 @@ export default function Waitlist() {
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin,
-            language: preferredLanguage
+            language: preferredLanguage,
+            travelInterest,
+            travelZip: travelInterest ? travelZip.trim() : ''
           })
         })
 
@@ -412,7 +423,7 @@ export default function Waitlist() {
             Welcome to the neighborhood.
           </h1>
           <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
-            Opeari is invite-only. Request an invite below — Breada reviews every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with Breada&rsquo;s review.
+            Opeari is invite-only. Request an invite below — we review every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with our review.
           </p>
           {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 
@@ -661,6 +672,63 @@ export default function Waitlist() {
                 </div>
               </div>
 
+              {/* Travel interest (fix pass): optional, and asked
+                  bilingually like the language question above it.
+                  We're growing city by city and prioritizing the
+                  places members want to go — the ZIP is the demand
+                  signal Breada reads in her queue. US ZIPs only. */}
+              <div className="mb-4">
+                <label id="travel-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Viajas? / Travel' : 'Travel / ¿Viajas?'}</label>
+                {/* Inline layout styles: the legacy global CSS
+                    (label{display:block}, input{width:100%}) is
+                    unlayered and beats Tailwind's layered utilities
+                    for exactly these two properties. */}
+                <label className="flex items-start gap-3 cursor-pointer border border-[#8BD7C7] rounded-xl p-3 bg-white" style={{ display: 'flex' }}>
+                  <input
+                    type="checkbox"
+                    checked={travelInterest}
+                    onChange={(e) => setTravelInterest(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#1e6b4e]"
+                    style={{ width: 16, height: 16, flexShrink: 0 }}
+                    aria-labelledby="travel-label"
+                  />
+                  <span>
+                    <span className="block text-[0.85rem] font-bold text-[#1e6b4e]">
+                      {preferredLanguage === 'es' ? 'Usaría Opeari cuando viajo' : "I'd use Opeari when traveling"}
+                    </span>
+                    <span className="block text-[0.7rem] text-[#527a6a] mt-1 leading-tight opacity-80">
+                      {preferredLanguage === 'es'
+                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para tener coincidencias verificadas allí.'
+                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to have verified matches there."}
+                    </span>
+                  </span>
+                </label>
+                {travelInterest && (
+                  <div className="mt-3">
+                    <label htmlFor="travelZip" className={labelClass}>
+                      {preferredLanguage === 'es' ? '¿A dónde? (código postal de EE. UU.)' : 'Where to? (US ZIP code)'}
+                    </label>
+                    <input
+                      id="travelZip"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={5}
+                      value={travelZip}
+                      onChange={(e) => setTravelZip(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                      placeholder="90266"
+                      className={inputClass}
+                      aria-invalid={travelZip.length > 0 && !/^\d{5}$/.test(travelZip)}
+                    />
+                    {travelZip.length > 0 && !/^\d{5}$/.test(travelZip) && (
+                      <p className="text-[0.7rem] text-[#B3261E] mt-1.5 ml-1 leading-tight">
+                        {preferredLanguage === 'es' ? 'Ingresa un código postal de 5 dígitos.' : 'Please enter a 5-digit US ZIP code.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Divider */}
               <div className="flex items-center my-7 mb-5 text-[#527a6a] text-[0.8rem]" aria-hidden="true">
                 <div className="flex-1 h-px bg-[#c8e6d9]" />
@@ -874,7 +942,7 @@ export default function Waitlist() {
                   password, change it in Settings. */}
               <div className="bg-[#f8fdf9] rounded-2xl p-5 mb-6 text-left border border-[#c8e6d9] relative z-10">
                 <ol className="space-y-3 text-[0.95rem] text-[#527a6a] leading-relaxed list-none">
-                  <li><span className="font-bold text-[#1e6b4e]">1.</span> Breada reviews every request personally.</li>
+                  <li><span className="font-bold text-[#1e6b4e]">1.</span> We review every request personally.</li>
                   <li><span className="font-bold text-[#1e6b4e]">2.</span> When you&rsquo;re approved, an email arrives with a temporary password and a sign-in link.</li>
                   <li><span className="font-bold text-[#1e6b4e]">3.</span> Sign in, change your password in Settings — and you&rsquo;re in.</li>
                 </ol>

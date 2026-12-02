@@ -1,4 +1,5 @@
 import { Resend } from 'resend'; // Converted to CJS
+import { createClient } from '@supabase/supabase-js';
 
 const resendApiKey = process.env.RESEND_API_KEY
 const resend = new Resend(resendApiKey)
@@ -36,6 +37,10 @@ export const handler = async (event) => {
     const lastName = clean(data.lastName);
     const zipCode = clean(data.zipCode);
     const userType = clean(data.userType);
+    // Fix pass: travel interest rides along for the admin copy —
+    // the demand-by-ZIP signal. Display only; the row is truth.
+    const travelInterest = data.travelInterest === true;
+    const travelZip = clean(data.travelZip);
 
     // Position handling: allow 0, handle undefined
     let position = data.position;
@@ -57,6 +62,49 @@ export const handler = async (event) => {
         statusCode: 400,
         headers,
         body: JSON.stringify({ ok: false, error: 'Email is required' })
+      };
+    }
+
+    // Fix pass gate (Round 5 B-F3): this endpoint used to mail ANY
+    // caller-supplied address — branded spam to arbitrary inboxes,
+    // plus an admin-copy flood. Now the send must be claimed
+    // against a real waitlist row: same email, created in the last
+    // 30 minutes, and never confirmed before. The claim is the
+    // update itself (confirmation_emailed_at), so a replay, a
+    // stale row, or an address that never signed up gets nothing —
+    // no user email, no admin copy. Fails closed on any error.
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error('send-waitlist-confirmation: missing Supabase env vars; refusing to send.');
+      return {
+        statusCode: 500,
+        headers,
+        body: JSON.stringify({ ok: false, emailSent: false, error: 'Configuration error' })
+      };
+    }
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const claimSince = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const { data: claimed, error: claimError } = await supabase
+      .from('waitlist')
+      .update({ confirmation_emailed_at: new Date().toISOString() })
+      .eq('email', email.toLowerCase())
+      .is('confirmation_emailed_at', null)
+      .gte('created_at', claimSince)
+      .select('id');
+    if (claimError) {
+      console.error('send-waitlist-confirmation: claim failed; refusing to send:', claimError);
+      return {
+        statusCode: 503,
+        headers,
+        body: JSON.stringify({ ok: false, emailSent: false, error: 'Confirmation unavailable' })
+      };
+    }
+    if (!claimed || claimed.length === 0) {
+      return {
+        statusCode: 403,
+        headers,
+        body: JSON.stringify({ ok: false, emailSent: false, error: 'No recent waitlist signup for that email' })
       };
     }
 
@@ -97,7 +145,7 @@ export const handler = async (event) => {
       <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">¿Qué sigue?</h3>
          <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
-           <li>Breada, la fundadora de Opeari, revisa cada solicitud en persona</li>
+           <li>Revisamos cada solicitud en persona antes de aprobarla</li>
            <li>Cuando tu cuenta sea aprobada, este correo recibirá un mensaje de bienvenida con una contraseña temporal y el enlace para entrar</li>
            <li>Entra, cambia tu contraseña en Ajustes, y listo.</li>
          </ul>
@@ -144,7 +192,7 @@ export const handler = async (event) => {
       <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">What happens next?</h3>
          <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
-           <li>Breada, Opeari's founder, reviews every request personally</li>
+           <li>We review every request personally</li>
            <li>When you're approved, this email address gets a welcome email with a temporary password and a sign-in link</li>
            <li>Sign in, change your password in Settings, and you're in.</li>
          </ul>
@@ -189,6 +237,7 @@ export const handler = async (event) => {
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Position:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">#${position}</td></tr>
                    <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Intent/Challenge:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${childcareChallenge || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''}</td></tr>
+                  ${travelInterest ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Travel:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">Would use Opeari while traveling — ZIP ${travelZip || 'not given'}</td></tr>` : ''}
                 </table>
                 <p style="margin-top: 20px;">
                     <a href="https://supabase.com/dashboard/project/ycrxnejxvdghseygrnve/editor/28596" style="display: inline-block; padding: 10px 20px; background: #1e6b4e; color: white; text-decoration: none; border-radius: 4px;">View in Supabase</a>

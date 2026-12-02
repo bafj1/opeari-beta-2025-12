@@ -79,7 +79,7 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
                     <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Starting personally</h2>
                     <p className="text-[#4A6163] leading-relaxed">
-                        Early on, our founder personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first booking should feel easy, and every sitter should arrive already trusted by someone.
+                        Early on, our team personally connects families and sitters as Opeari opens in each neighborhood. It is slower on purpose — every first booking should feel easy, and every sitter should arrive already trusted by someone.
                     </p>
                 </div>
             </section>

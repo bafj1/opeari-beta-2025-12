@@ -158,7 +158,7 @@ const EN = {
     },
     pending: {
         title: 'Your account is awaiting approval',
-        body1: 'Opeari is a small, personal community, and Breada reviews every member personally before accounts open. Yours is in the queue.',
+        body1: 'Opeari is a small, personal community, and we review every new member personally before accounts open. Yours is in the queue.',
         body2Before: 'There is nothing else you need to do — we will email you at',
         body2After: 'as soon as you are approved, with everything you need to sign in.',
         signOut: 'Sign out',
@@ -251,21 +251,23 @@ const EN = {
         feedingWholeMilk: 'Whole milk',
         feedingOther: 'Other',
     },
-    // FARE (Food Allergy Research & Education) Food Allergy &
-    // Anaphylaxis Emergency Care Plan, in plain language. Renders
-    // only for a severe (anaphylaxis-risk) allergy. SAFETY copy —
-    // changed deliberately, never ad hoc (see the header rules).
+    // The family's allergy plan (item 12, fix pass): Opeari does
+    // NOT author medical guidance. The panel shows the parents'
+    // own watch-for / do-this words, attributed to the family,
+    // plus the medication location and one generic platform line
+    // (the emergency footer). The family's plan TEXT is free text
+    // and is never translated — only these labels are.
     fare: {
-        title: 'Allergy emergency plan',
-        forPrefix: 'For',
-        watchTitle: 'Watch for these signs',
-        symptoms: 'Trouble breathing or wheezing · Swelling of the lips, tongue, or face · Hives spreading over the body · Vomiting over and over · Dizziness, fainting, or a weak pulse',
-        step1: 'Give epinephrine (EpiPen) right away. Do not wait to see if it gets worse.',
+        titlePrefix: 'Allergy plan from',
+        titleSuffix: "'s family",
+        watchFor: 'Watch for',
+        doThis: 'What to do',
         epipenLabel: 'EpiPen',
         medicationLabel: 'Medication',
-        step2: 'Call 911 and say it is a severe allergic reaction.',
-        step3: 'Then call the parents.',
-        note: 'When in doubt, give the epinephrine. It will not hurt them — and waiting can.',
+        emergencyLine: 'In an emergency, call 911.',
+        noPlanFamily: 'Add your allergy plan so your sitter knows exactly what to do.',
+        noPlanSitter: 'The family has not added their allergy plan yet — ask them for it before care starts.',
+        addPlan: 'Add the plan in Settings',
     },
     // Canonical allergen list picks (the KidsPanel list). In
     // Spanish these render translated; a family's own free-text
@@ -422,7 +424,7 @@ const EN = {
     // shown about anyone else.
     reliability: {
         title: 'Your reliability',
-        privateNote: 'Only you and Breada can see this.',
+        privateNote: 'Only you and the Opeari team can see this.',
         inLast90: 'in the last 90 days',
         sitterLineBefore: 'You have',
         cancellationOne: 'cancellation',
@@ -430,14 +432,14 @@ const EN = {
         noShowOne: 'no-show',
         noShowMany: 'no-shows',
         andWord: 'and',
-        sitterLineAfter: 'At 3, your account pauses while Breada reviews it.',
-        sitterReview: 'Your account is flagged for Breada\'s review — she has been alerted and will be in touch. Nothing about this is public.',
-        sitterSuspended: 'Your account is paused for review — you reached 3 in the last 90 days. Breada has been alerted and will be in touch.',
+        sitterLineAfter: 'At 3, your account pauses while the Opeari team reviews it. A no-show is flagged for review right away.',
+        sitterReview: 'Your account is flagged for review — the Opeari team has been alerted and will be in touch. Nothing about this is public.',
+        sitterSuspended: 'Your account is paused for review — you reached 3 in the last 90 days. The Opeari team has been alerted and will be in touch.',
         familyLineBefore: 'Your family has',
         lateCancelOne: 'late cancellation',
         lateCancelMany: 'late cancellations',
-        familyLineAfter: 'At 5, your account comes up for a review with Breada. A late cancellation (within 24 hours of the start) owes your sitter 1 hour at her rate.',
-        familyReview: 'Your account is flagged for a review with Breada — she has been alerted. Nothing about this is public.',
+        familyLineAfter: 'At 5, your account comes up for review with the Opeari team. For a late cancellation (within 24 hours of the start), we recommend sending your sitter 1 hour at her rate as a courtesy.',
+        familyReview: 'Your account is flagged for review with the Opeari team — they have been alerted. Nothing about this is public.',
     },
 };
 
@@ -484,7 +486,7 @@ const ES: typeof EN = {
     },
     pending: {
         title: 'Tu cuenta está en espera de aprobación',
-        body1: 'Opeari es una comunidad pequeña y personal, y Breada revisa a cada miembro en persona antes de abrir las cuentas. La tuya está en la lista.',
+        body1: 'Opeari es una comunidad pequeña y personal, y revisamos a cada miembro nuevo en persona antes de abrir las cuentas. La tuya está en la lista.',
         body2Before: 'No necesitas hacer nada más: te escribiremos a',
         body2After: 'en cuanto tu cuenta sea aprobada, con todo lo que necesitas para entrar.',
         signOut: 'Cerrar sesión',
@@ -575,16 +577,16 @@ const ES: typeof EN = {
         feedingOther: 'Otra',
     },
     fare: {
-        title: 'Plan de emergencia por alergia',
-        forPrefix: 'Para',
-        watchTitle: 'Presta atención a estas señales',
-        symptoms: 'Dificultad para respirar o silbidos al respirar · Hinchazón de labios, lengua o cara · Ronchas que se extienden por el cuerpo · Vómitos repetidos · Mareo, desmayo o pulso débil',
-        step1: 'Aplica la epinefrina (EpiPen) de inmediato. No esperes a ver si empeora.',
+        titlePrefix: 'Plan de alergias de la familia de',
+        titleSuffix: '',
+        watchFor: 'Qué observar',
+        doThis: 'Qué hacer',
         epipenLabel: 'EpiPen',
         medicationLabel: 'Medicamento',
-        step2: 'Llama al 911 y di que es una reacción alérgica grave.',
-        step3: 'Después llama a los padres.',
-        note: 'Ante la duda, aplica la epinefrina. No le hará daño — y esperar sí puede hacerlo.',
+        emergencyLine: 'En una emergencia, llama al 911.',
+        noPlanFamily: 'Agrega tu plan de alergias para que tu cuidadora sepa exactamente qué hacer.',
+        noPlanSitter: 'La familia aún no ha agregado su plan de alergias — pídeselo antes de que empiece el cuidado.',
+        addPlan: 'Agregar el plan en Ajustes',
     },
     allergens: {
         'Peanuts': 'Cacahuates',
@@ -734,7 +736,7 @@ const ES: typeof EN = {
     },
     reliability: {
         title: 'Tu confiabilidad',
-        privateNote: 'Solo tú y Breada pueden ver esto.',
+        privateNote: 'Solo tú y el equipo de Opeari pueden ver esto.',
         inLast90: 'en los últimos 90 días',
         sitterLineBefore: 'Tienes',
         cancellationOne: 'cancelación',
@@ -742,14 +744,14 @@ const ES: typeof EN = {
         noShowOne: 'ausencia',
         noShowMany: 'ausencias',
         andWord: 'y',
-        sitterLineAfter: 'A las 3, tu cuenta se pausa mientras Breada la revisa.',
-        sitterReview: 'Tu cuenta está marcada para revisión de Breada — ya fue avisada y se pondrá en contacto. Nada de esto es público.',
-        sitterSuspended: 'Tu cuenta está pausada para revisión — llegaste a 3 en los últimos 90 días. Breada ya fue avisada y se pondrá en contacto.',
+        sitterLineAfter: 'A las 3, tu cuenta se pausa mientras el equipo de Opeari la revisa. Una ausencia sin aviso se marca para revisión de inmediato.',
+        sitterReview: 'Tu cuenta está marcada para revisión — el equipo de Opeari ya fue avisado y se pondrá en contacto. Nada de esto es público.',
+        sitterSuspended: 'Tu cuenta está pausada para revisión — llegaste a 3 en los últimos 90 días. El equipo de Opeari ya fue avisado y se pondrá en contacto.',
         familyLineBefore: 'Tu familia tiene',
         lateCancelOne: 'cancelación tardía',
         lateCancelMany: 'cancelaciones tardías',
-        familyLineAfter: 'A las 5, tu cuenta pasa a revisión con Breada. Una cancelación tardía (dentro de las 24 horas previas) le debe a tu cuidadora 1 hora a su tarifa.',
-        familyReview: 'Tu cuenta está marcada para una revisión con Breada — ya fue avisada. Nada de esto es público.',
+        familyLineAfter: 'A las 5, tu cuenta pasa a revisión con el equipo de Opeari. Para una cancelación tardía (dentro de las 24 horas previas), recomendamos enviarle a tu cuidadora 1 hora a su tarifa como cortesía.',
+        familyReview: 'Tu cuenta está marcada para una revisión con el equipo de Opeari — ya fue avisado. Nada de esto es público.',
     },
 };
 

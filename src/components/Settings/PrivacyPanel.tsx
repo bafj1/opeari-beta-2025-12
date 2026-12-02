@@ -38,7 +38,7 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
         {
             field: 'privacy_show_full_name',
             title: 'Show Full Name',
-            desc: 'Display your first and last name. If hidden, others see your first name and last initial (e.g., "Breada F.").',
+            desc: 'Display your first and last name. If hidden, others see your first name and last initial (e.g., "Jamie F.").',
         },
         {
             field: 'privacy_show_location',
