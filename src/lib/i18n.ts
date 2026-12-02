@@ -367,6 +367,29 @@ const EN = {
         imStillGood: "I'm still good",
         blockedNote: 'Confirming for the family is up to the parent who booked this care.',
     },
+    // Reliability build: a member's OWN standing, shown only to
+    // them in Settings. Factual and kind — the numbers, the line,
+    // and what happens at the line. Never shown publicly, never
+    // shown about anyone else.
+    reliability: {
+        title: 'Your reliability',
+        privateNote: 'Only you and Breada can see this.',
+        inLast90: 'in the last 90 days',
+        sitterLineBefore: 'You have',
+        cancellationOne: 'cancellation',
+        cancellationMany: 'cancellations',
+        noShowOne: 'no-show',
+        noShowMany: 'no-shows',
+        andWord: 'and',
+        sitterLineAfter: 'At 3, your account pauses while Breada reviews it.',
+        sitterReview: 'Your account is flagged for Breada\'s review — she has been alerted and will be in touch. Nothing about this is public.',
+        sitterSuspended: 'Your account is paused for review — you reached 3 in the last 90 days. Breada has been alerted and will be in touch.',
+        familyLineBefore: 'Your family has',
+        lateCancelOne: 'late cancellation',
+        lateCancelMany: 'late cancellations',
+        familyLineAfter: 'At 5, your account comes up for a review with Breada. A late cancellation (within 24 hours of the start) owes your sitter 1 hour at her rate.',
+        familyReview: 'Your account is flagged for a review with Breada — she has been alerted. Nothing about this is public.',
+    },
 };
 
 const ES: typeof EN = {
@@ -620,6 +643,25 @@ const ES: typeof EN = {
         confirming: 'Confirmando…',
         imStillGood: 'Sí, sigo disponible',
         blockedNote: 'Confirmar por la familia le corresponde a quien reservó este cuidado.',
+    },
+    reliability: {
+        title: 'Tu confiabilidad',
+        privateNote: 'Solo tú y Breada pueden ver esto.',
+        inLast90: 'en los últimos 90 días',
+        sitterLineBefore: 'Tienes',
+        cancellationOne: 'cancelación',
+        cancellationMany: 'cancelaciones',
+        noShowOne: 'ausencia',
+        noShowMany: 'ausencias',
+        andWord: 'y',
+        sitterLineAfter: 'A las 3, tu cuenta se pausa mientras Breada la revisa.',
+        sitterReview: 'Tu cuenta está marcada para revisión de Breada — ya fue avisada y se pondrá en contacto. Nada de esto es público.',
+        sitterSuspended: 'Tu cuenta está pausada para revisión — llegaste a 3 en los últimos 90 días. Breada ya fue avisada y se pondrá en contacto.',
+        familyLineBefore: 'Tu familia tiene',
+        lateCancelOne: 'cancelación tardía',
+        lateCancelMany: 'cancelaciones tardías',
+        familyLineAfter: 'A las 5, tu cuenta pasa a revisión con Breada. Una cancelación tardía (dentro de las 24 horas previas) le debe a tu cuidadora 1 hora a su tarifa.',
+        familyReview: 'Tu cuenta está marcada para una revisión con Breada — ya fue avisada. Nada de esto es público.',
     },
 };
 

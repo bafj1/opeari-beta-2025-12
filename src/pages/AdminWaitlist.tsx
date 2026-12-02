@@ -55,6 +55,13 @@ export default function AdminWaitlist() {
     const [isAuthenticated, setIsAuthenticated] = useState(false)
     const [authError, setAuthError] = useState('')
     const [expandedId, setExpandedId] = useState<string | null>(null)
+    // Reliability build: Breada's review queue — members whose
+    // derived 90-day counts crossed the settled thresholds. Loaded
+    // fail-soft: if the function is unavailable the section simply
+    // never appears.
+    const [reliabilityFlags, setReliabilityFlags] = useState<any[]>([])
+    const [reliabilityBusy, setReliabilityBusy] = useState<string | null>(null)
+    const [reliabilityMsg, setReliabilityMsg] = useState('')
 
     // Check session on mount
     useEffect(() => {
@@ -62,12 +69,14 @@ export default function AdminWaitlist() {
         if (storedSecret) {
             setSecret(storedSecret)
             fetchEntries(storedSecret)
+            fetchReliability(storedSecret)
         }
     }, [])
 
     const handleLogin = (e: React.FormEvent) => {
         e.preventDefault()
         fetchEntries(secret)
+        fetchReliability(secret)
     }
 
     const fetchEntries = async (adminSecret: string) => {
@@ -113,6 +122,67 @@ export default function AdminWaitlist() {
         } finally {
             setLoading(false)
         }
+    }
+
+    // Reliability build: the review queue fetch + Breada's taps.
+    // Both go through the fail-closed admin functions; a failure
+    // here never disturbs the waitlist itself.
+    const fetchReliability = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-reliability', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setReliabilityFlags(Array.isArray(data?.flags) ? data.flags : [])
+            }
+        } catch { /* fail-soft — the queue section stays hidden */ }
+    }
+
+    const resolveFlag = async (flag: any, action: 'reviewed' | 'suspend' | 'reinstate') => {
+        if (action === 'suspend' && !window.confirm(`Suspend ${flag.member_label}? She leaves community discovery until you reinstate her. Nothing is deleted.`)) return
+        if (action === 'reinstate' && !window.confirm(`Reinstate ${flag.member_label}? She becomes discoverable again.`)) return
+        setReliabilityBusy(flag.id)
+        setReliabilityMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-reliability', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ flagId: flag.id, action })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the flag.')
+            setReliabilityMsg(action === 'suspend'
+                ? `${flag.member_label} is suspended — she is out of community discovery.`
+                : action === 'reinstate'
+                    ? `${flag.member_label} is reinstated.`
+                    : `${flag.member_label} marked reviewed.`)
+            fetchReliability(secret)
+        } catch (err: any) {
+            setReliabilityMsg(err?.message || 'Could not update the flag.')
+        } finally {
+            setReliabilityBusy(null)
+        }
+    }
+
+    const reliabilityCountLine = (flag: any): string => {
+        const c = flag.counts
+        if (!c) return `${flag.event_count} at the crossing`
+        const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+        if (flag.reason === 'sitter_reliability') {
+            return `${c.sitter.total} of ${c.sitter.threshold} in the last 90 days — ${plural(c.sitter.cancels, 'cancellation', 'cancellations')}, ${plural(c.sitter.no_shows, 'no-show', 'no-shows')}`
+        }
+        return `${c.family.total} of ${c.family.threshold} in the last 90 days — ${plural(c.family.late_cancels, 'late cancellation', 'late cancellations')}, ${plural(c.family.no_shows, 'no-show', 'no-shows')}`
+    }
+
+    const reliabilityEventLine = (ev: any): string => {
+        const when = new Date(ev.occurred_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        const kind = ev.event_kind === 'sitter_cancel' ? 'Cancelled care'
+            : ev.event_kind === 'sitter_no_show' ? 'No-show'
+            : ev.event_kind === 'family_late_cancel' ? 'Late cancellation'
+            : 'Family no-show'
+        const day = ev.sit_date ? new Date(`${ev.sit_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''
+        return `${kind} — noted ${when}${day ? `, care was ${day}` : ''}`
     }
 
     // Build #1: approval creates the account server-side and emails
@@ -361,6 +431,83 @@ export default function AdminWaitlist() {
                         </button>
                     </div>
                 </div>
+
+                {/* Reliability build: the review queue. A flag is a
+                    prompt for Breada's judgment, never an automatic
+                    punishment — the buttons below are the only way a
+                    flag changes state. */}
+                {isAuthenticated && reliabilityFlags.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Reliability review</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Members who reached the line — 3 cancellations or no-shows for a sitter, 5 late cancellations or no-shows for a family, in the last 90 days. Reviewing a flag changes nothing for the member; suspending a sitter takes her out of community discovery until you reinstate her.
+                            </p>
+                            {reliabilityMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{reliabilityMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {reliabilityFlags.map((flag) => (
+                                <div key={flag.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {flag.member_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    {flag.reason === 'sitter_reliability' ? 'Sitter' : 'Family'}
+                                                </span>
+                                                {flag.status === 'suspended' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-[#B3261E]">Suspended</span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">{reliabilityCountLine(flag)}</p>
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                Flagged {new Date(flag.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                            </p>
+                                            {Array.isArray(flag.events) && flag.events.length > 0 && (
+                                                <ul className="mt-2 mb-0 pl-4 text-sm text-[#2F3E34]">
+                                                    {flag.events.map((ev: any, i: number) => (
+                                                        <li key={i}>{reliabilityEventLine(ev)}</li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {flag.status === 'open' && (
+                                                <>
+                                                    <button
+                                                        onClick={() => resolveFlag(flag, 'reviewed')}
+                                                        disabled={reliabilityBusy === flag.id}
+                                                        className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                                    >
+                                                        Mark reviewed
+                                                    </button>
+                                                    {flag.reason === 'sitter_reliability' && (
+                                                        <button
+                                                            onClick={() => resolveFlag(flag, 'suspend')}
+                                                            disabled={reliabilityBusy === flag.id}
+                                                            className="px-4 py-2 rounded-lg text-sm font-bold bg-[#B3261E] text-white hover:opacity-90 disabled:opacity-50"
+                                                        >
+                                                            Suspend
+                                                        </button>
+                                                    )}
+                                                </>
+                                            )}
+                                            {flag.status === 'suspended' && (
+                                                <button
+                                                    onClick={() => resolveFlag(flag, 'reinstate')}
+                                                    disabled={reliabilityBusy === flag.id}
+                                                    className="px-4 py-2 rounded-lg text-sm font-bold bg-[#1E6B4E] text-white hover:opacity-90 disabled:opacity-50"
+                                                >
+                                                    Reinstate
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden">
                     <div className="overflow-x-auto">

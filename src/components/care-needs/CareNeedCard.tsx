@@ -1286,6 +1286,19 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 </div>
             )}
 
+            {/* Reliability build: the auto-reopen receipt — when a
+                sitter cancellation or no-show put this need back
+                live, the card says so plainly. The family's in-app
+                notice carries the same fact; this is the standing
+                line on the need itself. */}
+            {!isSharedView && careNeed.reopened_at && careNeed.status === 'open' && (
+                <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
+                        Reopened {new Date(careNeed.reopened_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} after a cancellation — this need is live again, and Breada has been alerted.
+                    </p>
+                </div>
+            )}
+
             {/* The creator's share line (build #29): who holds the
                 share, at what level, and the way to change it. The
                 change writes the one column; a database trigger tells

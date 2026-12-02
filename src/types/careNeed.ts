@@ -18,6 +18,9 @@ export interface CareNeed {
     // coalesce(reposted_at, created_at) within tier + schedule fit,
     // so a repost refreshes this same row's visibility.
     reposted_at?: string | null;
+    // Reliability build: stamped by the follow-up trigger when a
+    // sitter-side cancellation or no-show reopened this need.
+    reopened_at?: string | null;
 
     // Round-2 request fields (additive columns, 2026-11-28)
     title?: string | null;

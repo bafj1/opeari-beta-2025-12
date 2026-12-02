@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { AVATAR_MAX_DIMENSION, encodeCanvasAsPhoto, uploadPhotoVerified, withTimeout } from '../../lib/photoUpload';
 import { useViewer } from '../../hooks/useViewer';
 import CaregiverProfileSection from './CaregiverProfileSection';
+import ReliabilityStanding from './ReliabilityStanding';
 import { Camera, User, Heart, AlertCircle, HandHeart, Users, CheckCircle2, Loader2, Check } from 'lucide-react';
 // import { Baby } from 'lucide-react'; // Removed unused import
 import SettingsCard from './SettingsCard';
@@ -1041,6 +1042,11 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
 
             {/* SECTION 9: CAREGIVER SPECIFIC PROFILE */}
             {viewer?.member?.role === 'caregiver' && <CaregiverProfileSection saverRef={caregiverSaverRef} />}
+
+            {/* Reliability build: the member's own standing. The
+                component renders nothing on a clean record, so this
+                mount is invisible until there is something to say. */}
+            <ReliabilityStanding />
 
             {/* One save pattern everywhere (build #22): a plain
                 end-of-form bar. This used to be sticky, floating over
