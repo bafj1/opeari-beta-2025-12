@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2, CheckCircle2, Check, Globe } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { changePassword } from '../../lib/auth/changePassword';
 import SettingsCard from './SettingsCard';
 import { setLangHint, strings, useLang } from '../../lib/i18n';
 import type { Lang } from '../../lib/sitHelpers';
@@ -47,6 +48,7 @@ export default function AccountPanel({
     // flips language immediately — no reload.
     const lang = useLang();
     const S = strings(lang).settings;
+    const P = strings(lang).password;
     const [langSaving, setLangSaving] = useState(false);
     const [langSaved, setLangSaved] = useState(false);
     const [langError, setLangError] = useState(false);
@@ -91,11 +93,11 @@ export default function AccountPanel({
 
     const getPasswordStrength = (password: string): { level: string; color: string; width: string } => {
         if (password.length === 0) return { level: '', color: '', width: '0%' };
-        if (password.length < 8) return { level: 'Too short', color: 'bg-red-400', width: '20%' };
+        if (password.length < 12) return { level: 'Too short', color: 'bg-red-400', width: '20%' };
 
         let score = 0;
-        if (password.length >= 8) score++;
         if (password.length >= 12) score++;
+        if (password.length >= 16) score++;
         if (/[A-Z]/.test(password)) score++;
         if (/[0-9]/.test(password)) score++;
         if (/[^A-Za-z0-9]/.test(password)) score++;
@@ -119,51 +121,40 @@ export default function AccountPanel({
             return;
         }
         if (newPassword !== confirmPassword) {
-            setPasswordError('New passwords do not match.');
+            setPasswordError(P.errMismatch);
             return;
         }
-        if (newPassword.length < 8) {
-            setPasswordError('New password must be at least 8 characters.');
-            return;
-        }
-        if (currentPassword === newPassword) {
-            setPasswordError('New password must be different from current password.');
+        if (newPassword.length < 12) {
+            setPasswordError(P.errTooShort);
             return;
         }
 
+        // Password security (2026-12-02): the change runs through
+        // the shared door (the change-password function), which
+        // proves the current password, enforces the rules (12+,
+        // breach corpus, last-5 reuse), records the replaced
+        // password in the history window, and ends the account's
+        // other sessions. This panel used to re-authenticate and
+        // call updateUser directly, which enforced none of that.
         setPasswordSaving(true);
-        try {
-            // Step 1: Verify current password by re-authenticating
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user?.email) throw new Error('No user email found');
-
-            const { error: signInError } = await supabase.auth.signInWithPassword({
-                email: user.email,
-                password: currentPassword,
-            });
-
-            if (signInError) {
-                setPasswordError('Current password is incorrect.');
-                setPasswordSaving(false);
-                return;
-            }
-
-            // Step 2: Update to new password
-            const { error: updateError } = await supabase.auth.updateUser({
-                password: newPassword,
-            });
-            if (updateError) throw updateError;
-
-            setPasswordSuccess(true);
-            setCurrentPassword('');
-            setNewPassword('');
-            setConfirmPassword('');
-            setTimeout(() => setPasswordSuccess(false), 5000);
-        } catch (err: any) {
-            setPasswordError(err.message || 'Failed to update password.');
-        } finally {
-            setPasswordSaving(false);
+        const result = await changePassword(currentPassword, newPassword);
+        setPasswordSaving(false);
+        if (!result.ok) {
+            setPasswordError(
+                result.code === 'wrong_current' ? P.errWrongCurrent
+                    : result.code === 'reused_current' || result.code === 'reused_recent' ? P.errReused
+                    : result.code === 'breached' ? P.errBreached
+                    : result.code === 'too_short' ? P.errTooShort
+                    : P.errGeneric,
+            );
+            return;
         }
+
+        setPasswordSuccess(true);
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setTimeout(() => setPasswordSuccess(false), 5000);
     };
 
 
@@ -401,15 +392,27 @@ export default function AccountPanel({
                                         setForgotPasswordError("We couldn't find an email address for your account.");
                                         return;
                                     }
-                                    const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-                                        redirectTo: `${window.location.origin}/update-password`,
-                                    });
+                                    // Password security (2026-12-02,
+                                    // ship fast-follow #4): this button
+                                    // used to call the vendor's
+                                    // resetPasswordForEmail — the emailed
+                                    // link flow that is broken vendor-side
+                                    // (SU-574355) — and stranded members
+                                    // at a dead link. It now files the
+                                    // same support-reset request as the
+                                    // sign-in page: a row in
+                                    // password_reset_requests, and we
+                                    // email a temporary password through
+                                    // our own pipe.
+                                    const { error } = await supabase
+                                        .from('password_reset_requests')
+                                        .insert({ email: user.email.trim().toLowerCase() });
                                     if (error) throw error;
                                     setForgotPasswordSent(true);
                                     setTimeout(() => setForgotPasswordSent(false), 10000);
                                 } catch (err) {
-                                    console.error('Error sending reset email:', err);
-                                    setForgotPasswordError("We couldn't send the reset email just now. Please wait a few minutes and try again.");
+                                    console.error('Error filing reset request:', err);
+                                    setForgotPasswordError(P.forgotError);
                                 }
                             }}
                             style={{
@@ -454,7 +457,7 @@ export default function AccountPanel({
                                 color: '#1E6B4E',
                                 fontWeight: 500,
                             }}>
-                                Password reset email sent. Check your inbox.
+                                {P.forgotSent}
                             </div>
                         )}
                     </div>
@@ -469,6 +472,9 @@ export default function AccountPanel({
                             placeholder="Enter new password"
                             style={inputStyle}
                         />
+                        <p style={{ fontSize: '12px', color: '#546E5C', lineHeight: 1.5, margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                            {P.ruleHint}
+                        </p>
                         {newPassword.length > 0 && (
                             <div className="mt-2">
                                 <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
@@ -529,11 +535,11 @@ export default function AccountPanel({
                     <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '8px' }}>
                         <button
                             onClick={handleUpdatePassword}
-                            disabled={!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 8 || passwordSaving}
+                            disabled={!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 12 || passwordSaving}
                             style={{
                                 ...buttonPrimaryStyle,
-                                opacity: (!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 8 || passwordSaving) ? 0.5 : 1,
-                                cursor: (!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 8 || passwordSaving) ? 'not-allowed' : 'pointer',
+                                opacity: (!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 12 || passwordSaving) ? 0.5 : 1,
+                                cursor: (!currentPassword || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 12 || passwordSaving) ? 'not-allowed' : 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
