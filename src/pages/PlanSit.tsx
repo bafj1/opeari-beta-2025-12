@@ -16,6 +16,7 @@ import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
+import ThirdAdultPrompt from '../components/care-needs/ThirdAdultPrompt';
 
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
@@ -402,6 +403,11 @@ const PlanSit: React.FC = () => {
                 .single();
 
             let goInvite = false;
+            // Build #10 (F3): whether the co-parent's in-app share
+            // notice already went out — the direct-send branch below
+            // sends its own; every other branch gets it beside the
+            // share email, so no path shares silently in-app.
+            let shareNoticeSent = false;
             if (postToCommunity) {
                 // Community posting (build #45): nobody is notified.
                 // The need is discoverable in eligible caregivers'
@@ -453,6 +459,7 @@ const PlanSit: React.FC = () => {
                         care_need_id: need.id,
                         link: '/village',
                     });
+                    shareNoticeSent = true;
                 }
                 setSentTo(chosen.name);
             } else if (inviteNew) {
@@ -470,6 +477,21 @@ const PlanSit: React.FC = () => {
             // neither step may fail the request that was just sent.
             if (draft.shareWithId) {
                 const emailNeed = fullNeed || { ...payload, id: need.id };
+                // Build #10 (F3): the posted branches (village /
+                // community / invite) never sent the in-app share
+                // notice — only the email below. The co-parent who
+                // lives in the app gets the notice on every path.
+                if (!shareNoticeSent) {
+                    await supabase.from('notifications').insert({
+                        user_id: draft.shareWithId,
+                        type: 'village_update',
+                        title: 'Childcare shared with you',
+                        body: `${senderName} shared a childcare booking with you — ${childrenText}. It will appear on your home screen.`,
+                        from_user_id: user.id,
+                        care_need_id: need.id,
+                        link: `/care-needs#need-${need.id}`,
+                    });
+                }
                 const offer = await offerHouseholdInvite(draft.shareWithId);
                 void sendCareEventEmail({
                     recipientId: draft.shareWithId,
@@ -802,6 +824,15 @@ const PlanSit: React.FC = () => {
                             Fix the highlighted date or time above to send.
                         </p>
                     )}
+                </div>
+
+                {/* Build #10 (G-E): the reachable-third-adult prompt —
+                    booking time is when both parents going out is
+                    concrete. Skippable, never blocks the send above,
+                    and silent forever once a second emergency contact
+                    is on file. */}
+                <div style={{ marginTop: 18 }}>
+                    <ThirdAdultPrompt />
                 </div>
             </div>
         </div>

@@ -236,10 +236,16 @@ export default function Messages() {
       try {
         const { data: rows, error } = await supabase
           .from('sits')
-          .select('family_member_id, caregiver_member_id, family_number_shared_until, caregiver_number_shared_until')
+          .select('family_member_id, caregiver_member_id, co_parent_member_id, family_number_shared_until, caregiver_number_shared_until')
           .eq('sit_date', localTodayStr())
           .in('status', ['confirmed', 'in_progress'])
-          .or(`and(family_member_id.eq.${myMemberId},caregiver_member_id.eq.${otherId}),and(family_member_id.eq.${otherId},caregiver_member_id.eq.${myMemberId})`)
+          // Build #10: the booking's co-parent is family side too —
+          // a sitter who shared her number for today shared it with
+          // the family, and his thread with her shows the banner the
+          // same way the family member's does. (The derivation below
+          // keys off whose row the OTHER person is, so his seat reads
+          // the caregiver's column, never the family's.)
+          .or(`and(family_member_id.eq.${myMemberId},caregiver_member_id.eq.${otherId}),and(family_member_id.eq.${otherId},caregiver_member_id.eq.${myMemberId}),and(co_parent_member_id.eq.${myMemberId},caregiver_member_id.eq.${otherId})`)
         if (error || !rows || cancelled) return
         const row = rows[0] as any
         if (!row) return

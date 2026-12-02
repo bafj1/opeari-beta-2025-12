@@ -14,9 +14,10 @@ import { Resend } from 'resend';
 //     never holds the secret and this handler NEVER reads an
 //     Authorization header — the cancelling client's session age
 //     cannot make this send fail.
-//   - It loads the booking on the service role and emails the OTHER
-//     side: a caregiver cancelling emails both parents; the family
-//     side cancelling emails the caregiver.
+//   - It loads the booking on the service role and emails everyone
+//     else on the booking (build #10: both parents and the caregiver,
+//     minus whoever cancelled — a co-parent's cancellation reaches
+//     the booking's owner too, not just the caregiver).
 //   - The email includes the CANCELLING party's phone number — the
 //     booked-counterpart exception (Breada, 2026-12-01): numbers
 //     stay hidden pre-booking, but a confirmed booking's urgent and
@@ -152,13 +153,16 @@ export const handler = async (event) => {
             .maybeSingle();
         const cancellerName = memberLabel(canceller) || 'Someone on this care';
         const cancellerPhone = (canceller?.phone || '').trim();
-        const cancellerIsCaregiver = booking.cancelled_by === booking.caregiver_member_id;
 
-        // The other side: a caregiver cancelling tells BOTH parents;
-        // the family side cancelling tells the caregiver.
-        const recipientIds = cancellerIsCaregiver
-            ? [...new Set([booking.family_member_id, booking.co_parent_member_id].filter(Boolean))]
-            : [booking.caregiver_member_id].filter(Boolean);
+        // Build #10: everyone else on the booking is told — the same
+        // rule the cancel RPC's in-app loop now applies. Before, a
+        // co-parent cancelling emailed only the caregiver (the
+        // booking's owner never heard), and a family member
+        // cancelling left the co-parent out entirely.
+        const recipientIds = [...new Set(
+            [booking.family_member_id, booking.co_parent_member_id, booking.caregiver_member_id]
+                .filter(id => id && id !== booking.cancelled_by)
+        )];
         if (recipientIds.length === 0) {
             console.error(`send-cancellation-email: booking ${booking.id} has NO recipients on the other side — nothing sent.`);
             return { statusCode: 200, headers, body: JSON.stringify({ ok: true, skipped: true, reason: 'no_recipients' }) };

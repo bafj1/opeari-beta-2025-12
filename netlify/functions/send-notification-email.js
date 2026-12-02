@@ -181,7 +181,7 @@ export const handler = async (event) => {
                 const householdSection = householdName
                     ? `<div style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 12px; padding: 20px; margin: 24px 0;">
                         <p style="color: #1E6B4E; font-size: 16px; font-weight: 700; margin: 0 0 8px;">Join ${householdName} on Opeari</p>
-                        <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">${senderName || 'They'} invited you to join their household — one shared family record, so you both see the same children, home details, and care.</p>
+                        <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">${senderName || 'They'} invited you to join their household — one shared family record for home details, and their children and care on every booking shared with you.</p>
                         <div style="text-align: center; margin: 16px 0 4px;">
                             <a href="${siteUrl}/household-invite" style="background: white; color: #1E6B4E; border: 2px solid #1E6B4E; padding: 10px 22px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 15px; display: inline-block;">Review the Invitation</a>
                         </div>
@@ -189,9 +189,13 @@ export const handler = async (event) => {
                     : '';
                 body = `<p style="color: #333; font-size: 16px; line-height: 1.6;">${detailText || `${senderName || 'A family'} shared care with you.`}</p>
                 ${accessLine}
+                <p style="color: #333; font-size: 16px; line-height: 1.6;">When the care day ends, the summary comes to you by email too.</p>
                 ${householdSection}`;
-                ctaText = 'View the Request';
-                ctaUrl = needId ? `${siteUrl}/care-needs#need-${needId}` : sitId ? `${siteUrl}/sits/${sitId}` : `${siteUrl}/care-needs`;
+                // Build #10 (round 4): a share of a BOOKING lands on
+                // the care page — the request was "the least useful
+                // surface" for the person receiving a shared day.
+                ctaText = sitId ? 'View the Care' : 'View the Request';
+                ctaUrl = sitId ? `${siteUrl}/sits/${sitId}` : needId ? `${siteUrl}/care-needs#need-${needId}` : `${siteUrl}/care-needs`;
                 break;
             }
 

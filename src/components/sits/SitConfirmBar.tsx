@@ -41,12 +41,18 @@ interface SitConfirmBarProps {
     // Build #9: renders in the viewer's language when a localized
     // surface (caregiver home, care page) passes it.
     lang?: Lang;
+    // Build #10: a co-parent whose access level on the booking's
+    // request is below 'full' cannot confirm for the family — the
+    // confirm_care RPC would silently no-op. The bar then shows the
+    // status and says whose tap it is, instead of offering a button
+    // that does nothing.
+    familyConfirmBlocked?: boolean;
 }
 
 const WINDOW_START_MS = 48 * 60 * 60 * 1000;
 const WINDOW_END_MS = 60 * 60 * 1000;
 
-const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName, onChanged, lang = 'en' }) => {
+const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName, onChanged, lang = 'en', familyConfirmBlocked = false }) => {
     const S = strings(lang).confirmBar;
     const [optimisticMine, setOptimisticMine] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -129,6 +135,18 @@ const SitConfirmBar: React.FC<SitConfirmBarProps> = ({ sit, myId, otherFirstName
             <div style={barStyle} role="status">
                 <span style={{ fontWeight: 700, color: '#1E6B4E', fontSize: 14.5 }}>{S.youConfirmed}</span>
                 <span style={{ fontSize: 13, color: '#5b6f63' }}>{S.waitingOn} {otherName}.</span>
+            </div>
+        );
+    }
+
+    if (iAmFamily && familyConfirmBlocked) {
+        return (
+            <div style={barStyle} role="status">
+                <span style={{ fontSize: 14.5, color: '#234434' }}>
+                    <strong>{S.stillGoodQuestion}</strong>
+                    {otherConfirmedAt ? ` ${otherName} ${S.hasConfirmed}` : ''}
+                </span>
+                <span style={{ fontSize: 13, color: '#5b6f63' }}>{S.blockedNote}</span>
             </div>
         );
     }

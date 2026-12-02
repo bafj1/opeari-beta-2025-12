@@ -93,6 +93,11 @@ export default function FamilyDashboard() {
     // soonest confirmed booking is NEXT; else the most recent
     // completed care is the trophy.
     const [homeState, setHomeState] = useState<HomeState>({ kind: 'empty' });
+    // Build #10: when the viewer is this booking's co-parent, whether
+    // confirming for the family is theirs to do (their own share at
+    // 'full') — below that, the confirm bar explains instead of
+    // offering a button the RPC would ignore.
+    const [confirmBlocked, setConfirmBlocked] = useState(false);
     const [sitterName, setSitterName] = useState('');
     const [sitterFirst, setSitterFirst] = useState('');
     const [sitterAvatar, setSitterAvatar] = useState<string | null>(null);
@@ -144,7 +149,22 @@ export default function FamilyDashboard() {
             state = row ? { kind: 'done', sit: row } : { kind: 'empty' };
         }
         setHomeState(state);
-        if (!row) return;
+        if (!row) { setConfirmBlocked(false); return; }
+        // Build #10: the confirm gate reads the viewer's OWN share —
+        // the need's level counts only when it names them (the same
+        // person-match the build #10 RPCs apply). No linked need
+        // keeps the historical default: not blocked.
+        if (row.co_parent_member_id === effectiveUserId && row.care_need_id) {
+            const { data: needRow } = await supabase
+                .from('care_needs')
+                .select('co_parent_member_id, co_parent_access')
+                .eq('id', row.care_need_id)
+                .maybeSingle();
+            setConfirmBlocked(!(needRow?.co_parent_member_id === effectiveUserId
+                && needRow?.co_parent_access === 'full'));
+        } else {
+            setConfirmBlocked(false);
+        }
 
         // Sitter identity for the card. The display name prefers the
         // sitter's goes-by name (Profile pilot) — read best-effort in
@@ -432,6 +452,7 @@ export default function FamilyDashboard() {
                                     myId={effectiveUserId}
                                     otherFirstName={sitterFirst}
                                     onChanged={() => fetchHome()}
+                                    familyConfirmBlocked={confirmBlocked}
                                 />
                             )}
                         </div>

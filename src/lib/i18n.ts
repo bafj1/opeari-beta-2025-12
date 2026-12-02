@@ -267,6 +267,9 @@ const EN = {
         emergency911: 'In an emergency, call 911 first — then the parents.',
         numberVisibleBefore: 'Your number is visible to',
         numberVisibleAfter: 'until the end of today.',
+        sharedNumberBefore: 'shared their number with',
+        sharedNumberAfter: 'for today.',
+        youAreEmergencyContact: "You're an emergency contact for this care — your sitter can reach you from this page.",
         theFamily: 'the family',
         yourSitter: 'your sitter',
         careUpdates: 'Care updates',
@@ -362,6 +365,7 @@ const EN = {
         hasConfirmed: 'has confirmed.',
         confirming: 'Confirming…',
         imStillGood: "I'm still good",
+        blockedNote: 'Confirming for the family is up to the parent who booked this care.',
     },
 };
 
@@ -517,6 +521,9 @@ const ES: typeof EN = {
         emergency911: 'En una emergencia, llama primero al 911 y después a los padres.',
         numberVisibleBefore: 'Tu número es visible para',
         numberVisibleAfter: 'hasta el final de hoy.',
+        sharedNumberBefore: 'compartió su número con',
+        sharedNumberAfter: 'por hoy.',
+        youAreEmergencyContact: 'Eres un contacto de emergencia para este cuidado — tu cuidadora puede comunicarse contigo desde esta página.',
         theFamily: 'la familia',
         yourSitter: 'tu cuidadora',
         careUpdates: 'Actualizaciones del cuidado',
@@ -612,6 +619,7 @@ const ES: typeof EN = {
         hasConfirmed: 'ya confirmó.',
         confirming: 'Confirmando…',
         imStillGood: 'Sí, sigo disponible',
+        blockedNote: 'Confirmar por la familia le corresponde a quien reservó este cuidado.',
     },
 };
 

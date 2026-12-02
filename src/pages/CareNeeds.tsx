@@ -5,7 +5,16 @@ import { useCareNeeds } from '../hooks/useCareNeeds';
 import { CareNeedCard } from '../components/care-needs/CareNeedCard';
 import { CareNeedForm } from '../components/care-needs/CareNeedForm';
 import { supabase } from '../lib/supabase';
-import { coParentAccessOf, type CoParentAccess } from '../lib/sitHelpers';
+import {
+    accessLevelEmailLine,
+    childrenNamesOnly,
+    coParentAccessOf,
+    describeNeedSchedule,
+    memberLabel,
+    type CoParentAccess,
+} from '../lib/sitHelpers';
+import { sendCareEventEmail } from '../lib/notifications';
+import { offerHouseholdInvite } from '../lib/household';
 import { Plus } from 'lucide-react';
 import type { CareNeed } from '../types/careNeed';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
@@ -58,6 +67,49 @@ export default function CareNeedsPage() {
 
     const effectiveUserId = viewer?.member?.id;
 
+    // Build #10 (round 4, F3): a share made HERE — from the editor,
+    // on create or when the shared-with person changes — reaches the
+    // new co-parent the same way the PlanSit and care-page shares
+    // do: an in-app notice AND the care_shared email with the access
+    // sentence. Until now this path wrote the row and told no one,
+    // so a co-parent added from the editor learned about the share
+    // only if they happened to open the app. (A LEVEL change for the
+    // same person already notifies via the build #29 trigger, and
+    // removing a share stays silent, as everywhere else.)
+    const notifyNewCoParent = async (need: CareNeed, coParentId: string) => {
+        if (!effectiveUserId || coParentId === effectiveUserId) return;
+        const senderName = viewer?.member ? memberLabel(viewer.member) : 'A member';
+        const names = childrenNamesOnly(need) || 'the children';
+        const when = describeNeedSchedule(need);
+        try {
+            await supabase.from('notifications').insert({
+                user_id: coParentId,
+                type: 'village_update',
+                title: 'Childcare shared with you',
+                body: `${senderName} shared the care for ${names} with you — ${when}.`,
+                from_user_id: effectiveUserId,
+                care_need_id: need.id,
+                link: `/care-needs#need-${need.id}`,
+            });
+        } catch (err) {
+            console.error('Error notifying new co-parent:', err);
+        }
+        void (async () => {
+            try {
+                const offer = await offerHouseholdInvite(coParentId);
+                await sendCareEventEmail({
+                    recipientId: coParentId,
+                    kind: 'care_shared',
+                    senderName,
+                    detailText: `${senderName} shared the care for ${names} with you — ${when}.`,
+                    needId: need.id,
+                    accessText: accessLevelEmailLine(coParentAccessOf(need)),
+                    householdName: offer?.householdName ?? null,
+                });
+            } catch { /* the share already landed; email is a courtesy copy */ }
+        })();
+    };
+
     const handleSave = async (data: Partial<CareNeed>) => {
         if (!effectiveUserId) return;
         try {
@@ -67,13 +119,28 @@ export default function CareNeedsPage() {
                 // A shared need lives in the shared list, not in
                 // useCareNeeds' own-needs state — refresh that list.
                 if (editingShared) await refreshShared();
+                // Build #10 (F3): the shared-with PERSON changed —
+                // the new co-parent hears about it (in-app + email).
+                if (!editingShared
+                    && data.co_parent_member_id
+                    && data.co_parent_member_id !== editingNeed.co_parent_member_id) {
+                    await notifyNewCoParent(
+                        { ...editingNeed, ...data } as CareNeed,
+                        data.co_parent_member_id,
+                    );
+                }
             } else {
-                await createCareNeed({
+                const created = await createCareNeed({
                     ...data,
                     member_id: effectiveUserId,
                     is_active: true,
                     area_bucket: 'local',
                 } as any);
+                // Build #10 (F3): a need created from this page with
+                // a share reaches its co-parent too.
+                if (created?.co_parent_member_id) {
+                    await notifyNewCoParent(created as CareNeed, created.co_parent_member_id);
+                }
 
                 // Sync schedule to member if regular
                 if (data.duration_type === 'regular' && data.days_needed?.length) {

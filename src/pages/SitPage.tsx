@@ -316,6 +316,11 @@ export default function SitPage() {
     // #29: view / edit / full) — commitment actions like cancelling
     // check it, mirroring the confirm_care RPC's own test.
     const [needAccess, setNeedAccess] = useState<string | null>(null);
+    // Build #10: WHOSE level that is. The need's co-parent can be a
+    // different person from the booking's (the slots are written
+    // independently), and a level only counts for the person it
+    // names — the same person-match the build #10 RPCs apply.
+    const [needCoParentId, setNeedCoParentId] = useState<string | null>(null);
     // The family's SECOND emergency contact (wave 2), fetched
     // guarded: its columns arrive with the wave-2 migration.
     const [familyContact2, setFamilyContact2] = useState<ParsedEmergencyContact | null>(null);
@@ -349,6 +354,11 @@ export default function SitPage() {
     const [emptyFeedConfirmed, setEmptyFeedConfirmed] = useState(false);
     const [family, setFamily] = useState<any | null>(null);
     const [caregiver, setCaregiver] = useState<any | null>(null);
+    // Build #10: the co-parent's member row — loaded so his name
+    // renders where he acts (reaction attribution, "cancelled by",
+    // the summary's name map) instead of the generic fallback, and
+    // so the page can tell him when HE is the emergency contact.
+    const [coParent, setCoParent] = useState<any | null>(null);
     const [kids, setKids] = useState<any[]>([]);
     const [updates, setUpdates] = useState<any[]>([]);
     // Per-update hearts (build #50) — loaded for the whole booking at
@@ -446,6 +456,7 @@ export default function SitPage() {
         setProfileRate(null);
         setNeedPlayIdeas([]);
         setNeedAccess(null);
+        setNeedCoParentId(null);
         setFamilyContact2(null);
         setCancelOpen(false);
         setCancelNote('');
@@ -460,6 +471,7 @@ export default function SitPage() {
         setEmptyFeedConfirmed(false);
         setFamily(null);
         setCaregiver(null);
+        setCoParent(null);
         setKids([]);
         setUpdates([]);
         setUpdateReactions([]);
@@ -529,10 +541,11 @@ export default function SitPage() {
                 // shows the rate, Care details shows the ideas.
                 // Wave 2: the co-parent's access level rides along —
                 // cancelling and no-show reporting check it.
-                .select('title, hourly_rate, play_ideas, co_parent_access')
+                .select('title, hourly_rate, play_ideas, co_parent_access, co_parent_member_id')
                 .eq('id', sitRow.care_need_id)
                 .maybeSingle();
             setNeedAccess(needRow?.co_parent_access || null);
+            setNeedCoParentId(needRow?.co_parent_member_id || null);
             setNeedTitleText(needRow?.title?.trim() || null);
             setNeedRate(needRow?.hourly_rate != null ? Number(needRow.hourly_rate) : null);
             setNeedPlayIdeas(Array.isArray(needRow?.play_ideas) ? (needRow.play_ideas as string[]) : []);
@@ -561,12 +574,17 @@ export default function SitPage() {
         const { data: memberRows } = await supabase
             .from('members')
             // phone + privacy_show_phone ride along for the emergency
-            // contact bar (build #22, Part D.10).
+            // contact bar (build #22, Part D.10). Build #10: the
+            // co-parent's row rides too (name + phone), for the
+            // attribution and emergency-contact checks above.
             .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
-            .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id]);
+            .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean));
         if (memberRows) {
             setFamily(memberRows.find(m => m.id === sitRow.family_member_id) || null);
             setCaregiver(memberRows.find(m => m.id === sitRow.caregiver_member_id) || null);
+            setCoParent(sitRow.co_parent_member_id
+                ? memberRows.find(m => m.id === sitRow.co_parent_member_id) || null
+                : null);
         }
 
         // The family's second emergency contact (wave 2) — a
@@ -736,13 +754,24 @@ export default function SitPage() {
         : isFamily ? sit.family_number_shared_until
         : isCaregiver ? sit.caregiver_number_shared_until
         : null;
+    // The OTHER side's share, from this viewer's seat: the caregiver
+    // faces the family (family column); both parents face the
+    // caregiver (caregiver column). Build #10 fix: the co-parent's
+    // seat read the FAMILY column here, so the sitter's number lit
+    // up as "shared" whenever the family member shared THEIRS — her
+    // consent bypassed by a derivation error.
     const otherShareUntil = !sit ? null
-        : isCaregiver || isCoParent ? sit.family_number_shared_until
+        : isCaregiver ? sit.family_number_shared_until
         : sit.caregiver_number_shared_until;
     const nowMs = Date.now();
     const myNumberShared = !!myShareUntil && new Date(myShareUntil).getTime() > nowMs;
     const otherNumberShared = !!otherShareUntil && new Date(otherShareUntil).getTime() > nowMs
         && !!(otherParty?.phone || '').trim();
+    // Build #10: the family side's share state, for the co-parent's
+    // seat — he can SEE that the family shared their number for
+    // today (build #5's design: visible, not toggleable by him).
+    const familyNumberShared = !!sit?.family_number_shared_until
+        && new Date(sit.family_number_shared_until).getTime() > nowMs;
     const isCareDay = !!sit && (sit.status === 'in_progress'
         || (!!sit.sit_date && sit.sit_date <= localTodayStr()));
     const myPhone = (isCaregiver ? caregiver?.phone : family?.phone) || '';
@@ -778,14 +807,41 @@ export default function SitPage() {
     // acts, BOTH parents (creator + shared co-parent) hear about it.
     // Wave 2: urgent updates pass their own type ('care_urgent') so
     // the notification renders as the high-priority item it is.
-    const notifyOtherSide = async (title: string, body: string, type: string = 'village_update') => {
+    // Build #10 (round 4, F7): the fan-out finally reads the
+    // recipient's care-day digest choice (notification_prefs.care_day,
+    // set in Settings). 'key' quiets the play-by-play — routine
+    // updates only; urgent updates and the summary always go through.
+    // Unset, a co-parent defaults to 'key' (the conscript's deal:
+    // the important things, not the drip) and everyone else to 'all'.
+    // The email side needs no gate: routine updates never email, and
+    // the urgent + summary emails are exactly the 'key' set already.
+    const notifyOtherSide = async (title: string, body: string, type: string = 'village_update', priority: 'routine' | 'key' = 'routine') => {
         if (!sit || !myId) return;
         const recipients = isCaregiver
             ? [sit.family_member_id, sit.co_parent_member_id]
             : [sit.caregiver_member_id];
         const unique = [...new Set(recipients.filter(Boolean))] as string[];
-        const targets = unique.filter(uid => uid !== myId);
+        let targets = unique.filter(uid => uid !== myId);
         if (targets.length === 0) return;
+        if (priority === 'routine' && type !== 'care_urgent') {
+            try {
+                const { data: prefRows } = await supabase
+                    .from('members')
+                    .select('id, notification_prefs')
+                    .in('id', targets);
+                const modeOf = new Map<string, string>();
+                for (const row of (prefRows as any[]) || []) {
+                    const pref = (row?.notification_prefs as any)?.care_day;
+                    if (pref === 'key' || pref === 'all') modeOf.set(row.id, pref);
+                }
+                targets = targets.filter(uid => {
+                    const mode = modeOf.get(uid)
+                        ?? (uid === sit.co_parent_member_id ? 'key' : 'all');
+                    return mode === 'all';
+                });
+                if (targets.length === 0) return;
+            } catch { /* a failed prefs read never swallows a notification */ }
+        }
         await supabase.from('notifications').insert(
             targets.map(uid => ({
                 user_id: uid,
@@ -1031,7 +1087,9 @@ export default function SitPage() {
         }
         await notifyOtherSide(
             'Your care summary is ready',
-            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`
+            `${caregiver ? memberLabel(caregiver) : 'Your sitter'} shared the summary for ${sit.children_names || 'your care'} — ${describeSitWhen(sit)}.`,
+            'village_update',
+            'key'
         );
         // The summary emails to both parents are sent server-side
         // (build #41): a database trigger on the completion
@@ -1154,8 +1212,18 @@ export default function SitPage() {
     // linked request keeps the pre-#29 default of 'full', exactly
     // as confirm_care treats it). The RPC re-checks all of this
     // server-side; the page only decides what to offer.
+    // Build #10: the level counts only when the need's share names
+    // THIS viewer — the need's co-parent can be someone else, and
+    // their level is not the viewer's to act on (the build #10 RPCs
+    // apply the same person-match). A sit co-parent the need does
+    // not name sits at 'view' here, as they do server-side.
+    const myNeedAccess = !sit.care_need_id
+        ? 'full'
+        : needCoParentId === myId
+            ? (needAccess || 'view')
+            : 'view';
     const canActOnBooking = isCaregiver || isFamily
-        || (isCoParent && (needAccess === 'full' || !sit.care_need_id));
+        || (isCoParent && myNeedAccess === 'full');
     const canCancel = canActOnBooking && sit.status === 'confirmed';
     const scheduledStart = sit.sit_date
         ? new Date(`${sit.sit_date}T${(sit.start_time || '09:00').slice(0, 5)}:00`)
@@ -1219,6 +1287,7 @@ export default function SitPage() {
         if (memberId === myId) return S.youWord;
         if (memberId === sit.caregiver_member_id) return caregiver ? memberLabel(caregiver) : S.yourSitterWord;
         if (memberId === sit.family_member_id) return family ? memberLabel(family) : S.theFamilyWord;
+        if (memberId === sit.co_parent_member_id) return coParent ? memberLabel(coParent) : S.someoneWord;
         return S.someoneWord;
     };
 
@@ -1266,6 +1335,16 @@ export default function SitPage() {
     }
     const emergency = parseEmergencyContact(family);
     const emergency2 = familyContact2;
+    // Build #10 (round 4, F4): when the co-parent IS one of the
+    // listed emergency contacts — the common shape, where the first
+    // contact is the other parent — the care page says so to him
+    // plainly, before the sitter ever has to call. Matched on phone
+    // digits (last 10), the one identifier both records carry.
+    const myPhoneDigits = (coParent?.phone || '').replace(/\D/g, '').slice(-10);
+    const contactDigits = (c: ParsedEmergencyContact | null) =>
+        (c?.phoneHref || '').replace(/\D/g, '').slice(-10);
+    const iAmEmergencyContact = isCoParent && myPhoneDigits.length === 10
+        && [emergency, emergency2].some(c => !!c && contactDigits(c) === myPhoneDigits);
 
     const packetSections: { key: string; title: string; lines: string[] }[] = [
         { key: 'arrival', title: S.packetArrival, lines: arrivalLines },
@@ -1494,6 +1573,7 @@ export default function SitPage() {
                     knownNames={{
                         ...(family ? { [sit.family_member_id]: memberLabel(family) } : {}),
                         ...(caregiver ? { [sit.caregiver_member_id]: memberLabel(caregiver) } : {}),
+                        ...(coParent && sit.co_parent_member_id ? { [sit.co_parent_member_id]: memberLabel(coParent) } : {}),
                     }}
                 />
             )}
@@ -1708,6 +1788,7 @@ export default function SitPage() {
                                 otherFirstName={(otherParty?.first_name || '').trim() || undefined}
                                 onChanged={loadAll}
                                 lang={lang}
+                                familyConfirmBlocked={isCoParent && !!sit.care_need_id && myNeedAccess !== 'full'}
                             />
                         </div>
                     )}
@@ -1938,6 +2019,22 @@ export default function SitPage() {
                                         {numberShareNote}
                                     </p>
                                 )}
+                                {/* Build #10: the co-parent sees the family
+                                    side's share state (build #5: visible to
+                                    him, never his toggle to flip). */}
+                                {isCoParent && familyNumberShared && (
+                                    <p style={{ fontSize: 12, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {(family?.first_name || '').trim() || S.theFamilyWord} {S.sharedNumberBefore} {(caregiver?.first_name || '').trim() || S.yourSitter} {S.sharedNumberAfter}
+                                    </p>
+                                )}
+                                {/* Build #10 (F4): he learns he is the
+                                    emergency contact from the product,
+                                    not from the sitter's call. */}
+                                {isCoParent && iAmEmergencyContact && (
+                                    <p style={{ fontSize: 12, fontWeight: 600, color: '#9A4A2F', fontFamily: 'Inter, sans-serif', lineHeight: 1.5, margin: '6px 0 0' }}>
+                                        {S.youAreEmergencyContact}
+                                    </p>
+                                )}
                             </>
                         )}
                     </section>
@@ -2100,6 +2197,7 @@ export default function SitPage() {
                                             knownFirstNames={{
                                                 ...(family?.first_name ? { [sit.family_member_id]: family.first_name } : {}),
                                                 ...(caregiver?.first_name ? { [sit.caregiver_member_id]: caregiver.first_name } : {}),
+                                                ...(coParent?.first_name && sit.co_parent_member_id ? { [sit.co_parent_member_id]: coParent.first_name } : {}),
                                             }}
                                             onChanged={loadUpdateReactions}
                                         />

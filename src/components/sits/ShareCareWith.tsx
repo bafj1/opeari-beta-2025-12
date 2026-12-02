@@ -181,7 +181,10 @@ export default function ShareCareWith({
                     senderName: sharerName,
                     detailText,
                     needId,
-                    sitId: needId ? undefined : sitId,
+                    // Build #10: the booking always rides along —
+                    // the email's button lands on the care page,
+                    // not the request, when a day was shared.
+                    sitId,
                     accessText: accessLevelEmailLine(access),
                     householdName: offer?.householdName ?? null,
                 });
