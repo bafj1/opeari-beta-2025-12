@@ -25,6 +25,10 @@ interface WaitlistEntry {
     referrer_waitlist_id?: string
     referrer_display?: string
     email_referrer_display?: string
+    // Batch 4: set by get-waitlist's garnish when a structured
+    // referral submitted through the public link attached to this
+    // row — the referrer's display name ("First L.").
+    link_referrer_display?: string
     // Batch 3: set only by invite_family_as_sitter — this family
     // was invited by a sitter who has cared for them. The row rides
     // the referral lane (the RPC stamps the referral fact too) and
@@ -42,6 +46,34 @@ interface WaitlistEntry {
     travel_zip?: string
     urgency?: string        // Legacy
     converted_at?: string
+}
+
+// Round 7 queue rows, as the operator functions shape them.
+interface FamilyReportRow {
+    id: string
+    reporter_label: string
+    caregiver_label: string
+    reason_label: string
+    note: string | null
+    needs_support: boolean
+    source: string
+    status: string
+    created_at: string
+    sit_id: string | null
+    booking: { sit_date: string; children_names: string | null } | null
+}
+
+interface ContentReportRow {
+    id: string
+    reporter_label: string
+    reported_label: string
+    item_type: string
+    item_content: string | null
+    reason: string
+    description: string | null
+    status: string
+    action_taken: string | null
+    created_at: string
 }
 
 // Helper for LinkedIn URL
@@ -84,6 +116,14 @@ export default function AdminWaitlist() {
     const [sitterReports, setSitterReports] = useState<any[]>([])
     const [sitterReportBusy, setSitterReportBusy] = useState<string | null>(null)
     const [sitterReportMsg, setSitterReportMsg] = useState('')
+    // Round 7: the family's private line rides the same queue call;
+    // content reports (Village posts/comments) have their own pair.
+    const [familyReports, setFamilyReports] = useState<FamilyReportRow[]>([])
+    const [familyReportBusy, setFamilyReportBusy] = useState<string | null>(null)
+    const [familyReportMsg, setFamilyReportMsg] = useState('')
+    const [contentReports, setContentReports] = useState<ContentReportRow[]>([])
+    const [contentReportBusy, setContentReportBusy] = useState<string | null>(null)
+    const [contentReportMsg, setContentReportMsg] = useState('')
     // Batch 2: "wouldn't book again" flags — a quiet operator flag
     // lands here whenever either side answers No to the reflection's
     // again-question. Neither party ever sees it; nothing emailed.
@@ -101,6 +141,7 @@ export default function AdminWaitlist() {
             fetchCaregiverInterest(storedSecret)
             fetchSitterReports(storedSecret)
             fetchReflectionFlags(storedSecret)
+            fetchContentReports(storedSecret)
         }
     }, [])
 
@@ -111,6 +152,7 @@ export default function AdminWaitlist() {
         fetchCaregiverInterest(secret)
         fetchSitterReports(secret)
         fetchReflectionFlags(secret)
+        fetchContentReports(secret)
     }
 
     const fetchCaregiverInterest = async (adminSecret: string) => {
@@ -221,8 +263,67 @@ export default function AdminWaitlist() {
             if (response.ok) {
                 const data = await response.json()
                 setSitterReports(Array.isArray(data?.reports) ? data.reports : [])
+                setFamilyReports(Array.isArray(data?.familyReports) ? data.familyReports : [])
             }
         } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    // Round 7: resolving a family report — the same single state
+    // change through the same function, told which table.
+    const resolveFamilyReport = async (report: FamilyReportRow) => {
+        setFamilyReportBusy(report.id)
+        setFamilyReportMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-sitter-report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ reportId: report.id, action: 'reviewed', kind: 'family' })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
+            setFamilyReportMsg(`Marked reviewed — ${report.reporter_label}'s report about ${report.caregiver_label}.`)
+            fetchSitterReports(secret)
+        } catch (err) {
+            setFamilyReportMsg(err instanceof Error ? err.message : 'Could not update the report.')
+        } finally {
+            setFamilyReportBusy(null)
+        }
+    }
+
+    // Round 7: the content-reports queue — Village posts and
+    // comments members flagged. Readable and actioned here at last.
+    const fetchContentReports = async (adminSecret: string) => {
+        try {
+            const response = await fetch('/.netlify/functions/get-content-reports', {
+                headers: { 'x-admin-secret': adminSecret }
+            })
+            if (response.ok) {
+                const data = await response.json()
+                setContentReports(Array.isArray(data?.reports) ? data.reports : [])
+            }
+        } catch { /* fail-soft — the section stays hidden */ }
+    }
+
+    const resolveContentReport = async (report: ContentReportRow, action: 'reviewed' | 'removed') => {
+        setContentReportBusy(report.id)
+        setContentReportMsg('')
+        try {
+            const response = await fetch('/.netlify/functions/resolve-content-report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                body: JSON.stringify({ reportId: report.id, action })
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
+            setContentReportMsg(action === 'removed'
+                ? `Removed the reported ${report.item_type} and closed ${report.reporter_label}'s report.`
+                : `Marked reviewed — ${report.reporter_label}'s report stays on record, the content stays up.`)
+            fetchContentReports(secret)
+        } catch (err) {
+            setContentReportMsg(err instanceof Error ? err.message : 'Could not update the report.')
+        } finally {
+            setContentReportBusy(null)
+        }
     }
 
     const resolveSitterReport = async (report: any) => {
@@ -475,13 +576,19 @@ export default function AdminWaitlist() {
     // numbers stay the true queue positions. Free-text "who
     // referred you" answers do NOT enter the lane — anyone can
     // type a name; a resolved code (or a saved invite) is proof.
-    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean; sitterInvited?: boolean } | null => {
+    const referralOf = (e: WaitlistEntry): { name: string; viaEmail: boolean; sitterInvited?: boolean; linkReferred?: boolean } | null => {
         // Batch 3: a sitter invitation is the strongest referral
         // fact there is — the RPC composed the display server-side
         // from the sitter's own row, so even the referred_by text
         // on such a row is a fact, not free text.
         if (e.invited_by_member_id) {
             return { name: e.referrer_display || e.referred_by || 'Their sitter', viaEmail: false, sitterInvited: true }
+        }
+        // Batch 4: a structured referral through the public link —
+        // submitted on the record, attached by match, awaiting
+        // conversion at approval. Same lane, its own marker.
+        if (e.link_referrer_display) {
+            return { name: e.link_referrer_display, viaEmail: false, linkReferred: true }
         }
         if (e.referrer_display) return { name: e.referrer_display, viaEmail: false }
         if (e.email_referrer_display) return { name: e.email_referrer_display, viaEmail: true }
@@ -528,7 +635,7 @@ export default function AdminWaitlist() {
                         <h1 className="text-2xl font-bold text-opeari-heading">Waitlist Admin</h1>
                     </div>
                     <div className="flex gap-2">
-                        <Link to="/admin-dashboard" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E]/70 hover:bg-[#8BD7C7]/30">
+                        <Link to="/admin-dashboard" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] hover:bg-[#8BD7C7]/30">
                             Operator Dashboard
                         </Link>
                         {['pending', 'approved', 'rejected', 'converted', 'all'].map((f) => (
@@ -537,7 +644,7 @@ export default function AdminWaitlist() {
                                 onClick={() => setFilter(f as any)}
                                 className={`px-4 py-2 rounded-lg text-sm font-bold capitalize transition-colors ${filter === f
                                     ? 'bg-[#1E6B4E] text-white shadow-md'
-                                    : 'bg-white text-[#1E6B4E]/70 hover:bg-[#8BD7C7]/30'
+                                    : 'bg-white text-[#1E6B4E] hover:bg-[#8BD7C7]/30'
                                     }`}
                             >
                                 {f}
@@ -693,6 +800,130 @@ export default function AdminWaitlist() {
                     </div>
                 )}
 
+                {/* Round 7: family reports — the mirror queue. What
+                    families tell Opeari privately about a booking;
+                    the sitter never sees a report, its note, or
+                    that it exists. Same single state change. */}
+                {isAuthenticated && familyReports.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Family reports</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Private notes from families, sent to Opeari only. The sitter never sees these — not the note, not the flag, not that a report exists. A report marked "Needs support" also emailed you when it came in.
+                            </p>
+                            {familyReportMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{familyReportMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {familyReports.map((report) => (
+                                <div key={report.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {report.reporter_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    about {report.caregiver_label}
+                                                </span>
+                                                {report.needs_support && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-[#B3261E]">Needs support</span>
+                                                )}
+                                                {report.status === 'reviewed' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">Reviewed</span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                {report.reason_label}
+                                                {report.booking ? ` — ${report.booking.sit_date}${report.booking.children_names ? `, care for ${report.booking.children_names}` : ''}` : ''}
+                                                {report.source === 'contact' ? ' · sent during the booking' : ' · sent at end of care'}
+                                            </p>
+                                            {report.note && (
+                                                <p className="text-sm text-[#2F3E34] mt-2 mb-0 italic">“{report.note}”</p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(report.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {report.sit_id && <> · <Link to={`/sits/${report.sit_id}`} className="text-[#1E6B4E] hover:underline">Open the care page</Link></>}
+                                            </p>
+                                        </div>
+                                        {report.status === 'open' && (
+                                            <button
+                                                onClick={() => resolveFamilyReport(report)}
+                                                disabled={familyReportBusy === report.id}
+                                                className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                            >
+                                                Mark reviewed
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Round 7: content reports — Village posts and
+                    comments members flagged. Until now these rows
+                    were written and never read; here they can be
+                    judged in place and the content removed. */}
+                {isAuthenticated && contentReports.length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                        <div className="p-6 border-b border-opeari-border">
+                            <h2 className="text-lg font-bold text-opeari-heading m-0">Content reports</h2>
+                            <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                Posts and comments members reported in the Village. Reviewing keeps the content up; removing takes it down. Either way the report closes and stays on record.
+                            </p>
+                            {contentReportMsg && <p className="text-sm font-bold text-[#1E6B4E] mt-3 mb-0">{contentReportMsg}</p>}
+                        </div>
+                        <div className="divide-y divide-[#E8F5F0]">
+                            {contentReports.map((report) => (
+                                <div key={report.id} className="p-6">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-bold text-opeari-heading m-0">
+                                                {report.reporter_label}
+                                                <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                    reported a {report.item_type} by {report.reported_label}
+                                                </span>
+                                                {report.status !== 'pending' && (
+                                                    <span className="ml-2 text-xs font-bold uppercase tracking-wider text-opeari-text-secondary">
+                                                        {report.action_taken === 'removed' ? 'Content removed' : 'Reviewed'}
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="text-sm text-[#2F3E34] mt-1 mb-0">
+                                                Reason: {report.reason}
+                                                {report.description ? ` — ${report.description}` : ''}
+                                            </p>
+                                            {report.item_content && (
+                                                <p className="text-sm text-[#2F3E34] mt-2 mb-0 italic">“{report.item_content}”</p>
+                                            )}
+                                            <p className="text-xs text-opeari-text-secondary mt-1 mb-0">
+                                                {new Date(report.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                            </p>
+                                        </div>
+                                        {report.status === 'pending' && (
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => resolveContentReport(report, 'reviewed')}
+                                                    disabled={contentReportBusy === report.id}
+                                                    className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] border border-[#8BD7C7] hover:bg-[#8BD7C7]/20 disabled:opacity-50"
+                                                >
+                                                    Mark reviewed
+                                                </button>
+                                                <button
+                                                    onClick={() => resolveContentReport(report, 'removed')}
+                                                    disabled={contentReportBusy === report.id}
+                                                    className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#B3261E] border border-[#B3261E]/40 hover:bg-[#FDECEA] disabled:opacity-50"
+                                                >
+                                                    Remove content
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Batch 2: "wouldn't book again" — the quiet flag
                     from the reflection's again-question. Operator-
                     only by construction (the table has no app-role
@@ -836,7 +1067,9 @@ export default function AdminWaitlist() {
                                                         <span className="text-[11px] font-semibold text-[#9C4A1F] uppercase tracking-wide">
                                                             {referralOf(entry)!.sitterInvited
                                                                 ? 'Sitter-invited · referral lane'
-                                                                : referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
+                                                                : referralOf(entry)!.linkReferred
+                                                                    ? 'Referral lane · via referral link'
+                                                                    : referralOf(entry)!.viaEmail ? 'Referral lane · invited by email' : 'Referral lane'}
                                                         </span>
                                                     </div>
                                                 ) : (
