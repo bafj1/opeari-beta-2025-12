@@ -39,7 +39,7 @@ export default function ChipMultiSelect({
     return (
         <div className="space-y-2">
             {label && (
-                <label className="block text-xs font-bold text-[#1E6B4E]/70 uppercase mb-2">
+                <label className="block text-xs font-bold text-[#1E6B4E] uppercase mb-2">
                     {label}
                 </label>
             )}

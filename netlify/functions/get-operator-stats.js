@@ -84,6 +84,24 @@ export const handler = async (event) => {
         const openReliabilityFlags = await countRows('member_review_flags', q => q.eq('status', 'open'))
         const waitlistPending = await countRows('waitlist', q => q.eq('status', 'pending'))
 
+        // Round 7, tolerated-missing like the Batch 3 slice: the
+        // family's reports and the Village content reports join
+        // the flag counts, and members sitting in the deletion
+        // grace window get a count of their own (the audit's
+        // "deletion-requested line next to the waitlist numbers").
+        let openFamilyReports = 0
+        try {
+            openFamilyReports = await countRows('family_reports', q => q.eq('status', 'open'))
+        } catch { /* pre-Round-7 database: no family_reports yet */ }
+        let openContentReports = 0
+        try {
+            openContentReports = await countRows('content_reports', q => q.eq('status', 'pending'))
+        } catch { /* content_reports predates this build; tolerate anyway */ }
+        let pendingDeletions = 0
+        try {
+            pendingDeletions = await countRows('members', q => q.not('deletion_requested_at', 'is', null))
+        } catch { /* pre-deletion-build database */ }
+
         // The sitter-invited slice of the queue — tolerated-missing
         // on a database where the Batch 3 column has not landed.
         let waitlistSitterInvited = 0
@@ -158,10 +176,13 @@ export const handler = async (event) => {
                 sessionsLast30Days,
                 openFlags: {
                     sitterReports: openReports,
+                    familyReports: openFamilyReports,
+                    contentReports: openContentReports,
                     reflectionFlags: openReflectionFlags,
                     reliabilityFlags: openReliabilityFlags,
-                    total: openReports + openReflectionFlags + openReliabilityFlags,
+                    total: openReports + openFamilyReports + openContentReports + openReflectionFlags + openReliabilityFlags,
                 },
+                pendingDeletions,
                 waitlistPending,
                 waitlistSitterInvited,
                 baselineMinutesPerBooking: BASELINE_MINUTES_PER_BOOKING,

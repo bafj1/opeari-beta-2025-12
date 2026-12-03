@@ -3185,18 +3185,27 @@ export default function SitPage() {
                     </section>
                 )}
 
-                {/* ── TELL OPEARI (Round 6, fix 4) ─────────────────────
-                    The sitter's private line to the Opeari team,
+                {/* ── TELL OPEARI (Round 6, fix 4; Round 7 mirror) ──
+                    Each seat's private line to the Opeari team,
                     under the reflection and visually apart from it.
-                    Sitter seat only — the family seat never renders
-                    this, and the reports table has no family-readable
-                    path behind it. */}
+                    The sitter's reports live in sitter_reports, the
+                    family's in family_reports — neither seat has any
+                    read path to the other's table. */}
                 {sit.status === 'completed' && isCaregiver && (
                     <TellOpeari
                         sitId={sit.id}
-                        familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                        counterpartFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
                         source="end_of_care"
                         lang={lang}
+                    />
+                )}
+                {sit.status === 'completed' && isFamilySide && (
+                    <TellOpeari
+                        sitId={sit.id}
+                        counterpartFirstName={(caregiver?.first_name || '').trim() || S.sitterWord}
+                        source="end_of_care"
+                        lang={lang}
+                        variant="family"
                     />
                 )}
 
@@ -3225,10 +3234,10 @@ export default function SitPage() {
                                 canReportNoShow
                                     ? { key: 'noshow', label: S.noteNoShow, onClick: () => setNoShowOpen(o => !o) }
                                     : null,
-                                isCaregiver
+                                (isCaregiver || isFamilySide)
                                     ? { key: 'contact', label: S.contactOpeari, onClick: () => setContactOpen(o => !o) }
                                     : null,
-                            ] as ({ key: string; label: string; onClick: () => void } | null)[]).filter(Boolean).map((link, i, arr) => (
+                            ] as ({ key: string; label: string; onClick: () => void } | null)[]).filter(Boolean).map((link, i) => (
                                 <span key={link!.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                                     {i > 0 && <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>}
                                     <button
@@ -3242,20 +3251,6 @@ export default function SitPage() {
                                     >
                                         {link!.label}
                                     </button>
-                                    {i === arr.length - 1 && isFamilySide && (
-                                        <>
-                                            <span aria-hidden="true" style={{ color: '#B9CFC2', fontSize: 12 }}>·</span>
-                                            <Link
-                                                to="/contact"
-                                                style={{
-                                                    fontSize: 12.5, fontWeight: 600, color: '#546E5C',
-                                                    fontFamily: 'Comfortaa, sans-serif', textDecoration: 'none', padding: '4px 2px',
-                                                }}
-                                            >
-                                                {S.contactOpeari}
-                                            </Link>
-                                        </>
-                                    )}
                                 </span>
                             ))}
                         </nav>
@@ -3272,16 +3267,27 @@ export default function SitPage() {
                             </div>
                         )}
 
-                        {/* The standing door (fix 4): a mid-booking
-                            problem that can't wait for end-of-care
-                            reaches the Opeari team from here — the
-                            family never sees it. */}
+                        {/* The standing door (fix 4; Round 7 mirror):
+                            a mid-booking problem that can't wait for
+                            end-of-care reaches the Opeari team from
+                            here — the other side never sees it. The
+                            family's door used to be a mailto link;
+                            now both seats get the structured report. */}
                         {contactOpen && isCaregiver && (
                             <TellOpeari
                                 sitId={sit.id}
-                                familyFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
+                                counterpartFirstName={(family?.first_name || '').trim() || S.theFamilyWord}
                                 source="contact"
                                 lang={lang}
+                            />
+                        )}
+                        {contactOpen && isFamilySide && (
+                            <TellOpeari
+                                sitId={sit.id}
+                                counterpartFirstName={(caregiver?.first_name || '').trim() || S.sitterWord}
+                                source="contact"
+                                lang={lang}
+                                variant="family"
                             />
                         )}
 

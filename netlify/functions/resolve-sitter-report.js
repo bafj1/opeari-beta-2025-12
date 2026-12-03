@@ -42,6 +42,9 @@ export const handler = async (event) => {
     if (!reportId || action !== 'reviewed') {
         return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing or invalid reportId / action' }) }
     }
+    // Round 7: the same resolve serves the family's queue when the
+    // caller says so — one door, two tables, identical semantics.
+    const table = payload.kind === 'family' ? 'family_reports' : 'sitter_reports'
 
     try {
         if (!supabaseUrl || !supabaseServiceKey) {
@@ -52,7 +55,7 @@ export const handler = async (event) => {
         const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
         const { data: report, error: readError } = await supabase
-            .from('sitter_reports')
+            .from(table)
             .select('id, status')
             .eq('id', reportId)
             .maybeSingle()
@@ -65,7 +68,7 @@ export const handler = async (event) => {
         }
 
         const { data: updated, error: updateError } = await supabase
-            .from('sitter_reports')
+            .from(table)
             .update({ status: 'reviewed', reviewed_at: new Date().toISOString() })
             .eq('id', reportId)
             .select('id, status, reviewed_at')

@@ -3,34 +3,37 @@ import { supabase } from '../../lib/supabase';
 import { strings } from '../../lib/i18n';
 import type { Lang } from '../../lib/sitHelpers';
 
-// ── Tell Opeari (Round 6, fix 4) ─────────────────────────────────────
-// The sitter's private line to the Opeari team about a booking —
-// Bambino's shape: private, company-reviewed, never a public
-// score, and never, in any form, shown to the family. Two doors,
-// one inbox (submit_sitter_report → sitter_reports):
-//   • source 'end_of_care' — the block under the reflection on a
-//     completed booking, labeled with the family's first name:
-//     "[Family] never sees this."
-//   • source 'contact' — the standing Contact Opeari door in the
-//     booking's Manage row, for mid-booking problems that can't
-//     wait for the end of care.
+// ── Tell Opeari (Round 6, fix 4; Round 7 mirror) ────────────────────
+// A private line to the Opeari team about a booking — Bambino's
+// shape: private, company-reviewed, never a public score, and
+// never, in any form, shown to the other side. Two doors per seat,
+// one inbox per seat:
+//   • the sitter's (submit_sitter_report → sitter_reports), and
+//   • the family's (submit_family_report → family_reports, the
+//     Round 7 mirror — family seat or co-parent; the sitter has
+//     no read path to it at all).
+// Doors: source 'end_of_care' (the block under the reflection on a
+// completed booking, labeled with the other side's first name:
+// "[Name] never sees this") and source 'contact' (the standing
+// Contact Opeari door in the booking's Manage row, for mid-booking
+// problems that can't wait for the end of care).
 // "I need support from Opeari" is a distinct toggle, not a reason:
 // it fires the concierge alert (in-app + email) on top of the
-// report, and the operator reaches out to the sitter directly.
-// The family's seat never renders this component, and the table
-// behind it has no family-readable path at all (RLS, no policies).
+// report, and the operator reaches out to the reporter directly.
 
 const REASONS = ['went_fine', 'felt_off', 'felt_unsafe', 'house_or_payment', 'other'] as const;
 type ReportReason = (typeof REASONS)[number];
 
 interface TellOpeariProps {
     sitId: string;
-    familyFirstName: string;
+    counterpartFirstName: string;
     source: 'end_of_care' | 'contact';
     lang?: Lang;
+    variant?: 'sitter' | 'family';
 }
 
-export default function TellOpeari({ sitId, familyFirstName, source, lang = 'en' }: TellOpeariProps) {
+export default function TellOpeari({ sitId, counterpartFirstName, source, lang = 'en', variant = 'sitter' }: TellOpeariProps) {
+    const isFamilyVariant = variant === 'family';
     const S = strings(lang).carePage;
     const [reason, setReason] = useState<ReportReason | null>(null);
     const [note, setNote] = useState('');
@@ -49,20 +52,20 @@ export default function TellOpeari({ sitId, familyFirstName, source, lang = 'en'
         let active = true;
         (async () => {
             try {
-                const { data, error } = await supabase.rpc('my_sitter_report', { p_sit_id: sitId });
+                const { data, error } = await supabase.rpc(isFamilyVariant ? 'my_family_report' : 'my_sitter_report', { p_sit_id: sitId });
                 if (!active || error || !data) return;
                 setAlreadySent({ support: !!(data as any).needs_support });
             } catch { /* guarded: an un-migrated database simply shows the form */ }
         })();
         return () => { active = false; };
-    }, [sitId, source]);
+    }, [sitId, source, isFamilyVariant]);
 
     const reasonLabel = (r: ReportReason): string => {
         switch (r) {
             case 'went_fine': return S.reportFine;
             case 'felt_off': return S.reportOff;
-            case 'felt_unsafe': return S.reportUnsafe;
-            case 'house_or_payment': return S.reportHousePayment;
+            case 'felt_unsafe': return isFamilyVariant ? S.famReportUnsafe : S.reportUnsafe;
+            case 'house_or_payment': return isFamilyVariant ? S.famReportCarePayment : S.reportHousePayment;
             default: return S.reportOther;
         }
     };
@@ -71,7 +74,7 @@ export default function TellOpeari({ sitId, familyFirstName, source, lang = 'en'
         if (!reason || sending) return;
         setSending(true);
         setFailed(false);
-        const { error } = await supabase.rpc('submit_sitter_report', {
+        const { error } = await supabase.rpc(isFamilyVariant ? 'submit_family_report' : 'submit_sitter_report', {
             p_sit_id: sitId,
             p_reason: reason,
             p_note: note.trim() || null,
@@ -119,11 +122,11 @@ export default function TellOpeari({ sitId, familyFirstName, source, lang = 'en'
         >
             <h3 style={{ fontWeight: 700, fontSize: 14.5, color: '#1E6B4E', margin: '0 0 4px', fontFamily: 'Comfortaa, sans-serif' }}>
                 {source === 'end_of_care'
-                    ? <>{S.tellOpeariTitleBefore} {familyFirstName} {S.tellOpeariTitleAfter}</>
+                    ? <>{S.tellOpeariTitleBefore} {counterpartFirstName} {S.tellOpeariTitleAfter}</>
                     : S.contactTitle}
             </h3>
             <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.55, margin: '0 0 12px' }}>
-                {source === 'end_of_care' ? S.tellOpeariIntro : S.contactIntro}
+                {source === 'end_of_care' ? S.tellOpeariIntro : isFamilyVariant ? S.famContactIntro : S.contactIntro}
             </p>
             <div role="group" aria-label={S.contactOpeari} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                 {REASONS.map(r => (
@@ -180,7 +183,7 @@ export default function TellOpeari({ sitId, familyFirstName, source, lang = 'en'
                 </button>
                 <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: '#2F3E34', margin: 0 }}>{S.reportSupportToggle}</p>
-                    <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.5, margin: '2px 0 0' }}>{S.reportSupportNote}</p>
+                    <p style={{ fontSize: 12, color: '#546E5C', lineHeight: 1.5, margin: '2px 0 0' }}>{isFamilyVariant ? S.famReportSupportNote : S.reportSupportNote}</p>
                 </div>
             </div>
             <button

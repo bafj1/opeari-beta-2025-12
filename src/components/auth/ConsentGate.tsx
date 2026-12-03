@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { TOS_VERSION, PRIVACY_VERSION } from '../../lib/auth/ensureMemberRow';
+import { useLang, strings } from '../../lib/i18n';
 
 // Re-consent gate (Batch 3, "work through all 40").
 //
@@ -13,6 +15,19 @@ import { TOS_VERSION, PRIVACY_VERSION } from '../../lib/auth/ensureMemberRow';
 // current constants, replaces the app with one simple screen — what
 // changed (links to the pages), one Accept button — and re-stamps on
 // accept.
+//
+// Batch 4 fix (Breada, 2026-12-02): the gate's document links used
+// target="_blank" — the new tab loaded the same gated app, so a
+// member was asked to accept terms she could not open anywhere.
+// The legal routes are now gate-exempt: the links navigate in-tab,
+// the gate steps aside on /terms and /privacy and shows a slim
+// banner with the way back, and the blocking card returns on any
+// other route. Onboarding's terms agreement uses the same in-tab
+// pattern (SS-04). The gate card also carries a support email link
+// (SS-02 — the overlay otherwise covers /contact, /faq and the
+// footer too), and all gate copy runs through i18n (SS-03; the
+// legal documents themselves remain English-only pending the
+// native-speaker review — see the batch report).
 //
 // Failure posture matches the account-deletion gate in AuthContext:
 // fail OPEN. A failed read, or no member row yet (a brand-new signup
@@ -26,6 +41,10 @@ type GateState = 'checking' | 'current' | 'stale';
 
 export default function ConsentGate() {
     const { user, signOut } = useAuth();
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    const lang = useLang();
+    const S = strings(lang);
     const [state, setState] = useState<GateState>('checking');
     const [staleTos, setStaleTos] = useState(false);
     const [stalePrivacy, setStalePrivacy] = useState(false);
@@ -78,7 +97,7 @@ export default function ConsentGate() {
             .eq('id', user.id);
         setAccepting(false);
         if (error) {
-            setAcceptError('We could not save your acceptance. Please try again.');
+            setAcceptError(S.consentGate.acceptError);
             return;
         }
         setState('current');
@@ -86,11 +105,43 @@ export default function ConsentGate() {
 
     if (state !== 'stale') return null;
 
-    const changed = staleTos && stalePrivacy
-        ? 'our Terms of Use and Privacy Policy'
+    // Gate-exempt legal routes: while the member is reading the
+    // Terms or the Privacy Policy, the blocking card steps aside
+    // and a slim banner keeps the way back to the decision.
+    if (pathname === '/terms' || pathname === '/privacy') {
+        return (
+            <div
+                style={{
+                    position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
+                    background: '#FFFAF5', borderBottom: '2px solid #8BD7C7',
+                    padding: '10px 16px', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', gap: 14, flexWrap: 'wrap',
+                    fontFamily: 'Inter, sans-serif',
+                }}
+            >
+                <span style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.5 }}>
+                    {S.consentGate.reviewing}
+                </span>
+                <button
+                    type="button"
+                    onClick={() => { if (window.history.length > 1) navigate(-1); else navigate('/'); }}
+                    style={{
+                        background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
+                        padding: '8px 18px', borderRadius: 50, border: 'none', cursor: 'pointer',
+                        fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                    }}
+                >
+                    {S.consentGate.back}
+                </button>
+            </div>
+        );
+    }
+
+    const intro = staleTos && stalePrivacy
+        ? S.consentGate.introBoth
         : staleTos
-            ? 'our Terms of Use'
-            : 'our Privacy Policy';
+            ? S.consentGate.introTos
+            : S.consentGate.introPrivacy;
 
     return (
         <div
@@ -105,23 +156,22 @@ export default function ConsentGate() {
         >
             <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
                 <h1 id="consent-gate-title" style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
-                    Our terms have been updated
+                    {S.consentGate.title}
                 </h1>
                 <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
-                    We updated {changed} since you joined. Please review the current
-                    version{staleTos && stalePrivacy ? 's' : ''} and accept to keep using Opeari:
+                    {intro}
                 </p>
                 <p style={{ fontSize: 14, lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
                     {staleTos && (
-                        <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#1E6B4E', fontWeight: 700 }}>
-                            Terms of Use
-                        </a>
+                        <Link to="/terms" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                            {S.consentGate.termsLink}
+                        </Link>
                     )}
                     {staleTos && stalePrivacy && <span style={{ color: '#546E5C' }}> · </span>}
                     {stalePrivacy && (
-                        <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: '#1E6B4E', fontWeight: 700 }}>
-                            Privacy Policy
-                        </a>
+                        <Link to="/privacy" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                            {S.consentGate.privacyLink}
+                        </Link>
                     )}
                 </p>
                 {acceptError && (
@@ -136,16 +186,24 @@ export default function ConsentGate() {
                         disabled={accepting}
                         style={{ background: '#1E6B4E', color: '#fff', border: 'none', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: accepting ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
                     >
-                        {accepting ? 'Saving...' : 'I accept'}
+                        {accepting ? S.consentGate.saving : S.consentGate.accept}
                     </button>
                     <button
                         type="button"
                         onClick={() => { void signOut(); }}
                         style={{ background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7', fontSize: 14, fontWeight: 700, padding: '12px 24px', borderRadius: 50, cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif' }}
                     >
-                        Sign out
+                        {S.consentGate.signOut}
                     </button>
                 </div>
+                {/* SS-02: the overlay covers every route, so the gate
+                    itself must carry a reachable support path. */}
+                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.55, margin: '16px 0 0', textAlign: 'center', fontFamily: 'Inter, sans-serif' }}>
+                    {S.consentGate.help}{' '}
+                    <a href="mailto:support@opeari.com" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                        support@opeari.com
+                    </a>
+                </p>
             </div>
         </div>
     );

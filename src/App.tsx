@@ -51,6 +51,7 @@ const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 // Onboarding
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const CaregiverInterest = lazy(() => import('./pages/CaregiverInterest'));
+const ReferNanny = lazy(() => import('./pages/ReferNanny'));
 const VerificationGate = lazy(() => import('./pages/VerificationGate'));
 
 // V1 Feed Pivot -> Village Home
@@ -110,6 +111,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/auth\/confirm$/, title: 'Signing You In | Opeari' },
   { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
+  { pattern: /^\/refer-a-nanny$/, title: 'Refer a Nanny | Opeari' },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
   { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
@@ -184,6 +186,13 @@ function App() {
                   form, not an account: submissions land in the
                   caregiver_interest table and Breada's admin queue. */}
               <Route path="/caregiver-interest" element={<CaregiverInterest />} />
+              {/* Batch 4: the referral link's landing page — public
+                  for the same reason as caregiver-interest: the
+                  person arriving has no account and must not meet a
+                  sign-in wall. The submission lands as a pending
+                  referral, invisible until the nanny joins and is
+                  approved; nothing here creates an account. */}
+              <Route path="/refer-a-nanny" element={<ReferNanny />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
               {/* Public shared care summary (build #39): no login —
                   the parent-created token is the key, and the payload

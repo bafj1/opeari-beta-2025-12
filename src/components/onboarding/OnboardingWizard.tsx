@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useOnboarding } from './useOnboarding';
 import OnboardingLayout from './OnboardingLayout';
@@ -19,10 +18,8 @@ export default function OnboardingWizard() {
         step,
         data,
         loading,
-        passwordConfirm,
         // hostingInterest removed
         showSomethingElseInput,
-        setPasswordConfirm,
         // setHostingInterest removed
         setShowSomethingElseInput,
         updateData,
@@ -32,9 +29,6 @@ export default function OnboardingWizard() {
         isStepValid,
         saveError
     } = useOnboarding();
-
-    // Local UI state
-    const [showPassword, setShowPassword] = useState(false);
 
     // showSuccess logic removed - navigated away
 
@@ -69,16 +63,7 @@ export default function OnboardingWizard() {
                 case 2: return <CaregiverExperienceStep data={data} updateData={updateData} />;
                 case 3: return <CaregiverAvailabilityStep data={data} updateData={updateData} />;
                 case 4: return <CaregiverVerificationStep data={data} updateData={updateData} />;
-                case 5: return (
-                    <AccountStep
-                        data={data}
-                        updateData={updateData}
-                        passwordConfirm={passwordConfirm}
-                        setPasswordConfirm={setPasswordConfirm}
-                        showPassword={showPassword}
-                        setShowPassword={setShowPassword}
-                    />
-                );
+                case 5: return <AccountStep />;
                 default: return <div>Unknown Step</div>;
             }
         }
@@ -89,16 +74,7 @@ export default function OnboardingWizard() {
             case 2: return <CareNeedsStep data={data} updateData={updateData} showSomethingElseInput={showSomethingElseInput} setShowSomethingElseInput={setShowSomethingElseInput} />;
             case 3: return <ScheduleStep data={data} updateData={updateData} />;
             case 4: return <FamilyStep data={data} updateData={updateData} />;
-            case 5: return (
-                <AccountStep
-                    data={data}
-                    updateData={updateData}
-                    passwordConfirm={passwordConfirm}
-                    setPasswordConfirm={setPasswordConfirm}
-                    showPassword={showPassword}
-                    setShowPassword={setShowPassword}
-                />
-            );
+            case 5: return <AccountStep />;
             default: return <div>Unknown Step</div>;
         }
     };
