@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, availabilitySummaryOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
+import { availabilityDaysOf, availabilityDetailOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { documentedCertificationLabels } from '../lib/certifications'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import PhotoLightbox from '../components/common/PhotoLightbox'
@@ -966,6 +966,7 @@ export default function MemberProfile() {
   // Schedule overlap
   const viewerDays = availabilityDaysOf(viewer?.member);
   const memberDays = availabilityDaysOf(member);
+  const availDetail = availabilityDetailOf(member);
   const overlapDays = viewerDays.filter((d: string) => memberDays.includes(d));
   const DAY_MAP = [
     { key: 'mon', label: 'M', full: 'Mon' },
@@ -1212,26 +1213,30 @@ export default function MemberProfile() {
               {/* Availability — FIRST for caregivers (reorder,
                   2026-12-03, Breada's mom-lens call: a parent
                   deciding on a sitter asks "can she do the days I
-                  need?" before anything else). Her real availability
-                  as stored — days, and the typical hours or blocks
-                  her schedule carries — in one summary line, with
-                  the day circles beneath it. This section is the
-                  ONE place the overlap with the viewer's schedule
-                  is stated: the stats row's "Days Overlap" tile,
-                  the fit chip and the old summary line that used to
-                  repeat it are all gone. A parent's availability is
-                  never rendered on their public profile, and a
-                  caregiver with nothing stored gets no section —
-                  no empty circles claiming a schedule she never
-                  set. */}
-              {isCaregiver && (memberDays.length > 0 || availabilitySummaryOf(member)) && (
+                  need?" before anything else). ONE visual system
+                  (availability display fix, 2026-12-03, Breada:
+                  the bubbles are "cute and Opeari" and stay; a
+                  text schedule beside them was the confusion):
+                  the day bubbles carry the days, and each
+                  available day's hours ride directly under its
+                  bubble as a micro-label from availabilityDetailOf
+                  — no summary sentence, no second schedule
+                  statement anywhere on the page. The flexible flag
+                  rides as a soft pill beside the heading. This
+                  section is still the ONE place the overlap with
+                  the viewer's schedule is stated. A parent's
+                  availability is never rendered on their public
+                  profile, and a caregiver with nothing stored
+                  gets no section — no empty circles claiming a
+                  schedule she never set. */}
+              {isCaregiver && (memberDays.length > 0 || Object.keys(availDetail.byDay).length > 0 || availDetail.flexible) && (
                 <div style={{ marginBottom: 20 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Availability</div>
-                  {availabilitySummaryOf(member) && (
-                    <p style={{ fontSize: 13.5, color: '#2d3a35', margin: '0 0 12px', fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>
-                      {availabilitySummaryOf(member)}
-                    </p>
-                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary }}>Availability</div>
+                    {availDetail.flexible && (
+                      <span style={{ fontSize: 10.5, fontWeight: 600, color: COLORS.primary, background: `${COLORS.mintDark}40`, padding: '2px 8px', borderRadius: 999, lineHeight: 1.5 }}>Flexible</span>
+                    )}
+                  </div>
                   {memberDays.length > 0 && (
                     <>
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start' }}>
@@ -1251,11 +1256,14 @@ export default function MemberProfile() {
                                   color: isOverlap ? '#fff' : theyOnly ? COLORS.primary : '#ccc',
                                   border: theyOnly ? `2px dashed ${COLORS.mintDark}` : 'none',
                                 }}
-                                aria-label={`${day.full}${isOverlap ? ' - both available' : theyOnly ? ' - they are available' : ''}`}
+                                aria-label={`${day.full}${isOverlap ? ' - both available' : theyOnly ? ' - they are available' : ''}${theyAvailable && availDetail.byDayAria[day.key] ? ` - available ${availDetail.byDayAria[day.key]}` : ''}`}
                               >
                                 {day.label}
                               </div>
                               <div style={{ fontSize: 9, color: COLORS.textMuted }}>{day.full}</div>
+                              {theyAvailable && availDetail.byDay[day.key] && (
+                                <div style={{ fontSize: 9, fontWeight: 600, color: COLORS.primary, marginTop: 1, whiteSpace: 'nowrap' }}>{availDetail.byDay[day.key]}</div>
+                              )}
                             </div>
                           );
                         })}
