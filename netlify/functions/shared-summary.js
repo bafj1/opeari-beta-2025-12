@@ -82,14 +82,42 @@ export const handler = async (event) => {
         const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id, family_member_id';
         let booking = null;
         let linkExpiresAt = null;
-        const linkRes = await supabase
+        // Overnight fix batch (2026-12-03): create_summary_share
+        // stamps the sitter's display label onto the link row at
+        // creation time. The stored label wins over re-resolving
+        // the member at view time — a guest opening the link long
+        // after the care (or after the sitter's row changed) still
+        // sees the name the family shared, never a placeholder.
+        let storedSitterLabel = null;
+        let linkRes = await supabase
             .from('summary_share_links')
-            .select('sit_id, expires_at')
+            .select('sit_id, expires_at, sitter_label')
             .eq('token', token)
             .maybeSingle();
+        if (linkRes.error) {
+            // Deploy-window guard: if this function ships before
+            // the migration that adds sitter_label, the select
+            // above errors on the unknown column. Retry without
+            // the label rather than dropping every link-based
+            // share into the legacy lookup below, which cannot
+            // find them and would 404 live links until the
+            // migration lands.
+            const retry = await supabase
+                .from('summary_share_links')
+                .select('sit_id, expires_at')
+                .eq('token', token)
+                .maybeSingle();
+            if (!retry.error) linkRes = retry;
+        }
         if (!linkRes.error) {
             if (linkRes.data) {
                 linkExpiresAt = linkRes.data.expires_at;
+                // wave2_member_label's own fallback is the literal
+                // 'A member' (a member row with no first name) —
+                // a stamp of the placeholder must never outrank
+                // the live read below.
+                const stamped = (linkRes.data.sitter_label || '').trim();
+                storedSitterLabel = stamped && stamped !== 'A member' ? stamped : null;
                 const byId = await supabase
                     .from('sits')
                     .select(BOOKING_FIELDS)
@@ -134,7 +162,8 @@ export const handler = async (event) => {
 
         const sitterFirstName = (caregiver?.first_name || '').trim() || 'Your sitter';
         const sitterInitial = (caregiver?.last_name || '').trim().charAt(0);
-        const sitterLabel = sitterInitial ? `${sitterFirstName} ${sitterInitial}.` : sitterFirstName;
+        const liveSitterLabel = sitterInitial ? `${sitterFirstName} ${sitterInitial}.` : sitterFirstName;
+        const sitterLabel = storedSitterLabel || liveSitterLabel;
 
         // Build #8: the sender frame. First name + last initial —
         // the same display every member gets everywhere else.
