@@ -328,7 +328,13 @@ export default function Connections() {
                   : 'mb-8'}
               >
                 <SectionHeading>{group.heading}</SectionHeading>
-                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {/* Front-end batch 1 (2026-12-02): with a single
+                    family member, the two-column grid left a whole
+                    empty column and the coral band read as a tall,
+                    mostly-empty box (Breada's screenshot). One member
+                    gets one column and a content-width card, so the
+                    band's height fits its content. */}
+                <div className={`grid gap-3 sm:gap-4 ${group.key === 'family' && visibleMembers.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {visibleMembers.map((member) => {
               const displayName = memberLabel(member);
               const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
@@ -337,7 +343,7 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className={`${group.tint} rounded-[24px] border shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-all p-3.5 sm:p-4 flex flex-col`}
+                  className={`${group.tint} rounded-[24px] border shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-all p-3.5 sm:p-4 flex flex-col ${group.key === 'family' && visibleMembers.length === 1 ? 'w-full max-w-md' : ''}`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
