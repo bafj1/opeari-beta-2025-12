@@ -60,6 +60,18 @@ const VerificationGate = lazy(() => import('./pages/VerificationGate'));
 // Legacy / Future Features (Hidden for V1)
 const Dashboard = lazy(() => import('./pages/Dashboard.tsx'));
 const DiscoverComingSoon = lazy(() => import('./pages/DiscoverComingSoon')); // v1: Discover/Matches parked until there are more people (Matches.tsx kept, unrouted)
+const Explore = lazy(() => import('./pages/Explore'));
+const Opportunities = lazy(() => import('./pages/Opportunities'));
+import { useFeatureFlag } from './lib/featureFlags';
+
+// Discovery pair gate (2026-12-03): /discover and /matches
+// render the real Explore surface only while the family_explore
+// flag is on; off (or still answering — flags fail closed) they
+// keep rendering the parked page, exactly as before this build.
+function DiscoverGate() {
+  const flag = useFeatureFlag('family_explore');
+  return flag === true ? <Explore /> : <DiscoverComingSoon />;
+}
 const Profile = lazy(() => import('./pages/Profile'));
 const Settings = lazy(() => import('./pages/Settings'));
 const MemberProfile = lazy(() => import('./pages/MemberProfile'));
@@ -120,6 +132,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/village$/, title: 'Home | Opeari' },
   { pattern: /^\/matches$/, title: 'Discover | Opeari' },
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
+  { pattern: /^\/opportunities$/, title: 'Opportunities | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
   { pattern: /^\/household-invite$/, title: 'Household Invitation | Opeari' },
@@ -237,8 +250,9 @@ function App() {
                     <Route path="/village" element={<Dashboard />} />
 
                     {/* Core V1 Features */}
-                    <Route path="/matches" element={<DiscoverComingSoon />} /> {/* Discover is coming soon in v1 */}
-                    <Route path="/discover" element={<DiscoverComingSoon />} />
+                    <Route path="/matches" element={<DiscoverGate />} /> {/* Discover pair (2026-12-03): Explore behind the family_explore flag; parked page while off */}
+                    <Route path="/discover" element={<DiscoverGate />} />
+                    <Route path="/opportunities" element={<Opportunities />} /> {/* Sitter Opportunities tab — the page itself parks while the sitter_opportunities flag is off */}
                     <Route path="/connections" element={<Connections />} />
                     <Route path="/care-needs" element={<CareNeeds />} />
                     <Route path="/household-invite" element={<HouseholdInvite />} />

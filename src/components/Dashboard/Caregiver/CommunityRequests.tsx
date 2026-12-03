@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { childrenAgesOnly, describeNeedSchedule, memberLabel } from '../../../lib/sitHelpers';
-import { sendCareEventEmail } from '../../../lib/notifications';
+import { expressNeedInterest } from '../../../lib/needInterest';
 import { connectedThroughLabel, distanceWords } from '../../../lib/distance';
 
 // The standard home card treatment, inlined locally (build #48).
@@ -91,37 +91,14 @@ export default function CommunityRequests({ userId }: { userId: string }) {
         if (busyId) return;
         setBusyId(row.need.id);
         try {
-            const { error } = await supabase
-                .from('interest_requests')
-                .upsert(
-                    { request_id: row.need.id, caregiver_id: userId, status: 'pending' },
-                    { onConflict: 'request_id,caregiver_id' }
-                );
-            if (error) throw error;
-
-            const { data: me } = await supabase
-                .from('members')
-                .select('first_name, last_name')
-                .eq('id', userId)
-                .single();
-            await supabase.from('notifications').insert({
-                user_id: row.need.member_id,
-                type: 'care_need',
-                title: 'Interest in your childcare need',
-                body: `${me ? memberLabel(me) : 'A sitter'} is interested — ${describeNeedSchedule(row.need)}.`,
-                from_user_id: userId,
-                care_need_id: row.need.id,
-                link: `/care-needs#need-${row.need.id}`,
-            });
-
-            sendCareEventEmail({
-                kind: 'care_interest',
-                recipientId: row.need.member_id,
-                senderName: me ? memberLabel(me) : 'A sitter',
-                detailText: describeNeedSchedule(row.need),
+            // The shared flow (lib/needInterest) — the
+            // Opportunities tab uses the same one.
+            await expressNeedInterest({
                 needId: row.need.id,
-            }).catch(() => { /* best-effort */ });
-
+                familyId: row.need.member_id,
+                caregiverId: userId,
+                scheduleText: describeNeedSchedule(row.need),
+            });
             setRows(prev => (prev || []).map(r => (r.need.id === row.need.id ? { ...r, interest: 'pending' } : r)));
         } catch (err) {
             console.error('Error expressing interest:', err);

@@ -15,6 +15,7 @@ import FamilyInfoWalkthrough from './FamilyInfoWalkthrough';
 import EndorsementPromptCard from './EndorsementPromptCard';
 import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
+import { useFeatureFlag } from '../../../lib/featureFlags';
 import {
     HOME_BUTTON_PRIMARY, HOME_BUTTON_SECONDARY, HOME_PAGE_BACKGROUND, TALLY_CHIP,
     CardBand, HaloAvatar, HomeHeroSlim, PearDisc, heroDateLine,
@@ -72,6 +73,9 @@ function formatUpdateTime(iso: string): string {
 export default function FamilyDashboard() {
     const [authUserId, setAuthUserId] = useState<string | null>(null);
     const { viewer } = useViewer();
+    // Discovery pair (2026-12-03): the Explore front door —
+    // rendered only while the family_explore flag is on.
+    const exploreOn = useFeatureFlag('family_explore');
     const userId = viewer?.member?.id;
     const effectiveUserId = userId ?? authUserId;
 
@@ -563,6 +567,32 @@ export default function FamilyDashboard() {
                     nothing when there is no incoming request) ── */}
                 {effectiveUserId && (
                     <IncomingRequestCard userId={effectiveUserId} variant="requests" />
+                )}
+
+                {/* ── EXPLORE (discovery pair, dark): sitters one
+                    ring out from the village, for families whose
+                    village doesn't cover a need yet. Only the
+                    door lives here, and only while the flag is
+                    on; the surface itself is /discover. Family
+                    surfaces are English in the i18n MVP, so this
+                    copy is inline like the rest of this page. ── */}
+                {exploreOn === true && (
+                    <Link
+                        to="/discover"
+                        style={{
+                            display: 'block', background: '#fff', borderRadius: 24,
+                            border: '1px solid #8BD7C7',
+                            boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)',
+                            padding: '18px 24px', textDecoration: 'none',
+                        }}
+                    >
+                        <span style={{ display: 'block', fontWeight: 700, fontSize: 15, color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>
+                            Explore sitters near you →
+                        </span>
+                        <span style={{ display: 'block', fontSize: 13, color: '#546E5C', marginTop: 4, lineHeight: 1.6, fontFamily: 'Inter, sans-serif' }}>
+                            Sitters beyond your village who have chosen to be discoverable — people your village knows come first.
+                        </span>
+                    </Link>
                 )}
 
                 {/* ── PAST SITS (history — appears once a sit is completed or cancelled) ── */}
