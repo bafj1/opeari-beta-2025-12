@@ -33,10 +33,18 @@ interface SettingsLayoutProps {
     /** Round 3: Availability is caregiver-only — parents lose the
      *  section entirely (a product decision, not a loading state). */
     hideSchedule?: boolean;
+    /** Front-end batch 1 (2026-12-02): Children / Home Details are
+     *  family-side — a pure caregiver loses those sections entirely,
+     *  decided by the parent page from the member's role (the same
+     *  pattern as hideSchedule). */
+    hideFamilySections?: boolean;
     /** Build #21 mobile stack mode: instead of the grouped chip lists
      *  (which pushed the actual settings far down the page), mobile
-     *  gets ONE sticky chip row — tapping a chip jump-scrolls to that
-     *  section of the single stacked page. Desktop rail unchanged. */
+     *  gets ONE chip index — tapping a chip jump-scrolls to that
+     *  section of the single stacked page. Desktop rail unchanged.
+     *  Front-end batch 1: the chip row WRAPS and is no longer sticky
+     *  or sideways-scrolling — every section is discoverable at the
+     *  top of the page without swiping (Breada's walk). */
     stackMode?: boolean;
     chips?: { id: string; label: string }[];
     activeSection?: string;
@@ -83,20 +91,25 @@ const navSections: NavSection[] = [
     },
 ];
 
-export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = false, stackMode = false, chips = [], activeSection, onChipTap, children }: SettingsLayoutProps) {
-    // Round-3 exception to the complete-for-everyone list below:
-    // Availability is a caregiver concept, so parents never see it.
-    // Decided by the parent page from the member's role, not by this
-    // layout's loading state.
-    const sections = hideSchedule
-        ? navSections.map((s) => ({ ...s, items: s.items.filter((i) => i.id !== 'schedule') }))
-        : navSections;
-    // The section list is COMPLETE for everyone, on every tab. It used
-    // to hide Children / Home Details once the viewer's role resolved
-    // to caregiver — which made the SETTINGS group visibly lose pills
-    // mid-session (e.g. after switching to History, when this layout's
-    // own viewer load finished). The list now renders the same groups
-    // regardless of role or active tab.
+export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = false, hideFamilySections = false, stackMode = false, chips = [], activeSection, onChipTap, children }: SettingsLayoutProps) {
+    // Role exceptions to the list below, both decided by the parent
+    // page from the member's role (never by this layout's loading
+    // state): Availability is caregiver-only (Round 3), and Children
+    // / Home Details are family-side — a pure caregiver loses them
+    // (front-end batch 1, 2026-12-02, Breada's direction; this
+    // supersedes the earlier complete-for-everyone list for those
+    // two sections — the old role-based hiding that made pills
+    // vanish mid-session was driven by THIS layout's async viewer
+    // load, which is why the decision now arrives as a prop from
+    // the page's already-resolved viewer).
+    const sections = navSections
+        .map((s) => ({
+            ...s,
+            items: s.items.filter((i) =>
+                (!hideSchedule || i.id !== 'schedule') &&
+                (!hideFamilySections || (i.id !== 'children' && i.id !== 'home'))),
+        }))
+        .filter((s) => s.items.length > 0);
     return (
         <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -159,22 +172,23 @@ export default function SettingsLayout({ activeTab, onTabChange, hideSchedule = 
 
                     {/* Mobile Navigation */}
                     {stackMode ? (
-                        /* Build #21: one sticky chip row. It pins under
-                           the fixed app header; tapping a chip opens
-                           that section of the stack and jump-scrolls to
-                           it (sections carry the scroll margin). */
-                        <div
-                            className="lg:hidden sticky z-30 -mx-4 px-4 py-2"
-                            style={{ top: 55, background: 'rgba(232,245,241,0.96)', backdropFilter: 'blur(6px)' }}
-                        >
-                            <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Settings sections">
+                        /* Front-end batch 1 (2026-12-02): the chip
+                           index WRAPS and no longer sticks or scrolls
+                           sideways (Build #21's sticky sideways row
+                           hid sections past the row's edge — Breada's
+                           walk). Every chip is visible at the top of
+                           the page; tapping one opens that section of
+                           the stack and jump-scrolls to it (sections
+                           carry the scroll margin). */
+                        <div className="lg:hidden -mx-4 px-4 py-2">
+                            <div className="flex flex-wrap gap-2" aria-label="Settings sections">
                                 {chips.map((chip) => {
                                     const isActive = (activeSection || activeTab) === chip.id;
                                     return (
                                         <button
                                             key={chip.id}
                                             onClick={() => onChipTap?.(chip.id)}
-                                            className={`flex-shrink-0 px-3.5 py-2 rounded-full text-sm transition-all ${isActive
+                                            className={`px-3.5 py-2 rounded-full text-sm transition-all ${isActive
                                                 ? 'bg-[#1e6b4e] text-white font-semibold'
                                                 : 'font-medium'
                                                 }`}

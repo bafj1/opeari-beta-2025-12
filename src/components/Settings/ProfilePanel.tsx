@@ -36,9 +36,14 @@ interface ProfilePanelProps {
     setFormData: (data: any) => void;
     saving: boolean;
     onSave: () => Promise<void> | void;
+    // Front-end batch 1 (2026-12-02): the page may own the caregiver
+    // section's saver ref so its autosave can fire the same union
+    // save as this form's submit. Optional — without it the panel
+    // keeps its own ref, as before.
+    caregiverSaverRef?: React.MutableRefObject<(() => Promise<void>) | null>;
 }
 
-export default function ProfilePanel({ formData, setFormData, saving, onSave }: ProfilePanelProps) {
+export default function ProfilePanel({ formData, setFormData, saving, onSave, caregiverSaverRef: caregiverSaverRefProp }: ProfilePanelProps) {
     const { viewer } = useViewer();
     const [uploading, setUploading] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -49,7 +54,8 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave }: 
     // the union of both field sets. sectionSaving covers the
     // section leg so the button stays in its Saving state until
     // both writes have landed.
-    const caregiverSaverRef = useRef<(() => Promise<void>) | null>(null);
+    const ownCaregiverSaverRef = useRef<(() => Promise<void>) | null>(null);
+    const caregiverSaverRef = caregiverSaverRefProp ?? ownCaregiverSaverRef;
     const [sectionSaving, setSectionSaving] = useState(false);
 
     const handleSubmit = async () => {

@@ -54,6 +54,22 @@ export default function NotificationDropdown() {
     const dropdownRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
 
+    // Phone widths: the panel is wider than the space to the LEFT of
+    // the bell (the bell is not the header's rightmost icon), so the
+    // old absolute right-0 anchoring pushed the panel off the left
+    // edge of the viewport — the title rendered as "tifications"
+    // (Breada's walk, 2026-12-02). On narrow screens the panel is
+    // fixed to the viewport with 12px gutters on both sides instead.
+    const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+        typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches
+    );
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 640px)');
+        const onChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+
     // Fetch unread count
     const fetchUnreadCount = async () => {
         const { data: { user } } = await supabase.auth.getUser();
@@ -211,10 +227,20 @@ export default function NotificationDropdown() {
             {/* Dropdown */}
             {isOpen && (
                 <div style={{
-                    position: 'absolute',
-                    top: '48px',
-                    right: 0,
-                    width: 'min(380px, calc(100vw - 24px))',
+                    ...(isNarrow
+                        ? {
+                            position: 'fixed' as const,
+                            top: '72px',
+                            left: '12px',
+                            right: '12px',
+                            width: 'auto',
+                        }
+                        : {
+                            position: 'absolute' as const,
+                            top: '48px',
+                            right: 0,
+                            width: 'min(380px, calc(100vw - 24px))',
+                        }),
                     maxHeight: '480px',
                     backgroundColor: 'white',
                     borderRadius: '20px',

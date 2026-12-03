@@ -901,7 +901,7 @@ export default function Profile() {
                   </Card>
                 ) : (
                   viewMode === 'own' && p.role !== 'caregiver' && (
-                    <CollapsedEmptyState label="Children" linkText="Add children info" link="/settings?tab=profile" />
+                    <CollapsedEmptyState label="Children" linkText="Add children info" link="/settings?tab=children" />
                   )
                 )}
 

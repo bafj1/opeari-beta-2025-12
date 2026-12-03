@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Check } from 'lucide-react';
 import { useViewer } from '../hooks/useViewer';
 import { supabase } from '../lib/supabase';
+import { strings, useLang } from '../lib/i18n';
 
 import { Helmet } from 'react-helmet-async';
 import SettingsLayout from '../components/Settings/SettingsLayout';
@@ -27,6 +28,26 @@ export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const activeTab = searchParams.get('tab') || 'profile';
+  const lang = useLang();
+  const S = strings(lang).settings;
+
+  // Autosave plumbing (front-end batch 1, 2026-12-02) — declared
+  // here, used by the hydration effect below and the autosave
+  // effect after handleSave. stableSig is a key-sorted JSON form so
+  // two states with identical values compare equal.
+  const stableSig = (v: any): string => {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? '';
+    if (Array.isArray(v)) return '[' + v.map(stableSig).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stableSig((v as any)[k])).join(',') + '}';
+  };
+  const hydratedRef = useRef(false);
+  const lastSavedSigRef = useRef('');
+  const savingRef = useRef(false);
+  // The Caregiver Details section inside ProfilePanel keeps its own
+  // field state and registers its saver here (lifted from the panel,
+  // front-end batch 1) so an autosave persists the same union the
+  // panel's manual Save Profile submit does.
+  const caregiverSaverRef = useRef<(() => Promise<void>) | null>(null);
 
   // Handle hash-based navigation (Deep Links)
   useEffect(() => {
@@ -54,12 +75,21 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  // Save toast (front-end batch 1): the success banner renders at
+  // the top of the page — on the mobile stack that is off-screen
+  // from the section being edited, so saves felt silent. The toast
+  // is fixed to the viewport and confirms every save in place.
+  const [toast, setToast] = useState<null | 'saving' | 'saved' | 'error'>(null);
   const [formData, setFormData] = useState<any>({});
+  const formDataRef = useRef<any>({});
+  useEffect(() => {
+    formDataRef.current = formData;
+  }, [formData]);
 
   // Initialize form data when viewer loads or refreshes
   useEffect(() => {
     if (viewer?.member) {
-      setFormData({
+      const initialFormData: any = {
         // Profile (Members)
         first_name: viewer.member.first_name || '',
         last_name: viewer.member.last_name || '',
@@ -101,9 +131,16 @@ export default function Settings() {
         // best-effort update — a database without the columns yet
         // can never fail the main profile save (the preferred_name
         // pattern).
-        emergency_contact_2_name: '',
-        emergency_contact_2_phone: '',
-        emergency_contact_2_relationship: '',
+        // Contact 2 lives behind a guarded select (its columns
+        // postdate the member row's) and is filled by the fetch
+        // below — preserve the in-form values across this effect's
+        // post-save re-runs, or a save would blank the fields and a
+        // later save would write the blanks back over the stored
+        // contact. (Pre-existing trap the new autosave would have
+        // amplified; verifier round 2, 2026-12-02.)
+        emergency_contact_2_name: formDataRef.current?.emergency_contact_2_name || '',
+        emergency_contact_2_phone: formDataRef.current?.emergency_contact_2_phone || '',
+        emergency_contact_2_relationship: formDataRef.current?.emergency_contact_2_relationship || '',
         privacy_show_full_name: viewer.member.privacy_show_full_name ?? true,
         privacy_show_location: viewer.member.privacy_show_location ?? true,
         privacy_show_phone: viewer.member.privacy_show_phone ?? false,
@@ -170,7 +207,12 @@ export default function Settings() {
           cg_languages: (viewer.caregiverProfile.languages || []).join(', '),
           cg_age_groups: viewer.caregiverProfile.age_groups || []
         } : {})
-      });
+      };
+      // Hydration is the autosave baseline: values that arrive from
+      // the member row are "already saved" by definition.
+      lastSavedSigRef.current = stableSig(initialFormData);
+      hydratedRef.current = true;
+      setFormData(initialFormData);
       setLoading(false);
     }
   }, [viewer]);
@@ -191,12 +233,19 @@ export default function Settings() {
           .eq('id', memberId)
           .maybeSingle();
         if (cancelled || error || !data) return;
-        setFormData((prev: any) => ({
-          ...prev,
+        const next = {
+          ...formDataRef.current,
           emergency_contact_2_name: data.emergency_contact_2_name || '',
           emergency_contact_2_phone: data.emergency_contact_2_phone || '',
           emergency_contact_2_relationship: data.emergency_contact_2_relationship || '',
-        }));
+        };
+        // Hydration, not an edit — move the autosave baseline with
+        // it so the fetch doesn't trigger a save of the values it
+        // just read. (Computed outside the state updater: writing
+        // the baseline inside an updater could absorb a user edit
+        // batched into the same update — verifier catch, 2026-12-02.)
+        lastSavedSigRef.current = stableSig(next);
+        setFormData(next);
       } catch { /* columns not live yet — fields stay blank */ }
     })();
     return () => { cancelled = true; };
@@ -355,6 +404,8 @@ export default function Settings() {
         }
       }
 
+      // The values just written are the new autosave baseline.
+      lastSavedSigRef.current = stableSig(override ?? formData);
       await refresh(); // Reload canonical data
       setMessage({ type: 'success', text: 'Settings saved successfully.' });
 
@@ -366,6 +417,87 @@ export default function Settings() {
     }
   };
 
+  // ── Autosave + save toast (front-end batch 1, 2026-12-02) ─────
+  // Before this batch, nothing in the shared Settings form saved
+  // until the member found the one Save button at the bottom of a
+  // long panel: toggles flipped local state only, and on the mobile
+  // stack the success banner rendered at the top of the page,
+  // off-screen from the section being edited — Breada's walk found
+  // "no button or notifications that it gets saved." The shared
+  // form now saves itself: a change that survives a 900ms quiet
+  // window is written through the same handleSave, and the fixed
+  // toast confirms each save where the member is looking. The
+  // signature baseline (hydration + every successful save) keeps
+  // the post-save refresh from retriggering a save of identical
+  // values. The panels' Save buttons remain as a manual save.
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  useEffect(() => {
+    savingRef.current = saving;
+  }, [saving]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || loading) return;
+    if (stableSig(formData) === lastSavedSigRef.current) return;
+    // Wait out any in-flight save instead of dropping the change:
+    // if a save is still running when the quiet window ends, check
+    // again shortly until it lands, then save. (Verifier catch,
+    // 2026-12-02: a change whose timer fired mid-save was silently
+    // skipped and never re-armed.)
+    let cancelled = false;
+    let t = 0;
+    const attempt = () => {
+      if (cancelled) return;
+      if (savingRef.current) {
+        t = window.setTimeout(attempt, 600);
+        return;
+      }
+      // A manual save may have landed the same values while this
+      // attempt waited — don't save them twice. (Verifier round 2.)
+      if (stableSig(formDataRef.current) === lastSavedSigRef.current) return;
+      void (async () => {
+        await handleSaveRef.current();
+        // Mirror ProfilePanel's manual submit: the Caregiver
+        // Details section registers its own saver, and a form save
+        // persists the union of both — the toast never claims a
+        // save the section's edits weren't part of.
+        await caregiverSaverRef.current?.();
+      })();
+    };
+    t = window.setTimeout(attempt, 900);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData, loading]);
+
+  useEffect(() => {
+    if (saving) setToast('saving');
+  }, [saving]);
+
+  useEffect(() => {
+    if (!message) return;
+    setToast(message.type === 'success' ? 'saved' : 'error');
+    const t = window.setTimeout(
+      () => setToast(null),
+      message.type === 'success' ? 2600 : 4500
+    );
+    return () => window.clearTimeout(t);
+  }, [message]);
+
+  const saveToast = toast && (
+    <div role="status" aria-live="polite" className="fixed left-1/2 bottom-6 z-[70] -translate-x-1/2 pointer-events-none">
+      <div
+        className={`flex items-center gap-2 px-4 py-2.5 rounded-full shadow-[0_10px_28px_rgba(30,107,78,0.35)] text-sm font-semibold text-white ${toast === 'error' ? 'bg-[#B3261E]' : 'bg-[#1E6B4E]'}`}
+      >
+        {toast === 'saved' && <Check className="w-4 h-4" aria-hidden="true" />}
+        <span>{toast === 'saving' ? S.saving : toast === 'saved' ? S.saved : S.saveFailed}</span>
+      </div>
+    </div>
+  );
+
   const handleTabChange = (tabId: string) => {
     setSearchParams({ tab: tabId });
     setMessage(null);
@@ -375,6 +507,27 @@ export default function Settings() {
   // a weekly availability to publish, so the section is hidden for
   // them entirely — nav item and panel alike.
   const isCaregiver = viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both' || !!viewer?.caregiverProfile;
+
+  // Children and Home Details are family-side sections (front-end
+  // batch 1, 2026-12-02): a PURE caregiver — role 'caregiver' with
+  // no parent/family side, Carrie is the type case — no longer sees
+  // them at all (nav, mobile stack, and panels alike); Breada's
+  // walk found them confusing on a caretaker's Settings. Anyone
+  // with a parent or family side, including 'both', keeps
+  // everything. This narrows the earlier complete-for-everyone
+  // section list for these two sections only, on her direction.
+  const memberRole = viewer?.member?.role as string | undefined;
+  // The role column and the roles array are both in the wild and
+  // can disagree — judge membership by the UNION of the two, so a
+  // parent recorded either way keeps the family sections.
+  // (Verifier catch, 2026-12-02: role='parent' with
+  // roles=['caregiver'] previously read as a pure caregiver.)
+  const allRoles = new Set<string>([
+    ...(Array.isArray(viewer?.member?.roles) ? viewer.member.roles : []),
+    ...(memberRole ? [memberRole] : []),
+  ]);
+  const hasFamilySide = allRoles.has('parent') || allRoles.has('family') || allRoles.has('both');
+  const hideFamilySections = !hasFamilySide && allRoles.has('caregiver');
 
   // Build #21 — mobile stack state (see the render branch below).
   // Declared with the other hooks, before any early return.
@@ -397,8 +550,10 @@ export default function Settings() {
     { id: 'profile', label: 'Profile' },
     { id: 'account', label: 'Account' },
     { id: 'privacy', label: 'Privacy' },
-    { id: 'children', label: 'Children' },
-    { id: 'home', label: 'Home Details' },
+    ...(hideFamilySections ? [] : [
+      { id: 'children', label: 'Children' },
+      { id: 'home', label: 'Home Details' },
+    ]),
     ...(isCaregiver ? [{ id: 'schedule', label: 'Availability' }] : []),
     { id: 'history', label: 'History' },
     { id: 'reviews', label: 'Endorsements' },
@@ -453,15 +608,22 @@ export default function Settings() {
 
     switch (tabId) {
       case 'profile':
-        return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
+        return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />;
       case 'children':
-        return <KidsPanel />;
+        // Pure caregivers never reach this panel (see
+        // hideFamilySections) — a typed ?tab=children URL falls
+        // back to Profile, the same guard the schedule case uses.
+        return hideFamilySections
+          ? <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />
+          : <KidsPanel />;
       case 'home':
-        return <HomeDetailsPanel />;
+        return hideFamilySections
+          ? <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />
+          : <HomeDetailsPanel />;
       case 'schedule':
         return isCaregiver
           ? <SchedulePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />
-          : <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
+          : <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />;
 
       case 'notifications':
         return <NotificationsPanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
@@ -496,7 +658,7 @@ export default function Settings() {
         return <FeedbackPanel />;
 
       default:
-        return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} />;
+        return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />;
     }
   };
 
@@ -525,6 +687,7 @@ export default function Settings() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           hideSchedule={!isCaregiver}
+          hideFamilySections={hideFamilySections}
           stackMode
           chips={stackSections}
           activeSection={activeSection}
@@ -553,7 +716,7 @@ export default function Settings() {
                       <section
                         key={section.id}
                         id={`settings-section-${section.id}`}
-                        style={{ background: '#fff', borderRadius: 24, border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', scrollMarginTop: 118, overflow: 'hidden' }}
+                        style={{ background: '#fff', borderRadius: 24, border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)', scrollMarginTop: 76, overflow: 'hidden' }}
                       >
                         <button
                           type="button"
@@ -580,6 +743,7 @@ export default function Settings() {
             })}
           </div>
         </SettingsLayout>
+        {saveToast}
       </>
     );
   }
@@ -589,7 +753,7 @@ export default function Settings() {
       <Helmet>
         <title>Settings | Opeari</title>
       </Helmet>
-      <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange} hideSchedule={!isCaregiver}>
+      <SettingsLayout activeTab={activeTab} onTabChange={handleTabChange} hideSchedule={!isCaregiver} hideFamilySections={hideFamilySections}>
       {message && (
         <div className={`mb-6 p-4 rounded-[20px] flex items-center gap-3 animate-fade-in ${message.type === 'success' ? 'bg-green-50 text-green-800 border border-green-100' : 'bg-red-50 text-red-800 border border-red-100'}`}>
           <span className="font-semibold text-sm">{message.text}</span>
@@ -597,6 +761,7 @@ export default function Settings() {
       )}
       {renderPanel()}
       </SettingsLayout>
+      {saveToast}
     </>
   );
 }

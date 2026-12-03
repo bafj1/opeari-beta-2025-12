@@ -531,14 +531,37 @@ END:VCALENDAR`;
                 header — a third header system. The app header owns
                 navigation now; exports live in the sidebar card. */}
             <main className="max-w-6xl mx-auto px-4 py-6">
-                <h1 className="text-xl font-semibold text-[#1E6B4E] mb-5" style={{ fontFamily: 'Comfortaa, cursive' }}>
-                    My Calendar
-                </h1>
+                <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
+                    <h1 className="text-xl font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                        My Calendar
+                    </h1>
+                    {/* Front-end batch 1 (2026-12-02): the create CTA
+                        used to live only under the whole month grid —
+                        a full scroll away. It sits by the page title
+                        now, reachable on arrival. (The needs section
+                        below keeps its own header button.) */}
+                    <button
+                        onClick={() => {
+                            setActiveCareNeedToEdit(null);
+                            setShowEditNeed(true);
+                        }}
+                        className="bg-[#8bd7c7] text-[#1E6B4E] hover:bg-[#79c9b8] px-4 py-2 rounded-full text-sm font-semibold transition-colors flex items-center gap-2"
+                    >
+                        + Create a Care Need
+                    </button>
+                </div>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Calendar */}
-                    <div className={`lg:col-span-2 ${KEEPSAKE_CARD_CLASS} overflow-hidden`}>
-                        {/* Calendar Header */}
-                        <div className="p-4 border-b border-[#E8F5F0] flex items-center justify-between">
+                    {/* Calendar — overflow-clip (not -hidden): hidden
+                        makes the card a scroll container and the sticky
+                        month header below would never dock; clip keeps
+                        the rounded corners without a scrolling box. */}
+                    <div className={`lg:col-span-2 ${KEEPSAKE_CARD_CLASS} overflow-clip`}>
+                        {/* Calendar Header — sticky: on scroll the month
+                            row docks under the fixed app header instead
+                            of sliding beneath it and slicing in half
+                            (Breada's walk, 2026-12-02). The top offset
+                            matches the app header's height (64px). */}
+                        <div className="p-4 border-b border-[#E8F5F0] flex items-center justify-between sticky top-[64px] z-30 bg-white rounded-t-[24px]">
                             <div className="flex items-center gap-4">
                                 <h2 className="text-lg font-semibold text-[#1E6B4E]">
                                     {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}
@@ -569,7 +592,7 @@ END:VCALENDAR`;
                         </div>
 
                         {/* Filters */}
-                        <div className="px-4 py-3 bg-[#e8f5f0]/50 border-b border-[#E8F5F0] flex items-center gap-4 text-sm">
+                        <div className="px-4 py-3 bg-[#e8f5f0]/50 border-b border-[#E8F5F0] flex items-center gap-x-4 gap-y-2 flex-wrap text-sm">
                             <span className="text-[#546E5C] font-medium">Show:</span>
                             <label className="flexible-checkbox">
                                 <input
@@ -578,7 +601,7 @@ END:VCALENDAR`;
                                     onChange={e => setShowActive(e.target.checked)}
                                     className="sr-only"
                                 />
-                                <span className="checkbox-custom" />
+                                <span className="checkbox-custom checkbox-custom--covered" />
                                 <span className="checkbox-label">Covered</span>
                             </label>
                             <label className="flexible-checkbox">
@@ -588,7 +611,7 @@ END:VCALENDAR`;
                                     onChange={e => setShowUpcoming(e.target.checked)}
                                     className="sr-only"
                                 />
-                                <span className="checkbox-custom" />
+                                <span className="checkbox-custom checkbox-custom--looking" />
                                 <span className="checkbox-label">Looking</span>
                             </label>
                             <label className="flexible-checkbox">
@@ -598,7 +621,7 @@ END:VCALENDAR`;
                                     onChange={e => setShowPast(e.target.checked)}
                                     className="sr-only"
                                 />
-                                <span className="checkbox-custom" />
+                                <span className="checkbox-custom checkbox-custom--past" />
                                 <span className={`checkbox-label ${showPast ? 'text-[#1E6B4E]' : 'text-[#546E5C]'}`}>Past</span>
                             </label>
                         </div>
