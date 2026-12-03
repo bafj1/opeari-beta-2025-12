@@ -44,13 +44,14 @@ const Terms = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">What Opeari Is (and Isn’t)</h2>
                         <p className="mb-4">
-                            Opeari provides tools to connect, coordinate, and manage care arrangements.
+                            Opeari provides tools to coordinate and manage care arrangements with people in your own trusted network. Members join through an invitation or a referral from someone who knows them, and the Opeari team personally helps early local families and caregivers find each other. Opeari does not match members with strangers.
                         </p>
                         <p className="font-semibold mb-2">Opeari is not:</p>
                         <ul className="list-disc pl-5 space-y-2 mb-4">
                             <li>A childcare agency</li>
                             <li>An employer or staffing service</li>
                             <li>A marketplace that hires or places caregivers</li>
+                            <li>A matching service that pairs you with caregivers or families you do not know</li>
                         </ul>
                         <p>
                             All care arrangements are made directly between users.

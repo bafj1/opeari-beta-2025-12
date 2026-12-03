@@ -52,7 +52,7 @@ export default function CaregiverAboutStep({ data, updateData }: CaregiverAboutS
 
             <div className="bg-[#f0faf4] border-l-4 border-opeari-heading p-3 rounded-r-lg mt-4">
                 <p className="text-opeari-heading text-xs leading-relaxed">
-                    We verify all caregivers to keep our community safe. Your phone number is only used for verification.
+                    Caregivers join Opeari through someone who knows them — we do not run background checks or verify identities. We use your phone number to reach you about your account and your care requests.
                 </p>
             </div>
         </div >

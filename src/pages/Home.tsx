@@ -153,7 +153,7 @@ export default function Home() {
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I offer care</h3>
               <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
-                Set up your caregiver profile, share your availability, and hear about care requests from families near you.
+                Set up your caregiver profile, share your availability, and hear about care requests from families in your village — families who know you, or who were referred to you by someone who does.
               </p>
               <Link
                 to="/caregiver-interest"
