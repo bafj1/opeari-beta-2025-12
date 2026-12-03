@@ -16,8 +16,13 @@ const FOCUSABLE_SELECTOR = [
 export interface ModalShellOptions {
     /** Set false while the surface is mounted but closed (e.g. the header drawer). Default true. */
     active?: boolean;
-    /** Escape handler. Omit for gates that must not close on Escape. */
-    onEscape?: () => void;
+    /** Escape handler. Omit for gates that must not close on Escape.
+     * Return false to decline the key: the event is then left alone
+     * (not prevented, not stopped) so an inner control's own Escape
+     * handler can run — e.g. MessageModal's edit field, where Escape
+     * exits editing instead of closing. Any other return (including
+     * undefined) means the key was consumed and is stopped here. */
+    onEscape?: () => boolean | void;
     /** 'first' = first focusable element (default), 'container' = the dialog element itself, 'none' = leave focus management to the surface (autoFocus fields). */
     initialFocus?: 'first' | 'container' | 'none';
 }
@@ -59,9 +64,14 @@ export function useModalShell<T extends HTMLElement>(
             if (e.key === 'Escape') {
                 const onEscape = optionsRef.current.onEscape;
                 if (onEscape) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onEscape();
+                    // Ask the surface first: if it declines the key
+                    // (returns false), do not prevent or stop the
+                    // event — an inner handler may still need it.
+                    const consumed = onEscape();
+                    if (consumed !== false) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
                 }
                 return;
             }

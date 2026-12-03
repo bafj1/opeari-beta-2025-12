@@ -249,7 +249,7 @@ export default function MessageModal({
                 editing) and does not close the modal. */}
             <ModalShell
                 labelledBy="message-modal-title"
-                onEscape={() => { if (!editingMessageId) onOpenChange(false); }}
+                onEscape={() => { if (editingMessageId) return false; onOpenChange(false); }}
                 className="bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] flex flex-col"
                 style={{ width: '90%', maxWidth: 600, height: '80vh', maxHeight: 700 }}
             >
