@@ -94,9 +94,10 @@ const Guia = () => {
                             La familia te paga directamente a ti: Opeari no se queda con ninguna parte de tu pago.
                         </p>
                         <p>
-                            Si una familia cancela dentro de las 24 horas previas al inicio, las reglas de Opeari
-                            dicen que te debe 1 hora a tu tarifa. Opeari establece la regla, pero no cobra ese
-                            dinero: el pago sigue siendo entre la familia y tú.
+                            Si una familia cancela dentro de las 24 horas previas al inicio, recomendamos que la
+                            familia te envíe 1 hora a tu tarifa como cortesía, pagada directamente a ti, por
+                            ejemplo por Venmo o Zelle. Es una recomendación, no una obligación: Opeari no
+                            puede exigirla ni la cobra.
                         </p>
                     </section>
 

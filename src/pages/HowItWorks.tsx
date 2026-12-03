@@ -68,7 +68,7 @@ export default function HowItWorks() {
                             </div>
                             <span className="block text-[#8bd7c7] text-sm font-bold tracking-widest uppercase mb-2">{step.number}</span>
                             <h2 className="text-[#1E6B4E] text-xl font-semibold mb-3">{step.title}</h2>
-                            <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed max-w-xs mx-auto">{step.body}</p>
+                            <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed max-w-xs mx-auto">{step.body}</p>
                         </div>
                     ))}
                 </div>
@@ -89,7 +89,7 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
                     <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">What it costs</h2>
                     <p className="text-[#4A6163] leading-relaxed">
-                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. Opeari is free while we start: no cut of anyone&rsquo;s care pay. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, the sitter is owed one hour at her rate.
+                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. Opeari is free while we start: no cut of anyone&rsquo;s care pay. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, we recommend the family send the sitter one hour at her rate as a courtesy, paid directly to her.
                     </p>
                 </div>
             </section>
@@ -98,7 +98,7 @@ export default function HowItWorks() {
             <section className="px-6 py-20 bg-[#1E6B4E]/5 text-center">
                 <div className="max-w-2xl mx-auto">
                     <h2 className="text-3xl md:text-4xl font-bold text-[#1E6B4E] mb-4">Ready for calmer childcare?</h2>
-                    <p className="text-lg text-[#1E6B4E]/70 mb-10">
+                    <p className="text-lg text-[#1E6B4E] mb-10">
                         Join the waitlist — we're inviting families and sitters in personally, a few at a time.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">

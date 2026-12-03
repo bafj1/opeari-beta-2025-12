@@ -15,7 +15,7 @@ function FeatureCard({ icon, title, description }: { icon: React.ReactNode, titl
         </div>
       </div>
       <h3 className="text-[#1E6B4E] font-semibold mb-3 text-lg">{title}</h3>
-      <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed">{description}</p>
+      <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed">{description}</p>
     </div>
   )
 }
@@ -35,7 +35,7 @@ function StepCard({ number, image, title, description }: { number: string, image
       <div className="flex flex-col items-center">
         <span className="text-[#8bd7c7] text-sm font-bold tracking-widest uppercase mb-2">{number}</span>
         <h3 className="text-[#1E6B4E] text-xl font-semibold mb-3">{title}</h3>
-        <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed max-w-xs mx-auto">{description}</p>
+        <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed max-w-xs mx-auto">{description}</p>
       </div>
     </div>
   )
@@ -105,7 +105,7 @@ export default function Home() {
                 >
                   Request an invite
                 </Link>
-                <div className="hidden sm:block text-[#1E6B4E]/60 text-sm font-medium">
+                <div className="hidden sm:block text-[#1E6B4E] text-sm font-medium">
                   Opeari is invite-only
                 </div>
               </div>
@@ -140,7 +140,7 @@ export default function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I need care</h3>
-              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed mb-6">
+              <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
                 Post a childcare need and send it to the sitters and friends in your village — people who already know your family.
               </p>
               <Link
@@ -152,7 +152,7 @@ export default function Home() {
             </div>
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I offer care</h3>
-              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed mb-6">
+              <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
                 Set up your caregiver profile, share your availability, and hear about care requests from families near you.
               </p>
               <Link
@@ -174,7 +174,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Sound familiar?</h2>
-            <p className="text-[#1E6B4E]/70 text-lg">Parenting wasn't meant to be done alone.</p>
+            <p className="text-[#1E6B4E] text-lg">Parenting wasn't meant to be done alone.</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -184,7 +184,7 @@ export default function Home() {
             <PainPointCard title="Allergies on a sticky note. Nap time in a voicemail." variant="neutral" />
           </div>
 
-          <p className="text-center text-[#1E6B4E]/70 mt-12 max-w-2xl mx-auto text-sm sm:text-base">
+          <p className="text-center text-[#1E6B4E] mt-12 max-w-2xl mx-auto text-sm sm:text-base">
             Opeari keeps the whole day of care — the plan, the updates, and the summary — in one calm place.
           </p>
         </div>
@@ -198,7 +198,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">How it works</h2>
-            <p className="text-[#1E6B4E]/70 text-lg">Three simple steps, from invite to summary.</p>
+            <p className="text-[#1E6B4E] text-lg">Three simple steps, from invite to summary.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-16">
@@ -249,7 +249,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#1E6B4E] mb-4">Not a marketplace. Your people, organized.</h2>
-            <p className="text-[#1E6B4E]/70 text-lg leading-relaxed">
+            <p className="text-[#1E6B4E] text-lg leading-relaxed">
               Opeari doesn&rsquo;t match you with strangers. It helps you run care with the sitters and families already in your life — the plan, the updates, and the summary in one place. And while we&rsquo;re small, the Opeari team personally helps local families and sitters find each other.
             </p>
           </div>
@@ -257,14 +257,14 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">For families</h3>
-              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed">
+              <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed">
                 Sitters set their own rates, and you see the rate and the total for the time you book before you confirm. You pay your sitter directly — Opeari is free while we start, and takes no cut of care pay.
               </p>
             </div>
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">For sitters</h3>
-              <p className="text-[#1E6B4E]/70 text-sm sm:text-base leading-relaxed">
-                Your rate, your terms. You set your rate and your availability, and the families who reach you already know you — or know someone who does. Endorsements come from people who have actually trusted you with their kids. And if a family cancels within 24 hours of a booking, you&rsquo;re owed an hour at your rate.
+              <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed">
+                Your rate, your terms. You set your rate and your availability, and the families who reach you already know you — or know someone who does. Endorsements come from people who have actually trusted you with their kids. And if a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy, paid directly to you.
               </p>
             </div>
           </div>
@@ -327,7 +327,7 @@ export default function Home() {
 
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
           <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for calmer childcare?</h2>
-          <p className="text-lg sm:text-xl text-[#1E6B4E]/70 mb-10">
+          <p className="text-lg sm:text-xl text-[#1E6B4E] mb-10">
             Opeari is invite-only. Request an invite, and we&rsquo;ll reach out personally as spots open.
           </p>
           <Link
