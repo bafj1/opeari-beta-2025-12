@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
 import { SearchOptInChecklist } from '../components/profile/SearchOptIn';
 import PhotoLightbox from '../components/common/PhotoLightbox';
-import { useLang } from '../lib/i18n';
+import { useLang, strings } from '../lib/i18n';
 
 // --- Shared Components ---
 
@@ -417,12 +417,13 @@ export default function Profile() {
   // recommendation) — a caregiver's endorsements received, a
   // parent's completed care sessions. The hard-coded 'References'
   // dash that sat here for every member is gone.
+  const PS = strings(lang).profileStats;
   const statsDataRaw = [
-    { label: 'Care Needs', value: careNeeds.length },
-    { label: 'Connections', value: connectionCount },
+    { label: PS.careNeeds, value: careNeeds.length },
+    { label: PS.connections, value: connectionCount },
     isCaregiverRole
-      ? { label: 'Endorsements', value: endorsementCount }
-      : { label: 'Care sessions', value: sessionsCompleted },
+      ? { label: PS.endorsements, value: endorsementCount }
+      : { label: PS.careSessions, value: sessionsCompleted },
   ];
 
   const visibleStats = viewMode === 'public'

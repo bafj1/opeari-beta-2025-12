@@ -703,6 +703,12 @@ const EN = {
         reviewing: "You're reading the current version. Head back when you're ready to accept and keep using Opeari.",
         back: 'Back to accept',
     },
+    profileStats: {
+        careNeeds: 'Care Needs',
+        connections: 'Connections',
+        endorsements: 'Endorsements',
+        careSessions: 'Care sessions',
+    },
     referral: {
         title: 'Refer a nanny you trust',
         intro: "Great nannies find their next families through the families who know them. Tell us about yours — we'll email her what you picked out about her, and invite her to join the waitlist. Joining is her choice, nothing is added automatically, and we review every new member personally.",
@@ -1256,6 +1262,12 @@ const ES: typeof EN = {
         help: '¿Preguntas? Escríbenos a',
         reviewing: 'Estás leyendo la versión actual. Vuelve cuando quieras para aceptar y seguir usando Opeari.',
         back: 'Volver para aceptar',
+    },
+    profileStats: {
+        careNeeds: 'Necesidades de cuidado',
+        connections: 'Conexiones',
+        endorsements: 'Respaldos',
+        careSessions: 'Sesiones de cuidado',
     },
     referral: {
         title: 'Recomienda a una niñera en la que confías',
