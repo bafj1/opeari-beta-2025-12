@@ -67,8 +67,16 @@
     color-scheme: light;
 }
 
+/* Element defaults in @layer components (tokens-css pass,
+   2026-12-03): same treatment as opeari-tokens.css — defaults
+   stay above preflight, utilities win where a component sets
+   them. See the BASE STYLES note in opeari-tokens.css. */
+@layer components {
+
 body {
     font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
 }
 
 /* ── Horizontal overflow guard (build #40) ─────────────────────────
@@ -109,7 +117,10 @@ body {
 }
 
 /* Headings and display text stay Comfortaa; everything else inherits
-   the Inter body default above. */
+   the Inter body default above. (Layered with the other element
+   defaults — tokens-css pass, 2026-12-03.) */
+@layer components {
+
 h1,
 h2,
 h3,
@@ -117,6 +128,8 @@ h4,
 h5,
 h6 {
     font-family: 'Comfortaa', ui-sans-serif, system-ui, sans-serif;
+}
+
 }
 
 .hide-scrollbar {
