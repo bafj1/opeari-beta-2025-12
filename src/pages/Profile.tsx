@@ -55,8 +55,8 @@ function Tag({ children, variant = 'teal' }: { children: React.ReactNode, varian
 function EmptyState({ message, action }: { message: string, action: string }) {
   return (
     <div style={{ textAlign: 'center', padding: '16px 8px' }}>
-      <p style={{ color: '#546E5C', fontSize: '14px', margin: '0 0 10px 0', lineHeight: 1.5 }}>{message}</p>
-      <Link to="/settings" style={{ color: '#9C4A1F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
+      <p style={{ color: '#9CA3AF', fontSize: '14px', margin: '0 0 10px 0', lineHeight: 1.5 }}>{message}</p>
+      <Link to="/settings" style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
         + {action}
       </Link>
     </div>
@@ -72,7 +72,7 @@ function CollapsedEmptyState({ label, linkText, link }: { label: string, linkTex
       boxShadow: '0 6px 20px rgba(30, 107, 78, 0.10), 0 1px 4px rgba(30, 107, 78, 0.05)',
     }}>
       <span style={{ color: '#546E5C', fontSize: '14px', fontWeight: 600 }}>{label}</span>
-      <Link to={link || "/settings"} style={{ color: '#9C4A1F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
+      <Link to={link || "/settings"} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
         + {linkText}
       </Link>
     </div>
@@ -83,7 +83,7 @@ function CollapsedEmptyState({ label, linkText, link }: { label: string, linkTex
 // view, deep-links to the exact Settings panel where that fact lives.
 function EditLink({ to }: { to: string }) {
   return (
-    <Link to={to} style={{ color: '#9C4A1F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
+    <Link to={to} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
   );
 }
 
@@ -114,7 +114,7 @@ function CheckItem({ checked, label }: { checked: boolean, label: string }) {
           </svg>
         )}
       </div>
-      <span style={{ color: checked ? '#374151' : '#546E5C', fontSize: '14px' }}>{label}</span>
+      <span style={{ color: checked ? '#374151' : '#9CA3AF', fontSize: '14px' }}>{label}</span>
     </div>
   );
 }
@@ -154,6 +154,12 @@ export default function Profile() {
   // caregiver, someone else's profile, or the round-6 column has
   // not landed); true/false once the member row says.
   const [searchAnswered, setSearchAnswered] = useState<boolean | null>(null);
+  // Certification proof (2026-12-03): stated vs documented counts
+  // for the Profile Strength checklist's proof item, from
+  // get_caregiver_profile_facts. null = not countable (not a
+  // caregiver, someone else's profile, or the migration has not
+  // landed) — the item then simply does not appear.
+  const [certProof, setCertProof] = useState<{ stated: number; proven: number } | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -277,6 +283,21 @@ export default function Profile() {
         }
       } catch { /* basis is annotation only */ }
 
+      // Certification proof counts — own profile only (the
+      // checklist is an own-view surface). The RPC returns null
+      // for non-caregivers, which keeps the item hidden for them.
+      try {
+        if (!viewingOther) {
+          const { data: facts } = await supabase.rpc('get_caregiver_profile_facts', { p_member_id: user.id });
+          if (facts && typeof (facts as any).stated_cert_count === 'number') {
+            setCertProof({
+              stated: (facts as any).stated_cert_count,
+              proven: (facts as any).proven_cert_count || 0,
+            });
+          }
+        }
+      } catch { /* additive only */ }
+
       // Endorsement count + children existence — the truthful inputs
       // to the Profile Strength checklist (round 3).
       try {
@@ -329,7 +350,7 @@ export default function Profile() {
     return (
       <div style={{ textAlign: 'center', padding: '40px', backgroundColor: '#fffaf5', minHeight: '100vh' }}>
         <h2 style={{ color: '#1E6B4E', fontFamily: 'Comfortaa, sans-serif' }}>Profile not found</h2>
-        <Link to="/settings" style={{ color: '#9C4A1F', fontWeight: 600 }}>Go to Settings</Link>
+        <Link to="/settings" style={{ color: '#E07A5F', fontWeight: 600 }}>Go to Settings</Link>
       </div>
     );
   }
@@ -368,6 +389,14 @@ export default function Profile() {
             : []),
           { done: availDays.length > 0, label: "Set your availability", link: "/settings?tab=schedule" },
         ]
+      : []),
+    // Certification proof (2026-12-03): asked only of a caregiver
+    // who has stated certifications — a stated certification shows
+    // on her profile only with its document on file, so the item
+    // completes when every stated one is backed. It is a prompt,
+    // never a gate: nothing locks or hides while it waits here.
+    ...(isCaregiverRole && certProof && certProof.stated > 0
+      ? [{ done: certProof.proven >= certProof.stated, label: "Add proof for your certifications", link: "/settings?tab=profile" }]
       : []),
     { done: endorsementCount > 0, label: "Get an endorsement", link: "/settings?tab=reviews" },
     ...(!isCaregiverOnly
@@ -548,7 +577,7 @@ export default function Profile() {
                       <div>
                         <h1 style={{ fontSize: '26px', fontWeight: 700, color: '#1E6B4E', margin: 0 }}>
                           {displayFirst} {p.privacy_show_full_name ? (p.last_name?.[0] || "") + "." : ""}
-                          {viewMode === 'own' && <span style={{ color: '#546E5C', fontSize: '16px', fontWeight: 400, marginLeft: '8px' }}>(You)</span>}
+                          {viewMode === 'own' && <span style={{ color: '#9CA3AF', fontSize: '16px', fontWeight: 400, marginLeft: '8px' }}>(You)</span>}
                         </h1>
                         {hasPreferredName && (
                           <p style={{ color: '#546E5C', fontSize: '13px', margin: '4px 0 0', fontFamily: 'Inter, sans-serif' }}>
@@ -569,7 +598,7 @@ export default function Profile() {
                             <span style={{ color: '#546E5C', fontSize: '14px' }}>{p.neighborhood || p.zip_code}</span>
                           )}
                           <span style={{ color: '#D1D5DB' }}>·</span>
-                          <span style={{ color: '#546E5C', fontSize: '13px' }}>
+                          <span style={{ color: '#9CA3AF', fontSize: '13px' }}>
                             Since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                           </span>
                         </div>
@@ -617,7 +646,7 @@ export default function Profile() {
                         {p.bio}
                       </p>
                     ) : viewMode === 'own' ? (
-                      <Link to="/settings" style={{ display: 'block', color: '#546E5C', fontSize: '14px', margin: '14px 0 0', textDecoration: 'none' }}>
+                      <Link to="/settings" style={{ display: 'block', color: '#9CA3AF', fontSize: '14px', margin: '14px 0 0', textDecoration: 'none' }}>
                         + Add a bio to introduce yourself to your village
                       </Link>
                     ) : null}
@@ -707,7 +736,7 @@ export default function Profile() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <SectionTitle>Availability</SectionTitle>
             {viewMode === 'own' && (
-              <Link to="/settings?tab=schedule" style={{ color: '#9C4A1F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
+              <Link to="/settings?tab=schedule" style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
             )}
           </div>
           <div className="profile-availability" style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
@@ -748,7 +777,7 @@ export default function Profile() {
               ) : (p.schedule?.start_time && p.schedule?.end_time) ? (
                 <Tag variant="teal">{formatTime12(p.schedule.start_time)} – {formatTime12(p.schedule.end_time)}</Tag>
               ) : (
-                <span style={{ color: '#546E5C', fontSize: '14px' }}>Times not specified</span>
+                <span style={{ color: '#9CA3AF', fontSize: '14px' }}>Times not specified</span>
               )}
             </div>
           </div>
@@ -801,7 +830,7 @@ export default function Profile() {
                     <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {fields.filter(f => !f.done).map(f => (
                         <Link key={f.label} to={f.link} style={{
-                          color: '#9C4A1F', fontSize: '13px', cursor: 'pointer',
+                          color: '#E07A5F', fontSize: '13px', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none'
                         }}>
                           <span style={{ fontSize: '16px', lineHeight: 1 }}>+</span> {f.label}
@@ -960,7 +989,7 @@ export default function Profile() {
                       <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {fields.filter(f => !f.done).map(f => (
                           <Link key={f.label} to={f.link} style={{
-                            color: '#9C4A1F', fontSize: '13px', cursor: 'pointer',
+                            color: '#E07A5F', fontSize: '13px', cursor: 'pointer',
                             display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none'
                           }}>
                             <span style={{ fontSize: '16px', lineHeight: 1 }}>+</span> {f.label}

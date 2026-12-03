@@ -1,6 +1,7 @@
 import { useState, useEffect, type MutableRefObject } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
+import { certificationKeyOf } from '../../lib/certifications';
 
 const helpWithOptions = [
     'Dishes',
@@ -46,6 +47,14 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     // original value by hand because this control did not exist.
     const [rateBasis, setRateBasis] = useState<number | null>(null);
     const [certifications, setCertifications] = useState<string[]>([]);
+    // Certification proof (2026-12-03): the documents on file, by
+    // cert key. A certification shows on her profile only when a
+    // row exists here — stated alone is not displayed. Uploads save
+    // immediately (like the schedule grid), not with the section's
+    // shared save: a document is a file, not a form field.
+    const [proofDocs, setProofDocs] = useState<Record<string, { id: string; storage_path: string; file_name: string | null }>>({});
+    const [proofBusyKey, setProofBusyKey] = useState<string | null>(null);
+    const [proofError, setProofError] = useState<string | null>(null);
     const [education, setEducation] = useState<string>('');
     const [canLift, setCanLift] = useState(false);
     const [comfortableStairs, setComfortableStairs] = useState(false);
@@ -79,6 +88,20 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setCanLift(viewer.member.can_lift_30lbs || false);
                     setComfortableStairs(viewer.member.comfortable_with_stairs || false);
                 }
+
+                // Load certification proof documents (own rows —
+                // the table is owner-only at the data layer).
+                try {
+                    const { data: docs } = await supabase
+                        .from('caregiver_certification_documents')
+                        .select('id, cert_key, storage_path, file_name')
+                        .eq('user_id', userId);
+                    if (docs) {
+                        const byKey: Record<string, { id: string; storage_path: string; file_name: string | null }> = {};
+                        for (const d of docs) byKey[d.cert_key] = { id: d.id, storage_path: d.storage_path, file_name: d.file_name };
+                        setProofDocs(byKey);
+                    }
+                } catch { /* pre-migration database: no proof rows, uploads simply unavailable */ }
             } catch (err) {
                 console.warn('Caregiver profile load failed:', err);
             }
@@ -166,6 +189,70 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                 ? prev.filter(c => c !== item)
                 : [...prev, item]
         );
+    };
+
+    // Proof upload: the file goes to the private
+    // certification-documents bucket under her own folder, then
+    // the documents row records it. Replacing deletes the old row
+    // first — the row's delete queues the old file for removal, so
+    // no orphan is ever linked — then records the new file.
+    // Un-selecting a certification keeps its document on file; if
+    // she selects it again, the proof is already there.
+    const handleProofUpload = async (cert: string, file: File | null) => {
+        const key = certificationKeyOf(cert);
+        if (!userId || !key || !file) return;
+        setProofBusyKey(key);
+        setProofError(null);
+        try {
+            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+            const path = `${userId}/${key}/${Date.now()}-${safeName}`;
+            const { error: upErr } = await supabase.storage
+                .from('certification-documents')
+                .upload(path, file, { upsert: false });
+            if (upErr) throw upErr;
+            const old = proofDocs[key];
+            if (old) {
+                await supabase.from('caregiver_certification_documents').delete().eq('id', old.id);
+            }
+            const { data: row, error: insErr } = await supabase
+                .from('caregiver_certification_documents')
+                .insert({ user_id: userId, cert_key: key, storage_path: path, file_name: file.name })
+                .select('id, cert_key, storage_path, file_name')
+                .single();
+            if (insErr) throw insErr;
+            setProofDocs(prev => ({ ...prev, [key]: { id: row.id, storage_path: row.storage_path, file_name: row.file_name } }));
+        } catch (err) {
+            console.error('Certification proof upload failed:', err);
+            setProofError('That file could not be added. Please try a PDF or photo under 10 MB.');
+        } finally {
+            setProofBusyKey(null);
+        }
+    };
+
+    const handleProofRemove = async (cert: string) => {
+        const key = certificationKeyOf(cert);
+        if (!userId || !key) return;
+        const doc = proofDocs[key];
+        if (!doc) return;
+        setProofBusyKey(key);
+        setProofError(null);
+        try {
+            // Delete the row first (its delete queues the file for
+            // removal), then remove the file itself right away.
+            const { error } = await supabase.from('caregiver_certification_documents').delete().eq('id', doc.id);
+            if (error) throw error;
+            await supabase.storage.from('certification-documents').remove([doc.storage_path]);
+            setProofDocs(prev => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+            });
+        } catch (err) {
+            console.error('Certification proof removal failed:', err);
+            setProofError('That proof could not be removed. Please try again.');
+        } finally {
+            setProofBusyKey(null);
+        }
     };
 
     if (loading) {
@@ -356,7 +443,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     Certifications & Training
                 </label>
                 <p className="text-xs text-[#546E5C] mb-3">
-                    Select all that apply. These appear as badges on your profile.
+                    Select all that apply.
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {certificationOptions.map(cert => (
@@ -375,8 +462,57 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                         </button>
                     ))}
                 </div>
+                {/* Proof on file (2026-12-03): one row per selected
+                    certification. A certification appears on her
+                    profile only with a document behind it; the file
+                    itself is private — families see the words
+                    "proof on file", never the document. */}
+                {certifications.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                        {certifications.map(cert => {
+                            const key = certificationKeyOf(cert);
+                            const doc = key ? proofDocs[key] : undefined;
+                            const busy = !!key && proofBusyKey === key;
+                            return (
+                                <div key={cert} className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[#8bd7c7]/30 bg-white">
+                                    <span className="text-sm text-[#1e6b4e] font-medium">{cert}</span>
+                                    {doc ? (
+                                        <span className="flex items-center gap-3 shrink-0">
+                                            <span className="text-xs font-semibold text-[#1e6b4e]">Proof on file</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleProofRemove(cert)}
+                                                disabled={busy}
+                                                className="text-xs font-medium text-[#546E5C] hover:text-red-500 disabled:opacity-50"
+                                            >
+                                                {busy ? 'Removing...' : 'Remove'}
+                                            </button>
+                                        </span>
+                                    ) : (
+                                        <label className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-[#1e6b4e] text-[#1e6b4e] cursor-pointer hover:bg-[#d8f5e5]/50 ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+                                            {busy ? 'Adding...' : 'Add proof'}
+                                            <input
+                                                type="file"
+                                                accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"
+                                                className="hidden"
+                                                aria-label={`Add proof for ${cert}`}
+                                                onChange={(e) => {
+                                                    handleProofUpload(cert, e.target.files?.[0] || null);
+                                                    e.target.value = '';
+                                                }}
+                                            />
+                                        </label>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {proofError && (
+                            <p className="text-xs text-[#9C4A1F]">{proofError}</p>
+                        )}
+                    </div>
+                )}
                 <p className="text-[10px] text-[#546E5C]/60 mt-2 italic">
-                    Certifications are self-reported. Families can request verification during the connection process.
+                    A certification appears on your profile once its proof is on file. Files are private — families see only the words "proof on file", never the document.
                 </p>
             </div>
 

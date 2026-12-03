@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
-import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
+import { availabilityDaysOf, availabilitySummaryOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
+import { documentedCertificationLabels } from '../lib/certifications'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import PhotoLightbox from '../components/common/PhotoLightbox'
 import { EmptyPear, HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
@@ -67,7 +68,8 @@ interface MemberData {
 
   // Caregiver facts merged from caregiver_profiles (profile pilot:
   // rate + transportation + experience belong in the top block, in
-  // the Bambino order — identity, trust, rate, chips, bio last).
+  // the Bambino order — identity, trust, rate, chips; the bio's
+  // place in the order is the reorder's, up in the main card).
   cg_rate?: number | null
   // Profile notation pilot (2026-11-30): the child basis of the
   // rate, from caregiver_profiles.rate_basis_children (migration
@@ -83,6 +85,11 @@ interface MemberData {
   cg_age_groups?: string[]
   cg_certifications?: string[]
   cg_education?: string | null
+  // Reorder (2026-12-03): the cert keys with a proof document on
+  // file, from get_caregiver_profile_facts — the display filter's
+  // second lock (the RPC already filters; this keeps the rule
+  // true even if a future caller hands this page a raw list).
+  cg_proof_keys?: string[]
 
   // Aliases from Prod Schema
   situation: string
@@ -154,39 +161,14 @@ const PROFILE_CARD_INNER: CSSProperties = {
 const TALLY_WASH = '#e8f5f0'
 const PEACH_WASH = 'linear-gradient(165deg, #FFF8F1 0%, #FDEFE3 100%)'
 
-// Profile notation pilot: caregiver_profiles.certifications is a
-// jsonb column written over the years as plain strings ('cpr',
-// 'CPR / First Aid') and as { name } objects. Normalize both shapes
-// to display labels (the same job IncomingInterests' normalizer
-// does for its list; kept local rather than coupled to that file).
-const CERT_DISPLAY_LABELS: Record<string, string> = {
-  cpr: 'CPR Certified',
-  first_aid: 'First Aid',
-  ece: 'Early Childhood Ed',
-  driver: 'Safe Driver',
-  background_check: 'Background Check',
-  infant_care: 'Infant Care',
-  newborn_care: 'Newborn Care',
-  special_needs: 'Special Needs Training',
-  lifeguard: 'Water Safety / Lifeguard',
-  water_safety: 'Water Safety / Lifeguard',
-}
-function normalizeCertifications(raw: any): string[] {
-  if (!raw) return []
-  const values: any[] = Array.isArray(raw) ? raw : [raw]
-  const labels: string[] = []
-  for (const v of values) {
-    const name = typeof v === 'string' ? v : (v && typeof v === 'object' ? v.name : null)
-    if (!name || typeof name !== 'string') continue
-    const trimmed = name.trim()
-    if (!trimmed) continue
-    const key = trimmed.toLowerCase().replace(/[\s/]+/g, '_')
-    const label = CERT_DISPLAY_LABELS[key]
-      || (trimmed.includes(' ') || trimmed.includes('/') ? trimmed : trimmed.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()))
-    if (!labels.includes(label)) labels.push(label)
-  }
-  return labels
-}
+// Certifications: the normalizer and the proof rule live in
+// lib/certifications (shared with Settings, where proof documents
+// are filed). Since the 2026-12-03 reorder, cg_certifications
+// holds ONLY the certifications with proof on file — the data
+// layer (get_caregiver_profile_facts) filters the stated list to
+// the documented ones before it ever reaches this page, and
+// documentedCertificationLabels applies the same rule client-side
+// as the second lock.
 
 // Colors
 const COLORS = {
@@ -279,11 +261,16 @@ export default function MemberProfile() {
       signals.push({ icon: 'language', label: `You both speak ${formatted.join(' & ')} `, type: 'match' });
     }
 
-    // 2. Schedule day overlap
+    // 2. Schedule day overlap — PARENT profiles only. On a
+    // caregiver's profile the Availability section states the
+    // overlap in its one place (reorder, 2026-12-03: the overlap
+    // fact lives in exactly one place per page, never repeated
+    // across the stats row, a fit chip and a summary line as it
+    // used to be).
     const myDays = my.availability_days || [];
     const theirDays = their.availability_days || [];
     const sharedDays = myDays.filter((d: string) => theirDays.includes(d));
-    if (sharedDays.length > 0 && myDays.length > 0 && theirDays.length > 0) {
+    if (their.role !== 'caregiver' && their.role !== 'both' && sharedDays.length > 0 && myDays.length > 0 && theirDays.length > 0) {
       const dayNames: Record<string, string> = {
         mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday',
         thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday'
@@ -517,8 +504,15 @@ export default function MemberProfile() {
           // the preview tier no longer even FETCHES child counts or
           // age groups for non-connections (they were never rendered
           // here, but the data shouldn't travel either).
+          // Reorder fix (2026-12-03): zip_code is NOT in this list.
+          // The tightened members_preview carries no ZIP (the
+          // neighborhood line is the settled preview location),
+          // and naming it here made PostgREST reject the whole
+          // select — a signed-in non-connection opening any member
+          // profile got "Family not found". The list below is
+          // exactly the view's columns this page renders.
           .select(`
-          id, first_name, role, neighborhood, zip_code, bio,
+          id, first_name, role, neighborhood, bio,
     care_types,
     availability_days, availability_blocks,
     schedule_flexible, languages, situation, timeline,
@@ -622,57 +616,52 @@ export default function MemberProfile() {
         home_notes: dataToUse.home_notes,
       }
 
-      // Caregiver facts also live on caregiver_profiles — merge them
-      // in so the profile shows everything she set: languages, and
-      // (profile pilot) the rate, transportation and experience that
-      // now render in the top block.
+      // Caregiver facts live on caregiver_profiles — merge them in
+      // so the profile shows everything she set: languages, and
+      // (profile pilot) the rate, transportation and experience
+      // that render in the decision order.
+      //
+      // Reorder (2026-12-03): the read goes through
+      // get_caregiver_profile_facts, the one data-layer door.
+      // caregiver_profiles is own-row-only under RLS, so the old
+      // direct selects silently returned nothing for every other
+      // viewer — the rate and experience rendered only on the
+      // caregiver's own screen. The RPC returns the facts under
+      // the members_preview row rule, the rate's child basis in the
+      // same call (it rides along now; no separate fragile query),
+      // and certifications ALREADY filtered to the ones with proof
+      // on file.
       if ((dataToUse.role === 'caregiver' || dataToUse.role === 'both')) {
         try {
-          const { data: prof } = await supabase
-            .from('caregiver_profiles')
-            .select('languages, hourly_rate, transportation, years_experience, age_groups, education, certifications')
-            .eq('user_id', dataToUse.id)
-            .maybeSingle();
-          if (prof) {
-            if (prof.languages && prof.languages.length > 0) {
+          const { data: facts } = await supabase.rpc('get_caregiver_profile_facts', { p_member_id: dataToUse.id });
+          if (facts) {
+            const f = facts as any;
+            if (Array.isArray(f.languages) && f.languages.length > 0) {
               const merged = [...(fullMember.languages || [])];
-              for (const l of prof.languages as string[]) {
+              for (const l of f.languages as string[]) {
                 if (!merged.some(x => x.toLowerCase() === l.toLowerCase())) merged.push(l);
               }
               fullMember.languages = merged;
             }
-            if (prof.hourly_rate != null && prof.hourly_rate !== '') {
-              const rate = Number(prof.hourly_rate);
+            if (f.hourly_rate != null && f.hourly_rate !== '') {
+              const rate = Number(f.hourly_rate);
               if (!Number.isNaN(rate)) fullMember.cg_rate = rate;
             }
-            fullMember.transportation = prof.transportation || null;
-            fullMember.years_experience = prof.years_experience || null;
-            // Profile notation pilot: structured experience facts
-            // for the Experience card (existing live columns).
-            fullMember.cg_age_groups = Array.isArray(prof.age_groups) ? prof.age_groups : [];
-            fullMember.cg_certifications = normalizeCertifications(prof.certifications);
-            fullMember.cg_education = prof.education || null;
+            const basis = f.rate_basis_children;
+            if (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) {
+              fullMember.cg_rate_basis_children = basis;
+            }
+            fullMember.transportation = f.transportation || null;
+            fullMember.years_experience = f.years_experience || null;
+            fullMember.cg_age_groups = Array.isArray(f.age_groups) ? f.age_groups : [];
+            fullMember.cg_proof_keys = Array.isArray(f.proof_cert_keys) ? f.proof_cert_keys : [];
+            // The RPC's list is documented-only already; the
+            // client-side filter is the second lock on the same
+            // rule (proof on file, or it does not display).
+            fullMember.cg_certifications = documentedCertificationLabels(f.certifications, fullMember.cg_proof_keys);
+            fullMember.cg_education = f.education || null;
           }
-        } catch { /* caregiver_profiles is additive only */ }
-
-        // Profile notation pilot: the rate's child basis lives on a
-        // column the live DB does not have yet (migration
-        // 20261129001600), so it gets its OWN best-effort query —
-        // folding it into the select above would fail that whole
-        // fetch on a pre-migration database and take the rate,
-        // languages and experience down with it. Missing column →
-        // no row → the rate simply renders without an annotation.
-        try {
-          const { data: basisRow } = await supabase
-            .from('caregiver_profiles')
-            .select('rate_basis_children')
-            .eq('user_id', dataToUse.id)
-            .maybeSingle();
-          const basis = (basisRow as any)?.rate_basis_children;
-          if (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) {
-            fullMember.cg_rate_basis_children = basis;
-          }
-        } catch { /* basis is annotation only */ }
+        } catch { /* caregiver facts are additive only */ }
       }
 
       // Profile pilot: completed care sessions in this member's role
@@ -1027,9 +1016,12 @@ export default function MemberProfile() {
   const ageGroupLabels = (member.cg_age_groups || [])
     .map(v => AGE_GROUPS.find(g => g.value === v)?.label || v.replace(/_/g, ' '))
     .filter(Boolean);
+  // Documented certifications only (the proof rule) — they render
+  // in their own Certifications card, after the endorsements, no
+  // longer inside Experience.
   const certificationLabels = member.cg_certifications || [];
   const educationText = (member.cg_education || '').trim();
-  const hasExperienceCard = isCaregiver && (!!yearsDisplay || ageGroupLabels.length > 0 || certificationLabels.length > 0 || !!educationText);
+  const hasExperienceCard = isCaregiver && (!!yearsDisplay || ageGroupLabels.length > 0 || !!educationText);
 
   return (
     <>
@@ -1096,8 +1088,10 @@ export default function MemberProfile() {
 
                 {/* Name + meta — profile pilot order (Bambino, per
                     the UX inspo report): photo → name → neighborhood
-                    → ONE trust line → invited by → rate → chips, with
-                    the bio LAST (bottom of the page for caregivers). */}
+                    → ONE trust line → invited by → rate → chips. (The
+                    pilot put the bio last on the page; the 2026-12-03
+                    reorder moved it up into the main card, second
+                    after availability.) */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {/* The role as the band's mint eyebrow, over the name. */}
                   <p style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 2.2, textTransform: 'uppercase', color: '#8BD7C7', margin: '2px 0 4px', fontFamily: 'Comfortaa, sans-serif' }}>
@@ -1215,12 +1209,89 @@ export default function MemberProfile() {
             {/* Content */}
             <div style={{ padding: '20px 24px 24px' }}>
 
+              {/* Availability — FIRST for caregivers (reorder,
+                  2026-12-03, Breada's mom-lens call: a parent
+                  deciding on a sitter asks "can she do the days I
+                  need?" before anything else). Her real availability
+                  as stored — days, and the typical hours or blocks
+                  her schedule carries — in one summary line, with
+                  the day circles beneath it. This section is the
+                  ONE place the overlap with the viewer's schedule
+                  is stated: the stats row's "Days Overlap" tile,
+                  the fit chip and the old summary line that used to
+                  repeat it are all gone. A parent's availability is
+                  never rendered on their public profile, and a
+                  caregiver with nothing stored gets no section —
+                  no empty circles claiming a schedule she never
+                  set. */}
+              {isCaregiver && (memberDays.length > 0 || availabilitySummaryOf(member)) && (
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Availability</div>
+                  {availabilitySummaryOf(member) && (
+                    <p style={{ fontSize: 13.5, color: '#2d3a35', margin: '0 0 12px', fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>
+                      {availabilitySummaryOf(member)}
+                    </p>
+                  )}
+                  {memberDays.length > 0 && (
+                    <>
+                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start' }}>
+                        {DAY_MAP.map((day) => {
+                          const theyAvailable = memberDays.includes(day.key);
+                          const youAvailable = viewerDays.includes(day.key);
+                          const isOverlap = theyAvailable && youAvailable;
+                          const theyOnly = theyAvailable && !youAvailable;
+                          return (
+                            <div key={day.key} style={{ width: 48, textAlign: 'center' }}>
+                              <div
+                                style={{
+                                  width: 40, height: 40, borderRadius: '50%', margin: '0 auto 4px',
+                                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                  fontSize: 12, fontWeight: 600,
+                                  background: isOverlap ? COLORS.primary : theyOnly ? `${COLORS.mintDark}40` : '#f5f5f5',
+                                  color: isOverlap ? '#fff' : theyOnly ? COLORS.primary : '#ccc',
+                                  border: theyOnly ? `2px dashed ${COLORS.mintDark}` : 'none',
+                                }}
+                                aria-label={`${day.full}${isOverlap ? ' - both available' : theyOnly ? ' - they are available' : ''}`}
+                              >
+                                {day.label}
+                              </div>
+                              <div style={{ fontSize: 9, color: COLORS.textMuted }}>{day.full}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', gap: 12, marginTop: 8, fontSize: 10, color: COLORS.textMuted }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <div style={{ width: 10, height: 10, borderRadius: '50%', background: COLORS.primary }} />
+                          Both available
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <div style={{ width: 10, height: 10, borderRadius: '50%', background: `${COLORS.mintDark}40`, border: `1.5px dashed ${COLORS.mintDark}` }} />
+                          They're available
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5f5f5' }} />
+                          Neither
+                        </div>
+                      </div>
+                      {viewerDays.length > 0 && (
+                        <p style={{ fontSize: 13, color: overlapDays.length > 0 ? COLORS.primary : COLORS.textMuted, fontWeight: overlapDays.length > 0 ? 600 : 400, margin: '10px 0 0' }}>
+                          {overlapDays.length > 0
+                            ? `${overlapDays.length} day${overlapDays.length !== 1 ? 's' : ''} of overlap with your schedule`
+                            : 'No schedule overlap — but schedules can change!'}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Structured chips — languages and transportation as
-                  scannable facts under the trust block (profile
-                  pilot; the bio comes last). Experience used to ride
-                  here as a chip too; the notation pilot moved it
-                  into the Experience card below, so the years live
-                  in exactly one place. */}
+                  scannable facts under the availability block. The
+                  bio follows in its own About section, second in
+                  the decision order. Experience used to ride here
+                  as a chip too; it lives in the Experience card
+                  now, so the years live in exactly one place. */}
               {((member.languages && member.languages.length > 0) || transportLabel) && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                   {(member.languages || []).map((lang: string) => (
@@ -1238,84 +1309,39 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Batch 2: mutual connections by name — rendered
-                  only when the RPC handed names over, which it
-                  does solely for a viewer connected to this
-                  member; everyone else gets the count in the
-                  stats row below. */}
-              {trustCtx && trustCtx.mutual_names && trustCtx.mutual_names.length > 0 && (
-                <p style={{ fontSize: 12.5, color: COLORS.textMuted, margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
-                  You both know {trustCtx.mutual_names.length === 1
-                    ? trustCtx.mutual_names[0]
-                    : trustCtx.mutual_names.length === 2
-                      ? `${trustCtx.mutual_names[0]} and ${trustCtx.mutual_names[1]}`
-                      : `${trustCtx.mutual_names[0]}, ${trustCtx.mutual_names[1]} and ${trustCtx.mutual_names[2]}`}
-                </p>
-              )}
+              {/* Reorder (2026-12-03): the mutual-connections line
+                  and the stats row used to sit here, ahead of every
+                  decision fact on the page. They now close the page
+                  as the last card — connections and mutuals are the
+                  trust garnish, not the headline — and the stats
+                  row's "Days Overlap" tile is gone entirely: the
+                  Availability section states the overlap in its one
+                  place. */}
 
-              {/* Quick stats row */}
-              <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-                {[
-                  { n: connectionCount, label: 'Connections' },
-                  { n: mutualCount, label: 'Mutual' },
-                  { n: overlapDays.length, label: 'Days Overlap' },
-                ].map((stat, i) => (
-                  <div key={i} style={{ flex: 1, textAlign: 'center', padding: '12px 0', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)' }}>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: COLORS.primary }}>{stat.n}</div>
-                    <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 500 }}>{stat.label}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Experience — the notation pilot's card: the years
-                  that used to be one chip among three, promoted to
-                  a keepsake tally tile, with the structured facts
-                  she recorded (age groups she cares for,
-                  certifications, education) beside it. Her long-form
-                  words still live in About, last, per the pilot
-                  order — this card is the facts, not the bio. */}
-              {hasExperienceCard && (
+              {/* Bio — dedicated About section, SECOND in the
+                  decision order (reorder, 2026-12-03): right after
+                  availability, a parent wants her own words. The
+                  pilot order put the caregiver bio last on the
+                  page; Breada's mom-lens walk reversed that — the
+                  bio renders here, up top, and the old
+                  bottom-of-page About card is gone. */}
+              {member.bio && (
                 <div style={{ ...PROFILE_CARD_INNER, padding: 24, marginBottom: 16 }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, margin: '0 0 14px' }}>Experience</h3>
-                  <div style={{ display: 'flex', gap: 14, alignItems: 'stretch', flexWrap: 'wrap' }}>
-                    {yearsDisplay?.big && (
-                      <div style={{ minWidth: 96, textAlign: 'center', padding: '14px 12px', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                        <div style={{ fontSize: 27, fontWeight: 700, color: COLORS.primary, fontFamily: 'Comfortaa, sans-serif', lineHeight: 1.1 }}>{yearsDisplay.big}</div>
-                        <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600, marginTop: 4 }}>{yearsDisplay.caption}</div>
-                      </div>
-                    )}
-                    <div style={{ flex: 1, minWidth: 180 }}>
-                      {yearsDisplay?.text && (
-                        <p style={{ fontSize: 14.5, fontWeight: 700, color: COLORS.primary, margin: '2px 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>{yearsDisplay.text}</p>
-                      )}
-                      {ageGroupLabels.length > 0 && (
-                        <div style={{ marginBottom: (certificationLabels.length > 0 || educationText) ? 12 : 0 }}>
-                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 6px' }}>Cares for</p>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {ageGroupLabels.map(label => (
-                              <span key={label} style={TALLY_CHIP}>{label}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {certificationLabels.length > 0 && (
-                        <div style={{ marginBottom: educationText ? 12 : 0 }}>
-                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 6px' }}>Certifications & training</p>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {certificationLabels.map(label => (
-                              <span key={label} style={TALLY_CHIP}>{label}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {educationText && (
-                        <div>
-                          <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 4px' }}>Education</p>
-                          <p style={{ fontSize: 13.5, color: '#2d3a35', margin: 0, fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>{educationText}</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
+                  <p style={{
+                    fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0,
+                    fontFamily: 'Comfortaa, cursive',
+                    ...(!isConnected ? {
+                      display: '-webkit-box',
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: 'vertical' as any,
+                      overflow: 'hidden',
+                    } : {}),
+                  }}>
+                    {member.bio.startsWith('Looking for:')
+                      ? `Looking for ${humanizeCareType(member.bio.replace('Looking for: ', '').trim())}`
+                      : member.bio}
+                  </p>
                 </div>
               )}
 
@@ -1351,32 +1377,13 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Bio — dedicated About section. Parent profiles are
-                  a light reassurance card, so About stays up here;
-                  for caregivers the pilot order puts the bio LAST
-                  (it renders at the bottom of the page instead). */}
-              {member.bio && !isCaregiver && (
-                <div style={{ ...PROFILE_CARD_INNER, padding: 24, marginBottom: 16 }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
-                  <p style={{
-                    fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0,
-                    fontFamily: 'Comfortaa, cursive',
-                    ...(!isConnected ? {
-                      display: '-webkit-box',
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: 'vertical' as any,
-                      overflow: 'hidden',
-                    } : {}),
-                  }}>
-                    {member.bio.startsWith('Looking for:')
-                      ? `Looking for ${humanizeCareType(member.bio.replace('Looking for: ', '').trim())}`
-                      : member.bio}
-                  </p>
-                </div>
-              )}
-
-              {/* Why You Match */}
-              {signals.length > 0 && (
+              {/* Why You Match — parent profiles only. On a
+                  caregiver profile the one surviving signal (a
+                  shared language) already reads in the chips row
+                  above, and Breada's walk named these chips as
+                  clutter ahead of the decision facts — so the
+                  section does not render for caregivers. */}
+              {signals.length > 0 && !isCaregiver && (
                 <div style={{ marginBottom: 20 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>Why You Might Be a Good Fit</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -1423,66 +1430,10 @@ export default function MemberProfile() {
                 </div>
               )}
 
-              {/* Schedule Overlap — a caregiver signal only; a parent's
-                  availability is never rendered on their public profile */}
-              {isCaregiver && (
-              <div style={{ marginBottom: 20 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary, marginBottom: 10 }}>Schedule Overlap</div>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start' }}>
-                  {DAY_MAP.map((day) => {
-                    const theyAvailable = memberDays.includes(day.key);
-                    const youAvailable = viewerDays.includes(day.key);
-                    const isOverlap = theyAvailable && youAvailable;
-                    const theyOnly = theyAvailable && !youAvailable;
-                    return (
-                      <div key={day.key} style={{ width: 48, textAlign: 'center' }}>
-                        <div
-                          style={{
-                            width: 40, height: 40, borderRadius: '50%', margin: '0 auto 4px',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 12, fontWeight: 600,
-                            background: isOverlap ? COLORS.primary : theyOnly ? `${COLORS.mintDark}40` : '#f5f5f5',
-                            color: isOverlap ? '#fff' : theyOnly ? COLORS.primary : '#ccc',
-                            border: theyOnly ? `2px dashed ${COLORS.mintDark}` : 'none',
-                          }}
-                          aria-label={`${day.full}${isOverlap ? ' - both available' : theyOnly ? ' - they are available' : ''}`}
-                        >
-                          {day.label}
-                        </div>
-                        <div style={{ fontSize: 9, color: COLORS.textMuted }}>{day.full}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ display: 'flex', gap: 12, marginTop: 8, fontSize: 10, color: COLORS.textMuted }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: '50%', background: COLORS.primary }} />
-                    Both available
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: '50%', background: `${COLORS.mintDark}40`, border: `1.5px dashed ${COLORS.mintDark}` }} />
-                    They're available
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5f5f5' }} />
-                    Neither
-                  </div>
-                </div>
-              </div>
-              )}
-
-              {/* Overlap summary */}
-              {isCaregiver && (() => {
-                return overlapDays.length > 0 ? (
-                  <p style={{ fontSize: 13, color: COLORS.primary, fontWeight: 600, marginTop: 8 }}>
-                    {overlapDays.length} day{overlapDays.length !== 1 ? 's' : ''} of overlap with your schedule
-                  </p>
-                ) : member.availability_days.length > 0 ? (
-                  <p style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 8 }}>
-                    No schedule overlap — but schedules can change!
-                  </p>
-                ) : null;
-              })()}
+              {/* The old Schedule Overlap section and its summary
+                  line used to close this card; both are gone —
+                  the Availability section at the top of the card
+                  carries those facts now, in their one place. */}
 
             </div>
           </div>
@@ -1746,6 +1697,236 @@ export default function MemberProfile() {
             )}
           </div>
 
+          {/* Endorsements from Village */}
+          {endorsements.length > 0 && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>What Others Say</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {endorsements.map((e: any) => {
+                  const author = Array.isArray(e.author) ? e.author[0] : e.author;
+                  const authorName = author ? `${author.first_name} ${(author.last_name || '').charAt(0)}.` : 'Member';
+                  return (
+                    <div key={e.id} style={{ display: 'flex', gap: 12 }}>
+                      <div style={{
+                        width: 32, height: 32, borderRadius: '50%', background: TALLY_WASH,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden',
+                      }}>
+                        {author?.avatar_url ? (
+                          <img src={author.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        ) : (
+                          <span style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary }}>{authorName.charAt(0)}</span>
+                        )}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                          <span style={{ fontSize: 13, fontWeight: 600, color: COLORS.primary }}>{authorName}</span>
+                          {e.relationship && (
+                            <span style={{ fontSize: 11, color: COLORS.textMuted }}>
+                              · {Array.isArray(e.relationship) ? e.relationship.join(', ') : e.relationship}
+                            </span>
+                          )}
+                        </div>
+                        {e.text && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5 }}>{e.text}</p>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Endorsement Form */}
+          {showEndorseForm && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>
+                {hasEndorsed ? 'Edit Your Endorsement' : `Endorse ${member.first_name}`}
+              </h3>
+
+              {/* Relationship multi-select */}
+              <div style={{ marginBottom: 16 }}>
+                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>How do you know {member.first_name}? (select all)</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {['Neighbor', 'Used as caregiver', 'Share a nanny', 'Friend', 'Community member', 'Coworker', 'Family friend'].map(rel => {
+                    const isSelected = endorseRelationship.includes(rel);
+                    return (
+                      <button
+                        key={rel}
+                        type="button"
+                        onClick={() => setEndorseRelationship((prev: string[]) => isSelected ? prev.filter((r: string) => r !== rel) : [...prev, rel])}
+                        style={{
+                          padding: '6px 14px', borderRadius: 20, fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif',
+                          background: isSelected ? COLORS.primary : '#fff',
+                          color: isSelected ? '#fff' : COLORS.textMuted,
+                          border: isSelected ? `1.5px solid ${COLORS.primary}` : '1.5px solid #e5e7eb',
+                        }}
+                      >
+                        {rel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Text */}
+              <div style={{ marginBottom: 16 }}>
+                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>Your recommendation (optional)</p>
+                <textarea
+                  value={endorseText}
+                  onChange={e => setEndorseText(e.target.value)}
+                  placeholder={`What makes ${member.first_name} a great member of your village?`}
+                  style={{
+                    width: '100%', padding: '10px 14px', border: '1.5px solid #e5e7eb', borderRadius: 12,
+                    fontSize: 13, color: COLORS.textMuted, fontFamily: 'Comfortaa, sans-serif', resize: 'none', outline: 'none',
+                  }}
+                  rows={3}
+                  maxLength={500}
+                />
+                <p style={{ fontSize: 11, color: '#aaa', marginTop: 4, textAlign: 'right' }}>{endorseText.length}/500</p>
+              </div>
+
+              {/* Actions */}
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowEndorseForm(false)}
+                  style={{
+                    flex: 1, padding: '10px 0', borderRadius: 14, fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                    fontFamily: 'Comfortaa, sans-serif', background: 'transparent', color: COLORS.textMuted, border: '1.5px solid #e5e7eb',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleEndorse}
+                  disabled={endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)}
+                  style={{
+                    flex: 1, padding: '10px 0', borderRadius: 14, fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                    fontFamily: 'Comfortaa, sans-serif', background: COLORS.primary, color: '#fff', border: 'none',
+                    opacity: (endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)) ? 0.5 : 1,
+                  }}
+                >
+                  {endorseSaving ? 'Saving...' : hasEndorsed ? 'Update Endorsement' : 'Submit Endorsement'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Batch 4: her own referrals, in full — visible only to
+              the caregiver herself (the RPC returns them to no one
+              else). This is where the words a family wrote about
+              her live; they were never emailed to her. */}
+          {isSelf && referredBy?.own_referrals && referredBy.own_referrals.length > 0 && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Your referrals</h3>
+              <p style={{ fontSize: 12.5, color: COLORS.textMuted, lineHeight: 1.5, margin: '0 0 16px' }}>
+                What families said when they referred you. Only you and the Opeari team can see this.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {referredBy.own_referrals.map((r, i) => {
+                  const TAG_LABELS: Record<string, string> = {
+                    on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
+                    warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy',
+                  };
+                  const DURATION_LABELS: Record<string, string> = {
+                    lt_6_months: 'Less than 6 months', '6_12_months': '6–12 months', '1_2_years': '1–2 years',
+                    '2_5_years': '2–5 years', '5_plus_years': 'More than 5 years',
+                  };
+                  const AGE_LABELS: Record<string, string> = {
+                    infant: 'Infants', toddler: 'Toddlers', preschool: 'Preschoolers', school_age: 'School-age',
+                  };
+                  const meta = [
+                    r.duration ? (DURATION_LABELS[r.duration] || r.duration) : null,
+                    ...(Array.isArray(r.children_ages) ? r.children_ages.map((a: string) => AGE_LABELS[a] || a) : []),
+                  ].filter(Boolean).join(' · ');
+                  return (
+                    <div key={i} style={{ borderTop: i > 0 ? '1px solid #E8F5F0' : 'none', paddingTop: i > 0 ? 16 : 0 }}>
+                      <p style={{ fontSize: 13, fontWeight: 600, color: COLORS.primary, margin: '0 0 2px' }}>
+                        Referred by {r.referrer_name}
+                      </p>
+                      {meta && <p style={{ fontSize: 12, color: COLORS.textMuted, margin: '0 0 6px' }}>{meta}</p>}
+                      {Array.isArray(r.strength_tags) && r.strength_tags.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                          {r.strength_tags.map((t: string) => (
+                            <span key={t} style={TALLY_CHIP}>{TAG_LABELS[t] || t}</span>
+                          ))}
+                        </div>
+                      )}
+                      {r.note && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5, margin: 0 }}>“{r.note}”</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Experience — the notation pilot's card: the years
+              that used to be one chip among three, promoted to a
+              keepsake tally tile, with the structured facts she
+              recorded (age groups she cares for, education) beside
+              it. The reorder moves it out of the main card to sit
+              with the Certifications card — credentials together,
+              after the endorsements, below the decision facts. */}
+          {hasExperienceCard && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, margin: '0 0 14px' }}>Experience</h3>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'stretch', flexWrap: 'wrap' }}>
+                {yearsDisplay?.big && (
+                  <div style={{ minWidth: 96, textAlign: 'center', padding: '14px 12px', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                    <div style={{ fontSize: 27, fontWeight: 700, color: COLORS.primary, fontFamily: 'Comfortaa, sans-serif', lineHeight: 1.1 }}>{yearsDisplay.big}</div>
+                    <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600, marginTop: 4 }}>{yearsDisplay.caption}</div>
+                  </div>
+                )}
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  {yearsDisplay?.text && (
+                    <p style={{ fontSize: 14.5, fontWeight: 700, color: COLORS.primary, margin: '2px 0 10px', fontFamily: 'Comfortaa, sans-serif' }}>{yearsDisplay.text}</p>
+                  )}
+                  {ageGroupLabels.length > 0 && (
+                    <div style={{ marginBottom: educationText ? 12 : 0 }}>
+                      <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 6px' }}>Cares for</p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {ageGroupLabels.map(label => (
+                          <span key={label} style={TALLY_CHIP}>{label}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {educationText && (
+                    <div>
+                      <p style={{ fontSize: 10.5, fontWeight: 700, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, margin: '0 0 4px' }}>Education</p>
+                      <p style={{ fontSize: 13.5, color: '#2d3a35', margin: 0, fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>{educationText}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Certifications — only the ones with proof on file
+              (reorder, 2026-12-03). certificationLabels holds the
+              documented set: the data layer filtered the stated
+              list to it, and each line says so in words. A stated
+              certification with no document behind it appears
+              nowhere on this page. The documents themselves are
+              never linked or shown — they sit in a private bucket
+              only their owner can open. */}
+          {isCaregiver && certificationLabels.length > 0 && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Certifications</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {certificationLabels.map(label => (
+                  <p key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: '#2d3a35', margin: 0, fontFamily: 'Inter, sans-serif' }}>
+                    <svg style={{ width: 15, height: 15, color: COLORS.primary, flexShrink: 0 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    {label} — proof on file
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* ===== CONNECTED-ONLY SECTIONS ===== */}
           {isConnected && (
             <>
@@ -1905,184 +2086,38 @@ export default function MemberProfile() {
             </div>
           )}
 
-          {/* Endorsement Form */}
-          {showEndorseForm && (
-            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>
-                {hasEndorsed ? 'Edit Your Endorsement' : `Endorse ${member.first_name}`}
-              </h3>
-
-              {/* Relationship multi-select */}
-              <div style={{ marginBottom: 16 }}>
-                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>How do you know {member.first_name}? (select all)</p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {['Neighbor', 'Used as caregiver', 'Share a nanny', 'Friend', 'Community member', 'Coworker', 'Family friend'].map(rel => {
-                    const isSelected = endorseRelationship.includes(rel);
-                    return (
-                      <button
-                        key={rel}
-                        type="button"
-                        onClick={() => setEndorseRelationship((prev: string[]) => isSelected ? prev.filter((r: string) => r !== rel) : [...prev, rel])}
-                        style={{
-                          padding: '6px 14px', borderRadius: 20, fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                          fontFamily: 'Comfortaa, sans-serif',
-                          background: isSelected ? COLORS.primary : '#fff',
-                          color: isSelected ? '#fff' : COLORS.textMuted,
-                          border: isSelected ? `1.5px solid ${COLORS.primary}` : '1.5px solid #e5e7eb',
-                        }}
-                      >
-                        {rel}
-                      </button>
-                    );
-                  })}
+          {/* Connections — LAST (reorder, 2026-12-03). The stats
+              row and the mutual-names line lived at the top of the
+              main card, ahead of availability, bio, services and
+              endorsements; a parent decides on those first, and
+              the village she shares with this member is the
+              garnish. Two tiles only: the "Days Overlap" tile is
+              gone — the Availability section states the overlap in
+              its one place. The mutual names render only when the
+              trust RPC handed them over (a connected viewer);
+              everyone else gets the count. */}
+          <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+            {trustCtx && trustCtx.mutual_names && trustCtx.mutual_names.length > 0 && (
+              <p style={{ fontSize: 12.5, color: COLORS.textMuted, margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
+                You both know {trustCtx.mutual_names.length === 1
+                  ? trustCtx.mutual_names[0]
+                  : trustCtx.mutual_names.length === 2
+                    ? `${trustCtx.mutual_names[0]} and ${trustCtx.mutual_names[1]}`
+                    : `${trustCtx.mutual_names[0]}, ${trustCtx.mutual_names[1]} and ${trustCtx.mutual_names[2]}`}
+              </p>
+            )}
+            <div style={{ display: 'flex', gap: 8 }}>
+              {[
+                { n: connectionCount, label: 'Connections' },
+                { n: mutualCount, label: 'Mutual' },
+              ].map((stat, i) => (
+                <div key={i} style={{ flex: 1, textAlign: 'center', padding: '12px 0', borderRadius: 16, background: TALLY_WASH, border: '1px solid rgba(139, 215, 199, 0.45)' }}>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: COLORS.primary }}>{stat.n}</div>
+                  <div style={{ fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 500 }}>{stat.label}</div>
                 </div>
-              </div>
-
-              {/* Text */}
-              <div style={{ marginBottom: 16 }}>
-                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>Your recommendation (optional)</p>
-                <textarea
-                  value={endorseText}
-                  onChange={e => setEndorseText(e.target.value)}
-                  placeholder={`What makes ${member.first_name} a great member of your village?`}
-                  style={{
-                    width: '100%', padding: '10px 14px', border: '1.5px solid #e5e7eb', borderRadius: 12,
-                    fontSize: 13, color: COLORS.textMuted, fontFamily: 'Comfortaa, sans-serif', resize: 'none', outline: 'none',
-                  }}
-                  rows={3}
-                  maxLength={500}
-                />
-                <p style={{ fontSize: 11, color: '#aaa', marginTop: 4, textAlign: 'right' }}>{endorseText.length}/500</p>
-              </div>
-
-              {/* Actions */}
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => setShowEndorseForm(false)}
-                  style={{
-                    flex: 1, padding: '10px 0', borderRadius: 14, fontSize: 13, fontWeight: 500, cursor: 'pointer',
-                    fontFamily: 'Comfortaa, sans-serif', background: 'transparent', color: COLORS.textMuted, border: '1.5px solid #e5e7eb',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleEndorse}
-                  disabled={endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)}
-                  style={{
-                    flex: 1, padding: '10px 0', borderRadius: 14, fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                    fontFamily: 'Comfortaa, sans-serif', background: COLORS.primary, color: '#fff', border: 'none',
-                    opacity: (endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)) ? 0.5 : 1,
-                  }}
-                >
-                  {endorseSaving ? 'Saving...' : hasEndorsed ? 'Update Endorsement' : 'Submit Endorsement'}
-                </button>
-              </div>
+              ))}
             </div>
-          )}
-
-          {/* Endorsements from Village */}
-          {endorsements.length > 0 && (
-            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 16 }}>What Others Say</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {endorsements.map((e: any) => {
-                  const author = Array.isArray(e.author) ? e.author[0] : e.author;
-                  const authorName = author ? `${author.first_name} ${(author.last_name || '').charAt(0)}.` : 'Member';
-                  return (
-                    <div key={e.id} style={{ display: 'flex', gap: 12 }}>
-                      <div style={{
-                        width: 32, height: 32, borderRadius: '50%', background: TALLY_WASH,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden',
-                      }}>
-                        {author?.avatar_url ? (
-                          <img src={author.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-                        ) : (
-                          <span style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary }}>{authorName.charAt(0)}</span>
-                        )}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: COLORS.primary }}>{authorName}</span>
-                          {e.relationship && (
-                            <span style={{ fontSize: 11, color: COLORS.textMuted }}>
-                              · {Array.isArray(e.relationship) ? e.relationship.join(', ') : e.relationship}
-                            </span>
-                          )}
-                        </div>
-                        {e.text && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5 }}>{e.text}</p>}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Batch 4: her own referrals, in full — visible only to
-              the caregiver herself (the RPC returns them to no one
-              else). This is where the words a family wrote about
-              her live; they were never emailed to her. */}
-          {isSelf && referredBy?.own_referrals && referredBy.own_referrals.length > 0 && (
-            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Your referrals</h3>
-              <p style={{ fontSize: 12.5, color: COLORS.textMuted, lineHeight: 1.5, margin: '0 0 16px' }}>
-                What families said when they referred you. Only you and the Opeari team can see this.
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {referredBy.own_referrals.map((r, i) => {
-                  const TAG_LABELS: Record<string, string> = {
-                    on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
-                    warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy',
-                  };
-                  const DURATION_LABELS: Record<string, string> = {
-                    lt_6_months: 'Less than 6 months', '6_12_months': '6–12 months', '1_2_years': '1–2 years',
-                    '2_5_years': '2–5 years', '5_plus_years': 'More than 5 years',
-                  };
-                  const AGE_LABELS: Record<string, string> = {
-                    infant: 'Infants', toddler: 'Toddlers', preschool: 'Preschoolers', school_age: 'School-age',
-                  };
-                  const meta = [
-                    r.duration ? (DURATION_LABELS[r.duration] || r.duration) : null,
-                    ...(Array.isArray(r.children_ages) ? r.children_ages.map((a: string) => AGE_LABELS[a] || a) : []),
-                  ].filter(Boolean).join(' · ');
-                  return (
-                    <div key={i} style={{ borderTop: i > 0 ? '1px solid #E8F5F0' : 'none', paddingTop: i > 0 ? 16 : 0 }}>
-                      <p style={{ fontSize: 13, fontWeight: 600, color: COLORS.primary, margin: '0 0 2px' }}>
-                        Referred by {r.referrer_name}
-                      </p>
-                      {meta && <p style={{ fontSize: 12, color: COLORS.textMuted, margin: '0 0 6px' }}>{meta}</p>}
-                      {Array.isArray(r.strength_tags) && r.strength_tags.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                          {r.strength_tags.map((t: string) => (
-                            <span key={t} style={TALLY_CHIP}>{TAG_LABELS[t] || t}</span>
-                          ))}
-                        </div>
-                      )}
-                      {r.note && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5, margin: 0 }}>“{r.note}”</p>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* About — LAST for caregivers (profile pilot order:
-              identity → trust → rate → chips → what others say →
-              her own words). Parents render About up in the main
-              card instead; this block is caregiver-only. */}
-          {isCaregiver && member.bio && (
-            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 8 }}>About</h3>
-              <p style={{ fontSize: 14, color: '#2d3a35', lineHeight: 1.6, margin: 0, fontFamily: 'Comfortaa, cursive' }}>
-                {member.bio.startsWith('Looking for:')
-                  ? `Looking for ${humanizeCareType(member.bio.replace('Looking for: ', '').trim())}`
-                  : member.bio}
-              </p>
-            </div>
-          )}
+          </div>
 
         </div>
       </div >
