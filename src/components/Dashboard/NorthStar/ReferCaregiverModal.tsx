@@ -465,7 +465,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                                 >
                                                     {/* Avatar or Opeari logo placeholder */}
                                                     <img
-                                                        src={member.avatar_url || '/opeari-icon.svg'} // Fallback icon if needed, or use placeholder logic
+                                                        src={member.avatar_url || '/icon.svg'} // Fallback icon if needed, or use placeholder logic
                                                         alt=""
                                                         onError={(e) => {
                                                             // Fallback to initial if image fails or is missing

@@ -19,7 +19,7 @@ import ShareCareWith from '../components/sits/ShareCareWith';
 import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
-import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, kidName, kidNapGlance } from '../components/sits/CareBrief';
+import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, allergenLabel, kidName, kidNapGlance } from '../components/sits/CareBrief';
 import TellOpeari from '../components/sits/TellOpeari';
 import type { Lang } from '../lib/sitHelpers';
 import { strings, useLang } from '../lib/i18n';
@@ -637,13 +637,25 @@ export default function SitPage() {
         // reads those used to need are folded into this one.
         const participantSelect = 'id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, has_stairs, has_pool, has_steep_hill, has_balcony_deck, approved_outings, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship, phone, privacy_show_phone';
         const participantIds = [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean) as string[];
-        const otherIds = participantIds.filter(id => id !== myId);
+        // loadAll is memoized on [id] alone, so the myId it
+        // captured can still be null on a cold deep-link load
+        // (before the auth state resolves) — and the viewer's
+        // own row can never arrive via members_counterpart,
+        // which excludes the viewer by design. Without a fresh
+        // id the viewer's own participant row is silently
+        // skipped for the whole mount: a caregiver opening her
+        // completed care from an email link saw the summary
+        // keepsake collapse to "Care by A member" / "your
+        // sitter". Resolve the id at load time instead.
+        const { data: authNow } = await supabase.auth.getUser();
+        const effectiveMyId = authNow?.user?.id ?? myId;
+        const otherIds = participantIds.filter(id => id !== effectiveMyId);
         const memberRows: any[] = [];
-        if (participantIds.includes(myId)) {
+        if (effectiveMyId && participantIds.includes(effectiveMyId)) {
             const { data: ownRow } = await supabase
                 .from('members')
                 .select(participantSelect)
-                .eq('id', myId)
+                .eq('id', effectiveMyId)
                 .maybeSingle();
             if (ownRow) memberRows.push(ownRow);
         }
@@ -1748,8 +1760,13 @@ export default function SitPage() {
     }
     // Round 6 (fix 1): the pinned strip's allergy chip — the first
     // allergy on the page, in the same words the safety card uses.
+    // Overnight fix batch (2026-12-03): the chip renders through
+    // allergenLabel, exactly like the brief below it — the raw
+    // stored value is English, so in Spanish the strip used to
+    // disagree with the brief ("Alergia: Eggs" over "Huevos").
     const stripKid = kids.find(k => (k.allergies || []).filter(Boolean).length > 0);
     const stripAllergy = stripKid ? (stripKid.allergies || []).filter(Boolean)[0] : null;
+    const stripAllergyLabel = stripAllergy ? allergenLabel(stripAllergy, lang) : null;
     // Build #10 (round 4, F4): when the co-parent IS one of the
     // listed emergency contacts — the common shape, where the first
     // contact is the other parent — the care page says so to him
@@ -2200,11 +2217,11 @@ export default function SitPage() {
                                 {lang === 'es' ? (
                                     <>
                                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{CB.allergySuffix}&nbsp;</span>
-                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergyLabel}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <span style={{ flexShrink: 0 }}>{stripAllergy}</span>
+                                        <span style={{ flexShrink: 0 }}>{stripAllergyLabel}</span>
                                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>&nbsp;{CB.allergySuffix}</span>
                                     </>
                                 )}

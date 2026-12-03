@@ -86,7 +86,7 @@ export function useLang(): Lang {
             const { data, error } = await supabase
                 .from('members')
                 .select('preferred_language')
-                .eq('auth_user_id', userId)
+                .eq('id', userId)
                 .maybeSingle();
             if (cancelled || error || !data) return;
             const stored = (data as { preferred_language?: string | null }).preferred_language;
