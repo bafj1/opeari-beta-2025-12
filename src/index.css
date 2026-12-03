@@ -224,9 +224,13 @@ select.time-select {
 }
 
 select.time-select:focus {
-    border-color: #8bd7c7;
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(139, 215, 199, 0.3);
+    /* ADA (Batch 4): the focus indicator must read at 3:1 or
+       better against adjacent colors — mint measured ~1.6:1.
+       Full-strength brand green measures 6.19:1 on Warm White. */
+    border-color: #1E6B4E;
+    outline: 2px solid #1E6B4E;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 2px rgba(30, 107, 78, 0.25);
 }
 
 select.time-select:hover {
@@ -279,7 +283,19 @@ input[type="search"]::-webkit-search-results-decoration {
 input:focus,
 textarea:focus,
 select:focus {
+    /* ADA (Batch 4): full-strength brand green for the focus
+       border + ring — 6.19:1 on Warm White, comfortably past the
+       3:1 non-text contrast floor. The mint treatment this
+       replaces measured ~1.6:1 and was near-invisible. */
     outline: none;
-    border-color: #8bd7c7 !important;
-    box-shadow: 0 0 0 1px rgba(139, 215, 199, 0.3);
+    border-color: #1E6B4E !important;
+    box-shadow: 0 0 0 2px rgba(30, 107, 78, 0.35);
+}
+
+/* Keyboard focus on anything else interactive (links, buttons,
+   custom controls): a visible outline in the same full-strength
+   green. :focus-visible keeps mouse use exactly as designed. */
+:focus-visible {
+    outline: 2px solid #1E6B4E;
+    outline-offset: 2px;
 }

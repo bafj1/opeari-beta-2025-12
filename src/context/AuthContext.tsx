@@ -57,6 +57,12 @@ interface AuthContextType {
   session: Session | null
   loading: boolean
   signOut: () => Promise<void>
+  // Batch 4 (UX-02): true when this session began on a temporary
+  // password — the member has already set their real password at
+  // the forced-change gate before reaching the app. Onboarding
+  // reads it to explain, in its final step, that the password is
+  // already set (it no longer asks for one itself).
+  hadTempPassword: boolean
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -84,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // never lock a member out; the flag is stamped server-side and
   // cleared only inside the change-password function.
   const [mustChangePassword, setMustChangePassword] = useState(false)
+  const [hadTempPassword, setHadTempPassword] = useState(false)
 
   const checkMembership = async (userId: string) => {
     try {
@@ -136,6 +143,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq('id', userId)
         .maybeSingle()
       setMustChangePassword(!!data?.must_change_password)
+      // Remember it for the session: after the gate clears, the
+      // flag reads false again, but the member DID arrive on a
+      // temporary password and has set a real one at the gate.
+      if (data?.must_change_password) setHadTempPassword(true)
     } catch {
       // Fail open: a failed check must never lock a member out of the app.
       setMustChangePassword(false)
@@ -265,7 +276,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   if (user && memberStatus === 'pending') {
     return (
-      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+      <AuthContext.Provider value={{ user, session, loading, signOut, hadTempPassword }}>
         <PendingApprovalScreen email={user.email || ''} onSignOut={() => { void signOut() }} />
       </AuthContext.Provider>
     )
@@ -276,7 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ? new Date(deletionPurgeAfter).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
       : 'the scheduled date'
     return (
-      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+      <AuthContext.Provider value={{ user, session, loading, signOut, hadTempPassword }}>
         <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
           <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%' }}>
             <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
@@ -313,7 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   if (user && mustChangePassword) {
     return (
-      <AuthContext.Provider value={{ user, session, loading, signOut }}>
+      <AuthContext.Provider value={{ user, session, loading, signOut, hadTempPassword }}>
         <ForcePasswordChange
           onDone={() => {
             setMustChangePassword(false)
@@ -326,7 +337,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, signOut, hadTempPassword }}>
       {children}
     </AuthContext.Provider>
   )
