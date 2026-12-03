@@ -263,6 +263,114 @@ export function availabilitySummaryOf(member: {
     return parts.join(' · ') + (flexible ? ' · Flexible' : '');
 }
 
+// Per-day availability detail for the profile day bubbles — the ONE
+// derivation every profile surface uses to label its bubbles, so the
+// hours ride under the day they belong to and no second schedule
+// statement (a summary sentence, a tag cluster) ever competes with
+// the bubbles. Reads the same stored shapes as availabilitySummaryOf:
+// the Settings panel's { days, start_time, end_time } (one time range
+// for every day), the per-day block grid ({ mon: ['Morning', ...] },
+// bare or under a { grid } wrapper — blocks can differ per day), and
+// the flat availability_blocks as the last fallback. Labels are
+// compact renderings of the stored data, never new facts: times drop
+// their ":00" and AM/PM ("8–5", "8:30–5"), blocks shorten to
+// Morn/Aft/Eve joined with "·", and a day carrying all three blocks
+// reads "All day". byDayAria carries the same facts in plain words
+// for accessible names ("8:00 AM – 5:00 PM", "Morning, Afternoon").
+export function availabilityDetailOf(member: {
+    schedule?: any; availability_days?: string[] | null;
+    availability_blocks?: string[] | null; schedule_flexible?: boolean | null;
+} | null | undefined): { byDay: Record<string, string>; byDayAria: Record<string, string>; flexible: boolean } {
+    const byDay: Record<string, string> = {};
+    const byDayAria: Record<string, string> = {};
+    if (!member) return { byDay, byDayAria, flexible: false };
+    const sched: any = (member as any).schedule || null;
+    const flexible = !!(sched?.flexible ?? member.schedule_flexible);
+
+    let days = availabilityDaysOf(member);
+
+    const compactTime = (t: string): string | null => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+        if (!m) return null;
+        const h = Number(m[1]);
+        const hour = h > 12 ? h - 12 : h === 0 ? 12 : h;
+        return m[2] === '00' ? `${hour}` : `${hour}:${m[2]}`;
+    };
+    const longTime = (t: string): string | null => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+        if (!m) return null;
+        const h = Number(m[1]);
+        const hour = h > 12 ? h - 12 : h === 0 ? 12 : h;
+        return `${hour}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+    };
+
+    const BLOCK_ORDER = ['Morning', 'Afternoon', 'Evening'];
+    const BLOCK_SHORT: Record<string, string> = { Morning: 'Morn', Afternoon: 'Aft', Evening: 'Eve' };
+    const compactBlocks = (raw: string[]): { label: string; aria: string } | null => {
+        const canon: string[] = [];
+        const others: string[] = [];
+        for (const b of raw) {
+            const label = String(b).trim();
+            if (!label) continue;
+            const match = BLOCK_ORDER.find(k => k.toLowerCase() === label.toLowerCase());
+            if (match) { if (!canon.includes(match)) canon.push(match); }
+            else if (!others.some(x => x.toLowerCase() === label.toLowerCase())) {
+                others.push(label.charAt(0).toUpperCase() + label.slice(1));
+            }
+        }
+        const ordered = BLOCK_ORDER.filter(k => canon.includes(k));
+        if (ordered.length === 0 && others.length === 0) return null;
+        if (ordered.length === 3 && others.length === 0) {
+            return { label: 'All day', aria: 'Morning, Afternoon, Evening' };
+        }
+        const parts = [...ordered.map(k => BLOCK_SHORT[k]), ...others];
+        const ariaParts = [...ordered, ...others];
+        return { label: parts.join('·'), aria: ariaParts.join(', ') };
+    };
+
+    // Times shape: one stored range covers every available day.
+    if (sched && Array.isArray(sched.days) && sched.start_time && sched.end_time) {
+        const cs = compactTime(sched.start_time);
+        const ce = compactTime(sched.end_time);
+        const ls = longTime(sched.start_time);
+        const le = longTime(sched.end_time);
+        if (cs && ce && ls && le) {
+            const label = `${cs}–${ce}`;
+            const aria = `${ls} – ${le}`;
+            for (const d of days) { byDay[d] = label; byDayAria[d] = aria; }
+            return { byDay, byDayAria, flexible };
+        }
+    }
+
+    // Block grid: blocks can differ per day, so label each day from
+    // its own entry. The grid's keys are days too — if the flat day
+    // list came back empty, the keys are the fallback day source.
+    const grid = sched && !Array.isArray(sched.days)
+        ? (sched.grid && typeof sched.grid === 'object' ? sched.grid : sched)
+        : null;
+    if (grid && typeof grid === 'object') {
+        const gridDays = Object.keys(grid).map(k => k.toLowerCase())
+            .filter(k => AVAIL_DAY_ORDER.includes(k));
+        if (days.length === 0) days = gridDays;
+        for (const d of days) {
+            const key = Object.keys(grid).find(k => k.toLowerCase() === d);
+            if (!key) continue;
+            const val = grid[key];
+            const arr = Array.isArray(val) ? val : (val && Array.isArray(val.blocks) ? val.blocks : []);
+            const c = compactBlocks(arr.map(String));
+            if (c) { byDay[d] = c.label; byDayAria[d] = c.aria; }
+        }
+        if (Object.keys(byDay).length > 0) return { byDay, byDayAria, flexible };
+    }
+
+    // Flat blocks: one block set for every available day.
+    const flat = compactBlocks((member.availability_blocks || []).map(String));
+    if (flat) {
+        for (const d of days) { byDay[d] = flat.label; byDayAria[d] = flat.aria; }
+    }
+    return { byDay, byDayAria, flexible };
+}
+
 // The children line for a care need, as the sitter should see it BEFORE
 // accepting: names + ages ("Kit, 2"), captured on the need itself at
 // creation (care_needs.children_display) because kids rows are not

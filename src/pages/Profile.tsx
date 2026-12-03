@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
+import { ageLabelFromKid, availabilityDaysOf, availabilityDetailOf, describeNeedSchedule, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
 import { SearchOptInChecklist } from '../components/profile/SearchOptIn';
 import PhotoLightbox from '../components/common/PhotoLightbox';
 import { useLang, strings } from '../lib/i18n';
@@ -361,6 +361,7 @@ export default function Profile() {
   // schedule first, then availability_days) — the same source the
   // public profile view uses, so the two views cannot disagree.
   const availDays = availabilityDaysOf(p);
+  const availDetail = availabilityDetailOf(p);
 
   // Completeness Calculation (round 3 rebuild): the checklist is the
   // fields matching actually uses — photo, bio, languages, rate and
@@ -739,13 +740,22 @@ export default function Profile() {
               <Link to="/settings?tab=schedule" style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>Edit</Link>
             )}
           </div>
-          <div className="profile-availability" style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
-            {/* Day circles */}
+          {/* ONE visual system (availability display fix,
+              2026-12-03): the day bubbles carry the days and each
+              available day's hours ride directly under its bubble
+              as a micro-label from availabilityDetailOf — the same
+              derivation the member profile uses, so the two views
+              cannot disagree. The separate time-block tag cluster
+              that used to float beside the bubbles is gone: it
+              restated the same facts in a second format, detached
+              from the days they belonged to. */}
+          <div className="profile-availability" style={{ display: 'flex', alignItems: 'flex-start', gap: '24px', flexWrap: 'wrap' }}>
+            {/* Day circles with per-day hour micro-labels */}
             <div style={{ display: 'flex', gap: '8px' }}>
               {allDays.map(d => {
                 const isAvailable = availDays.includes(d);
                 return (
-                  <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                  <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: 40 }}>
                     <div style={{
                       width: 40, height: 40, borderRadius: '50%',
                       backgroundColor: isAvailable ? '#1E6B4E' : '#F3F4F6',
@@ -762,24 +772,18 @@ export default function Profile() {
                     }}>
                       {dayFull[d].slice(0, 3)}
                     </span>
+                    {isAvailable && availDetail.byDay[d] && (
+                      <span style={{ fontSize: '9px', fontWeight: 600, color: '#1E6B4E', whiteSpace: 'nowrap', marginTop: '-2px' }}>
+                        {availDetail.byDay[d]}
+                      </span>
+                    )}
                   </div>
                 )
               })}
             </div>
-            {/* Divider */}
-            <div className="profile-availability-divider" style={{ width: '1px', height: '40px', backgroundColor: '#E5E7EB' }} />
-            {/* Time blocks */}
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {p.availability_blocks?.length > 0 ? (
-                p.availability_blocks.map((b: string) => (
-                  <Tag key={b} variant="teal">{b.charAt(0).toUpperCase() + b.slice(1)}</Tag>
-                ))
-              ) : (p.schedule?.start_time && p.schedule?.end_time) ? (
-                <Tag variant="teal">{formatTime12(p.schedule.start_time)} – {formatTime12(p.schedule.end_time)}</Tag>
-              ) : (
-                <span style={{ color: '#9CA3AF', fontSize: '14px' }}>Times not specified</span>
-              )}
-            </div>
+            {availDetail.flexible && (
+              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#1E6B4E', background: 'rgba(139, 215, 199, 0.25)', padding: '2px 8px', borderRadius: '999px', lineHeight: 1.5, alignSelf: 'center' }}>Flexible</span>
+            )}
           </div>
           {openToKinds.length > 0 && (
             <p style={{ fontSize: '13.5px', color: '#2F3E34', margin: '14px 0 0 0', fontFamily: 'Inter, sans-serif' }}>
