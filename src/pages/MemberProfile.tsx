@@ -1168,13 +1168,18 @@ export default function MemberProfile() {
                       and only ever shown to the person it belongs
                       to (the RPC scopes it to the caller). */}
                   {trustCtx && trustCtx.sessions_together > 0 && (
-                    <p style={{ fontSize: 12.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.92)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
-                      {trustCtx.viewer_seat === 'family'
-                        ? `You've booked ${(member.preferred_name || '').trim() || member.first_name} · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
-                        : trustCtx.viewer_seat === 'caregiver'
-                          ? `You've cared for this family · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
-                          : `${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''} together`}
-                    </p>
+                    <div style={{ marginTop: 8 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 12px', borderRadius: 50, background: '#8BD7C7', fontSize: 11.5, fontWeight: 700, color: '#17573F', fontFamily: 'Comfortaa, sans-serif' }}>
+                        <svg style={{ width: 14, height: 14, color: '#17573F' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                        {trustCtx.viewer_seat === 'family'
+                          ? `You've booked ${(member.preferred_name || '').trim() || member.first_name} · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
+                          : trustCtx.viewer_seat === 'caregiver'
+                            ? `You've cared for this family · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
+                            : `${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''} together`}
+                      </span>
+                    </div>
                   )}
                   {isCaregiver && member.cg_rate != null && (
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
