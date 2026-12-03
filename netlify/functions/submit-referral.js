@@ -27,9 +27,15 @@ import { createHash } from 'node:crypto'
 //     referrer per 24h, 10 per IP per 24h. A capped submission
 //     answers exactly like a stored one (no oracle) and writes
 //     nothing. The honeypot does the same.
-//   * A referral never creates an account or a waitlist row. The
-//     email invites her to the waitlist; joining is her choice,
-//     and approval stays a human decision, as everywhere on Opeari.
+//   * A referral never creates an account, and never a waitlist
+//     row for the nanny. The email invites her to the waitlist;
+//     joining is her choice, and approval stays a human decision,
+//     as everywhere on Opeari.
+//   * (2026-12-03) The referrer's own email is optional — unless
+//     she checks the form's waitlist opt-in for HERSELF. That is
+//     the one case where a submission also writes a waitlist row:
+//     hers, role family, flagged as a nanny-referrer, pending like
+//     every other row. It is never auto-approved.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -198,15 +204,24 @@ export const handler = async (event) => {
     const nannyPhone = cleanStr(body.nannyPhone, 32)
     const duration = cleanStr(body.duration, 24)
     const note = cleanStr(body.note, 600)
+    const joinWaitlist = body.joinWaitlist === true
     const lang = body.notifyLanguage === 'es' ? 'es' : 'en'
     const childrenAges = Array.isArray(body.childrenAges)
         ? body.childrenAges.filter(a => AGE_KEYS.includes(a)) : []
     const strengthTags = Array.isArray(body.strengthTags)
         ? [...new Set(body.strengthTags.filter(t => TAG_KEYS.includes(t)))] : []
 
+    // The referrer's email is optional — the form's "why we ask"
+    // line says so — with one exception: the waitlist opt-in makes
+    // it required (it is the waitlist's key). A filled-in email
+    // must always be a real one. The form enforces the same pairing.
+    const referrerEmailOk = referrerEmail === ''
+        ? !joinWaitlist
+        : EMAIL_RE.test(referrerEmail)
+
     const valid =
         referrerName.length >= 2 &&
-        EMAIL_RE.test(referrerEmail) &&
+        referrerEmailOk &&
         nannyName.length >= 2 &&
         EMAIL_RE.test(nannyEmail) &&
         DURATION_KEYS.includes(duration) &&
@@ -244,8 +259,13 @@ export const handler = async (event) => {
         const [{ count: perNanny }, { count: perReferrer }, { count: perIp }] = await Promise.all([
             supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
                 .eq('nanny_email', nannyEmail).in('status', ['pending', 'attached']),
-            supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
-                .eq('referrer_email', referrerEmail).gte('created_at', dayAgo),
+            // The per-referrer cap keys on her email; an email-less
+            // referral has no referrer key to count (the per-nanny
+            // and per-IP caps still bind it).
+            referrerEmail
+                ? supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
+                    .eq('referrer_email', referrerEmail).gte('created_at', dayAgo)
+                : Promise.resolve({ count: 0 }),
             ipHash
                 ? supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
                     .eq('ip_hash', ipHash).gte('created_at', dayAgo)
@@ -260,18 +280,20 @@ export const handler = async (event) => {
         // her — it is what lets the profile line name her (subject
         // to her consent choices) once this converts.
         let referrerMemberId = null
-        try {
-            const { data: refMember } = await supabase
-                .from('members').select('id').ilike('email', referrerEmail).maybeSingle()
-            referrerMemberId = refMember?.id || null
-        } catch { /* garnish */ }
+        if (referrerEmail) {
+            try {
+                const { data: refMember } = await supabase
+                    .from('members').select('id').ilike('email', referrerEmail).maybeSingle()
+                referrerMemberId = refMember?.id || null
+            } catch { /* garnish */ }
+        }
 
         const { data: inserted, error: insertError } = await supabase
             .from('pending_referrals')
             .insert({
                 link_id: linkId,
                 referrer_name: referrerName,
-                referrer_email: referrerEmail,
+                referrer_email: referrerEmail || null,
                 referrer_phone: referrerPhone || null,
                 referrer_member_id: referrerMemberId,
                 share_consent: body.shareConsent === true,
@@ -324,6 +346,49 @@ export const handler = async (event) => {
             }
         } else {
             console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
+        }
+
+        // Referrer waitlist opt-in (2026-12-03): she asked to join
+        // herself. One row — role family, flagged in the queue as a
+        // nanny-referrer via hear_about_us + the nanny's name in
+        // referred_by — pending like every other row, never
+        // auto-approved. If she is already listed (the email is
+        // unique) nothing is added, and any failure here never
+        // strands the referral: the referral stands, the miss is
+        // logged. No confirmation email is sent from here — the
+        // row is what she asked for; Breada's queue does the rest.
+        if (joinWaitlist) {
+            try {
+                const { data: existing } = await supabase
+                    .from('waitlist').select('id').eq('email', referrerEmail).maybeSingle()
+                if (!existing) {
+                    const parts = referrerName.split(/\s+/).filter(Boolean)
+                    const wlRow = {
+                        first_name: parts[0] || referrerName,
+                        last_name: parts.slice(1).join(' ') || '',
+                        email: referrerEmail,
+                        phone: referrerPhone || null,
+                        role: 'family',
+                        hear_about_us: 'referred_a_nanny',
+                        referred_by: nannyName,
+                        preferred_language: lang
+                    }
+                    let { error: wlError } = await supabase.from('waitlist').insert(wlRow)
+                    if (wlError && wlError.code !== '23505' && wlError.code !== 'PGRST204') {
+                        // The language column is garnish (the Waitlist
+                        // page's own pattern): retry once without it —
+                        // the row matters, the garnish never blocks it.
+                        const { preferred_language: _drop, ...baseRow } = wlRow
+                        const retry = await supabase.from('waitlist').insert(baseRow)
+                        wlError = retry.error
+                    }
+                    if (wlError && wlError.code !== '23505') {
+                        console.error('submit-referral: waitlist opt-in insert failed (referral still stored):', wlError)
+                    }
+                }
+            } catch (wlErr) {
+                console.error('submit-referral: waitlist opt-in threw (referral still stored):', wlErr)
+            }
         }
 
         // Uniform success body — identical to the capped/honeypot

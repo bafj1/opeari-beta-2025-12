@@ -8,6 +8,10 @@ import { strings, useLang } from '../lib/i18n';
 // prefilled by the token, resolved server-side) and completes a
 // STRUCTURED referral: how long, which ages, the reflection tag
 // set for strengths, a short note, and two consent choices.
+// (2026-12-03: the contact fields carry "why we ask" lines; the
+// referrer's own email is optional unless she checks the waitlist
+// opt-in for herself at the end of the form — the one case where
+// a submission also creates a waitlist row, and it is hers.)
 //
 // The guards live server-side (submit-referral + migration
 // 20261201002100) and this page honors them in what it promises:
@@ -62,6 +66,7 @@ export default function ReferNanny() {
     const [tags, setTags] = useState<string[]>([]);
     const [shareConsent, setShareConsent] = useState(true);
     const [nameConsent, setNameConsent] = useState(false);
+    const [joinWaitlist, setJoinWaitlist] = useState(false);
     const [honeypot, setHoneypot] = useState('');
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'invalid' | 'error'>('idle');
 
@@ -100,9 +105,18 @@ export default function ReferNanny() {
     const toggleIn = (list: string[], setList: (v: string[]) => void, key: string) =>
         setList(list.includes(key) ? list.filter(x => x !== key) : [...list, key]);
 
+    // Her email is optional — the "why we ask" line says so — with
+    // one exception: checking the waitlist opt-in makes it required
+    // (it is the waitlist's key), and a filled-in email must always
+    // be a real one. The function enforces the same pairing.
+    const referrerEmailTrim = form.referrerEmail.trim();
+    const referrerEmailOk = referrerEmailTrim === ''
+        ? !joinWaitlist
+        : EMAIL_RE.test(referrerEmailTrim);
+
     const valid =
         form.referrerFirst.trim().length >= 1 && form.referrerLast.trim().length >= 1 &&
-        EMAIL_RE.test(form.referrerEmail.trim()) &&
+        referrerEmailOk &&
         form.nannyFirst.trim().length >= 1 && form.nannyLast.trim().length >= 1 &&
         EMAIL_RE.test(form.nannyEmail.trim()) &&
         form.duration !== '' && ages.length >= 1 && tags.length >= 1 &&
@@ -131,6 +145,7 @@ export default function ReferNanny() {
                     note: form.note.trim(),
                     shareConsent,
                     nameDisplayConsent: nameConsent,
+                    joinWaitlist,
                     notifyLanguage: lang,
                     website: honeypot,
                 }),
@@ -158,8 +173,15 @@ export default function ReferNanny() {
                     <div className="text-[#1E6B4E] mb-6 flex justify-center">
                         <CheckCircle size={64} />
                     </div>
-                    <h1 className="text-3xl font-bold text-opeari-heading mb-4">{S.successTitle}</h1>
+                    <h1 className="text-3xl font-bold text-opeari-heading mb-4">
+                        {form.nannyFirst.trim()
+                            ? S.successTitleNamed.replace('{name}', form.nannyFirst.trim())
+                            : S.successTitle}
+                    </h1>
                     <p className="text-[#546E5C] leading-relaxed">{S.successBody}</p>
+                    {joinWaitlist && (
+                        <p className="text-[#546E5C] leading-relaxed mt-3">{S.successWaitlistNote}</p>
+                    )}
                 </div>
             </div>
         );
@@ -193,7 +215,8 @@ export default function ReferNanny() {
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
-                            <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" />
+                            <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" aria-describedby="ref-rf-email-why" />
+                            <p id="ref-rf-email-why" className="text-xs text-[#546E5C] mt-1.5">{S.emailWhy}</p>
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
@@ -213,7 +236,12 @@ export default function ReferNanny() {
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
-                            <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} />
+                            <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} aria-describedby="ref-n-email-why" />
+                            <p id="ref-n-email-why" className="text-xs text-[#546E5C] mt-1.5">
+                                {form.nannyFirst.trim()
+                                    ? S.nannyEmailWhy.replace('{name}', form.nannyFirst.trim())
+                                    : S.nannyEmailWhyGeneric}
+                            </p>
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhone}</label>
@@ -260,13 +288,17 @@ export default function ReferNanny() {
                     </div>
 
                     <div className="flex flex-col gap-3 mb-6">
-                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer">
-                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-[#1E6B4E]" />
-                            <span className="text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
+                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
                         </label>
-                        <label htmlFor="ref-name" className="flex gap-3 items-start cursor-pointer">
-                            <input id="ref-name" type="checkbox" checked={nameConsent} onChange={e => setNameConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-[#1E6B4E]" />
-                            <span className="text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
+                        <label htmlFor="ref-name" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-name" type="checkbox" checked={nameConsent} onChange={e => setNameConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
+                        </label>
+                        <label htmlFor="ref-join" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => setJoinWaitlist(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.joinWaitlist}</span>
                         </label>
                     </div>
 
