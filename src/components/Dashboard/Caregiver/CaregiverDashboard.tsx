@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { supabase } from '../../../lib/supabase';
+import { useFeatureFlag } from '../../../lib/featureFlags';
 import { useViewer } from '../../../hooks/useViewer';
 import PastSits from '../../sits/PastSits';
 import IncomingRequestCard from '../../sits/IncomingRequestCard';
@@ -42,6 +44,9 @@ export default function CaregiverDashboard() {
     }, []);
 
     const firstName = viewer?.member?.first_name || (lang === 'es' ? 'Cuidadora' : 'Caregiver');
+    // Discovery pair (2026-12-03): the Opportunities tab's
+    // front door — rendered only while its flag is on.
+    const opportunitiesOn = useFeatureFlag('sitter_opportunities');
 
     return (
         <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
@@ -84,6 +89,25 @@ export default function CaregiverDashboard() {
                 {/* ── COMMUNITY REQUESTS NEAR YOU (build #45: needs posted
                     to the community, staged previews only, hidden when empty) ── */}
                 {effectiveUserId && <CommunityRequests userId={effectiveUserId} />}
+
+                {/* ── OPPORTUNITIES TAB LINK (discovery pair, dark):
+                    the full fit-ranked list lives on its own tab;
+                    this is only the door, and only while the flag
+                    is on. ── */}
+                {opportunitiesOn === true && (
+                    <Link
+                        to="/opportunities"
+                        style={{
+                            display: 'block', background: '#fff', borderRadius: 24,
+                            border: '1px solid #8BD7C7',
+                            boxShadow: '0 12px 32px rgba(30, 107, 78, 0.09), 0 2px 8px rgba(30, 107, 78, 0.05)',
+                            padding: '18px 24px', textDecoration: 'none',
+                            fontWeight: 700, fontSize: 15, color: '#1E6B4E',
+                        }}
+                    >
+                        {S.seeAllOpportunities} →
+                    </Link>
+                )}
 
                 {/* ── INVITE A FAMILY (Batch 3: the sitter-invites-
                     family door — her invitation joins the review
