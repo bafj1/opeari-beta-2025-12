@@ -103,6 +103,11 @@ const KIND_TITLES = {
     // sitter_reports on the service role; the payload's reportId
     // is a pointer, never the content.
     sitter_support_request: 'A sitter asked for support',
+    // Round 7: the family seat's mirror — a family tapped "I need
+    // support from Opeari" on a private family report
+    // (submit_family_report fires this hook). The report is
+    // re-read from family_reports; the sitter never learns of it.
+    family_support_request: 'A family asked for support',
 };
 
 const REPORT_REASON_LABELS = {
@@ -213,9 +218,9 @@ export const handler = async (event) => {
         // entirely and reads the report instead.
         let counts = null;
         let report = null;
-        if (kind === 'sitter_support_request') {
+        if (kind === 'sitter_support_request' || kind === 'family_support_request') {
             let query = supabase
-                .from('sitter_reports')
+                .from(kind === 'family_support_request' ? 'family_reports' : 'sitter_reports')
                 .select('id, reason, note, needs_support, created_at')
                 .eq('sit_id', sitId)
                 .eq('reporter_member_id', subjectMemberId);
@@ -263,6 +268,13 @@ export const handler = async (event) => {
                 if (report.note) factLines.push(`Her note: ${report.note}`);
             }
             factLines.push('The family does not know about this report — it stays between her and the Opeari team.');
+        } else if (kind === 'family_support_request') {
+            factLines.push(`${familyName} asked Opeari for support on a private report about the care with ${sitterName} — ${when}${booking.children_names ? `, care for ${booking.children_names}` : ''}.`);
+            if (report) {
+                factLines.push(`They said: ${REPORT_REASON_LABELS[report.reason] || report.reason}.`);
+                if (report.note) factLines.push(`Their note: ${report.note}`);
+            }
+            factLines.push('The sitter does not know about this report — it stays between the family and the Opeari team.');
         } else {
             factLines.push(`${subjectName} reached the reliability threshold on the booking for ${when}${booking.children_names ? ` — care for ${booking.children_names}` : ''} (family: ${familyName}, sitter: ${sitterName}).`);
         }
@@ -320,7 +332,7 @@ export const handler = async (event) => {
                 <a href="${siteUrl}/sits/${booking.id}" style="background: #1E6B4E; color: white; padding: 14px 28px; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">Open the care page</a>
             </div>
             <div style="text-align: center; margin: 8px 0;">
-                <a href="${siteUrl}/admin-waitlist" style="color: #1E6B4E; font-weight: 600; font-size: 14px;">${kind === 'sitter_support_request' ? 'Review sitter reports' : 'Review the reliability queue'}</a>
+                <a href="${siteUrl}/admin-waitlist" style="color: #1E6B4E; font-weight: 600; font-size: 14px;">${kind === 'sitter_support_request' ? 'Review sitter reports' : kind === 'family_support_request' ? 'Review family reports' : 'Review the reliability queue'}</a>
             </div>
         </div>
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">

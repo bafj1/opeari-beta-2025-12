@@ -91,6 +91,90 @@ async function findAuthUserByEmail(supabase, email) {
     }
 }
 
+// Batch 4 (2026-12-02): convert attached link referrals for a
+// newly approved caregiver. A referral submitted through the public
+// link sat PENDING (invisible everywhere) until this moment; now
+// that she is approved, it becomes what it always was: an
+// endorsement from the family she cared for — visible per the
+// referrer's share consent — plus, when the referrer is herself a
+// member, the in-app ledger row that feeds the "Referred by" line.
+// Garnish discipline throughout: any failure logs and the approval
+// stands; a referral problem never blocks a member's welcome.
+async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEmail }) {
+    try {
+        let { data: referrals } = await supabase
+            .from('pending_referrals')
+            .select('*')
+            .eq('waitlist_id', waitlistId)
+            .eq('status', 'attached')
+        if (!referrals || referrals.length === 0) {
+            // Fallback: the attach trigger normally beats us here,
+            // but a referral submitted after she applied (or before
+            // the migration) can still be pending — match by email.
+            const { data: byEmail } = await supabase
+                .from('pending_referrals')
+                .select('*')
+                .eq('status', 'pending')
+                .ilike('nanny_email', nannyEmail)
+            referrals = byEmail || []
+        }
+        for (const pr of referrals) {
+            try {
+                let referrerMemberId = pr.referrer_member_id || null
+                if (!referrerMemberId && pr.referrer_email) {
+                    const { data: refMember } = await supabase
+                        .from('members').select('id').ilike('email', pr.referrer_email).maybeSingle()
+                    referrerMemberId = refMember?.id || null
+                }
+                const { data: endorsement, error: endorseError } = await supabase
+                    .from('endorsements')
+                    .insert({
+                        endorser_id: referrerMemberId,
+                        author_id: referrerMemberId,
+                        endorser_name: pr.referrer_name,
+                        recipient_id: memberId,
+                        recipient_email: nannyEmail,
+                        text: pr.note,
+                        relationship: ['Family she cared for'],
+                        source: 'referral_link',
+                        is_visible: pr.share_consent === true
+                    })
+                    .select('id')
+                    .single()
+                if (endorseError) {
+                    console.error('approve-waitlist-user: referral endorsement failed (non-fatal):', endorseError)
+                }
+                if (referrerMemberId) {
+                    const { error: refError } = await supabase
+                        .from('caregiver_referrals')
+                        .insert({
+                            caregiver_id: memberId,
+                            referrer_id: referrerMemberId,
+                            relationship: 'Family she cared for',
+                            note: pr.note
+                        })
+                    if (refError && refError.code !== '23505') {
+                        console.error('approve-waitlist-user: referral ledger row failed (non-fatal):', refError)
+                    }
+                }
+                await supabase
+                    .from('pending_referrals')
+                    .update({
+                        status: 'converted',
+                        caregiver_member_id: memberId,
+                        endorsement_id: endorsement?.id || null,
+                        referrer_member_id: referrerMemberId
+                    })
+                    .eq('id', pr.id)
+            } catch (oneErr) {
+                console.error('approve-waitlist-user: one referral conversion failed (non-fatal):', oneErr)
+            }
+        }
+    } catch (convErr) {
+        console.error('approve-waitlist-user: referral conversion failed (non-fatal):', convErr)
+    }
+}
+
 // Build #9: the welcome renders in the language the person chose
 // on the waitlist form (waitlist.preferred_language) — for a
 // Spanish-first sitter this email is her first contact with Opeari,
@@ -340,11 +424,16 @@ export const handler = async (event) => {
         // ── Idempotency, first rung: already a member. ────────────
         const { data: existingMember } = await supabase
             .from('members')
-            .select('id')
+            .select('id, role')
             .ilike('email', email)
             .maybeSingle()
         if (existingMember) {
             await markWaitlistApproved()
+            // Batch 4: her referrals convert even on this path —
+            // approval is approval, whichever rung reached it.
+            if (existingMember.role === 'caregiver' || existingMember.role === 'both') {
+                await convertPendingReferrals(supabase, { waitlistId: row.id, memberId: existingMember.id, nannyEmail: email })
+            }
             console.log(`approve-waitlist-user: ${email} is already a member — nothing created, no email sent.`)
             return {
                 statusCode: 200, headers,
@@ -408,19 +497,18 @@ export const handler = async (event) => {
             .ilike('email', email)
             .is('auth_user_id', null)
 
-        // Build #6 provenance, corrected in the 2026-12-02 hotfix
-        // (the fix from Batch 4's bug pass, shipped alone ahead of
-        // the rest of that batch): this insert used to stamp
-        // `referred_by` (the referrer's code) onto the member row —
-        // but members has no such column; referred_by is a WAITLIST
-        // column (the /invite era wrote it there). PostgREST rejects
-        // the unknown column, so every approval through this path
-        // failed at the member insert (found exercising this
-        // function against staging, 2026-12-02; the same code was
-        // live on production). Provenance does not need the stamp:
-        // the waitlist row keeps its referred_by text and referrer
-        // ids, and the referral ledger (caregiver_referrals) is the
-        // durable record the profile reads.
+        // Build #6 provenance, corrected in Batch 4's bug pass:
+        // this insert used to stamp `referred_by` (the referrer's
+        // code) onto the member row — but members has no such
+        // column; referred_by is a WAITLIST column (the /invite era
+        // wrote it there). PostgREST rejects the unknown column,
+        // so every approval through this path failed at the member
+        // insert (found exercising this function against staging,
+        // 2026-12-02; the same code was live on production).
+        // Provenance does not need the stamp: the waitlist row
+        // keeps its referred_by text and referrer ids, and the
+        // referral ledger (caregiver_referrals) is the durable
+        // record the profile reads.
 
         // ── The member row, consent-stamped. ──────────────────────
         const consentAt = new Date().toISOString()
@@ -458,6 +546,13 @@ export const handler = async (event) => {
         }
 
         await markWaitlistApproved()
+
+        // Batch 4: a caregiver who arrived with a link referral —
+        // convert it now, so her profile launches with the referral
+        // and the endorsement already live.
+        if (memberRole === 'caregiver') {
+            await convertPendingReferrals(supabase, { waitlistId: row.id, memberId: authUser.id, nannyEmail: email })
+        }
 
         // Batch 3: a sitter-invited family — stamp the invitation
         // onto the member row and connect the two members, both

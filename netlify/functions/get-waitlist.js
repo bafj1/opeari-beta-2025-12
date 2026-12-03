@@ -112,6 +112,40 @@ export const handler = async (event) => {
             console.error('get-waitlist: email-invite referral match failed (queue unaffected):', inviteErr)
         }
 
+        // Batch 4: the referral-link lane. A nanny whose structured
+        // link referral attached when she applied (the §5 trigger
+        // stamped pending_referrals.waitlist_id) is flagged with the
+        // referrer's display name — a submitted, structured referral
+        // is a fact of the same strength as the lanes above, and the
+        // queue's referral sort picks her up through the same
+        // referralOf path. Garnish only, same discipline.
+        try {
+            const rows = data || []
+            const ids = rows.map(r => r.id).filter(Boolean)
+            if (ids.length > 0) {
+                const { data: attached } = await supabase
+                    .from('pending_referrals')
+                    .select('waitlist_id, referrer_name')
+                    .eq('status', 'attached')
+                    .in('waitlist_id', ids)
+                const byWaitlist = new Map()
+                for (const pr of attached || []) {
+                    if (!byWaitlist.has(pr.waitlist_id)) byWaitlist.set(pr.waitlist_id, pr.referrer_name)
+                }
+                for (const row of rows) {
+                    const full = byWaitlist.get(row.id)
+                    if (full) {
+                        const parts = String(full).trim().split(/\s+/).filter(Boolean)
+                        row.link_referrer_display = parts.length > 1
+                            ? `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
+                            : (parts[0] || full)
+                    }
+                }
+            }
+        } catch (linkErr) {
+            console.error('get-waitlist: link-referral match failed (queue unaffected):', linkErr)
+        }
+
         return {
             statusCode: 200,
             headers,
