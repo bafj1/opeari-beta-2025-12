@@ -39,12 +39,20 @@ import { strings, useLang } from '../lib/i18n';
 // same coverage grouped by weekday. The card renders it
 // VISUALLY (presentation rework, 2026-12-03 — Breada: the
 // sentence version read as text, she wanted a visual): a
-// strip of the settled availability day-bubbles, one per
-// weekday the viewer has needs on — filled green where this
-// sitter covers that day, warm-white with a coral ring where
-// she doesn't — with a small percent pill at the end of the
-// strip. The strip shows for every row while the viewer has
-// upcoming needs, 0% included: unfilled bubbles are schedule
+// strip of day-bubbles in the settled availability-bubble
+// language, one per weekday the viewer has needs on — filled
+// green where this sitter covers that day, warm-white with a
+// coral ring where she doesn't — ending in the honest day
+// fraction ("2 of 5 days", from the DAY arrays, never the
+// slot percent; tweak pass, 2026-12-03 — the percent pill is
+// gone, no percent anywhere on the card). These card bubbles
+// are 28px summary glyphs, intentionally smaller than the
+// 40px availability bubbles on the profile: same language,
+// lighter weight, so the strip fits one line and the trust
+// line stays high on the card. The "Your need days" label
+// renders ONCE, above the list, not per card. The strip
+// shows for every row while the viewer has upcoming needs,
+// 0 of 5 included: unfilled bubbles are schedule
 // information, not a verdict, and hiding them would make a
 // no-coverage card indistinguishable from a no-data one. The
 // "Covers my upcoming needs" chip asks the RPC to filter to
@@ -246,6 +254,9 @@ export default function Explore() {
                 {!error && hasZip && rows !== null && rows.length > 0 && (
                     <>
                         <SectionHeading>{rows.length} {rows.length === 1 ? S.nearbyOne : S.nearbyMany}</SectionHeading>
+                        {rows.some(r => r.needs_total > 0 && (r.need_days?.length ?? 0) > 0) && (
+                            <p className="m-0 text-[12px] leading-snug text-[#546E5C]" style={{ fontFamily: 'Inter, sans-serif', marginTop: -4, marginBottom: 10 }}>{S.needDays}</p>
+                        )}
                         <div className="flex flex-col gap-2.5">
                             {rows.map(row => {
                                 const displayName = memberLabel({ first_name: row.first_name, last_initial: row.last_initial });
@@ -299,39 +310,30 @@ export default function Explore() {
                                                     <p className="m-0 text-[13px] leading-snug text-[#546E5C]">{speaks}</p>
                                                 )}
                                                 {row.needs_total > 0 && (row.need_days?.length ?? 0) > 0 && (
-                                                    <div className="mt-1.5">
-                                                        <p className="m-0 text-[11px] leading-snug text-[#546E5C]">{S.needDays}</p>
-                                                        <div className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 5 }}>
-                                                            {(row.need_days ?? []).map(dow => {
-                                                                const covered = (row.need_days_covered ?? []).includes(dow);
-                                                                return (
-                                                                    <div
-                                                                        key={dow}
-                                                                        data-need-bubble={covered ? 'covered' : 'open'}
-                                                                        aria-label={`${DAYS[dow - 1]}${covered ? ' — covered' : ' — not covered'}`}
-                                                                        style={{
-                                                                            width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
-                                                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                                            fontSize: 12, fontWeight: 600, fontFamily: 'Comfortaa, sans-serif',
-                                                                            background: covered ? '#1E6B4E' : '#FFFAF5',
-                                                                            color: covered ? '#fff' : '#546E5C',
-                                                                            border: covered ? 'none' : '2px solid #F8C3B3',
-                                                                        }}
-                                                                    >
-                                                                        {DAY_LETTERS[dow - 1]}
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                            <span
-                                                                style={{
-                                                                    fontFamily: 'Comfortaa, sans-serif', fontSize: 12, fontWeight: 700,
-                                                                    color: '#17573F', background: '#8BD7C7',
-                                                                    padding: '4px 10px', borderRadius: 999, lineHeight: 1.4,
-                                                                }}
-                                                            >
-                                                                {Math.round((100 * row.needs_covered) / row.needs_total)}%
-                                                            </span>
-                                                        </div>
+                                                    <div className="mt-1.5 flex items-center flex-wrap" style={{ gap: 6 }}>
+                                                        {(row.need_days ?? []).map(dow => {
+                                                            const covered = (row.need_days_covered ?? []).includes(dow);
+                                                            return (
+                                                                <div
+                                                                    key={dow}
+                                                                    data-need-bubble={covered ? 'covered' : 'open'}
+                                                                    aria-label={`${DAYS[dow - 1]}${covered ? ' — covered' : ' — not covered'}`}
+                                                                    style={{
+                                                                        width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
+                                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                                        fontSize: 10.5, fontWeight: 600, fontFamily: 'Comfortaa, sans-serif',
+                                                                        background: covered ? '#1E6B4E' : '#FFFAF5',
+                                                                        color: covered ? '#fff' : '#546E5C',
+                                                                        border: covered ? 'none' : '2px solid #F8C3B3',
+                                                                    }}
+                                                                >
+                                                                    {DAY_LETTERS[dow - 1]}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                        <span className="text-[12px] leading-snug text-[#546E5C]" data-need-fraction>
+                                                            {(row.need_days_covered ?? []).length} {S.ofDays} {(row.need_days ?? []).length} {S.daysWord}
+                                                        </span>
                                                     </div>
                                                 )}
                                                 {trustBits.length > 0 && (

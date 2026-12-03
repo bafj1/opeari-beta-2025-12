@@ -305,6 +305,8 @@ const EN = {
         goToSettings: 'Go to Settings',
         loadError: 'Explore could not load just now. Please try again in a moment.',
         needDays: 'Your need days',
+        ofDays: 'of',
+        daysWord: 'days',
         coversMyNeeds: 'Covers my upcoming needs',
     },
     careBrief: {
@@ -995,6 +997,8 @@ const ES: typeof EN = {
         goToSettings: 'Ir a Ajustes',
         loadError: 'Explorar no pudo cargar ahora. Inténtalo de nuevo en un momento.',
         needDays: 'Los días que necesitas',
+        ofDays: 'de',
+        daysWord: 'días',
         coversMyNeeds: 'Cubre mis necesidades próximas',
     },
     careBrief: {
