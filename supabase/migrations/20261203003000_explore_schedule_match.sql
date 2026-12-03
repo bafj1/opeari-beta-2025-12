@@ -5,6 +5,9 @@
 -- weekly grant-diff probe):
 --   · FUNCTION public.explore_caregivers(text, text, text,
 --     numeric, integer): DROPPED (replaced — see below).
+--     The replacement signature is dropped too, so the file
+--     is safely re-runnable; nothing depends on the function
+--     (clients reach it only through PostgREST).
 --   · FUNCTION public.explore_caregivers(text, text, text,
 --     numeric, integer, boolean): new signature (adds
 --     p_only_covering). REVOKE EXECUTE from PUBLIC, anon;
@@ -61,7 +64,16 @@
 --   start<17 and end>12; Evening if end>17 or start>=17.
 --   A need with no times carries no block restriction (any
 --   block overlaps) — the same day-only reading the server
---   schedule_fit flag gives a timeless need.
+--   schedule_fit flag gives a timeless need. A TIMED need
+--   whose hours map to ZERO blocks under the hour rule
+--   (it ends by 6 AM, e.g. 05:00–06:00, or is degenerate,
+--   e.g. 12:00–12:00) sits outside the block model
+--   entirely: it contributes no slot, so it is in neither
+--   the numerator nor the denominator — counting it would
+--   make 100% unreachable for every sitter, and calling it
+--   covered by any block would overclaim. (Verifier Q1,
+--   2026-12-03: the first issue counted such needs with an
+--   empty block array; this exclusion is the fix.)
 --   A caregiver covers a slot when her availability
 --   includes the slot's weekday AND one of the slot's
 --   blocks. Her per-day blocks derive with the precedence
@@ -91,6 +103,7 @@
 -- ════════════════════════════════════════════════════════
 
 drop function if exists public.explore_caregivers(text, text, text, numeric, integer);
+drop function if exists public.explore_caregivers(text, text, text, numeric, integer, boolean);
 
 create function public.explore_caregivers(
     p_language      text default null,
@@ -198,11 +211,16 @@ begin
           ) d
          where cardinality(coalesce(mn.days_needed, '{}'::text[])) > 0
            and d.dow is not null
+           -- Zero-block timed needs are outside the block
+           -- model (see header): no slot. Timeless needs
+           -- (blocks is null) always slot.
+           and (mn.blocks is null or cardinality(mn.blocks) > 0)
         union all
         select mn.id, extract(isodow from mn.start_date)::int, mn.blocks
           from my_needs mn
          where cardinality(coalesce(mn.days_needed, '{}'::text[])) = 0
            and mn.start_date is not null
+           and (mn.blocks is null or cardinality(mn.blocks) > 0)
     ),
     slot_total as (
         select count(*)::int as total from my_slots
