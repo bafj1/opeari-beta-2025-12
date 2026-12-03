@@ -72,7 +72,7 @@ export default function IntentStep({ data, updateData }: IntentStepProps) {
                         </div>
                         <div className="flex flex-col">
                             <span className="text-sm font-bold text-opeari-heading">I can host care at my home</span>
-                            <span className="text-xs text-[#1e6b4e]/60 font-medium">Optional — helps us understand what setups might work</span>
+                            <span className="text-xs text-[#1E6B4E] font-medium">Optional — helps us understand what setups might work</span>
                         </div>
                     </label>
                 </div>

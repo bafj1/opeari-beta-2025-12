@@ -38,7 +38,7 @@ export default function Footer() {
                             <img src="/icon.svg" alt="" className="h-6 w-6" />
                             <span className="text-[#1E6B4E] font-semibold">Opeari</span>
                         </div>
-                        <span className="text-[#1E6B4E]/70 text-sm italic" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                        <span className="text-[#1E6B4E] text-sm italic" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
                             Find your pair.
                         </span>
                     </div>
@@ -63,7 +63,7 @@ export default function Footer() {
                     </nav>
 
                     {/* Copyright */}
-                    <p className="text-[#1E6B4E]/60 text-sm">
+                    <p className="text-[#1E6B4E] text-sm">
                         © {new Date().getFullYear()} Opeari
                     </p>
                 </div>
