@@ -26,6 +26,17 @@ function humanizeCareType(raw: string): string {
 // (self + accepted connections only) — the single source of truth
 // for this section. members.kids_ages is NOT used here: it holds
 // ages, not birth years.
+// Batch 4: one converted referral as get_referred_by returns it
+// to the caregiver herself — the full words, never emailed.
+interface OwnReferral {
+  referrer_name: string
+  note: string | null
+  strength_tags: string[]
+  duration: string | null
+  children_ages: string[]
+  created_at: string
+}
+
 interface Kid {
   id: string
   first_name?: string
@@ -210,7 +221,12 @@ export default function MemberProfile() {
   // sessions in this member's role) and the inviter, when a referral
   // record exists.
   const [completedSessions, setCompletedSessions] = useState(0)
-  const [invitedByName, setInvitedByName] = useState<string | null>(null)
+  // Batch 4: the "Referred by" facts, from get_referred_by — the
+  // count for everyone, the name only when the RPC hands one out
+  // (referrer consented AND the viewer is the caregiver or her
+  // connection), and the full referrals only for the caregiver
+  // herself.
+  const [referredBy, setReferredBy] = useState<{ count: number; name: string | null; own_referrals: OwnReferral[] | null } | null>(null)
   const [endorsements, setEndorsements] = useState<any[]>([])
   const [careNeeds, setCareNeeds] = useState<any[]>([])
   const [showEndorseForm, setShowEndorseForm] = useState(false)
@@ -645,28 +661,21 @@ export default function MemberProfile() {
         setCompletedSessions(count || 0);
       } catch { /* trust line simply omits the count */ }
 
-      // Profile pilot: "Invited by" — sourced from the referral
-      // record (caregiver_referrals) when one exists for a caregiver.
-      // Best-effort: no row (or no read access) renders no line.
+      // Batch 4: "Referred by" — one door (get_referred_by). The
+      // rule lives in the RPC: the count spans the in-app ledger
+      // and converted link referrals; a name comes back only when
+      // the referrer consented AND the viewer is the caregiver or
+      // her connection; the full referral text comes back only for
+      // the caregiver herself. Best-effort: no facts, no line.
       if (dataToUse.role === 'caregiver' || dataToUse.role === 'both') {
         try {
-          const { data: referral } = await supabase
-            .from('caregiver_referrals')
-            .select('referrer_id, created_at')
-            .eq('caregiver_id', dataToUse.id)
-            .order('created_at', { ascending: true })
-            .limit(1)
-            .maybeSingle();
-          if (referral?.referrer_id) {
-            const { data: referrer } = await supabase
-              .from('members_preview')
-              .select('first_name, last_name')
-              .eq('id', referral.referrer_id)
-              .maybeSingle();
-            if (referrer?.first_name) {
-              const initial = (referrer.last_name || '').trim().charAt(0);
-              setInvitedByName(initial ? `${referrer.first_name} ${initial}.` : referrer.first_name);
-            }
+          const { data: rb } = await supabase.rpc('get_referred_by', { p_caregiver_id: dataToUse.id });
+          if (rb && typeof rb.count === 'number') {
+            setReferredBy({
+              count: rb.count,
+              name: rb.name || null,
+              own_referrals: Array.isArray(rb.own_referrals) ? rb.own_referrals : null,
+            });
           }
         } catch { /* additive only */ }
       }
@@ -1125,9 +1134,11 @@ export default function MemberProfile() {
                       )}
                     </div>
                   )}
-                  {invitedByName && (
+                  {referredBy && referredBy.count > 0 && (
                     <p style={{ fontSize: 12.5, color: 'rgba(255, 255, 255, 0.78)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
-                      Invited by {invitedByName}
+                      {referredBy.name
+                        ? `Referred by ${referredBy.name}`
+                        : `Referred by ${referredBy.count} parent${referredBy.count !== 1 ? 's' : ''}`}
                     </p>
                   )}
                   {isCaregiver && member.cg_rate != null && (
@@ -1971,6 +1982,54 @@ export default function MemberProfile() {
                         )}
                         {e.text && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5 }}>{e.text}</p>}
                       </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Batch 4: her own referrals, in full — visible only to
+              the caregiver herself (the RPC returns them to no one
+              else). This is where the words a family wrote about
+              her live; they were never emailed to her. */}
+          {isSelf && referredBy?.own_referrals && referredBy.own_referrals.length > 0 && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 6 }}>Your referrals</h3>
+              <p style={{ fontSize: 12.5, color: COLORS.textMuted, lineHeight: 1.5, margin: '0 0 16px' }}>
+                What families said when they referred you. Only you and the Opeari team can see this.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {referredBy.own_referrals.map((r, i) => {
+                  const TAG_LABELS: Record<string, string> = {
+                    on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
+                    warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy',
+                  };
+                  const DURATION_LABELS: Record<string, string> = {
+                    lt_6_months: 'Less than 6 months', '6_12_months': '6–12 months', '1_2_years': '1–2 years',
+                    '2_5_years': '2–5 years', '5_plus_years': 'More than 5 years',
+                  };
+                  const AGE_LABELS: Record<string, string> = {
+                    infant: 'Infants', toddler: 'Toddlers', preschool: 'Preschoolers', school_age: 'School-age',
+                  };
+                  const meta = [
+                    r.duration ? (DURATION_LABELS[r.duration] || r.duration) : null,
+                    ...(Array.isArray(r.children_ages) ? r.children_ages.map((a: string) => AGE_LABELS[a] || a) : []),
+                  ].filter(Boolean).join(' · ');
+                  return (
+                    <div key={i} style={{ borderTop: i > 0 ? '1px solid #E8F5F0' : 'none', paddingTop: i > 0 ? 16 : 0 }}>
+                      <p style={{ fontSize: 13, fontWeight: 600, color: COLORS.primary, margin: '0 0 2px' }}>
+                        Referred by {r.referrer_name}
+                      </p>
+                      {meta && <p style={{ fontSize: 12, color: COLORS.textMuted, margin: '0 0 6px' }}>{meta}</p>}
+                      {Array.isArray(r.strength_tags) && r.strength_tags.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                          {r.strength_tags.map((t: string) => (
+                            <span key={t} style={TALLY_CHIP}>{TAG_LABELS[t] || t}</span>
+                          ))}
+                        </div>
+                      )}
+                      {r.note && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5, margin: 0 }}>“{r.note}”</p>}
                     </div>
                   );
                 })}
