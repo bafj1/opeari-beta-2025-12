@@ -13,7 +13,7 @@ import {
     Loader2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc } from '../components/Dashboard/homeChrome';
+import { EmptyPear, HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 import { useViewer } from '../hooks/useViewer';
 
 // ============================================
@@ -332,7 +332,7 @@ export default function NotificationsPage() {
                 ) : notifications.length === 0 ? (
                     <div className={`${PEACH_CARD_CLASS} p-8 text-center`}>
                         <div className="flex justify-center mb-4">
-                            <PearDisc size={56} />
+                            <EmptyPear src="/opeari-proud.webp" width={104} />
                         </div>
                         <h2 className="text-lg font-medium text-[#1E6B4E] mb-2">
                             {filter === 'unread' ? 'All caught up!' : 'No notifications yet'}

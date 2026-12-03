@@ -10,7 +10,7 @@ import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import PhotoLightbox from '../components/common/PhotoLightbox'
-import { HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
+import { EmptyPear, HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
 
 
@@ -1346,11 +1346,7 @@ export default function MemberProfile() {
                       View
                     </Link>
                   ) : (
-                    <div style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg style={{ width: 18, height: 18, color: COLORS.mintDark }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
+                    <EmptyPear src="/opeari-happy.webp" width={48} />
                   )}
                 </div>
               )}

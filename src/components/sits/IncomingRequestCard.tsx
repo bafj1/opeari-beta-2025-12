@@ -17,7 +17,7 @@ import {
 } from '../../lib/sitHelpers';
 import { AcceptRefusedError, respondToCareRequest } from '../../lib/sitActions';
 import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
-import { HOME_CARD, PearDisc, SectionHeading } from '../Dashboard/homeChrome';
+import { EmptyPear, HOME_CARD, SectionHeading } from '../Dashboard/homeChrome';
 import type { Lang } from '../../lib/sitHelpers';
 import { strings } from '../../lib/i18n';
 
@@ -541,7 +541,7 @@ export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Pr
                         display: 'flex', gap: 14, alignItems: 'flex-start',
                     }}
                 >
-                    <PearDisc size={40} />
+                    <EmptyPear src="/opeari-proud.webp" width={64} />
                     <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                         {S.emptyJobs}
                     </p>

@@ -17,7 +17,7 @@ import ShareCareWith from '../../sits/ShareCareWith';
 import { STAR_COLOR, buildIcs, describeSitWhen, downloadIcs } from '../../../lib/sitHelpers';
 import {
     HOME_BUTTON_PRIMARY, HOME_BUTTON_SECONDARY, HOME_PAGE_BACKGROUND, TALLY_CHIP,
-    CardBand, HaloAvatar, HomeHeroSlim, PearDisc, heroDateLine,
+    CardBand, EmptyPear, HaloAvatar, HomeHeroSlim, heroDateLine,
 } from '../homeChrome';
 
 // Family home. Build #22: the header, search, bell and messages live
@@ -507,7 +507,7 @@ export default function FamilyDashboard() {
                             }}
                         >
                             <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', margin: '0 0 16px' }}>
-                                <PearDisc size={40} />
+                                <EmptyPear src="/opeari-welcome-green.webp" width={64} />
                                 <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
                                     When care is confirmed, everything for it lives here — the care details, the updates, the summary.
                                 </p>
