@@ -46,7 +46,7 @@ export default function Accessibility() {
                         </Link>
                     </section>
 
-                    <div className="pt-8 border-t border-[#8BD7C7]/50 text-sm text-[#1E6B4E]/70">
+                    <div className="pt-8 border-t border-[#8BD7C7]/50 text-sm text-[#1E6B4E]">
                         Last updated: November 30, 2026
                     </div>
                 </div>

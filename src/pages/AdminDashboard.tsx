@@ -18,10 +18,13 @@ interface OperatorStats {
     sessionsLast30Days: number
     openFlags: {
         sitterReports: number
+        familyReports?: number
+        contentReports?: number
         reflectionFlags: number
         reliabilityFlags: number
         total: number
     }
+    pendingDeletions?: number
     waitlistPending: number
     waitlistSitterInvited: number
     baselineMinutesPerBooking: number
@@ -129,7 +132,7 @@ export default function AdminDashboard() {
                         <h1 className="text-2xl font-bold text-opeari-heading">Operator Dashboard</h1>
                     </div>
                     <div className="flex gap-2 items-center">
-                        <Link to="/admin-waitlist" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E]/70 hover:bg-[#8BD7C7]/30">
+                        <Link to="/admin-waitlist" className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#1E6B4E] hover:bg-[#8BD7C7]/30">
                             Waitlist Admin
                         </Link>
                         <button
@@ -166,7 +169,7 @@ export default function AdminDashboard() {
                                 <p className="text-xs font-bold uppercase tracking-wider text-opeari-text-secondary m-0">Open flags</p>
                                 <p className="text-4xl font-bold text-opeari-heading mt-2 mb-1">{stats.openFlags.total}</p>
                                 <p className="text-sm text-opeari-text-secondary m-0">
-                                    {stats.openFlags.sitterReports} Tell Opeari reports · {stats.openFlags.reflectionFlags} quiet “No” flags · {stats.openFlags.reliabilityFlags} reliability reviews
+                                    {stats.openFlags.sitterReports} sitter reports · {stats.openFlags.familyReports ?? 0} family reports · {stats.openFlags.contentReports ?? 0} content reports · {stats.openFlags.reflectionFlags} quiet “No” flags · {stats.openFlags.reliabilityFlags} reliability reviews
                                 </p>
                             </div>
                             <div className="bg-white rounded-2xl shadow-sm border border-opeari-border p-6">
@@ -175,6 +178,11 @@ export default function AdminDashboard() {
                                 <p className="text-sm text-opeari-text-secondary m-0">
                                     {stats.waitlistSitterInvited} of them invited by a sitter
                                 </p>
+                                {(stats.pendingDeletions ?? 0) > 0 && (
+                                    <p className="text-sm font-semibold text-[#9C4A1F] mt-2 mb-0">
+                                        {stats.pendingDeletions} member{stats.pendingDeletions === 1 ? '' : 's'} in the account-deletion grace window — the scheduled purge runs weekly.
+                                    </p>
+                                )}
                             </div>
                         </div>
 
