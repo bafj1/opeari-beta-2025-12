@@ -9,6 +9,7 @@ import {
     childrenDisplay,
     combinedRateText,
     describeNeedSchedule,
+    describeSitWhen,
     formatDateLong,
     formatTime12,
     jobHeading,
@@ -17,7 +18,7 @@ import {
     memberLabel,
     rateWithBasisText,
 } from '../lib/sitHelpers';
-import { respondToCareRequest } from '../lib/sitActions';
+import { AcceptRefusedError, respondToCareRequest } from '../lib/sitActions';
 import { sendCareEventEmail } from '../lib/notifications';
 import { connectedThroughLabel, distanceWords } from '../lib/distance';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
@@ -212,8 +213,18 @@ export default function JobDetail() {
                 setDone('declined');
             }
         } catch (err) {
-            console.error('Error responding to request:', err);
-            setActionError(S.actionError);
+            if (err instanceof AcceptRefusedError) {
+                // S-11: the accept was refused for a schedule
+                // reason — say exactly why, warmly, in her language.
+                setActionError(err.kind === 'overlap'
+                    ? S.acceptOverlap.replace('{when}', err.conflict
+                        ? describeSitWhen(err.conflict, lang)
+                        : describeNeedSchedule(need, lang))
+                    : S.acceptFilled);
+            } else {
+                console.error('Error responding to request:', err);
+                setActionError(S.actionError);
+            }
         } finally {
             setBusy(false);
         }
@@ -535,8 +546,10 @@ export default function JobDetail() {
                             </p>
                         )}
                         {src.status === 'filled' && !sitId && interest !== 'accepted' ? (
-                            // Filled needs (build #22): the booking is
-                            // made and completed — no respond actions.
+                            // Filled needs: a live booking exists for
+                            // this need (S-11 closes the need at
+                            // accept; before, at completion) — no
+                            // respond actions.
                             <p style={{ fontSize: 13, color: '#234434', fontFamily: 'Inter, sans-serif', margin: 0, background: '#E9F6F0', border: '1px solid #8BD7C7', borderRadius: 12, padding: '10px 14px' }}>
                                 {S.filledNote}
                             </p>

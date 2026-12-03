@@ -54,12 +54,129 @@ async function structuredChildNames(need: any): Promise<string | null> {
     return namesFromDisplay(need.children_display) || childrenFromNotes(need.notes_for_caregiver);
 }
 
+// ── Schedule-integrity refusals (S-11) ─────────────────────────────
+// An accept can be refused for exactly two reasons: this caregiver
+// already holds live care that overlaps the requested time, or a
+// live booking for this need already exists (another caregiver got
+// there first). The check below runs before any write, so the
+// common case refuses cleanly — no interest row, no booking, no
+// "Care confirmed" fan-out — and callers turn the refusal into a
+// warm, localized message. The check is not the guarantee: bookings
+// are only visible to their participants, so this client often
+// cannot see the booking that fills a need, and two accepts can
+// race. The database guard (migration 20261202002500) is the
+// guarantee; when it refuses, its exception token is converted to
+// this same error type.
+export class AcceptRefusedError extends Error {
+    kind: 'overlap' | 'filled';
+    conflict: { sit_date: string; start_time: string; end_time: string } | null;
+    constructor(kind: 'overlap' | 'filled', conflict: AcceptRefusedError['conflict']) {
+        super(kind === 'overlap' ? 'opeari_schedule_conflict' : 'opeari_need_already_filled');
+        this.name = 'AcceptRefusedError';
+        this.kind = kind;
+        this.conflict = conflict;
+    }
+}
+
+type AcceptConflict = {
+    kind: 'overlap' | 'filled';
+    conflict: AcceptRefusedError['conflict'];
+};
+
+// A care range as epoch ms. An end at or before its start means the
+// care runs past midnight, so the end lands the next day — the same
+// rule the database guard applies.
+function careRangeMs(date: string, startTime: string, endTime: string): [number, number] {
+    const start = new Date(`${date}T${startTime}`).getTime();
+    let end = new Date(`${date}T${endTime}`).getTime();
+    if (end <= start) end += 24 * 60 * 60 * 1000;
+    return [start, end];
+}
+
+function shiftDay(isoDate: string, days: number): string {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y || 1970, (m || 1) - 1, d || 1);
+    dt.setDate(dt.getDate() + days);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+}
+
+function guardRefusalKind(error: any): 'overlap' | 'filled' | null {
+    const msg = typeof error?.message === 'string' ? error.message : '';
+    if (msg.includes('opeari_schedule_conflict')) return 'overlap';
+    if (msg.includes('opeari_need_already_filled')) return 'filled';
+    return null;
+}
+
+async function findAcceptConflict(need: any, caregiverId: string): Promise<AcceptConflict | null> {
+    // A live booking for this need held by someone else fills it.
+    // (Often invisible from here — bookings are participant-only —
+    // in which case the database guard's refusal below answers.)
+    try {
+        const { data: held } = await supabase
+            .from('sits')
+            .select('id, caregiver_member_id')
+            .eq('care_need_id', need.id)
+            .in('status', ['confirmed', 'in_progress'])
+            .limit(1);
+        const heldRow = (held || [])[0];
+        if (heldRow && heldRow.caregiver_member_id !== caregiverId) {
+            return { kind: 'filled', conflict: null };
+        }
+    } catch { /* the database guard is the backstop */ }
+
+    if (!need.start_date || !need.start_time || !need.end_time) return null;
+    try {
+        const [wantStart, wantEnd] = careRangeMs(need.start_date, need.start_time, need.end_time);
+        const { data: mine } = await supabase
+            .from('sits')
+            .select('id, care_need_id, sit_date, start_time, end_time')
+            .eq('caregiver_member_id', caregiverId)
+            .in('status', ['confirmed', 'in_progress'])
+            .gte('sit_date', shiftDay(need.start_date, -1))
+            .lte('sit_date', shiftDay(need.start_date, 1));
+        for (const s of mine || []) {
+            // This need's own booking is not a conflict with itself.
+            if (s.care_need_id === need.id) continue;
+            if (!s.sit_date || !s.start_time || !s.end_time) continue;
+            const [sStart, sEnd] = careRangeMs(s.sit_date, s.start_time, s.end_time);
+            if (wantStart < sEnd && sStart < wantEnd) {
+                return {
+                    kind: 'overlap',
+                    conflict: { sit_date: s.sit_date, start_time: s.start_time, end_time: s.end_time },
+                };
+            }
+        }
+    } catch { /* the database guard is the backstop */ }
+    return null;
+}
+
 export async function respondToCareRequest(args: {
     need: any;
     caregiverId: string;
     status: 'accepted' | 'declined';
 }): Promise<{ sitId: string | null }> {
     const { need, caregiverId, status } = args;
+
+    // S-11: an accept first proves it can honestly be confirmed.
+    // The refusal throws before any write. The interest row's prior
+    // state is remembered so a database-guard refusal (which can
+    // only surface at the insert, after the upsert below) can put
+    // the request back exactly as it was.
+    let interestRowSeen = false;
+    let priorInterestStatus: string | null = null;
+    if (status === 'accepted') {
+        const conflict = await findAcceptConflict(need, caregiverId);
+        if (conflict) throw new AcceptRefusedError(conflict.kind, conflict.conflict);
+        const { data: prior } = await supabase
+            .from('interest_requests')
+            .select('status')
+            .eq('request_id', need.id)
+            .eq('caregiver_id', caregiverId)
+            .maybeSingle();
+        interestRowSeen = !!prior;
+        priorInterestStatus = prior?.status ?? null;
+    }
 
     const { error } = await supabase
         .from('interest_requests')
@@ -200,7 +317,7 @@ export async function respondToCareRequest(args: {
             .insert(sitRow)
             .select('id')
             .single();
-        if (sitError) {
+        if (sitError && !guardRefusalKind(sitError)) {
             // Pre-migration database (the Build #3 columns not there
             // yet): retry without the stamp rather than lose the
             // booking — the same fail-soft the guarded reads use.
@@ -212,6 +329,34 @@ export async function respondToCareRequest(args: {
                 .single();
             newSit = retry.data;
             sitError = retry.error;
+        }
+        if (sitError && guardRefusalKind(sitError)) {
+            // The database guard refused (S-11): the pre-check could
+            // not see the other booking, or two accepts raced. Put
+            // the interest row back to its pre-answer state and
+            // refuse — no booking was made, and the "Care confirmed"
+            // fan-out below must not run.
+            try {
+                if (interestRowSeen && priorInterestStatus) {
+                    await supabase
+                        .from('interest_requests')
+                        .upsert(
+                            { request_id: need.id, caregiver_id: caregiverId, status: priorInterestStatus },
+                            { onConflict: 'request_id,caregiver_id' }
+                        );
+                } else {
+                    await supabase
+                        .from('interest_requests')
+                        .delete()
+                        .eq('request_id', need.id)
+                        .eq('caregiver_id', caregiverId);
+                }
+            } catch { /* the refusal stands either way */ }
+            const kind = guardRefusalKind(sitError)!;
+            const detail = kind === 'overlap'
+                ? await findAcceptConflict(need, caregiverId).catch(() => null)
+                : null;
+            throw new AcceptRefusedError(kind, detail?.conflict ?? null);
         }
         if (sitError) {
             console.error('Error creating sit on accept:', sitError);

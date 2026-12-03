@@ -15,7 +15,7 @@ import {
     rateWithBasisText,
     sitStatusLabel,
 } from '../../lib/sitHelpers';
-import { respondToCareRequest } from '../../lib/sitActions';
+import { AcceptRefusedError, respondToCareRequest } from '../../lib/sitActions';
 import SitConfirmBar, { type ConfirmableSit } from './SitConfirmBar';
 import { HOME_CARD, PearDisc, SectionHeading } from '../Dashboard/homeChrome';
 import type { Lang } from '../../lib/sitHelpers';
@@ -95,6 +95,9 @@ export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Pr
     const [pendings, setPendings] = useState<IncomingRequest[]>([]);
     const [accepted, setAccepted] = useState<IncomingRequest | null>(null);
     const [respondingId, setRespondingId] = useState<string | null>(null);
+    // S-11: why an accept was refused, per request card (schedule
+    // conflict or the need just filled) — shown under the buttons.
+    const [refusals, setRefusals] = useState<Record<string, string>>({});
     const [sit, setSit] = useState<any | null>(null);
     const [looseSit, setLooseSit] = useState<any | null>(null);
     const [looseFamilyName, setLooseFamilyName] = useState('');
@@ -252,6 +255,12 @@ export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Pr
     const respond = async (item: IncomingRequest, newStatus: 'accepted' | 'declined') => {
         if (respondingId) return;
         setRespondingId(item.notificationId);
+        setRefusals(prev => {
+            if (!(item.notificationId in prev)) return prev;
+            const next = { ...prev };
+            delete next[item.notificationId];
+            return next;
+        });
         try {
             // Shared path: interest row, sit creation (with the need's
             // co-parent copied on), and the fan-out to both parents.
@@ -272,7 +281,17 @@ export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Pr
             // immediately instead of on the next focus change.
             window.dispatchEvent(new Event('focus'));
         } catch (err) {
-            console.error('Error responding to sit request:', err);
+            if (err instanceof AcceptRefusedError) {
+                // S-11: say exactly why, warmly, on the card itself.
+                const message = err.kind === 'overlap'
+                    ? S.acceptOverlap.replace('{when}', err.conflict
+                        ? describeSitWhen(err.conflict, effLang)
+                        : describeNeedSchedule(item.need, effLang))
+                    : S.acceptFilled;
+                setRefusals(prev => ({ ...prev, [item.notificationId]: message }));
+            } else {
+                console.error('Error responding to sit request:', err);
+            }
         } finally {
             setRespondingId(null);
         }
@@ -393,6 +412,11 @@ export default function IncomingRequestCard({ userId, variant, lang = 'en' }: Pr
                                             {S.decline}
                                         </button>
                                     </div>
+                                    {refusals[item.notificationId] && (
+                                        <p role="alert" style={{ fontSize: 13, color: '#9C4A1F', fontFamily: 'Inter, sans-serif', margin: '12px 0 0', background: '#FDF1E7', border: '1px solid #F0C9A8', borderRadius: 12, padding: '10px 14px', lineHeight: 1.55 }}>
+                                            {refusals[item.notificationId]}
+                                        </p>
+                                    )}
                                 </div>
                             );
                         })}
