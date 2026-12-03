@@ -105,9 +105,58 @@ export default function Connections() {
           if (!rank.has(other) || r < (rank.get(other) as number)) rank.set(other, r);
         });
 
+        // Batch 2 — trust facts for the cards. "Together" counts
+        // finished care between the viewer and each connection:
+        // completed rows from the query above, plus — guarded,
+        // because its columns arrive with the batch-2 migration —
+        // care that has ended inside its summary window. Totals
+        // per caregiver come from get_caregiver_session_counts:
+        // other families' sessions are not readable from here
+        // (sits are participants-only), so the count is made at
+        // the data layer and only the number travels.
+        const togetherBooked = new Map<string, number>();
+        const togetherCared = new Map<string, number>();
+        const countTogether = (s: any) => {
+          if (s.family_member_id === myId && s.caregiver_member_id) {
+            togetherBooked.set(s.caregiver_member_id, (togetherBooked.get(s.caregiver_member_id) || 0) + 1);
+          }
+          if (s.caregiver_member_id === myId && s.family_member_id) {
+            togetherCared.set(s.family_member_id, (togetherCared.get(s.family_member_id) || 0) + 1);
+          }
+        };
+        (sits || []).forEach(s => { if (s.status === 'completed') countTogether(s); });
+        try {
+          const { data: endedRows, error: endedErr } = await supabase
+            .from('sits')
+            .select('family_member_id, caregiver_member_id, care_ended_at, arrived_at')
+            .or(`family_member_id.eq.${myId},caregiver_member_id.eq.${myId}`)
+            .not('care_ended_at', 'is', null)
+            .neq('status', 'completed');
+          if (!endedErr) {
+            (endedRows || []).forEach(s => { if (s.arrived_at) countTogether(s); });
+          }
+        } catch { /* pre-migration database: completed rows already counted */ }
+        const totalsById = new Map<string, number>();
+        try {
+          const { data: counts, error: countsErr } = await supabase
+            .rpc('get_caregiver_session_counts', { p_member_ids: connectedIds });
+          if (!countsErr && counts) {
+            for (const [k, v] of Object.entries(counts as Record<string, number>)) {
+              totalsById.set(k, Number(v));
+            }
+          }
+        } catch { /* pre-migration database: totals simply omit */ }
+
         // Test accounts never surface to real members (build #22).
         const realMembers = (members || []).filter(m => !m.is_test);
-        const withRates = realMembers.map(m => ({ ...m, cgRate: rateById.get(m.id) ?? null, cgRateBasis: basisById.get(m.id) ?? null }));
+        const withRates = realMembers.map(m => ({
+          ...m,
+          cgRate: rateById.get(m.id) ?? null,
+          cgRateBasis: basisById.get(m.id) ?? null,
+          sessionsTotal: totalsById.get(m.id) ?? 0,
+          sessionsTogetherBooked: togetherBooked.get(m.id) ?? 0,
+          sessionsTogetherCared: togetherCared.get(m.id) ?? 0,
+        }));
         const sorted = [...withRates].sort((a, b) => {
           const ra = rank.get(a.id) ?? 2;
           const rb = rank.get(b.id) ?? 2;
@@ -322,6 +371,22 @@ export default function Connections() {
                     {(member.role === 'caregiver' || member.role === 'both')
                       ? (member.cgRate != null && <p className="m-0">{rateWithBasisText(member.cgRate, member.cgRateBasis)}</p>)
                       : (looking && <p className="m-0">{looking}</p>)}
+                    {/* Batch 2 — trust lines: her finished-session
+                        count, and the viewer's own history with
+                        her, which only this viewer ever sees. */}
+                    {(member.role === 'caregiver' || member.role === 'both') && member.sessionsTotal > 0 && (
+                      <p className="m-0">{member.sessionsTotal} care session{member.sessionsTotal !== 1 ? 's' : ''}</p>
+                    )}
+                    {member.sessionsTogetherBooked > 0 && (
+                      <p className="m-0 font-semibold" style={{ color: '#1e6b4e' }}>
+                        You&rsquo;ve booked {member.first_name} · {member.sessionsTogetherBooked} care session{member.sessionsTogetherBooked !== 1 ? 's' : ''}
+                      </p>
+                    )}
+                    {member.sessionsTogetherCared > 0 && (
+                      <p className="m-0 font-semibold" style={{ color: '#1e6b4e' }}>
+                        You&rsquo;ve cared for them · {member.sessionsTogetherCared} care session{member.sessionsTogetherCared !== 1 ? 's' : ''}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-auto flex gap-2">

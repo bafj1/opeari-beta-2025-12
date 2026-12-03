@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { ageLabelFromKid, availabilityDaysOf, describeNeedSchedule, formatTime12, kindLabel, languagesText, needTitle, speaksText } from '../lib/sitHelpers';
 import { SearchOptInChecklist } from '../components/profile/SearchOptIn';
 import PhotoLightbox from '../components/common/PhotoLightbox';
-import { useLang } from '../lib/i18n';
+import { useLang, strings } from '../lib/i18n';
 
 // --- Shared Components ---
 
@@ -145,6 +145,7 @@ export default function Profile() {
   const [viewMode, setViewMode] = useState<'own' | 'public'>('own');
   const [connectionCount, setConnectionCount] = useState(0);
   const [endorsementCount, setEndorsementCount] = useState(0);
+  const [sessionsCompleted, setSessionsCompleted] = useState(0);
   const [hasKids, setHasKids] = useState(false);
   const [profileKids, setProfileKids] = useState<{ id: string; first_name: string | null; name: string | null; birthday: string | null }[]>([]);
   const [isOwnProfile, setIsOwnProfile] = useState(true);
@@ -286,6 +287,16 @@ export default function Profile() {
           .eq('recipient_id', profId)
           .eq('is_visible', true);
         setEndorsementCount(count || 0);
+        // Batch 2: the parent's real third stat — care sessions
+        // completed as the family (their own bookings, so the
+        // participants-only sits policy serves the count honestly
+        // on this, their own page).
+        const { count: sitCount } = await supabase
+          .from('sits')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'completed')
+          .or(`family_member_id.eq.${profId},co_parent_member_id.eq.${profId}`);
+        setSessionsCompleted(sitCount || 0);
         // Children come from the kids table via the RLS-gated display
         // view — never from members.kids_ages / children_age_groups,
         // which are stale hand-entered fields. (The old probe queried
@@ -401,15 +412,22 @@ export default function Profile() {
     return 'Member';
   };
 
-  // Filter stats for public view
+  // Filter stats for public view. Batch 2: the third stat is a
+  // real number now, shaped by role (the profile-page review's
+  // recommendation) — a caregiver's endorsements received, a
+  // parent's completed care sessions. The hard-coded 'References'
+  // dash that sat here for every member is gone.
+  const PS = strings(lang).profileStats;
   const statsDataRaw = [
-    { label: 'Care Needs', value: careNeeds.length },
-    { label: 'Connections', value: connectionCount },
-    { label: 'References', value: '—' },
+    { label: PS.careNeeds, value: careNeeds.length },
+    { label: PS.connections, value: connectionCount },
+    isCaregiverRole
+      ? { label: PS.endorsements, value: endorsementCount }
+      : { label: PS.careSessions, value: sessionsCompleted },
   ];
 
   const visibleStats = viewMode === 'public'
-    ? statsDataRaw.filter(s => s.value !== '—' && s.value !== 0)
+    ? statsDataRaw.filter(s => s.value !== 0)
     : statsDataRaw;
 
   // Fix 2: If public view and only care needs has data, maybe show just that. 
@@ -796,27 +814,12 @@ export default function Profile() {
                   )}
                 </Card>
 
-                {/* 2. Grouped Collapsed Empty Rows */}
-                <div style={{
-                  backgroundColor: 'white', borderRadius: '24px',
-                  border: '1px solid #8BD7C7',
-                  boxShadow: '0 6px 20px rgba(30, 107, 78, 0.10), 0 1px 4px rgba(30, 107, 78, 0.05)', overflow: 'hidden',
-                }}>
-                  {[
-                    { label: 'References', action: 'Request an endorsement', link: '/settings?tab=reviews', visible: true },
-                  ].filter(item => item.visible).map((item, i, arr) => (
-                    <div key={item.label} style={{
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      padding: '16px 24px',
-                      borderBottom: i < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
-                    }}>
-                      <span style={{ color: '#546E5C', fontSize: '14px', fontWeight: 600 }}>{item.label}</span>
-                      <Link to={item.link} style={{ color: '#E07A5F', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}>
-                        + {item.action}
-                      </Link>
-                    </div>
-                  ))}
-                </div>
+                {/* (The grouped "References" placeholder row that
+                    lived here is deleted — Batch 2, per the
+                    profile-page review: a permanent empty prompt
+                    for a number the page never filled. Endorsements
+                    render on the member profile, and the count now
+                    rides the stats bar for caregivers.) */}
 
                 {/* 3. Preferences (Full Width) */}
                 <Card>
@@ -925,10 +928,8 @@ export default function Profile() {
                   )
                 )}
 
-                {/* Card D: References (Placeholder) */}
-                {(viewMode === 'own') && (
-                  <CollapsedEmptyState label="References" linkText="Request an endorsement" link="/settings?tab=reviews" />
-                )}
+                {/* (Card D, the second "References" placeholder,
+                    is deleted with its twin above — Batch 2.) */}
 
               </div>
 
