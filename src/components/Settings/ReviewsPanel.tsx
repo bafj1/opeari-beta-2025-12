@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Star, Users, Award, Send, Eye, EyeOff } from 'lucide-react';
+import { Users, Award, Send, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { memberLabel } from '../../lib/sitHelpers';
@@ -9,7 +9,10 @@ export default function ReviewsPanel() {
     const { viewer } = useViewer();
     const [endorsements, setEndorsements] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [stats, setStats] = useState({ count: 0, avgRating: 0 });
+    // Stars are settled out (2026-12-02): the only stat is the
+    // endorsement count. Recorded ratings stay in the data,
+    // unshown.
+    const [stats, setStats] = useState({ count: 0 });
 
     // Request an endorsement: pick one of your connections; they get a
     // notification whose link opens your profile with the endorsement
@@ -104,13 +107,7 @@ export default function ReviewsPanel() {
             );
             setEndorsements(updated);
             const visible = updated.filter((e: any) => e.is_visible !== false);
-            const ratings = visible.filter((e: any) => e.rating).map((e: any) => e.rating as number);
-            setStats({
-                count: visible.length,
-                avgRating: ratings.length > 0
-                    ? Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10
-                    : 0,
-            });
+            setStats({ count: visible.length });
         } finally {
             setTogglingId(null);
         }
@@ -151,13 +148,7 @@ export default function ReviewsPanel() {
                 } else if (data) {
                     setEndorsements(data);
                     const visible = data.filter((e: any) => e.is_visible !== false);
-                    const ratings = visible.filter((e: any) => e.rating).map((e: any) => e.rating as number);
-                    setStats({
-                        count: visible.length,
-                        avgRating: ratings.length > 0
-                            ? Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10
-                            : 0,
-                    });
+                    setStats({ count: visible.length });
                 }
             } catch (err) {
                 // Network or other errors — fail silently
@@ -231,18 +222,11 @@ export default function ReviewsPanel() {
             {/* Stats Summary */}
             <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
                 <h3 className="text-base font-bold text-[#1e6b4e] mb-4">Your Reputation</h3>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                     <div className="text-center p-4 bg-[#f0faf4] rounded-xl">
                         <Users className="w-5 h-5 text-[#1e6b4e] mx-auto mb-1" />
                         <p className="text-2xl font-bold text-[#1e6b4e]">{stats.count}</p>
                         <p className="text-xs text-[#546E5C]">Endorsements</p>
-                    </div>
-                    <div className="text-center p-4 bg-[#f0faf4] rounded-xl">
-                        <Star className="w-5 h-5 text-amber-400 mx-auto mb-1" />
-                        <p className="text-2xl font-bold text-[#1e6b4e]">
-                            {stats.avgRating > 0 ? stats.avgRating : '—'}
-                        </p>
-                        <p className="text-xs text-[#546E5C]">Avg Rating</p>
                     </div>
                     <div className="text-center p-4 bg-[#f0faf4] rounded-xl">
                         <Award className="w-5 h-5 text-[#8bd7c7] mx-auto mb-1" />
@@ -300,19 +284,6 @@ export default function ReviewsPanel() {
                                             </span>
                                         )}
                                     </div>
-                                    {endorsement.rating && (
-                                        <div className="flex items-center gap-0.5">
-                                            {[1, 2, 3, 4, 5].map((star: number) => (
-                                                <Star
-                                                    key={star}
-                                                    className={`w-3.5 h-3.5 ${star <= endorsement.rating
-                                                        ? 'text-amber-400 fill-amber-400'
-                                                        : 'text-gray-200'
-                                                        }`}
-                                                />
-                                            ))}
-                                        </div>
-                                    )}
                                 </div>
                                 {endorsement.note && (
                                     <p className="text-sm text-[#546E5C] italic">
