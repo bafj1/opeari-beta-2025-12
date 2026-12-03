@@ -8,7 +8,11 @@
 --     public.members (the blanket counterpart read; replaced
 --     by the members_counterpart view below).
 --   · VIEW public.members_counterpart: REVOKE ALL from anon,
---     PUBLIC; GRANT SELECT to authenticated, service_role.
+--     PUBLIC, authenticated, service_role (Supabase default
+--     privileges grant ALL to the app roles at creation, so
+--     the revoke must name them — verifier fix 2026-12-02);
+--     GRANT SELECT to authenticated, service_role. Effective
+--     ACL after apply: SELECT only for those two roles.
 --   · TABLE public.retention_sweep_runs (new): REVOKE ALL
 --     from anon, authenticated (operator/SQL read only).
 --   · FUNCTIONS retention_past_window_families(),
@@ -254,7 +258,7 @@ select
    and m.id <> auth.uid()
    and public.is_sit_counterpart(m.id);
 
-revoke all on table public.members_counterpart from anon, public;
+revoke all on table public.members_counterpart from anon, public, authenticated, service_role;
 grant select on table public.members_counterpart to authenticated, service_role;
 
 comment on view public.members_counterpart is
