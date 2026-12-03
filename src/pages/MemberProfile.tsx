@@ -255,6 +255,13 @@ export default function MemberProfile() {
   // render") then crashed every profile into the error boundary.
   const [sharedCare, setSharedCare] = useState<{ count: number; latest: { id: string; sit_date: string | null; children_names: string | null } | null } | null>(null)
 
+  // Batch 2: the trust context for THIS viewer looking at THIS
+  // member — finished sessions together (and from which seat),
+  // the member's total finished sessions, and mutual connections
+  // (names only when the viewer is connected to the member, the
+  // Referred-by rule, enforced inside get_member_trust_context).
+  const [trustCtx, setTrustCtx] = useState<{ sessions_together: number; viewer_seat: string | null; total_sessions: number; mutual_count: number; mutual_names: string[] | null; connected: boolean } | null>(null)
+
   function computeCompatibility() {
     if (!viewer?.member || !member || !isConnected) return null;
 
@@ -373,6 +380,24 @@ export default function MemberProfile() {
     })();
     return () => { cancelled = true; };
   }, [connectionStatus, viewer?.member?.id, id])
+
+  // Batch 2: fetch the trust context once the viewer and the
+  // member are both known. The same call feeds the header's
+  // completed-sessions chip (total_sessions) — replacing the old
+  // RLS-bound count, which read zero for non-participants.
+  useEffect(() => {
+    const myId = viewer?.member?.id;
+    if (!myId || !id || myId === id) { setTrustCtx(null); return; }
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase.rpc('get_member_trust_context', { p_member_id: id });
+      if (cancelled || !data) return;
+      const ctx = data as { sessions_together: number; viewer_seat: string | null; total_sessions: number; mutual_count: number; mutual_names: string[] | null; connected: boolean };
+      setTrustCtx(ctx);
+      if (typeof ctx.total_sessions === 'number') setCompletedSessions(ctx.total_sessions);
+    })();
+    return () => { cancelled = true; };
+  }, [viewer?.member?.id, id])
 
   async function handleSendCareRequest(need: any) {
     if (!user || !member || sendingNeedId) return
@@ -651,16 +676,12 @@ export default function MemberProfile() {
       }
 
       // Profile pilot: completed care sessions in this member's role
-      // (the trust line's second count) — sits where they were the
-      // caregiver, or the family/co-parent, with status completed.
-      try {
-        const { count } = await supabase
-          .from('sits')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'completed')
-          .or(`caregiver_member_id.eq.${dataToUse.id},family_member_id.eq.${dataToUse.id},co_parent_member_id.eq.${dataToUse.id}`);
-        setCompletedSessions(count || 0);
-      } catch { /* trust line simply omits the count */ }
+      // (the trust line's second count). Batch 2: the count no
+      // longer comes from this query — sits are participants-only
+      // under RLS, so a signed-in stranger's count silently read
+      // zero for exactly the profiles the trust line serves. The
+      // get_member_trust_context effect below now supplies it
+      // (total_sessions), counted at the data layer.
 
       // Batch 4: "Referred by" — one door (get_referred_by). The
       // rule lives in the RPC: the count spans the in-app ledger
@@ -1142,6 +1163,19 @@ export default function MemberProfile() {
                         : `Referred by ${referredBy.count} parent${referredBy.count !== 1 ? 's' : ''}`}
                     </p>
                   )}
+                  {/* Batch 2: the viewer's own history with this
+                      member — the strongest trust fact on the page,
+                      and only ever shown to the person it belongs
+                      to (the RPC scopes it to the caller). */}
+                  {trustCtx && trustCtx.sessions_together > 0 && (
+                    <p style={{ fontSize: 12.5, fontWeight: 600, color: 'rgba(255, 255, 255, 0.92)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      {trustCtx.viewer_seat === 'family'
+                        ? `You've booked ${(member.preferred_name || '').trim() || member.first_name} · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
+                        : trustCtx.viewer_seat === 'caregiver'
+                          ? `You've cared for this family · ${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''}`
+                          : `${trustCtx.sessions_together} care session${trustCtx.sessions_together !== 1 ? 's' : ''} together`}
+                    </p>
+                  )}
                   {isCaregiver && member.cg_rate != null && (
                     <p style={{ fontSize: 16, fontWeight: 700, color: '#fff', margin: '8px 0 0', fontFamily: 'Comfortaa, sans-serif' }}>
                       ${member.cg_rate}/hr{rateBasisSuffix(member.cg_rate_basis_children)
@@ -1197,6 +1231,21 @@ export default function MemberProfile() {
                     </span>
                   )}
                 </div>
+              )}
+
+              {/* Batch 2: mutual connections by name — rendered
+                  only when the RPC handed names over, which it
+                  does solely for a viewer connected to this
+                  member; everyone else gets the count in the
+                  stats row below. */}
+              {trustCtx && trustCtx.mutual_names && trustCtx.mutual_names.length > 0 && (
+                <p style={{ fontSize: 12.5, color: COLORS.textMuted, margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
+                  You both know {trustCtx.mutual_names.length === 1
+                    ? trustCtx.mutual_names[0]
+                    : trustCtx.mutual_names.length === 2
+                      ? `${trustCtx.mutual_names[0]} and ${trustCtx.mutual_names[1]}`
+                      : `${trustCtx.mutual_names[0]}, ${trustCtx.mutual_names[1]} and ${trustCtx.mutual_names[2]}`}
+                </p>
               )}
 
               {/* Quick stats row */}

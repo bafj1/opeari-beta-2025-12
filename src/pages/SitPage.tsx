@@ -99,6 +99,20 @@ function formatUpdateTime(iso: string): string {
     return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+// Batch 2: the booked end of a booking as an instant — its own
+// date + end time read as local wall time, the same reading the
+// rest of this page gives the stored times. Null when the booking
+// carries no usable end.
+function bookedEndMs(s: any): number | null {
+    if (!s?.sit_date || !s?.end_time) return null;
+    const dt = new Date(`${s.sit_date}T${String(s.end_time).slice(0, 5)}:00`);
+    return isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+// Batch 2: ending more than this far past the booked end asks the
+// family to confirm the leave time; inside it, her time stands.
+const END_CONFIRM_GRACE_MS = 15 * 60 * 1000;
+
 // An update's display time: when it happened (occurred_at, set when
 // the sitter adjusts the time) over when it was posted.
 function effectiveTime(u: any): string {
@@ -403,6 +417,18 @@ export default function SitPage() {
     const [savingSummary, setSavingSummary] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
+    // Batch 2 (care-flow completion): the end-of-care step's own
+    // state — the leave time the sitter records (blank = the
+    // moment she taps), the in-flight flags, and the family's
+    // confirm/adjust and record-the-end inputs.
+    const [endTimeInput, setEndTimeInput] = useState('');
+    const [endingCare, setEndingCare] = useState(false);
+    const [adjustOpen, setAdjustOpen] = useState(false);
+    const [adjustTimeInput, setAdjustTimeInput] = useState('');
+    const [confirmBusy, setConfirmBusy] = useState(false);
+    const [recordEndInput, setRecordEndInput] = useState('');
+    const [recordingEnd, setRecordingEnd] = useState(false);
+
     // "How did it go" reflections (both sides, after care ends).
     // Round 6 (fix 3): no stars — an optional note plus the
     // one-tap "again" answer ('yes' | 'if_needed' | 'no').
@@ -513,6 +539,13 @@ export default function SitPage() {
         setSumMood('');
         setSavingSummary(false);
         setActionError(null);
+        setEndTimeInput('');
+        setEndingCare(false);
+        setAdjustOpen(false);
+        setAdjustTimeInput('');
+        setConfirmBusy(false);
+        setRecordEndInput('');
+        setRecordingEnd(false);
         setMyAgain('');
         setMyTags([]);
         setMyReflection('');
@@ -737,6 +770,19 @@ export default function SitPage() {
         if (sit.status !== 'confirmed' && sit.status !== 'in_progress') return;
         setSummaryDraft(composeSummary(updates, sit.arrived_at, lang));
     }, [updates, sit, summaryEdited, lang]);
+
+    // Batch 2: once care has ended, the end-time field starts from
+    // the recorded leave time, so fixing it is an edit, not a
+    // retype. Runs when the ended booking loads; a value she is
+    // already typing is never overwritten (the field only fills
+    // while empty).
+    useEffect(() => {
+        if (!sit?.actual_end_at || endTimeInput) return;
+        const dt = new Date(sit.actual_end_at);
+        if (isNaN(dt.getTime())) return;
+        const pad = (n: number) => String(n).padStart(2, '0');
+        setEndTimeInput(`${pad(dt.getHours())}:${pad(dt.getMinutes())}`);
+    }, [sit?.id, sit?.actual_end_at, endTimeInput]);
 
     // Deep link to the summary (build #42): "Read the summary"
     // lands here with #summary in the URL, but the section only
@@ -1141,8 +1187,143 @@ export default function SitPage() {
         loadAll();
     };
 
+    // Batch 2 — end care as its own act. The sitter records the
+    // ACTUAL leave time (the field's value, or the moment of the
+    // tap when she leaves it blank); the booking does NOT complete
+    // here — it stays open while the 48-hour summary window runs.
+    // A leave time past the booked end (+ grace) asks the family
+    // to confirm it; inside the window, her time simply stands.
+    // The row write is hers alone (the sits update policy), and
+    // the new columns arrive with the batch-2 migration — on a
+    // database without them the update errors and she is told,
+    // never silently half-ended.
+    const endCareNow = async (): Promise<string | false> => {
+        if (!sit || endingCare) return false;
+        if (sit.care_ended_at) return sit.actual_end_at || sit.care_ended_at;
+        setEndingCare(true);
+        setActionError(null);
+        const endIso = endTimeInput && sit.sit_date
+            ? occurredAtFor(endTimeInput)
+            : new Date().toISOString();
+        const booked = bookedEndMs(sit);
+        const late = booked != null
+            && new Date(endIso).getTime() > booked + END_CONFIRM_GRACE_MS;
+        const nowIso = new Date().toISOString();
+        const { error } = await supabase
+            .from('sits')
+            .update({
+                care_ended_at: nowIso,
+                actual_end_at: endIso,
+                sitter_end_at: endIso,
+                ended_at: endIso,
+                end_confirm_state: late ? 'pending' : 'standing',
+                updated_at: nowIso,
+            })
+            .eq('id', sit.id);
+        setEndingCare(false);
+        if (error) {
+            console.error('Error ending care:', error);
+            setActionError('Care could not be ended. Please try again.');
+            return false;
+        }
+        if (late) {
+            await notifyOtherSide(
+                S.endLateNotifTitle,
+                `${caregiver ? memberLabel(caregiver) : 'Your sitter'} ${S.endLateNotifBodyBefore} ${formatUpdateTime(endIso)} ${S.endLateNotifBodyAfter}`,
+                'village_update',
+                'key'
+            );
+        }
+        return endIso;
+    };
+
+    // Batch 2 — the sitter corrects her leave time while it is
+    // still unconfirmed; the confirm state recomputes from the
+    // time she enters, exactly as at end-of-care.
+    const fixEndTime = async () => {
+        if (!sit || endingCare || !endTimeInput || !sit.sit_date) return;
+        setEndingCare(true);
+        setActionError(null);
+        const endIso = occurredAtFor(endTimeInput);
+        const booked = bookedEndMs(sit);
+        const late = booked != null
+            && new Date(endIso).getTime() > booked + END_CONFIRM_GRACE_MS;
+        const { error } = await supabase
+            .from('sits')
+            .update({
+                actual_end_at: endIso,
+                sitter_end_at: endIso,
+                ended_at: endIso,
+                end_confirm_state: late ? 'pending' : 'standing',
+                updated_at: new Date().toISOString(),
+            })
+            .eq('id', sit.id);
+        setEndingCare(false);
+        if (error) {
+            console.error('Error fixing end time:', error);
+            setActionError('That time could not be saved. Please try again.');
+            return;
+        }
+        loadAll();
+    };
+
+    // Batch 2 — the family answers the end-time question (the
+    // confirm_care_end_time RPC: their seat only, the sitter's
+    // recorded time preserved server-side when they adjust).
+    const confirmEndTime = async (adjustedIso: string | null) => {
+        if (!sit || confirmBusy) return;
+        setConfirmBusy(true);
+        setActionError(null);
+        const { error } = await supabase.rpc('confirm_care_end_time', {
+            p_sit_id: sit.id,
+            p_adjusted_end_at: adjustedIso,
+        });
+        setConfirmBusy(false);
+        if (error) {
+            console.error('Error confirming end time:', error);
+            setActionError('That could not be saved. Please try again.');
+            return;
+        }
+        setAdjustOpen(false);
+        loadAll();
+    };
+
+    // Batch 2 — the family records the end themselves when the
+    // sitter never did (the record_care_end_by_family RPC refuses
+    // until the booked end has passed).
+    const recordEndByFamily = async () => {
+        if (!sit || recordingEnd) return;
+        setRecordingEnd(true);
+        setActionError(null);
+        const booked = bookedEndMs(sit);
+        const endIso = recordEndInput && sit.sit_date
+            ? occurredAtFor(recordEndInput)
+            : (booked != null ? new Date(booked).toISOString() : new Date().toISOString());
+        const { error } = await supabase.rpc('record_care_end_by_family', {
+            p_sit_id: sit.id,
+            p_end_at: endIso,
+        });
+        setRecordingEnd(false);
+        if (error) {
+            console.error('Error recording end of care:', error);
+            setActionError('The end of care could not be recorded. Please try again.');
+            return;
+        }
+        loadAll();
+    };
+
     const submitSummary = async () => {
         if (!sit || savingSummary) return;
+        // Batch 2: sharing the summary from a still-open care day
+        // ends care in the same tap — the one-shot path this button
+        // has always promised. From inside the summary window it
+        // simply completes the booking.
+        let endIso: string | null = sit.actual_end_at || null;
+        if (!sit.care_ended_at) {
+            const ended = await endCareNow();
+            if (ended === false) return;
+            endIso = ended;
+        }
         setSavingSummary(true);
         setActionError(null);
         const now = new Date().toISOString();
@@ -1158,7 +1339,10 @@ export default function SitPage() {
                 nap_text: null,
                 mood: sumMood || null,
                 status: 'completed',
-                ended_at: now,
+                // Batch 2: the record's end is the confirmed leave
+                // time, not the moment the summary happened to be
+                // shared inside its window.
+                ended_at: endIso || now,
                 updated_at: now,
             })
             .eq('id', sit.id);
@@ -1333,6 +1517,35 @@ export default function SitPage() {
         && !sit.arrived_at
         && !sit.no_show_reported_at
         && startHasPassed;
+    // Batch 2 (care-flow completion): the end-of-care states. Care
+    // is ENDED when care_ended_at is stamped; the summary window
+    // runs from there to +48h or to the summary being shared
+    // (status 'completed'), whichever comes first. The family
+    // confirms a late leave time from the card under the header;
+    // a family seat at 'full' may also record an end the sitter
+    // never pressed, once the booked end has passed.
+    const careEnded = !!sit.care_ended_at;
+    const summaryPending = careEnded
+        && sit.status !== 'completed' && sit.status !== 'cancelled';
+    const bookedEndAt = (() => { const ms = bookedEndMs(sit); return ms != null ? new Date(ms) : null; })();
+    const actualEndAt = sit.actual_end_at ? new Date(sit.actual_end_at) : null;
+    const summaryDueAt = sit.care_ended_at
+        ? new Date(new Date(sit.care_ended_at).getTime() + 48 * 3600 * 1000)
+        : null;
+    const endWasLate = !!actualEndAt && !!bookedEndAt
+        && actualEndAt.getTime() > bookedEndAt.getTime() + END_CONFIRM_GRACE_MS;
+    const familyCanActOnEnd = isFamily || (isCoParent && myNeedAccess === 'full');
+    const canConfirmEnd = familyCanActOnEnd && sit.end_confirm_state === 'pending';
+    const showEndSettledLine = (isFamilySide || isCaregiver)
+        && (sit.end_confirm_state === 'confirmed' || sit.end_confirm_state === 'auto_confirmed')
+        && endWasLate;
+    const canRecordEnd = familyCanActOnEnd
+        && !careEnded
+        && !!bookedEndAt && Date.now() >= bookedEndAt.getTime()
+        && (sit.status === 'confirmed' || sit.status === 'in_progress');
+    const dueLabel = summaryDueAt
+        ? summaryDueAt.toLocaleString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : '';
     // Care details' effective open state (Dec 1 length pass): the
     // viewer's toggle wins; until they touch it, a booking that has
     // not started yet shows the packet (the sitter needs it at
@@ -1626,9 +1839,14 @@ export default function SitPage() {
         sitterLabel: memberLabel(caregiver),
         sitterFirstName: caregiver?.first_name || 'your sitter',
         dateLabel: formatDateLong(sit.sit_date),
-        timeLabel: sit.start_time && sit.end_time
-            ? `${formatTime12(sit.start_time)} – ${formatTime12(sit.end_time)}`
-            : '',
+        // Batch 2: once an actual end stands on the record, the
+        // summary shows the day as it happened — booked start to
+        // the confirmed leave time — not the booked end.
+        timeLabel: sit.start_time && sit.actual_end_at
+            ? `${formatTime12(sit.start_time)} – ${formatUpdateTime(sit.actual_end_at)}`
+            : sit.start_time && sit.end_time
+                ? `${formatTime12(sit.start_time)} – ${formatTime12(sit.end_time)}`
+                : '',
         mood: sit.mood || null,
         summaryText: sit.summary_text || null,
         mealsText: sit.meals_text || null,
@@ -2196,6 +2414,128 @@ export default function SitPage() {
                         </p>
                     </section>
                 )}
+                {/* ── END-OF-CARE RECONCILIATION (Batch 2) ──────
+                    The leave-time conversation lives here, in the
+                    headline slot: the family confirms (or adjusts)
+                    a late end, records an end the sitter never
+                    pressed, and — while the summary window runs —
+                    reads that the summary is on its way. ─────────── */}
+                {canConfirmEnd && actualEndAt && bookedEndAt && (
+                    <section style={{ ...cardStyle, background: '#FFF7F2', border: '1.5px solid #F8C3B3' }}>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>{S.endConfirmTitle}</h2>
+                        <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '0 0 12px' }}>
+                            {caregiver ? memberLabel(caregiver) : S.yourSitterWord} {S.endConfirmBodyBefore} {formatUpdateTime(sit.actual_end_at)} {S.endConfirmBodyAfter} {formatUpdateTime(bookedEndAt.toISOString())}. {S.endConfirmQuestion}
+                        </p>
+                        {actionError && (
+                            <p style={{ fontSize: 13, color: '#B3261E', fontFamily: 'Inter, sans-serif', margin: '0 0 10px' }}>{actionError}</p>
+                        )}
+                        {!adjustOpen ? (
+                            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => confirmEndTime(null)}
+                                    disabled={confirmBusy}
+                                    style={{ ...pillButton, cursor: confirmBusy ? 'wait' : 'pointer' }}
+                                >
+                                    {S.endConfirmYes}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAdjustTimeInput(actualEndAt ? `${String(actualEndAt.getHours()).padStart(2, '0')}:${String(actualEndAt.getMinutes()).padStart(2, '0')}` : '');
+                                        setAdjustOpen(true);
+                                    }}
+                                    style={{
+                                        background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                        fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                    }}
+                                >
+                                    {S.endConfirmAdjust}
+                                </button>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <input
+                                    type="time"
+                                    aria-label={S.recordEndLabel}
+                                    value={adjustTimeInput}
+                                    onChange={e => setAdjustTimeInput(e.target.value)}
+                                    style={{
+                                        border: '2px solid #8BD7C7', borderRadius: 12, padding: '10px 12px',
+                                        fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', background: '#fff',
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!adjustTimeInput || !sit.sit_date) return;
+                                        confirmEndTime(occurredAtFor(adjustTimeInput));
+                                    }}
+                                    disabled={confirmBusy || !adjustTimeInput}
+                                    style={{ ...pillButton, cursor: confirmBusy ? 'wait' : 'pointer' }}
+                                >
+                                    {S.endConfirmSave}
+                                </button>
+                            </div>
+                        )}
+                    </section>
+                )}
+                {showEndSettledLine && actualEndAt && (
+                    <section style={{ ...cardStyle, padding: '14px 20px' }}>
+                        <p style={{ fontSize: 13.5, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            <strong>{S.endConfirmedLineBefore}</strong>{' '}
+                            {caregiver ? memberLabel(caregiver) : S.yourSitterWord} {S.endConfirmedLineAfter} {formatUpdateTime(sit.actual_end_at)}.
+                            {sit.end_confirm_state === 'auto_confirmed' && <> {S.endAutoConfirmedNote}</>}
+                        </p>
+                    </section>
+                )}
+                {isCaregiver && careEnded && !sit.sitter_end_at && sit.end_confirm_state === 'confirmed' && actualEndAt && (
+                    <section style={{ ...cardStyle, padding: '14px 20px' }}>
+                        <p style={{ fontSize: 13.5, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            <strong>{S.endRecordedLineBefore} {formatUpdateTime(sit.actual_end_at)}.</strong>
+                        </p>
+                    </section>
+                )}
+                {canRecordEnd && (
+                    <section style={{ ...cardStyle, background: '#FFF7F2', border: '1.5px solid #F8C3B3' }}>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>{S.stillOpenTitle}</h2>
+                        <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '0 0 12px' }}>
+                            {S.stillOpenBodyBefore} {caregiver ? memberLabel(caregiver) : S.yourSitterWord} {S.stillOpenBodyAfter}
+                        </p>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600, color: '#546E5C', fontFamily: 'Inter, sans-serif' }}>
+                                {S.recordEndLabel}
+                                <input
+                                    type="time"
+                                    value={recordEndInput}
+                                    onChange={e => setRecordEndInput(e.target.value)}
+                                    style={{
+                                        border: '2px solid #8BD7C7', borderRadius: 12, padding: '10px 12px',
+                                        fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', background: '#fff',
+                                    }}
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                onClick={recordEndByFamily}
+                                disabled={recordingEnd}
+                                style={{ ...pillButton, cursor: recordingEnd ? 'wait' : 'pointer', alignSelf: 'flex-end' }}
+                            >
+                                {S.recordEndButton}
+                            </button>
+                        </div>
+                    </section>
+                )}
+                {summaryPending && isFamilySide && (
+                    <section style={cardStyle}>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>{S.summaryInProgressTitle}</h2>
+                        <p style={{ fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: 0 }}>
+                            {caregiver ? memberLabel(caregiver) : S.yourSitterWord} {S.summaryInProgressBodyBefore} {actualEndAt ? formatUpdateTime(sit.actual_end_at) : ''} {S.summaryInProgressBodyAfter}
+                        </p>
+                    </section>
+                )}
+
                 {/* ── SUMMARY (build #42): a completed day opens with
                     its summary — the feed and care details below are
                     the supporting record. Nothing renders here
@@ -2398,7 +2738,12 @@ export default function SitPage() {
                         more scroll away. Above the feed, the urgent
                         path is one glance away at hour three exactly
                         as at minute one; the feed reads below it. ── */}
-                    {canRunSit && (
+                    {canRunSit && !!sit.care_ended_at && (
+                        <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '2px 0 16px', borderBottom: '1px solid #e8f5f0', paddingBottom: 16 }}>
+                            {S.updatesClosedNote}
+                        </p>
+                    )}
+                    {canRunSit && !sit.care_ended_at && (
                         <div style={{ marginTop: 2, borderBottom: '1px solid #e8f5f0', paddingBottom: 16, marginBottom: 16 }}>
                             {/* ── Urgent mode (wave 2) ─────────────
                                 One tap arms it: the composer turns to
@@ -2931,6 +3276,49 @@ export default function SitPage() {
                     <section style={cardStyle} id="end-care">
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.endCareTitle}</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>
+                            {/* Batch 2: the leave time is part of
+                                ending care — hers to record, the
+                                family's to confirm when it ran
+                                late. Inside the window it can
+                                still be corrected while unconfirmed. */}
+                            {careEnded && actualEndAt && (
+                                <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: 0 }}>
+                                    {S.summaryWindowNoteBefore} {formatUpdateTime(sit.actual_end_at)}. {S.summaryWindowNoteAfter} {dueLabel}.
+                                </p>
+                            )}
+                            <div>
+                                <label htmlFor="end-time" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                    {careEnded ? S.fixEndTime : S.endTimeLabel}
+                                </label>
+                                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <input
+                                        id="end-time"
+                                        type="time"
+                                        value={endTimeInput}
+                                        onChange={e => setEndTimeInput(e.target.value)}
+                                        style={{
+                                            border: '2px solid #8BD7C7', borderRadius: 12, padding: '10px 12px',
+                                            fontSize: 14, color: '#2F3E34', fontFamily: 'Inter, sans-serif', background: '#fff',
+                                        }}
+                                    />
+                                    {careEnded && sit.end_confirm_state !== 'confirmed' && sit.end_confirm_state !== 'auto_confirmed' ? (
+                                        <button
+                                            type="button"
+                                            onClick={fixEndTime}
+                                            disabled={endingCare || !endTimeInput}
+                                            style={{
+                                                background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                                fontSize: 12, fontWeight: 700, padding: '9px 18px', borderRadius: 50,
+                                                cursor: endingCare ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                            }}
+                                        >
+                                            {S.updateEndTime}
+                                        </button>
+                                    ) : !careEnded ? (
+                                        <span style={{ fontSize: 12, color: '#546E5C' }}>{S.endTimeNowHint}</span>
+                                    ) : null}
+                                </div>
+                            </div>
                             <div>
                                 {/* Round 6 (fix 9): the mood step has
                                     its OWN heading — "How did it go?"
@@ -3014,14 +3402,42 @@ export default function SitPage() {
                                     </div>
                                 </div>
                             ) : (
-                                <button
-                                    type="button"
-                                    onClick={submitSummary}
-                                    disabled={savingSummary}
-                                    style={{ ...pillButton, alignSelf: 'flex-start', cursor: savingSummary ? 'wait' : 'pointer' }}
-                                >
-                                    {S.shareSummaryEnd}
-                                </button>
+                                careEnded ? (
+                                    <button
+                                        type="button"
+                                        onClick={submitSummary}
+                                        disabled={savingSummary}
+                                        style={{ ...pillButton, alignSelf: 'flex-start', cursor: savingSummary ? 'wait' : 'pointer' }}
+                                    >
+                                        {S.shareSummaryOnly}
+                                    </button>
+                                ) : (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+                                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                            <button
+                                                type="button"
+                                                onClick={submitSummary}
+                                                disabled={savingSummary || endingCare}
+                                                style={{ ...pillButton, cursor: savingSummary || endingCare ? 'wait' : 'pointer' }}
+                                            >
+                                                {S.shareSummaryEnd}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={async () => { const ended = await endCareNow(); if (ended !== false) loadAll(); }}
+                                                disabled={endingCare || savingSummary}
+                                                style={{
+                                                    background: '#fff', color: '#1E6B4E', border: '2px solid #8BD7C7',
+                                                    fontSize: 13, fontWeight: 700, padding: '11px 22px', borderRadius: 50,
+                                                    cursor: endingCare ? 'wait' : 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                }}
+                                            >
+                                                {S.endCareNow}
+                                            </button>
+                                        </div>
+                                        <p style={{ fontSize: 12.5, color: '#546E5C', lineHeight: 1.55, margin: 0 }}>{S.endCareLaterNote}</p>
+                                    </div>
+                                )
                             )}
                         </div>
                     </section>
