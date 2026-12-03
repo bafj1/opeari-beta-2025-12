@@ -36,6 +36,14 @@ import { createHash } from 'node:crypto'
 //     the one case where a submission also writes a waitlist row:
 //     hers, role family, flagged as a nanny-referrer, pending like
 //     every other row. It is never auto-approved.
+//   * (2026-12-03) The operator hears about every stored referral
+//     the moment it lands: a second email goes to Breada with the
+//     full submission — contacts, tags, and the written note in
+//     full (her own inbox; the nanny-facing rule against sharing
+//     the note does not apply to the operator copy). It is
+//     failure-isolated: a failed operator email never changes the
+//     submission's answer, and the daily referral watch is the
+//     backstop if one is ever missed.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -60,6 +68,18 @@ const TAG_LABELS = {
 }
 const DURATION_KEYS = ['lt_6_months', '6_12_months', '1_2_years', '2_5_years', '5_plus_years']
 const AGE_KEYS = ['infant', 'toddler', 'preschool', 'school_age']
+// English labels for the operator email — the same words the form
+// shows (src/lib/i18n.ts, refer namespace). The operator reads
+// English regardless of the language the nanny is notified in.
+const DURATION_LABELS = {
+    lt_6_months: 'Less than 6 months', '6_12_months': '6–12 months', '1_2_years': '1–2 years',
+    '2_5_years': '2–5 years', '5_plus_years': 'More than 5 years'
+}
+const AGE_LABELS = {
+    infant: 'Infants', toddler: 'Toddlers', preschool: 'Preschoolers', school_age: 'School-age'
+}
+// Where the operator notification goes — Breada's own mailbox.
+const OPERATOR_EMAIL = 'breada@opeari.com'
 
 function escapeHtml(s) {
     return String(s || '')
@@ -148,6 +168,74 @@ function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
         es ? '— El equipo de Opeari' : '— The Opeari Team',
     ]
     return lines.join('\n')
+}
+
+// The operator copy: everything the form collected, exactly as
+// submitted — including the note in full. Operator-facing only;
+// none of this goes to the nanny or the referrer.
+function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, referrerEmail, referrerPhone, durationLabel, ageLabels, tagLabels, note, joinWaitlist, submittedAt }) {
+    const lines = [
+        'A new referral just came in through opeari.com/refer-a-nanny.',
+        '',
+        'Nanny referred',
+        `Name: ${nannyName}`,
+        `Email: ${nannyEmail}`,
+        `Phone: ${nannyPhone || 'Not provided'}`,
+        '',
+        'Referred by',
+        `Name: ${referrerName}`,
+        `Email: ${referrerEmail || 'Not provided'}`,
+        `Phone: ${referrerPhone || 'Not provided'}`,
+        '',
+        `How long she has worked for them: ${durationLabel}`,
+        `Kids' ages: ${ageLabels.join(', ')}`,
+        `Strengths they picked: ${tagLabels.join(', ')}`,
+        '',
+        'What they wrote:',
+        note,
+        '',
+        `Referrer joined the waitlist herself: ${joinWaitlist ? 'Yes' : 'No'}`,
+        `Submitted: ${submittedAt}`,
+        '',
+        'The referral is stored as pending. It stays invisible until the nanny joins and is approved.',
+    ]
+    return lines.join('\n')
+}
+
+function operatorEmailHtml(fields) {
+    const row = (label, value) =>
+        `<p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 6px;"><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</p>`
+    const heading = (text) =>
+        `<h2 style="color: #1E6B4E; font-size: 16px; margin: 20px 0 8px;">${escapeHtml(text)}</h2>`
+    return `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
+    <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <div style="background: #1E6B4E; padding: 24px 32px;">
+            <h1 style="color: white; font-size: 20px; margin: 0; font-weight: 700;">New referral</h1>
+        </div>
+        <div style="padding: 32px;">
+            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">A new referral just came in through opeari.com/refer-a-nanny.</p>
+            ${heading('Nanny referred')}
+            ${row('Name', fields.nannyName)}
+            ${row('Email', fields.nannyEmail)}
+            ${row('Phone', fields.nannyPhone || 'Not provided')}
+            ${heading('Referred by')}
+            ${row('Name', fields.referrerName)}
+            ${row('Email', fields.referrerEmail || 'Not provided')}
+            ${row('Phone', fields.referrerPhone || 'Not provided')}
+            ${heading('The referral')}
+            ${row('How long she has worked for them', fields.durationLabel)}
+            ${row("Kids' ages", fields.ageLabels.join(', '))}
+            ${row('Strengths they picked', fields.tagLabels.join(', '))}
+            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 6px;"><strong>What they wrote:</strong></p>
+            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 16px; white-space: pre-wrap;">${escapeHtml(fields.note)}</p>
+            ${row('Referrer joined the waitlist herself', fields.joinWaitlist ? 'Yes' : 'No')}
+            ${row('Submitted', fields.submittedAt)}
+            <p style="color: #666; font-size: 13px; line-height: 1.6; margin: 16px 0 0;">The referral is stored as pending. It stays invisible until the nanny joins and is approved.</p>
+        </div>
+    </div>
+</div>
+    `
 }
 
 export const handler = async (event) => {
@@ -346,6 +434,47 @@ export const handler = async (event) => {
             }
         } else {
             console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
+        }
+
+        // Operator notification (2026-12-03): Breada hears about
+        // the referral the moment it lands — the full submission,
+        // note included, to her own inbox. Failure-isolated like
+        // everything after the insert: a failed send is logged and
+        // the submission's answer never changes (the daily
+        // referral watch is the backstop). Reply-To is the
+        // referrer when she left an email, so Breada can answer
+        // her directly; otherwise it falls back to support.
+        if (resendApiKey) {
+            try {
+                const resend = new Resend(resendApiKey)
+                const opMail = {
+                    nannyName,
+                    nannyEmail,
+                    nannyPhone,
+                    referrerName,
+                    referrerEmail,
+                    referrerPhone,
+                    durationLabel: DURATION_LABELS[duration] || duration,
+                    ageLabels: childrenAges.map(a => AGE_LABELS[a] || a),
+                    tagLabels: strengthTags.map(t => TAG_LABELS.en[t] || t),
+                    note,
+                    joinWaitlist,
+                    submittedAt: new Date().toISOString()
+                }
+                const { error: opMailError } = await resend.emails.send({
+                    from: 'Opeari Support <support@opeari.com>',
+                    replyTo: referrerEmail || 'support@opeari.com',
+                    to: [OPERATOR_EMAIL],
+                    subject: `New referral: ${nannyName} — referred by ${referrerName}`,
+                    html: operatorEmailHtml(opMail),
+                    text: operatorEmailText(opMail)
+                })
+                if (opMailError) {
+                    console.error('submit-referral: operator email FAILED (referral still stored):', opMailError)
+                }
+            } catch (opErr) {
+                console.error('submit-referral: operator email threw (referral still stored):', opErr)
+            }
         }
 
         // Referrer waitlist opt-in (2026-12-03): she asked to join
