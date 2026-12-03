@@ -11,7 +11,8 @@ import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from
 // a "Show all N" toggle expands the rest in place.
 const SECTION_PREVIEW_COUNT = 6;
 
-// My Village — the member's connections as a compact face grid.
+// My Village — the member's connections as a compact people
+// directory: one row per person (rows pass, 2026-12-03).
 // Sort: people with a sit first (upcoming sits before past sits),
 // then alphabetical by first name. "Looking for" always renders as a
 // human label — bios carry it as "Looking for: <slug>", and raw slugs
@@ -250,22 +251,31 @@ export default function Connections() {
 
         {/* Search your village — moved here from the header
             (navigation pilot): this is where searching for people
-            actually happens. Filters the sections below by name. */}
-        <div className="relative mb-6">
-          <Search className="w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 text-[#1e6b4e] pointer-events-none" style={{ width: 18, height: 18 }} />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search your village by name..."
-            aria-label="Search your village by name"
-            className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-[#8bd7c7] focus:border-[#1e6b4e] focus:outline-none text-sm text-[#2F3E34] placeholder:text-[#546E5C]/70 shadow-sm"
-            // paddingLeft inline on purpose: a global input rule in
-            // the legacy stylesheet overrides the pl-11 utility and
-            // crowded the search icon (found in the pilot screenshot
-            // pass, measured at 16px instead of 44px).
-            style={{ fontFamily: 'Inter, sans-serif', paddingLeft: 44 }}
-          />
+            actually happens. Filters the sections below by name.
+            Rows pass (2026-12-03): the search is STICKY, docked
+            directly under the fixed app header (top-16 = its
+            measured 64px) — with a dozen-plus people in the
+            village, the Facebook friends-list pattern keeps the
+            search in reach while the list scrolls under it. The
+            warm-white wash keeps rows from showing through as
+            they pass beneath. */}
+        <div className="sticky top-16 z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 mb-4 bg-[#FFFAF5]/95 backdrop-blur-sm">
+          <div className="relative">
+            <Search className="w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 text-[#1e6b4e] pointer-events-none" style={{ width: 18, height: 18 }} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search your village by name..."
+              aria-label="Search your village by name"
+              className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-[#8bd7c7] focus:border-[#1e6b4e] focus:outline-none text-sm text-[#2F3E34] placeholder:text-[#546E5C]/70 shadow-sm"
+              // paddingLeft inline on purpose: a global input rule in
+              // the legacy stylesheet overrides the pl-11 utility and
+              // crowded the search icon (found in the pilot screenshot
+              // pass, measured at 16px instead of 44px).
+              style={{ fontFamily: 'Inter, sans-serif', paddingLeft: 44 }}
+            />
+          </div>
         </div>
 
         {/* Invite — how the village grows */}
@@ -275,10 +285,10 @@ export default function Connections() {
 
         {/* Connections — grouped in three sections, ordered by the
             viewer's seat (see villageGroups above): Family sits in
-            its own coral band with peach-tinted cards so household
-            reads differently from everyone else at a glance;
-            Caregivers get mint-tinted cards; Friends/Families plain
-            white. Each section previews at most six people with a
+            its own coral band with white rows so household reads
+            differently from everyone else at a glance; Caregivers
+            get mint-tinted rows; Friends/Families plain white.
+            Each section previews at most six people with a
             "Show all" expander in place, so the page never becomes
             an endless scroll as the village grows. Sit-aware sort
             applies within each section. */}
@@ -291,7 +301,7 @@ export default function Connections() {
               const visibleMembers = expanded ? group.members : group.members.slice(0, SECTION_PREVIEW_COUNT);
               // Chunk 2: Family is a slim one-row strip by default —
               // the big coral band was too much (Breada, 2026-11-30).
-              // Tapping it expands to the full cards below.
+              // Tapping it expands to the full rows below.
               if (group.key === 'family' && !familyExpanded && !query) {
                 return (
                   <button
@@ -328,15 +338,25 @@ export default function Connections() {
                   : 'mb-8'}
               >
                 <SectionHeading>{group.heading}</SectionHeading>
-                {/* Card layout (polish pass, 2026-12-02): one card
-                    per row on phones — the two-up grid squeezed the
-                    card until names truncated, the Message button
-                    overflowed, and the trust line stacked into three
-                    lines (Breada's screenshot). Two-up returns at sm,
-                    where each card is wide enough for the full name,
-                    the trust pill, and both buttons. The single-family
-                    content-width cap from front-end batch 1 stays. */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                {/* Row layout (2026-12-03): the village is a people
+                    directory, and people directories use rows, not
+                    cards — Facebook's friends list, LinkedIn's My
+                    Network, WhatsApp's chat list. One row per person:
+                    avatar left; the name whole on its own line (it
+                    wraps, it never truncates); one quiet meta line;
+                    the trust facts as an inline LinkedIn-style line
+                    under it; Message on the right. The person half
+                    of the row is the profile link, so the cards'
+                    separate View Profile button is gone — tapping
+                    the person opens their profile, where the rich
+                    card layout still lives. Rows replaced the
+                    PR #57 card grid on Breada's direction after she
+                    saw it live: cards roomy enough to hold
+                    everything made the page a stack of billboards,
+                    and a growing village scrolled forever. Family
+                    rows sit white inside the coral band so the band
+                    still reads as household at a glance. */}
+                <div className="flex flex-col gap-2.5">
                   {visibleMembers.map((member) => {
               const displayName = memberLabel(member);
               const roleLabel = member.role === 'caregiver' ? 'Caregiver' : member.role === 'both' ? 'Parent & Caregiver' : member.role === 'family' ? 'Family' : 'Parent';
@@ -345,12 +365,26 @@ export default function Connections() {
               return (
                 <div
                   key={member.id}
-                  className={`${group.tint} rounded-[24px] border shadow-[0_6px_20px_rgba(30,107,78,0.10)] transition-all p-4 sm:p-5 flex flex-col ${group.key === 'family' && visibleMembers.length === 1 ? 'w-full max-w-md' : ''}`}
+                  className={`${group.key === 'family' ? 'bg-white border-[#F8C3B3]' : group.tint} relative rounded-[20px] border shadow-[0_2px_10px_rgba(30,107,78,0.06)] px-3 py-3`}
                 >
-                  {/* Name first, whole: the name never truncates —
-                      it wraps if it truly needs a second line. The
-                      role chip sits quietly under it. */}
-                  <div className="flex items-center gap-3">
+                  {/* The person half of the row is one link to
+                      their profile: avatar + name on the top line,
+                      meta and trust lines running the row's full
+                      width underneath (indented past the avatar).
+                      The Message button is absolutely placed on
+                      the name line instead of sitting in the flow
+                      beside the text — in the flow it taxed every
+                      line below it ~115px, and Maria Fernanda's
+                      facts wrapped in a ~130px column and the
+                      rows came out card-tall. The name line keeps
+                      a right reserve so a long name wraps before
+                      it can ever reach the button. min-w-0 +
+                      break-words is the no-truncation contract. */}
+                  <Link
+                    to={`/member/${member.id}`}
+                    className="block"
+                  >
+                    <div className="flex items-center gap-3 pr-[118px]">
                     <div className="w-12 h-12 rounded-full shrink-0 overflow-hidden flex items-center justify-center" style={{ border: '2px solid #8BD7C7' }}>
                       {member.avatar_url ? (
                         <img src={member.avatar_url} alt={displayName} className="w-full h-full object-cover" />
@@ -360,24 +394,29 @@ export default function Connections() {
                         </div>
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-[17px] font-bold text-[#1e6b4e] leading-snug">{displayName}</h3>
-                      <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${member.role === 'caregiver'
-                        ? 'bg-[#F8C3B3]/50 text-[#17573F]'
-                        : 'bg-[#e8f5f0] text-[#17573F]'
-                        }`}>
-                        {roleLabel}
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      {/* Name first, whole, with the role chip
+                          flowing beside it when it fits and below
+                          it when it doesn't. */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 className="text-base font-bold text-[#1e6b4e] leading-snug break-words">{displayName}</h3>
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${member.role === 'caregiver'
+                          ? 'bg-[#F8C3B3]/50 text-[#17573F]'
+                          : 'bg-[#e8f5f0] text-[#17573F]'
+                          }`}>
+                          {roleLabel}
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                    </div>
 
-                  <div className="mt-3 space-y-2.5" style={{ fontFamily: 'Inter, sans-serif' }}>
+                  <div className="mt-1.5 space-y-1 pl-[60px]" style={{ fontFamily: 'Inter, sans-serif' }}>
                     {/* One quiet line: where she is · what she
                         charges (or, for a parent, what she's
                         looking for). */}
                     {((member.neighborhood && member.privacy_show_location)
                       || (member.role === 'caregiver' || member.role === 'both' ? member.cgRate != null : !!looking)) && (
-                      <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#546E5C]">
+                      <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-snug text-[#546E5C]">
                         {member.neighborhood && member.privacy_show_location && (
                           <span className="inline-flex items-center gap-1">
                             <MapPin className="w-3.5 h-3.5 text-[#1e6b4e]" />
@@ -395,8 +434,10 @@ export default function Connections() {
                     {/* Batch 2 — trust facts, presentation only:
                         her finished-session count reads as a small
                         stat, and the viewer's own history with her
-                        becomes a soft mint pill that reads as one
-                        unit. Same counts, same viewer-only scope. */}
+                        becomes an inline line under the meta line —
+                        LinkedIn's "X mutual connections" position,
+                        since the rows pass. Same counts, same
+                        viewer-only scope. */}
                     {(member.role === 'caregiver' || member.role === 'both') && member.sessionsTotal > 0 && (
                       <p className="m-0 text-xs text-[#546E5C]">
                         <span className="text-[15px] font-bold text-[#1e6b4e]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>{member.sessionsTotal}</span>
@@ -404,34 +445,33 @@ export default function Connections() {
                       </p>
                     )}
                     {member.sessionsTogetherBooked > 0 && (
-                      <p className="m-0 flex w-fit max-w-full items-center gap-1.5 rounded-[20px] border border-[#8BD7C7] bg-[#8BD7C7]/35 px-3 py-1.5 text-xs font-semibold leading-snug text-[#17573F]">
-                        <Check className="w-3.5 h-3.5 shrink-0 text-[#1e6b4e]" />
+                      <p className="m-0 flex items-start gap-1.5 text-xs font-semibold leading-snug text-[#17573F]">
+                        <Check className="w-3.5 h-3.5 shrink-0 mt-[1px] text-[#1e6b4e]" />
                         <span>You&rsquo;ve booked {member.first_name} · {member.sessionsTogetherBooked} care session{member.sessionsTogetherBooked !== 1 ? 's' : ''}</span>
                       </p>
                     )}
                     {member.sessionsTogetherCared > 0 && (
-                      <p className="m-0 flex w-fit max-w-full items-center gap-1.5 rounded-[20px] border border-[#8BD7C7] bg-[#8BD7C7]/35 px-3 py-1.5 text-xs font-semibold leading-snug text-[#17573F]">
-                        <Check className="w-3.5 h-3.5 shrink-0 text-[#1e6b4e]" />
+                      <p className="m-0 flex items-start gap-1.5 text-xs font-semibold leading-snug text-[#17573F]">
+                        <Check className="w-3.5 h-3.5 shrink-0 mt-[1px] text-[#1e6b4e]" />
                         <span>You&rsquo;ve cared for them · {member.sessionsTogetherCared} care session{member.sessionsTogetherCared !== 1 ? 's' : ''}</span>
                       </p>
                     )}
                   </div>
+                  </Link>
 
-                  <div className="mt-auto flex gap-2 pt-4">
-                    <Link
-                      to={`/messages?to=${member.id}`}
-                      className="flex-1 py-2 rounded-full bg-[#1e6b4e] text-white text-xs font-bold text-center whitespace-nowrap hover:bg-[#174f3a] transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                      Message
-                    </Link>
-                    <Link
-                      to={`/member/${member.id}`}
-                      className="flex-1 py-2 rounded-full border border-[#8bd7c7] text-xs font-bold text-[#1e6b4e] text-center whitespace-nowrap hover:bg-[#e8f5f0] transition-colors flex items-center justify-center"
-                    >
-                      View Profile
-                    </Link>
-                  </div>
+                  {/* Right-side action: Message, pinned to the
+                      name line at the row's top-right, outside the
+                      profile link — nothing the person half
+                      renders can ever push it off the row (the
+                      cards' overflow, fixed by structure rather
+                      than by width). */}
+                  <Link
+                    to={`/messages?to=${member.id}`}
+                    className="absolute right-3 top-5 py-2 px-3.5 rounded-full bg-[#1e6b4e] text-white text-xs font-bold whitespace-nowrap hover:bg-[#174f3a] transition-colors flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                    Message
+                  </Link>
                 </div>
               );
                   })}
