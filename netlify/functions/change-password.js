@@ -47,6 +47,26 @@ import { createHash } from 'node:crypto'
 // temporary password because a checker was down would be the worse
 // failure. The 12-character floor and the current-password proof
 // are NOT garnish — they always run.
+//
+// Recovery mode (2026-12-02, UpdatePassword fix): the
+// /update-password page is reached from the emailed recovery link,
+// whose holder may not know the current password at all — the
+// recovery session itself is the identity proof (possession of the
+// emailed link is what Supabase issued the session for). A caller
+// whose verified session token is presented with `recovery: true`
+// therefore skips the current-password proof and the
+// reused-current comparison, and sends no currentPassword. Every
+// other rule is identical: the 12-character floor, the breach
+// check, and the last-5 history check all run unchanged. Two
+// adaptations, both forced by not knowing the old password:
+//   * the history WRITE records the NEW password (the replaced one
+//     is unknown), so the recovered-to password joins the last-5
+//     window immediately and cannot be re-chosen next time;
+//   * reuse of the current password is caught by the history check
+//     whenever the current password was ever recorded (every
+//     issued temporary and every door-changed password is).
+// Other-session revocation and the must_change_password clear run
+// exactly as in the normal path.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -97,35 +117,40 @@ export const handler = async (event) => {
         return { statusCode: 401, headers, body: JSON.stringify({ ok: false, code: 'unauthorized' }) }
     }
 
-    let currentPassword, newPassword
+    let currentPassword, newPassword, recovery
     try {
         const parsed = JSON.parse(event.body || '{}')
         currentPassword = parsed.currentPassword
         newPassword = parsed.newPassword
+        recovery = parsed.recovery === true
     } catch {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
     }
-    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string'
-        || currentPassword.length === 0 || newPassword.length === 0) {
+    if (typeof newPassword !== 'string' || newPassword.length === 0
+        || (!recovery && (typeof currentPassword !== 'string' || currentPassword.length === 0))) {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
     }
     if (newPassword.length < MIN_LENGTH) {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'too_short' }) }
     }
-    if (newPassword === currentPassword) {
+    if (!recovery && newPassword === currentPassword) {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'reused_current' }) }
     }
 
     try {
         // Prove the current password: sign in with it on a scratch
         // client. A failure here is the ordinary wrong-password case.
-        const probe = createClient(supabaseUrl, supabaseAnonKey)
-        const { error: probeError } = await probe.auth.signInWithPassword({
-            email: caller.email,
-            password: currentPassword
-        })
-        if (probeError) {
-            return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'wrong_current' }) }
+        // Skipped in recovery mode: the recovery session is the
+        // identity proof (see the header note).
+        if (!recovery) {
+            const probe = createClient(supabaseUrl, supabaseAnonKey)
+            const { error: probeError } = await probe.auth.signInWithPassword({
+                email: caller.email,
+                password: currentPassword
+            })
+            if (probeError) {
+                return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'wrong_current' }) }
+            }
         }
 
         // Breach corpus (k-anonymity; see the header). Fail-soft.
@@ -161,11 +186,13 @@ export const handler = async (event) => {
         if (updateError) throw updateError
 
         // The replaced password joins the history window. Best-effort:
-        // the change has happened either way.
+        // the change has happened either way. In recovery mode the
+        // replaced password is unknown, so the NEW password is
+        // recorded instead (see the header note).
         try {
             const { error: recordError } = await supabase.rpc('password_history_record', {
                 p_member_id: caller.id,
-                p_password: currentPassword
+                p_password: recovery ? newPassword : currentPassword
             })
             if (recordError) console.error('change-password: history record failed (non-fatal):', recordError)
         } catch (recordErr) {

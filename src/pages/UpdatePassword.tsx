@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { resetPasswordWithRecovery } from '../lib/auth/changePassword';
 import { Helmet } from 'react-helmet-async';
 
 export default function UpdatePassword() {
@@ -69,9 +70,12 @@ export default function UpdatePassword() {
         e.preventDefault();
         setError(null);
 
-        // Validation
-        if (password.length < 8) {
-            setError('Password must be at least 8 characters');
+        // Validation — the same 12-character floor as every other
+        // password set (the change-password door enforces it too).
+        // Error strings below are reused verbatim from the existing
+        // password UI (the i18n `password` section and this page).
+        if (password.length < 12) {
+            setError('Your new password needs at least 12 characters.');
             return;
         }
         if (password !== confirmPassword) {
@@ -82,17 +86,23 @@ export default function UpdatePassword() {
         setLoading(true);
 
         try {
-            const { error: updateError } = await supabase.auth.updateUser({
-                password: password
-            });
+            // Through the one password door (change-password
+            // function, recovery mode): 12+ characters, breach
+            // corpus, last-5 reuse, other sessions ended. The
+            // recovery session is the identity proof — there is no
+            // current password to prove on this path.
+            const result = await resetPasswordWithRecovery(password);
 
-            if (updateError) {
-                // Handle the "same password" error gracefully
-                if (updateError.message?.includes('same') || updateError.message?.includes('different')) {
-                    setError('Please choose a password you haven\'t used before.');
-                } else {
-                    setError(updateError.message || 'Failed to update password. Please try again.');
-                }
+            if (!result.ok) {
+                setError(
+                    result.code === 'too_short'
+                        ? 'Your new password needs at least 12 characters.'
+                        : result.code === 'reused_current' || result.code === 'reused_recent'
+                            ? "That is one of your recent passwords — please choose one you haven't used before."
+                            : result.code === 'breached'
+                                ? 'That password has appeared in a data breach, so it is not safe to use. Please choose a different one.'
+                                : 'Failed to update password. Please try again.'
+                );
                 return;
             }
 
@@ -198,9 +208,9 @@ export default function UpdatePassword() {
                                 type={showPassword ? 'text' : 'password'}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                placeholder="At least 8 characters"
+                                placeholder="At least 12 characters"
                                 required
-                                minLength={8}
+                                minLength={12}
                                 className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
                             />
                             <button
@@ -224,7 +234,7 @@ export default function UpdatePassword() {
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             placeholder="Re-enter your password"
                             required
-                            minLength={8}
+                            minLength={12}
                             className="w-full px-4 py-3 border border-[#8BD7C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent text-sm"
                         />
                     </div>
