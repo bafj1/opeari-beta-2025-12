@@ -29,6 +29,18 @@ import { strings, useLang } from '../lib/i18n';
 // connections first, then referred into the platform, then
 // other opted-in sitters nearby. A row tap opens the member
 // profile, which applies its own staged disclosure from there.
+//
+// Schedule match (2026-12-03): the RPC also returns, per row,
+// needs_total / needs_covered — how many of the VIEWER's own
+// open care-need slots this sitter's availability covers
+// (computed in SQL from the viewer's own needs and the
+// sitter's already-profile-visible availability; the ranking
+// does not change). The card states the coverage plainly —
+// counts first, percent second — and only when she covers at
+// least one slot: no line at all is the no-match rendering.
+// The "Covers my upcoming needs" chip asks the RPC to filter
+// to covering sitters (p_only_covering); it exists only when
+// the viewer actually has upcoming need slots.
 
 const LANGUAGES = [
     'English', 'Spanish', 'Mandarin', 'Cantonese', 'Korean', 'Japanese',
@@ -54,6 +66,8 @@ interface ExploreRow {
     via_first_name: string | null;
     via_last_initial: string | null;
     distance_miles: number | null;
+    needs_total: number;
+    needs_covered: number;
 }
 
 const selectStyle: React.CSSProperties = {
@@ -77,11 +91,19 @@ export default function Explore() {
     const [language, setLanguage] = useState('');
     const [day, setDay] = useState('');
     const [maxRate, setMaxRate] = useState('');
+    const [onlyCovering, setOnlyCovering] = useState(false);
+    // The viewer's upcoming-need slot count, learned from any
+    // fetch that returned rows (needs_total rides every row).
+    // Kept in state so the chip survives a filtered fetch that
+    // returns zero rows — the chip is how the viewer turns the
+    // filter back off, so it must never strand her.
+    const [needsTotalKnown, setNeedsTotalKnown] = useState<number | null>(null);
     const [rows, setRows] = useState<ExploreRow[] | null>(null);
     const [error, setError] = useState(false);
 
     const hasZip = !!((viewer?.member?.zip_code || '').trim());
-    const filtersActive = !!language || !!day || !!maxRate;
+    const filtersActive = !!language || !!day || !!maxRate || onlyCovering;
+    const showCoverChip = onlyCovering || (needsTotalKnown ?? 0) > 0;
 
     const fetchRows = useCallback(async () => {
         if (!myId) return;
@@ -92,20 +114,23 @@ export default function Explore() {
                 p_day: day || null,
                 p_kind: kind,
                 p_max_rate: maxRate ? Number(maxRate) : null,
+                p_only_covering: onlyCovering,
             });
             if (rpcErr) throw rpcErr;
-            setRows((data as ExploreRow[]) || []);
+            const fetched = (data as ExploreRow[]) || [];
+            if (fetched.length > 0) setNeedsTotalKnown(fetched[0].needs_total ?? 0);
+            setRows(fetched);
             setError(false);
         } catch (err) {
             console.error('Error loading Explore:', err);
             setError(true);
             setRows([]);
         }
-    }, [myId, language, day, kind, maxRate]);
+    }, [myId, language, day, kind, maxRate, onlyCovering]);
 
     useEffect(() => { fetchRows(); }, [fetchRows]);
 
-    const clearFilters = () => { setLanguage(''); setDay(''); setMaxRate(''); };
+    const clearFilters = () => { setLanguage(''); setDay(''); setMaxRate(''); setOnlyCovering(false); };
 
     return (
         <div style={{ background: HOME_PAGE_BACKGROUND, fontFamily: 'Comfortaa, sans-serif' }}>
@@ -150,6 +175,23 @@ export default function Explore() {
                         <option value="">{S.anyRate}</option>
                         {RATE_CEILINGS.map(r => <option key={r} value={r}>{S.upToRate} ${r}{S.perHour}</option>)}
                     </select>
+                    {showCoverChip && (
+                        <button
+                            type="button"
+                            onClick={() => setOnlyCovering(v => !v)}
+                            aria-pressed={onlyCovering}
+                            style={{
+                                fontFamily: 'Inter, sans-serif', fontSize: 13, cursor: 'pointer',
+                                padding: '9px 14px', borderRadius: 50,
+                                border: '1px solid #8BD7C7',
+                                background: onlyCovering ? '#1E6B4E' : '#fff',
+                                color: onlyCovering ? '#fff' : '#2F3E34',
+                                fontWeight: onlyCovering ? 700 : 400,
+                            }}
+                        >
+                            {S.coversMyNeeds}
+                        </button>
+                    )}
                 </div>
 
                 {error && (
@@ -240,6 +282,11 @@ export default function Explore() {
                                                 )}
                                                 {speaks && (
                                                     <p className="m-0 text-[13px] leading-snug text-[#546E5C]">{speaks}</p>
+                                                )}
+                                                {row.needs_total > 0 && row.needs_covered > 0 && (
+                                                    <p className="m-0 text-[12.5px] leading-snug font-semibold text-[#1E6B4E]">
+                                                        {S.scheduleMatch} {Math.round((100 * row.needs_covered) / row.needs_total)}% — {S.covers} {row.needs_covered} {S.ofYour} {row.needs_total} {row.needs_total === 1 ? S.upcomingNeed : S.upcomingNeeds}
+                                                    </p>
                                                 )}
                                                 {trustBits.length > 0 && (
                                                     <p className="m-0 text-[12.5px] leading-snug font-semibold text-[#1E6B4E]">{trustBits.join(' · ')}</p>
