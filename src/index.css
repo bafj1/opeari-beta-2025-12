@@ -194,6 +194,39 @@ h6 {
     border-color: #8bd7c7;
 }
 
+/* Category-colored variants (calendar Show filters, 2026-12-02):
+   the checked fill matches the legend dot for the same category —
+   Covered green, Looking coral, Past gray — so the filter row and
+   the legend read as one system. The base rule above paints every
+   checked box green; these come later at equal specificity and win
+   for their category. Light fills take a deep-toned checkmark so
+   the tick stays visible. */
+.checkbox-custom--looking {
+    border-color: #edae9a;
+}
+
+.sr-only:checked+.checkbox-custom--looking {
+    background-color: #F8C3B3;
+    border-color: #F8C3B3;
+}
+
+.sr-only:checked+.checkbox-custom--looking::after {
+    border-color: #9A4A2F;
+}
+
+.checkbox-custom--past {
+    border-color: #b8bfc7;
+}
+
+.sr-only:checked+.checkbox-custom--past {
+    background-color: #D1D5DB;
+    border-color: #D1D5DB;
+}
+
+.sr-only:checked+.checkbox-custom--past::after {
+    border-color: #546E5C;
+}
+
 /* Label text style */
 .checkbox-label {
     font-family: 'Comfortaa', sans-serif;
