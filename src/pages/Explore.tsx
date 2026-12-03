@@ -35,12 +35,21 @@ import { strings, useLang } from '../lib/i18n';
 // open care-need slots this sitter's availability covers
 // (computed in SQL from the viewer's own needs and the
 // sitter's already-profile-visible availability; the ranking
-// does not change). The card states the coverage plainly —
-// counts first, percent second — and only when she covers at
-// least one slot: no line at all is the no-match rendering.
-// The "Covers my upcoming needs" chip asks the RPC to filter
-// to covering sitters (p_only_covering); it exists only when
-// the viewer actually has upcoming need slots.
+// does not change) — plus need_days / need_days_covered, the
+// same coverage grouped by weekday. The card renders it
+// VISUALLY (presentation rework, 2026-12-03 — Breada: the
+// sentence version read as text, she wanted a visual): a
+// strip of the settled availability day-bubbles, one per
+// weekday the viewer has needs on — filled green where this
+// sitter covers that day, warm-white with a coral ring where
+// she doesn't — with a small percent pill at the end of the
+// strip. The strip shows for every row while the viewer has
+// upcoming needs, 0% included: unfilled bubbles are schedule
+// information, not a verdict, and hiding them would make a
+// no-coverage card indistinguishable from a no-data one. The
+// "Covers my upcoming needs" chip asks the RPC to filter to
+// covering sitters (p_only_covering); it exists only when the
+// viewer actually has upcoming need slots.
 
 const LANGUAGES = [
     'English', 'Spanish', 'Mandarin', 'Cantonese', 'Korean', 'Japanese',
@@ -48,6 +57,10 @@ const LANGUAGES = [
     'Russian', 'German', 'Italian', 'Hebrew',
 ];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// Bubble letters by ISO weekday (1 = Monday … 7 = Sunday) —
+// the same single letters MemberProfile's availability
+// bubbles carry.
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const RATE_CEILINGS = [25, 30, 35, 40];
 
 interface ExploreRow {
@@ -68,6 +81,8 @@ interface ExploreRow {
     distance_miles: number | null;
     needs_total: number;
     needs_covered: number;
+    need_days: number[] | null;
+    need_days_covered: number[] | null;
 }
 
 const selectStyle: React.CSSProperties = {
@@ -283,10 +298,41 @@ export default function Explore() {
                                                 {speaks && (
                                                     <p className="m-0 text-[13px] leading-snug text-[#546E5C]">{speaks}</p>
                                                 )}
-                                                {row.needs_total > 0 && row.needs_covered > 0 && (
-                                                    <p className="m-0 text-[12.5px] leading-snug font-semibold text-[#1E6B4E]">
-                                                        {S.scheduleMatch} {Math.round((100 * row.needs_covered) / row.needs_total)}% — {S.covers} {row.needs_covered} {S.ofYour} {row.needs_total} {row.needs_total === 1 ? S.upcomingNeed : S.upcomingNeeds}
-                                                    </p>
+                                                {row.needs_total > 0 && (row.need_days?.length ?? 0) > 0 && (
+                                                    <div className="mt-1.5">
+                                                        <p className="m-0 text-[11px] leading-snug text-[#546E5C]">{S.needDays}</p>
+                                                        <div className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 5 }}>
+                                                            {(row.need_days ?? []).map(dow => {
+                                                                const covered = (row.need_days_covered ?? []).includes(dow);
+                                                                return (
+                                                                    <div
+                                                                        key={dow}
+                                                                        data-need-bubble={covered ? 'covered' : 'open'}
+                                                                        aria-label={`${DAYS[dow - 1]}${covered ? ' — covered' : ' — not covered'}`}
+                                                                        style={{
+                                                                            width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
+                                                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                                            fontSize: 12, fontWeight: 600, fontFamily: 'Comfortaa, sans-serif',
+                                                                            background: covered ? '#1E6B4E' : '#FFFAF5',
+                                                                            color: covered ? '#fff' : '#546E5C',
+                                                                            border: covered ? 'none' : '2px solid #F8C3B3',
+                                                                        }}
+                                                                    >
+                                                                        {DAY_LETTERS[dow - 1]}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                            <span
+                                                                style={{
+                                                                    fontFamily: 'Comfortaa, sans-serif', fontSize: 12, fontWeight: 700,
+                                                                    color: '#17573F', background: '#8BD7C7',
+                                                                    padding: '4px 10px', borderRadius: 999, lineHeight: 1.4,
+                                                                }}
+                                                            >
+                                                                {Math.round((100 * row.needs_covered) / row.needs_total)}%
+                                                            </span>
+                                                        </div>
+                                                    </div>
                                                 )}
                                                 {trustBits.length > 0 && (
                                                     <p className="m-0 text-[12.5px] leading-snug font-semibold text-[#1E6B4E]">{trustBits.join(' · ')}</p>

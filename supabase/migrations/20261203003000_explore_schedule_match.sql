@@ -19,7 +19,7 @@
 --
 -- WHAT CHANGES AND WHAT DOES NOT
 --   explore_caregivers() is re-issued whole from
---   20261203002900_discovery_pair.sql §2 with exactly three
+--   20261203002900_discovery_pair.sql §2 with exactly four
 --   deltas, marked inline:
 --     (1) two new return columns, needs_total and
 --         needs_covered — counts about the VIEWER's own open
@@ -28,6 +28,15 @@
 --         describes the caregiver: her availability days and
 --         blocks were already profile-visible facts; the
 --         counts are computed from the viewer's own rows.
+--     (1b) two further return columns, need_days and
+--         need_days_covered (visual rework, 2026-12-03):
+--         the distinct ISO weekdays (1=Mon … 7=Sun) on which
+--         the viewer has slots, and the subset of those
+--         weekdays on which THIS caregiver covers at least
+--         one slot — the same slot/pair join the counts use,
+--         grouped by weekday instead of counted. They feed
+--         the card's day-bubble strip; the counts in (1) are
+--         computed exactly as before and do not change.
 --     (2) p_only_covering: when true, only caregivers
 --         covering ≥1 of the viewer's need slots are
 --         returned. The degree ranking (order by degree,
@@ -130,7 +139,9 @@ returns table (
     via_last_initial    text,
     distance_miles      double precision,
     needs_total         integer,
-    needs_covered       integer
+    needs_covered       integer,
+    need_days           integer[],
+    need_days_covered   integer[]
 )
 language plpgsql
 stable
@@ -224,6 +235,13 @@ begin
     ),
     slot_total as (
         select count(*)::int as total from my_slots
+    ),
+    -- SCHEDULE MATCH (1b of 3): the distinct weekdays the
+    -- viewer's slots fall on — identical on every row, like
+    -- needs_total. Empty array when the viewer has no slots.
+    slot_days as (
+        select array_agg(distinct s.dow order by s.dow) as days
+          from my_slots s
     ),
     cand as (
         select
@@ -434,6 +452,20 @@ begin
             on p.dow = s.dow
            and (s.blocks is null or p.block = any(s.blocks))
          group by p.caregiver_id
+    ),
+    -- SCHEDULE MATCH (2b of 3): the same join as `covered`,
+    -- grouped by weekday instead of counted — the weekdays on
+    -- which this caregiver covers at least one of the
+    -- viewer's slots. Feeds the card's bubble strip only;
+    -- needs_covered above is untouched by it.
+    covered_days as (
+        select p.caregiver_id,
+               array_agg(distinct s.dow order by s.dow) as days
+          from my_slots s
+          join pairs p
+            on p.dow = s.dow
+           and (s.blocks is null or p.block = any(s.blocks))
+         group by p.caregiver_id
     )
     select
         c.id, c.first_name, c.last_initial, c.neighborhood, c.avatar_url,
@@ -441,9 +473,12 @@ begin
         c.sessions, c.referred_by, c.degree,
         c.via_first_name, c.via_last_initial, c.miles,
         (select st.total from slot_total st),
-        coalesce(cv.n, 0)
+        coalesce(cv.n, 0),
+        coalesce((select sd.days from slot_days sd), '{}'::int[]),
+        coalesce(cd.days, '{}'::int[])
       from cand c
       left join covered cv on cv.caregiver_id = c.id
+      left join covered_days cd on cd.caregiver_id = c.id
      where c.miles is not null
        and c.miles <= radius
        and (p_language is null or exists (
@@ -466,4 +501,4 @@ revoke execute on function public.explore_caregivers(text, text, text, numeric, 
 grant execute on function public.explore_caregivers(text, text, text, numeric, integer, boolean) to authenticated, service_role;
 
 comment on function public.explore_caregivers(text, text, text, numeric, integer, boolean) is
-    'Family Explore read (discovery pair 2026-12-03; schedule match added 2026-12-03): opted-in approved caregivers one ring out, stranger-tier columns only, ranked strictly by connection degree. needs_total / needs_covered count the VIEWER''s own open care-need slots and how many this caregiver''s availability covers (ScheduleGrid hour rule; availabilityDetailOf precedence); p_only_covering filters to caregivers covering at least one slot without changing the ranking. Opt-in, radius, test-account separation and the direct-connection exclusion are enforced here, not in the UI.';
+    'Family Explore read (discovery pair 2026-12-03; schedule match added 2026-12-03): opted-in approved caregivers one ring out, stranger-tier columns only, ranked strictly by connection degree. needs_total / needs_covered count the VIEWER''s own open care-need slots and how many this caregiver''s availability covers (ScheduleGrid hour rule; availabilityDetailOf precedence); need_days / need_days_covered carry the same coverage grouped by weekday for the card''s day-bubble strip; p_only_covering filters to caregivers covering at least one slot without changing the ranking. Opt-in, radius, test-account separation and the direct-connection exclusion are enforced here, not in the UI.';
