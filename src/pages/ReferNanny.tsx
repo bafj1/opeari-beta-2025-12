@@ -288,17 +288,17 @@ export default function ReferNanny() {
                     </div>
 
                     <div className="flex flex-col gap-3 mb-6">
-                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer">
-                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-[#1E6B4E]" />
-                            <span className="text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
+                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
                         </label>
-                        <label htmlFor="ref-name" className="flex gap-3 items-start cursor-pointer">
-                            <input id="ref-name" type="checkbox" checked={nameConsent} onChange={e => setNameConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-[#1E6B4E]" />
-                            <span className="text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
+                        <label htmlFor="ref-name" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-name" type="checkbox" checked={nameConsent} onChange={e => setNameConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
                         </label>
-                        <label htmlFor="ref-join" className="flex gap-3 items-start cursor-pointer">
-                            <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => setJoinWaitlist(e.target.checked)} className="mt-1 w-4 h-4 accent-[#1E6B4E]" />
-                            <span className="text-sm text-[#2F3E34] leading-relaxed">{S.joinWaitlist}</span>
+                        <label htmlFor="ref-join" className="flex gap-3 items-start cursor-pointer text-left" style={{ display: 'flex', marginBottom: 0, fontWeight: 400 }}>
+                            <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => setJoinWaitlist(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E]" style={{ width: 16, height: 16, padding: 0 }} />
+                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.joinWaitlist}</span>
                         </label>
                     </div>
 
