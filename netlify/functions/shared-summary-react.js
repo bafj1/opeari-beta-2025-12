@@ -61,10 +61,30 @@ function firstChildName(childrenNames) {
 }
 
 async function loadBookingByToken(supabase, token) {
-    // Mirrors shared-summary.js: the expiry column exists only once
-    // the wave-1 migration is applied; until then the select falls
-    // back to the original field list and no expiry is enforced.
+    // Mirrors shared-summary.js: tokens resolve through
+    // summary_share_links (hardening, 2026-12-02); until that
+    // migration lands the links query errors and the legacy
+    // row lookup below carries live links through the window.
     const FIELDS = 'id, children_names, family_member_id, caregiver_member_id';
+    const linkRes = await supabase
+        .from('summary_share_links')
+        .select('sit_id, expires_at')
+        .eq('token', token)
+        .maybeSingle();
+    if (!linkRes.error) {
+        if (!linkRes.data) return { status: 'missing' };
+        const byId = await supabase
+            .from('sits')
+            .select(FIELDS)
+            .eq('id', linkRes.data.sit_id)
+            .maybeSingle();
+        if (byId.error || !byId.data) return { status: 'missing' };
+        if (linkRes.data.expires_at
+            && new Date(linkRes.data.expires_at).getTime() <= Date.now()) {
+            return { status: 'expired', booking: byId.data };
+        }
+        return { status: 'ok', booking: byId.data };
+    }
     let res = await supabase
         .from('sits')
         .select(`${FIELDS}, summary_share_expires_at`)

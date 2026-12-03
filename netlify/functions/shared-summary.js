@@ -71,34 +71,55 @@ export const handler = async (event) => {
     try {
         const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-        // Wave 1: share tokens carry an expiry (sits.summary_share_
-        // expires_at, added by the wave-1 migration). Until that
-        // migration is applied the column does not exist and the
-        // select below errors — fall back to the original field list
-        // so live links keep working, and enforce the expiry only
-        // when the column is actually there.
+        // Hardening (2026-12-02): share tokens live in
+        // summary_share_links now, not on the booking row (the
+        // row is readable by every participant; the link is the
+        // family's guest pass). Resolve token → booking id →
+        // booking. Until the hardening migration is applied the
+        // links table does not exist and the query errors — fall
+        // back to the legacy row lookup so live links keep
+        // working through the deploy window.
         const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id, family_member_id';
-        let bookingRes = await supabase
-            .from('sits')
-            .select(`${BOOKING_FIELDS}, summary_share_expires_at`)
-            .eq('summary_share_token', token)
+        let booking = null;
+        let linkExpiresAt = null;
+        const linkRes = await supabase
+            .from('summary_share_links')
+            .select('sit_id, expires_at')
+            .eq('token', token)
             .maybeSingle();
-        if (bookingRes.error && /summary_share_expires_at/.test(bookingRes.error.message || '')) {
-            bookingRes = await supabase
+        if (!linkRes.error) {
+            if (linkRes.data) {
+                linkExpiresAt = linkRes.data.expires_at;
+                const byId = await supabase
+                    .from('sits')
+                    .select(BOOKING_FIELDS)
+                    .eq('id', linkRes.data.sit_id)
+                    .maybeSingle();
+                booking = byId.data || null;
+            }
+        } else {
+            let bookingRes = await supabase
                 .from('sits')
-                .select(BOOKING_FIELDS)
+                .select(`${BOOKING_FIELDS}, summary_share_expires_at`)
                 .eq('summary_share_token', token)
                 .maybeSingle();
+            if (bookingRes.error && /summary_share_expires_at/.test(bookingRes.error.message || '')) {
+                bookingRes = await supabase
+                    .from('sits')
+                    .select(BOOKING_FIELDS)
+                    .eq('summary_share_token', token)
+                    .maybeSingle();
+            }
+            booking = bookingRes.data || null;
+            linkExpiresAt = booking?.summary_share_expires_at || null;
         }
-        const booking = bookingRes.data;
-        const bookingError = bookingRes.error;
 
-        if (bookingError || !booking) {
+        if (!booking) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'This shared summary is not available.' }) };
         }
 
-        if (booking.summary_share_expires_at
-            && new Date(booking.summary_share_expires_at).getTime() <= Date.now()) {
+        if (linkExpiresAt
+            && new Date(linkExpiresAt).getTime() <= Date.now()) {
             // Build #8: an expired link is a different dead end from
             // a revoked or unknown one, and the page says so —
             // share links last 90 days, then close on their own.

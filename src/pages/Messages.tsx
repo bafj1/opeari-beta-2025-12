@@ -254,7 +254,7 @@ export default function Messages() {
           : row.caregiver_number_shared_until
         if (!until || new Date(until).getTime() <= Date.now()) return
         const { data: other } = await supabase
-          .from('members')
+          .from('members_counterpart')
           .select('first_name, phone')
           .eq('id', otherId)
           .maybeSingle()
