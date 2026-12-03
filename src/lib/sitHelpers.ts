@@ -178,6 +178,91 @@ export function availabilityDaysOf(member: { schedule?: any; availability_days?:
     return (member.availability_days || []).map((d: string) => String(d).toLowerCase());
 }
 
+// A member's availability as ONE human line — the days and, when
+// the stored schedule carries them, the typical hours — for the
+// profile's Availability section (the one place availability is
+// stated in words; the day circles beside it are the same facts
+// drawn, not a second statement). Reads every shape the schedule
+// was ever written in: the Settings panel's { days, start_time,
+// end_time, flexible }, the legacy per-day block grid
+// ({ mon: ['Morning', ...] }) and onboarding's { grid } wrapper,
+// falling back to availability_blocks. Hours come only from the
+// { days, ... } shape — the grid shapes carry blocks, not times,
+// and no hour is ever invented for them.
+const AVAIL_DAY_LABELS: Record<string, string> = {
+    mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun',
+};
+const AVAIL_DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export function availabilitySummaryOf(member: {
+    schedule?: any; availability_days?: string[] | null;
+    availability_blocks?: string[] | null; schedule_flexible?: boolean | null;
+} | null | undefined): string | null {
+    if (!member) return null;
+    const days = availabilityDaysOf(member);
+    const sched: any = (member as any).schedule || null;
+
+    const fmtTime = (t: string): string | null => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+        if (!m) return null;
+        const h = Number(m[1]);
+        const hour = h > 12 ? h - 12 : h === 0 ? 12 : h;
+        return `${hour}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+    };
+
+    const daysLine = (() => {
+        if (days.length === 0) return null;
+        if (days.length === 7) return 'Every day';
+        const ordered = AVAIL_DAY_ORDER.filter(d => days.includes(d));
+        const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri'];
+        if (ordered.length === 5 && weekdays.every(d => days.includes(d))) return 'Weekdays';
+        if (ordered.length === 2 && days.includes('sat') && days.includes('sun')) return 'Weekends';
+        return ordered.map(d => AVAIL_DAY_LABELS[d] || d).join(', ');
+    })();
+
+    // Blocks from whichever shape carries them: the per-day grid's
+    // union, onboarding's grid, or the flat availability_blocks.
+    const blocksOf = (): string[] => {
+        const found: string[] = [];
+        const grid = sched && !Array.isArray(sched.days)
+            ? (sched.grid && typeof sched.grid === 'object' ? sched.grid : sched)
+            : null;
+        if (grid && typeof grid === 'object') {
+            for (const key of Object.keys(grid)) {
+                const val = grid[key];
+                const arr = Array.isArray(val) ? val : (val && Array.isArray(val.blocks) ? val.blocks : []);
+                for (const b of arr) {
+                    const label = String(b).trim();
+                    if (label && !found.some(x => x.toLowerCase() === label.toLowerCase())) found.push(label);
+                }
+            }
+        }
+        if (found.length === 0) {
+            for (const b of (member.availability_blocks || [])) {
+                const label = String(b).trim();
+                if (label && !found.some(x => x.toLowerCase() === label.toLowerCase())) found.push(label);
+            }
+        }
+        return found;
+    };
+
+    let detail: string | null = null;
+    if (sched && Array.isArray(sched.days) && sched.start_time && sched.end_time) {
+        const start = fmtTime(sched.start_time);
+        const end = fmtTime(sched.end_time);
+        if (start && end) detail = `${start} – ${end}`;
+    }
+    if (!detail) {
+        const blocks = blocksOf();
+        if (blocks.length > 0) detail = blocks.map(b => b.charAt(0).toUpperCase() + b.slice(1).toLowerCase()).join(', ');
+    }
+
+    const flexible = !!(sched?.flexible ?? member.schedule_flexible);
+    const parts = [daysLine, detail].filter(Boolean) as string[];
+    if (parts.length === 0) return flexible ? 'Flexible schedule' : null;
+    return parts.join(' · ') + (flexible ? ' · Flexible' : '');
+}
+
 // The children line for a care need, as the sitter should see it BEFORE
 // accepting: names + ages ("Kit, 2"), captured on the need itself at
 // creation (care_needs.children_display) because kids rows are not
