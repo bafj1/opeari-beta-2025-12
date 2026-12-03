@@ -214,6 +214,7 @@ const EN = {
     },
     jobDetail: {
         backHome: 'Back to home',
+        actionError: 'That did not go through — nothing was sent. Please try again in a moment.',
         loading: 'Loading the job…',
         notFound: 'This job could not be found.',
         family: 'Family',
@@ -734,6 +735,7 @@ const ES: typeof EN = {
     },
     jobDetail: {
         backHome: 'Volver al inicio',
+        actionError: 'No se pudo completar — no se envió nada. Inténtalo de nuevo en un momento.',
         loading: 'Cargando el trabajo…',
         notFound: 'No se encontró este trabajo.',
         family: 'Familia',

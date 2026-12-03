@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Mail, Star, Check, Copy, Loader2 } from 'lucide-react';
+import { X, Mail, Check, Copy, Loader2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 
 interface ReferCaregiverModalProps {
@@ -39,8 +39,10 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
     // waitlist row as a fact (and lands her in the referral lane).
     const [myReferralCode, setMyReferralCode] = useState<string | null>(null);
 
-    // Shared state
-    const [rating, setRating] = useState(5);
+    // Shared state. Stars are settled out (2026-12-02): a
+    // referral is the relationship and the words, never a
+    // rating — no rating state exists, and both inserts below
+    // write rating as null.
     const [relationship, setRelationship] = useState('personal');
     const [note, setNote] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -114,7 +116,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                     .insert({
                         caregiver_id: selectedCaregiver.id,
                         referrer_id: userId,
-                        rating,
+                        rating: null,
                         relationship,
                         note: note.trim() || null
                     });
@@ -126,17 +128,19 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                     throw insertError;
                 }
 
-                // Also create an endorsement for the existing caregiver
-                if (rating > 0) {
+                // Also create an endorsement for the existing
+                // caregiver — when there are words to carry. The
+                // note is the endorsement now that stars are out.
+                if (note.trim()) {
                     try {
                         await supabase
                             .from('endorsements')
                             .insert({
                                 endorser_id: userId,
                                 recipient_id: selectedCaregiver.id,
-                                rating,
+                                rating: null,
                                 relationship: relationship || null,
-                                note: note.trim() || null,
+                                note: note.trim(),
                                 source: 'referral',
                             });
                     } catch (endorseErr) {
@@ -179,18 +183,21 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
 
                 // The endorsement under their email is the piece that
                 // reaches them when they join — save it whenever there
-                // is a rating to save.
-                if (rating > 0) {
+                // are words to save. By-email endorsements start
+                // hidden (the data layer requires it): they attach
+                // on signup and the recipient chooses to show theirs.
+                if (note.trim()) {
                     const { error: endorseError } = await supabase
                         .from('endorsements')
                         .insert({
                             endorser_id: userId,
                             endorser_name: null, // Will be filled from member data
                             recipient_email: email,
-                            rating,
+                            rating: null,
                             relationship: relationship || null,
-                            note: note.trim() || null,
+                            note: note.trim(),
                             source: 'referral',
+                            is_visible: false,
                         });
                     if (endorseError) {
                         console.error('Error creating endorsement:', endorseError);
@@ -227,7 +234,6 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
         setSelectedCaregiver(null);
         setInviteEmail('');
         setInviteName('');
-        setRating(5);
         setRelationship('personal');
         setNote('');
         setError(null);
@@ -537,29 +543,6 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
 
                             {/* Shared Fields */}
                             <div className="mt-6 space-y-4 pt-4 border-t border-gray-100">
-                                {/* Rating */}
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Your Rating
-                                    </label>
-                                    <div className="flex gap-1">
-                                        {[1, 2, 3, 4, 5].map((star) => (
-                                            <button
-                                                key={star}
-                                                onClick={() => setRating(star)}
-                                                className="p-1"
-                                            >
-                                                <Star
-                                                    className={`w-6 h-6 ${star <= rating
-                                                        ? 'fill-yellow-400 text-yellow-400'
-                                                        : 'text-gray-300'
-                                                        }`}
-                                                />
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
                                 {/* Relationship */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">

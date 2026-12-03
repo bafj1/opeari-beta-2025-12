@@ -86,6 +86,10 @@ export default function JobDetail() {
     const [sitterRate, setSitterRate] = useState<{ rate: number; name: string; basis: number | null } | null>(null);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
+    // UX-01 (2026-12-02): action failures surface here, in the
+    // open, with the buttons still live to retry — they used to
+    // go to the console only and the sitter saw nothing happen.
+    const [actionError, setActionError] = useState<string | null>(null);
     const [done, setDone] = useState<string | null>(null);
     // Chunk 2: the one-step rate proposal on an open-rate need —
     // the caregiver proposes ("Accept at $X"), the family confirms
@@ -196,6 +200,7 @@ export default function JobDetail() {
     const respond = async (status: 'accepted' | 'declined') => {
         if (!need || busy) return;
         setBusy(true);
+        setActionError(null);
         try {
             const { sitId: newSitId } = await respondToCareRequest({ need, caregiverId: myId!, status });
             if (status === 'accepted') {
@@ -208,6 +213,7 @@ export default function JobDetail() {
             }
         } catch (err) {
             console.error('Error responding to request:', err);
+            setActionError(S.actionError);
         } finally {
             setBusy(false);
         }
@@ -231,6 +237,7 @@ export default function JobDetail() {
         } : null);
         if (!target || busy) return;
         setBusy(true);
+        setActionError(null);
         try {
             const { error } = await supabase
                 .from('interest_requests')
@@ -260,6 +267,7 @@ export default function JobDetail() {
             setInterest('pending');
         } catch (err) {
             console.error('Error expressing interest:', err);
+            setActionError(S.actionError);
         } finally {
             setBusy(false);
         }
@@ -285,6 +293,7 @@ export default function JobDetail() {
         const rate = Number(proposalRate);
         if (!isFinite(rate) || rate <= 0) return;
         setBusy(true);
+        setActionError(null);
         try {
             const { error } = await supabase
                 .from('care_need_rate_proposals')
@@ -303,6 +312,7 @@ export default function JobDetail() {
             setMyProposal({ rate, status: 'pending' });
         } catch (err) {
             console.error('Error proposing a rate:', err);
+            setActionError(S.actionError);
         } finally {
             setBusy(false);
         }
@@ -519,6 +529,11 @@ export default function JobDetail() {
                     )}
 
                     <div style={{ marginTop: 20, borderTop: '1px solid #e8f5f0', paddingTop: 16 }}>
+                        {actionError && (
+                            <p role="alert" style={{ fontSize: 13, color: '#9C4A1F', fontFamily: 'Inter, sans-serif', margin: '0 0 12px', background: '#FDF1E7', border: '1px solid #F0C9A8', borderRadius: 12, padding: '10px 14px', lineHeight: 1.55 }}>
+                                {actionError}
+                            </p>
+                        )}
                         {src.status === 'filled' && !sitId && interest !== 'accepted' ? (
                             // Filled needs (build #22): the booking is
                             // made and completed — no respond actions.

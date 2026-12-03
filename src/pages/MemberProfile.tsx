@@ -1,6 +1,6 @@
 import { useState, useEffect, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { Star, Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
+import { Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useViewer } from '../hooks/useViewer'
 import { supabase } from '../lib/supabase'
@@ -214,7 +214,8 @@ export default function MemberProfile() {
   const [endorsements, setEndorsements] = useState<any[]>([])
   const [careNeeds, setCareNeeds] = useState<any[]>([])
   const [showEndorseForm, setShowEndorseForm] = useState(false)
-  const [endorseRating, setEndorseRating] = useState(0)
+  // Stars are settled out (2026-12-02): endorsements are words
+  // and relationship, never a rating. No rating state exists.
   const [endorseText, setEndorseText] = useState('')
   const [endorseRelationship, setEndorseRelationship] = useState<string[]>([])
   const [endorseSaving, setEndorseSaving] = useState(false)
@@ -762,7 +763,8 @@ export default function MemberProfile() {
   }
 
   async function handleEndorse() {
-    if (!user || !member || endorseRating === 0) return;
+    if (!user || !member) return;
+    if (!endorseText.trim() && endorseRelationship.length === 0) return;
     setEndorseSaving(true);
     try {
       if (hasEndorsed && existingEndorsement) {
@@ -770,7 +772,6 @@ export default function MemberProfile() {
         const { error } = await supabase
           .from('endorsements')
           .update({
-            rating: endorseRating,
             text: endorseText.trim(),
             relationship: endorseRelationship,
             updated_at: new Date().toISOString(),
@@ -783,7 +784,7 @@ export default function MemberProfile() {
         const { error } = await supabase.from('endorsements').insert({
           author_id: user.id,
           recipient_id: member.id,
-          rating: endorseRating,
+          rating: null,
           text: endorseText.trim(),
           relationship: endorseRelationship,
         });
@@ -1850,18 +1851,6 @@ export default function MemberProfile() {
                 {hasEndorsed ? 'Edit Your Endorsement' : `Endorse ${member.first_name}`}
               </h3>
 
-              {/* Stars */}
-              <div style={{ marginBottom: 16 }}>
-                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>Rating</p>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <button key={star} type="button" onClick={() => setEndorseRating(star)} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer' }}>
-                      <Star className={`w-6 h-6 ${star <= endorseRating ? 'text-[#F59E0B] fill-[#F59E0B]' : 'text-gray-200'}`} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Relationship multi-select */}
               <div style={{ marginBottom: 16 }}>
                 <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>How do you know {member.first_name}? (select all)</p>
@@ -1920,11 +1909,11 @@ export default function MemberProfile() {
                 <button
                   type="button"
                   onClick={handleEndorse}
-                  disabled={endorseSaving || endorseRating === 0}
+                  disabled={endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)}
                   style={{
                     flex: 1, padding: '10px 0', borderRadius: 14, fontSize: 13, fontWeight: 700, cursor: 'pointer',
                     fontFamily: 'Comfortaa, sans-serif', background: COLORS.primary, color: '#fff', border: 'none',
-                    opacity: (endorseSaving || endorseRating === 0) ? 0.5 : 1,
+                    opacity: (endorseSaving || (!endorseText.trim() && endorseRelationship.length === 0)) ? 0.5 : 1,
                   }}
                 >
                   {endorseSaving ? 'Saving...' : hasEndorsed ? 'Update Endorsement' : 'Submit Endorsement'}
@@ -1962,13 +1951,6 @@ export default function MemberProfile() {
                             </span>
                           )}
                         </div>
-                        {e.rating && (
-                          <div style={{ display: 'flex', gap: 2, marginBottom: 4 }}>
-                            {[1, 2, 3, 4, 5].map((s: number) => (
-                              <Star key={s} className={`w-3 h-3 ${s <= e.rating ? 'text-[#F59E0B] fill-[#F59E0B]' : 'text-gray-200'}`} />
-                            ))}
-                          </div>
-                        )}
                         {e.text && <p style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5 }}>{e.text}</p>}
                       </div>
                     </div>

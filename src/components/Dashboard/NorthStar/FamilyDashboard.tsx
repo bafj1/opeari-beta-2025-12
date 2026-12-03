@@ -180,7 +180,7 @@ export default function FamilyDashboard() {
         // its own query so a database without the preferred_name
         // column yet just falls back to the first name.
         const { data: sitter } = await supabase
-            .from('members')
+            .from('members_counterpart')
             .select('first_name, last_name, avatar_url')
             .eq('id', row.caregiver_member_id)
             .single();

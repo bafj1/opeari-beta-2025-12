@@ -427,10 +427,15 @@ export default function SitPage() {
     const summaryScrolledRef = useRef(false);
 
     // Summary sharing (build #39): the parent can mint a public,
-    // read-only link to the keepsake summary — the token rides the
-    // booking row, so its state is just part of the loaded data.
+    // read-only link to the keepsake summary. Hardening
+    // (2026-12-02): the token no longer rides the booking row —
+    // it lives in summary_share_links, and the family reads it
+    // back through get_summary_share. Other participants get
+    // only the state (summary_share_state): that a live link
+    // exists, and when it closes — never the value.
     const [shareBusy, setShareBusy] = useState(false);
     const [shareNote, setShareNote] = useState<string | null>(null);
+    const [shareLink, setShareLink] = useState<{ token: string | null; expires_at: string | null } | null>(null);
 
     // Photo saving (build #44): which keepsake photo is open in the
     // full-size viewer, if any. The day's photos are the family's to
@@ -586,61 +591,55 @@ export default function SitPage() {
             }
         }
 
-        const { data: memberRows } = await supabase
-            .from('members')
-            // phone + privacy_show_phone ride along for the emergency
-            // contact bar (build #22, Part D.10). Build #10: the
-            // co-parent's row rides too (name + phone), for the
-            // attribution and emergency-contact checks above.
-            .select('id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, has_stairs, has_pool, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, phone, privacy_show_phone')
-            .in('id', [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean));
-        if (memberRows) {
-            setFamily(memberRows.find(m => m.id === sitRow.family_member_id) || null);
-            setCaregiver(memberRows.find(m => m.id === sitRow.caregiver_member_id) || null);
-            setCoParent(sitRow.co_parent_member_id
-                ? memberRows.find(m => m.id === sitRow.co_parent_member_id) || null
-                : null);
-        }
-
-        // The family's second emergency contact (wave 2) — a
-        // separate, guarded read: the columns arrive with the wave-2
-        // migration, and until they land this simply finds nothing
-        // and the packet stays one person deep, exactly as before.
-        try {
-            const { data: contact2Row, error: contact2Error } = await supabase
+        // Participant rows (hardening, 2026-12-02): my own row
+        // comes from members; everyone else's comes from the
+        // members_counterpart projection, which is where the
+        // staged-disclosure rules now live — the household
+        // packet (address, home details, emergency contacts)
+        // only exists on the row while a live booking joins
+        // us, and the phone only while that person's
+        // share-my-number-for-today is on for this booking.
+        // The projection carries the second emergency contact
+        // and the home-awareness extras too, so the guarded
+        // reads those used to need are folded into this one.
+        const participantSelect = 'id, first_name, last_name, address, neighborhood, zip_code, home_type, home_notes, home_terrain, has_pets, pet_types, pet_notes, has_stairs, has_pool, has_steep_hill, has_balcony_deck, approved_outings, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship, phone, privacy_show_phone';
+        const participantIds = [sitRow.family_member_id, sitRow.caregiver_member_id, sitRow.co_parent_member_id].filter(Boolean) as string[];
+        const otherIds = participantIds.filter(id => id !== myId);
+        const memberRows: any[] = [];
+        if (participantIds.includes(myId)) {
+            const { data: ownRow } = await supabase
                 .from('members')
-                .select('emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship')
-                .eq('id', sitRow.family_member_id)
+                .select(participantSelect)
+                .eq('id', myId)
                 .maybeSingle();
-            if (!contact2Error && contact2Row) {
-                setFamilyContact2(parseEmergencyContactFields(
-                    contact2Row.emergency_contact_2_name,
-                    contact2Row.emergency_contact_2_relationship,
-                    contact2Row.emergency_contact_2_phone,
-                ));
-            } else {
-                setFamilyContact2(null);
-            }
-        } catch {
+            if (ownRow) memberRows.push(ownRow);
+        }
+        if (otherIds.length > 0) {
+            const { data: counterpartRows } = await supabase
+                .from('members_counterpart')
+                .select(participantSelect)
+                .in('id', otherIds);
+            if (counterpartRows) memberRows.push(...counterpartRows);
+        }
+        const familyRow = memberRows.find(m => m.id === sitRow.family_member_id) || null;
+        setFamily(familyRow);
+        setCaregiver(memberRows.find(m => m.id === sitRow.caregiver_member_id) || null);
+        setCoParent(sitRow.co_parent_member_id
+            ? memberRows.find(m => m.id === sitRow.co_parent_member_id) || null
+            : null);
+        if (familyRow) {
+            setFamilyContact2(parseEmergencyContactFields(
+                familyRow.emergency_contact_2_name,
+                familyRow.emergency_contact_2_relationship,
+                familyRow.emergency_contact_2_phone,
+            ));
+            setFamilyHomeExtra({
+                has_steep_hill: familyRow.has_steep_hill,
+                has_balcony_deck: familyRow.has_balcony_deck,
+                approved_outings: familyRow.approved_outings,
+            });
+        } else {
             setFamilyContact2(null);
-        }
-
-        // The family's home-awareness extras + approved outings
-        // (walkthrough build) — the same guarded pattern: until the
-        // migration lands this finds nothing and Care details
-        // renders exactly as before.
-        try {
-            const { data: homeExtraRow, error: homeExtraError } = await supabase
-                .from('members')
-                .select('has_steep_hill, has_balcony_deck, approved_outings')
-                .eq('id', sitRow.family_member_id)
-                .maybeSingle();
-            if (!homeExtraError && homeExtraRow) {
-                setFamilyHomeExtra(homeExtraRow as any);
-            } else {
-                setFamilyHomeExtra(null);
-            }
-        } catch {
             setFamilyHomeExtra(null);
         }
 
@@ -780,6 +779,31 @@ export default function SitPage() {
     const isFamily = !!sit && !!myId && sit.family_member_id === myId;
     const isCoParent = !!sit && !!myId && sit.co_parent_member_id === myId;
     const isFamilySide = isFamily || isCoParent;
+
+    // Share-link state (hardening): family seats read the token
+    // back through get_summary_share; the caregiver gets only
+    // the state. Declared with the other effects — this page's
+    // first early return comes later in the body, and hooks
+    // must not sit below it.
+    const loadShareLink = useCallback(async () => {
+        if (!sit) return;
+        if (isFamilySide) {
+            const { data } = await supabase.rpc('get_summary_share', { p_sit_id: sit.id });
+            const row = Array.isArray(data) ? data[0] : data;
+            setShareLink(row ? { token: row.token, expires_at: row.expires_at } : null);
+        } else if (isCaregiver) {
+            const { data } = await supabase.rpc('summary_share_state', { p_sit_id: sit.id });
+            const row = Array.isArray(data) ? data[0] : data;
+            setShareLink(row ? { token: null, expires_at: row.expires_at } : null);
+        } else {
+            setShareLink(null);
+        }
+    }, [sit, isFamilySide, isCaregiver]);
+
+    useEffect(() => {
+        loadShareLink();
+    }, [loadShareLink]);
+
     const otherParty = isCaregiver ? family : caregiver;
     const otherLabel = isCaregiver ? S.familyWord : S.sitterWord;
     // Feed kind chips + composer kinds read in the viewer's language;
@@ -900,7 +924,7 @@ export default function SitPage() {
         if (priority === 'routine' && type !== 'care_urgent') {
             try {
                 const { data: prefRows } = await supabase
-                    .from('members')
+                    .from('members_counterpart')
                     .select('id, notification_prefs')
                     .in('id', targets);
                 const modeOf = new Map<string, string>();
@@ -1641,9 +1665,10 @@ export default function SitPage() {
         feedPhotos.push({ url, caption: (u.body || '').trim() || null });
     }
 
-    const shareUrl = sit.summary_share_token
-        ? `${window.location.origin}/shared-summary/${sit.summary_share_token}`
+    const shareUrl = shareLink?.token
+        ? `${window.location.origin}/shared-summary/${shareLink.token}`
         : null;
+    const shareActive = !!shareLink;
 
     const createShareLink = async () => {
         if (!sit || shareBusy) return;
@@ -1656,6 +1681,7 @@ export default function SitPage() {
         }
         setShareBusy(false);
         await loadAll();
+        await loadShareLink();
     };
 
     const revokeShareLink = async () => {
@@ -1671,6 +1697,7 @@ export default function SitPage() {
         }
         setShareBusy(false);
         await loadAll();
+        await loadShareLink();
     };
 
     const copyShareLink = async () => {
@@ -1770,7 +1797,7 @@ export default function SitPage() {
                 <div style={{ fontFamily: 'Inter, sans-serif' }}>
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 8px', fontFamily: 'Comfortaa, sans-serif' }}>Share this summary</h2>
                     <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 12px' }}>
-                        {shareUrl
+                        {shareActive
                             ? 'Anyone with this link can see the summary above — the photos, the highlights, and the thank-you. Your address, care details, and contact information are never included.'
                             : 'Private — only you and the people on this care can see this. The parent can also create a link to share just this summary — the photos and highlights, never your address, care details, or contact information.'}
                     </p>
@@ -1833,11 +1860,11 @@ export default function SitPage() {
                         above. Said plainly, with the honest clock:
                         the link closes on its own at the 90-day
                         expiry unless the family turns it off first. */}
-                    {isCaregiver && shareUrl && (
+                    {isCaregiver && shareActive && (
                         <p style={{ fontSize: 13, color: '#1E6B4E', lineHeight: 1.6, margin: '12px 0 0', fontWeight: 600 }}>
                             The family shared this summary — and anything a guest sends back will appear in your reactions above.
-                            {sit.summary_share_expires_at
-                                ? ` The link stays open until ${new Date(sit.summary_share_expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} unless the family turns it off sooner.`
+                            {shareLink?.expires_at
+                                ? ` The link stays open until ${new Date(shareLink.expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} unless the family turns it off sooner.`
                                 : ''}
                         </p>
                     )}
@@ -1847,7 +1874,7 @@ export default function SitPage() {
                         the member's own referral door (build #6) —
                         no new machinery, just the prompt at the
                         moment the pride is warmest. */}
-                    {isFamily && shareUrl && (
+                    {isFamily && shareActive && (
                         <div style={{ borderTop: '1px solid #e8f5f0', marginTop: 16, paddingTop: 14 }}>
                             <p style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.6, margin: '0 0 10px' }}>
                                 Know a family who would love a summary like this at the end of the day? Invite them to Opeari — your invite carries your name, and every family still opens with a personal review from the Opeari team.
