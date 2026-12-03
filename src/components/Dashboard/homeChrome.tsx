@@ -65,6 +65,25 @@ export function PearDisc({ size = 44 }: { size?: number }) {
 }
 
 /**
+ * The empty-state pear — a full cast illustration where an empty
+ * card needs a moment of warmth (no jobs yet, no connections yet,
+ * all caught up). The PearDisc above stays the hero/brand mark;
+ * empty states get a pear doing something, chosen per moment at
+ * the call site from the existing cast files. Decorative: the
+ * heading beside it carries the meaning.
+ */
+export function EmptyPear({ src, width }: { src: string; width: number }) {
+    return (
+        <img
+            src={src}
+            alt=""
+            aria-hidden="true"
+            style={{ width, height: width, objectFit: 'contain', display: 'block', flexShrink: 0 }}
+        />
+    );
+}
+
+/**
  * The keepsake's tally chip: pale green wash, deep-green Comfortaa
  * text — the "day at a glance" pill, reused for status facts on the
  * featured home card so a fact reads the same here as in a summary.

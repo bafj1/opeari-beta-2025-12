@@ -17,7 +17,7 @@ import { sendCareEventEmail } from '../lib/notifications';
 import { offerHouseholdInvite } from '../lib/household';
 import { Plus } from 'lucide-react';
 import type { CareNeed } from '../types/careNeed';
-import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
+import { EmptyPear, HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, SectionHeading } from '../components/Dashboard/homeChrome';
 
 export default function CareNeedsPage() {
     const { viewer } = useViewer();
@@ -302,7 +302,7 @@ export default function CareNeedsPage() {
                     ) : sharedLoading || sharedNeeds.length > 0 ? null : (
                         <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
                             <div className="flex justify-center mb-4">
-                                <PearDisc size={56} />
+                                <EmptyPear src="/opeari-match.webp" width={104} />
                             </div>
                             <h2 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No care needs yet</h2>
                             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">

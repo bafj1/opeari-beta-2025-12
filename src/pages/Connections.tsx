@@ -5,7 +5,7 @@ import { useViewer } from '../hooks/useViewer';
 import { MessageCircle, Loader2, UserPlus, Search, Check, MapPin } from 'lucide-react';
 import { careTypePhrase, memberLabel, rateWithBasisText } from '../lib/sitHelpers';
 import InvitePrompt from '../components/common/InvitePrompt';
-import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, PearDisc, SectionHeading } from '../components/Dashboard/homeChrome';
+import { EmptyPear, HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS, SectionHeading } from '../components/Dashboard/homeChrome';
 
 // My Village pilot: each section previews at most this many people;
 // a "Show all N" toggle expands the rest in place.
@@ -506,7 +506,7 @@ export default function Connections() {
           /* Search with no matches in the village */
           <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
             <div className="flex justify-center mb-4">
-              <PearDisc size={56} />
+              <EmptyPear src="/opeari-explore.webp" width={128} />
             </div>
             <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No one matches &ldquo;{searchQuery.trim()}&rdquo;</h3>
             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
@@ -524,7 +524,7 @@ export default function Connections() {
           /* Empty State */
           <div className={`${PEACH_CARD_CLASS} p-12 text-center`}>
             <div className="flex justify-center mb-4">
-              <PearDisc size={56} />
+              <EmptyPear src="/opeari-waitlist.webp" width={128} />
             </div>
             <h3 className="font-semibold text-[#1e6b4e] mb-2 text-lg">No connections yet</h3>
             <p className="text-sm text-[#546E5C] mb-6 max-w-md mx-auto">
