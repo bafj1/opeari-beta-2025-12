@@ -1120,7 +1120,7 @@ export default function AdminWaitlist() {
                                                         >
                                                             Reset
                                                         </button>
-                                                        <span className="text-xs text-red-400 italic px-2">Rejected</span>
+                                                        <span className="text-xs text-[#B3261E] italic px-2">Rejected</span>
                                                     </div>
                                                 )}
                                             </td>

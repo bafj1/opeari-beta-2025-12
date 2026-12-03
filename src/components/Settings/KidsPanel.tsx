@@ -475,7 +475,7 @@ export default function KidsPanel() {
                 <div style={{
                     padding: '12px 16px', borderRadius: '12px',
                     backgroundColor: message.type === 'success' ? 'rgba(139,215,199,0.15)' : 'rgba(224,122,95,0.1)',
-                    color: message.type === 'success' ? '#1E6B4E' : '#E07A5F',
+                    color: message.type === 'success' ? '#1E6B4E' : '#9C4A1F',
                     fontSize: '13px', fontWeight: 500,
                 }}>
                     {message.text}

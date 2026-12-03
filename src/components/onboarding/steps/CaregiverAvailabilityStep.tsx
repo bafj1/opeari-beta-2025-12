@@ -23,7 +23,7 @@ export default function CaregiverAvailabilityStep({ data, updateData }: Caregive
 
             {/* Availability Type */}
             <div className="space-y-4">
-                <label className="text-sm font-semibold text-[#17573F]">General Availability <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">General Availability <span className="text-[#B3261E]">*</span></label>
                 <div className="grid grid-cols-1 gap-3">
                     {AVAILABILITY_TYPES.map(type => (
                         <button

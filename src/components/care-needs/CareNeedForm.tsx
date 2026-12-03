@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useModalShell } from '../../hooks/useModalShell';
 import CareNeedEditor, {
     draftIsComplete,
     draftToPayload,
@@ -33,6 +34,10 @@ interface CareNeedFormProps {
 }
 
 export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
+    // A11Y-F1: shared modal focus behavior — trap, initial focus,
+    // Escape closes (same as the backdrop tap and the Close button).
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalShell(dialogRef, { onEscape: onClose, initialFocus: 'first' });
     const [draft, setDraft] = useState<CareNeedDraft | null>(null);
     const [kids, setKids] = useState<EditorKid[]>([]);
     const [connections, setConnections] = useState<EditorConnection[]>([]);
@@ -145,9 +150,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
 
     return (
         <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label={careNeed ? 'Edit care need' : 'Add a childcare need'}
+            tabIndex={-1}
             style={{
                 position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(35, 68, 52, 0.45)',
                 display: 'flex', alignItems: 'flex-start', justifyContent: 'center',

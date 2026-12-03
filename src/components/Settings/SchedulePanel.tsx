@@ -227,7 +227,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                             </span>
                         )}
                         {saveStatus === 'error' && (
-                            <span className="text-red-500 flex items-center gap-1 bg-white/80 px-2 rounded-full">
+                            <span className="text-[#B3261E] flex items-center gap-1 bg-white/80 px-2 rounded-full">
                                 Failed to save
                             </span>
                         )}
@@ -264,7 +264,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                                 </button>
                                 {selectedDays.length > 0 && (
                                     <button type="button" onClick={() => setQuickDays([])}
-                                        className="px-3 py-1 rounded-full text-xs font-medium border border-[#8bd7c7]/30 text-gray-400 hover:text-red-400 hover:border-red-200 transition-all">
+                                        className="px-3 py-1 rounded-full text-xs font-medium border border-[#8bd7c7]/30 text-gray-400 hover:text-[#B3261E] hover:border-red-200 transition-all">
                                         Clear
                                     </button>
                                 )}
@@ -304,7 +304,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                                     />
                                 </div>
                                 {startTime && endTime && startTime >= endTime && (
-                                    <p className="text-xs text-[#E07A5F] mt-2">End time should be after start time</p>
+                                    <p className="text-xs text-[#9C4A1F] mt-2">End time should be after start time</p>
                                 )}
                             </div>
                         )}
@@ -409,7 +409,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                         </div>
                     ))}
                 </div>
-                <p className="text-xs mt-3" style={{ color: '#9CA3AF' }}>
+                <p className="text-xs mt-3" style={{ color: '#546E5C' }}>
                     Calendar sync coming soon
                 </p>
             </SettingsCard>

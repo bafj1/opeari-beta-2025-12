@@ -17,6 +17,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useViewer } from '../hooks/useViewer';
 import { CreatePostModal } from '../components/Dashboard/NorthStar/CreatePostModal';
+import { useModalShell } from '../hooks/useModalShell';
 import { createNotification } from '../lib/notifications';
 import { HOME_PAGE_BACKGROUND, PEACH_CARD_CLASS } from '../components/Dashboard/homeChrome';
 
@@ -81,6 +82,11 @@ export default function PostsPage() {
     const [editingPost, setEditingPost] = useState<Post | null>(null);
     useEffect(() => { if (editingPost) console.log(editingPost); }, [editingPost]);
     const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+    // A11Y-F1: focus trap + initial focus + Escape for the delete
+    // and report dialogs below (shared ModalShell behavior).
+    const deleteDialogRef = useRef<HTMLDivElement>(null);
+    useModalShell(deleteDialogRef, { active: !!deletingPostId, onEscape: () => setDeletingPostId(null), initialFocus: 'first' });
+    const reportDialogRef = useRef<HTMLDivElement>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
     // Comments state
@@ -101,6 +107,7 @@ export default function PostsPage() {
     const [reportDescription, setReportDescription] = useState('');
     const [isSubmittingReport, setIsSubmittingReport] = useState(false);
     const [reportSuccess, setReportSuccess] = useState(false);
+    useModalShell(reportDialogRef, { active: !!reportingItem, onEscape: () => { if (!isSubmittingReport) setReportingItem(null); }, initialFocus: 'first' });
 
     // ============================================
     // DATA FETCHING
@@ -684,7 +691,7 @@ export default function PostsPage() {
                     {/* Like */}
                     <button
                         onClick={() => handleLikeComment(postId, comment.id, comment.user_has_liked)}
-                        className={`flex items-center gap-1 text-xs transition-colors ${comment.user_has_liked ? 'text-[#E07A5F]' : 'text-[#546E5C] hover:text-[#E07A5F]'
+                        className={`flex items-center gap-1 text-xs transition-colors ${comment.user_has_liked ? 'text-[#9C4A1F]' : 'text-[#546E5C] hover:text-[#9C4A1F]'
                             }`}
                         aria-label={comment.user_has_liked ? 'Unlike comment' : 'Like comment'}
                         aria-pressed={comment.user_has_liked}
@@ -929,7 +936,7 @@ export default function PostsPage() {
                                     <div className="flex items-center gap-4 mt-4 pt-3 border-t border-[#E8F5F0]">
                                         <button
                                             onClick={() => handleLikePost(post.id, post.user_has_liked)}
-                                            className={`flex items-center gap-1.5 transition-colors text-sm ${post.user_has_liked ? 'text-[#E07A5F]' : 'text-[#546E5C] hover:text-[#E07A5F]'
+                                            className={`flex items-center gap-1.5 transition-colors text-sm ${post.user_has_liked ? 'text-[#9C4A1F]' : 'text-[#546E5C] hover:text-[#9C4A1F]'
                                                 }`}
                                             aria-label={post.user_has_liked ? 'Unlike post' : 'Like post'}
                                             aria-pressed={post.user_has_liked}
@@ -1091,7 +1098,7 @@ export default function PostsPage() {
 
             {/* Delete Confirmation */}
             {deletingPostId && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+                <div ref={deleteDialogRef} className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="delete-title" tabIndex={-1}>
                     <div className="absolute inset-0 bg-black/50" onClick={() => setDeletingPostId(null)} />
                     <div className="relative bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] w-full max-w-sm mx-4 p-6">
                         <h3 id="delete-title" className="text-lg font-semibold text-[#1E6B4E] mb-2">Delete Post?</h3>
@@ -1117,19 +1124,20 @@ export default function PostsPage() {
 
             {/* Report Modal */}
             {reportingItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true">
+                <div ref={reportDialogRef} className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-label="Report content" tabIndex={-1}>
                     <div className="absolute inset-0 bg-black/50" onClick={() => !isSubmittingReport && setReportingItem(null)} />
 
                     <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
                         {/* Header */}
                         <div className="p-4 border-b border-[#E8F5F0] flex items-center justify-between">
                             <h3 className="text-lg font-semibold text-[#1E6B4E] flex items-center gap-2">
-                                <AlertTriangle className="w-5 h-5 text-[#E07A5F]" />
+                                <AlertTriangle className="w-5 h-5 text-[#9C4A1F]" />
                                 Report Content
                             </h3>
                             <button
                                 onClick={() => setReportingItem(null)}
                                 disabled={isSubmittingReport}
+                                aria-label="Close"
                                 className="p-1 hover:bg-[#e8f5f0] rounded-full transition-colors"
                             >
                                 <X className="w-5 h-5 text-[#546E5C]" />

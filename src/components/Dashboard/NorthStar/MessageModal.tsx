@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { X, Send, Loader2 } from 'lucide-react';
 import { maskContactInfo, containsContactInfo } from '../../../lib/contactMasking';
+import ModalShell from '../../common/ModalShell';
 
 interface MessageModalProps {
     open: boolean;
@@ -242,11 +243,20 @@ export default function MessageModal({
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
             onClick={handleBackdropClick}
         >
-            <div className="bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] flex flex-col" style={{ width: '90%', maxWidth: 600, height: '80vh', maxHeight: 700 }}>
+            {/* A11Y-F1: ModalShell gives the card dialog semantics,
+                focus trap and Escape-to-close. While a message is
+                being edited, Escape keeps its existing job (exit
+                editing) and does not close the modal. */}
+            <ModalShell
+                labelledBy="message-modal-title"
+                onEscape={() => { if (editingMessageId) return false; onOpenChange(false); }}
+                className="bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_16px_40px_rgba(30,107,78,0.20)] flex flex-col"
+                style={{ width: '90%', maxWidth: 600, height: '80vh', maxHeight: 700 }}
+            >
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-[#E8F5F0]">
                     <div>
-                        <h2 className="text-lg font-bold text-[#1e6b4e]">
+                        <h2 id="message-modal-title" className="text-lg font-bold text-[#1e6b4e]">
                             <a
                                 href={`/member/${recipientId}`}
                                 style={{ color: '#1E6B4E', fontWeight: 700, textDecoration: 'none', fontFamily: 'Comfortaa, cursive' }}
@@ -423,7 +433,7 @@ export default function MessageModal({
                         </button>
                     </div>
                 </div>
-            </div>
+            </ModalShell>
         </div>
     );
 }

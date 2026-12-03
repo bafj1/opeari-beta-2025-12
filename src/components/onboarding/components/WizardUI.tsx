@@ -17,7 +17,7 @@ export const StepHeader = ({ title, subtitle }: { title: string, subtitle: React
 export const Input = ({ label, value, onChange, onBlur, type = 'text', required, placeholder, subtext, maxLength }: any) => (
     <div className="w-full">
         <label className="block text-xs font-bold text-opeari-heading uppercase tracking-wide mb-1.5">
-            {label} {required && <span className="text-red-400">*</span>}
+            {label} {required && <span className="text-[#B3261E]">*</span>}
         </label>
         <input
             type={type}
@@ -65,7 +65,7 @@ export const PhoneInput = ({ label, value, onChange, required, placeholder }: an
     return (
         <div className="w-full">
             <label className="block text-xs font-bold text-opeari-heading uppercase tracking-wide mb-1.5">
-                {label} {required && <span className="text-red-400">*</span>}
+                {label} {required && <span className="text-[#B3261E]">*</span>}
             </label>
             <input
                 type="tel"

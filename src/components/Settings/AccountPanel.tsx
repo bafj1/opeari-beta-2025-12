@@ -484,7 +484,7 @@ export default function AccountPanel({
                                     />
                                 </div>
                                 <p className={`text-xs mt-1 ${getPasswordStrength(newPassword).level === 'Strong' || getPasswordStrength(newPassword).level === 'Good' ? 'text-[#1e6b4e]' :
-                                    getPasswordStrength(newPassword).level === 'Fair' ? 'text-amber-600' : 'text-red-500'
+                                    getPasswordStrength(newPassword).level === 'Fair' ? 'text-amber-600' : 'text-[#B3261E]'
                                     }`}>
                                     {getPasswordStrength(newPassword).level}
                                 </p>
@@ -503,7 +503,7 @@ export default function AccountPanel({
                             style={inputStyle}
                         />
                         {confirmPassword.length > 0 && newPassword !== confirmPassword && (
-                            <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+                            <p className="text-xs text-[#B3261E] mt-1">Passwords do not match</p>
                         )}
                         {confirmPassword.length > 0 && newPassword === confirmPassword && (
                             <p className="text-xs text-[#1e6b4e] mt-1 flex items-center gap-1">
@@ -517,7 +517,7 @@ export default function AccountPanel({
                             padding: '12px 16px',
                             borderRadius: '12px',
                             backgroundColor: 'rgba(224,122,95,0.1)',
-                            color: '#E07A5F',
+                            color: '#9C4A1F',
                             fontSize: '13px',
                             fontWeight: 500,
                         }}>
@@ -583,7 +583,7 @@ export default function AccountPanel({
                                         padding: '12px',
                                         border: '2px solid rgba(224,122,95,0.3)',
                                         borderRadius: '50px',
-                                        color: '#E07A5F',
+                                        color: '#9C4A1F',
                                         fontWeight: 700,
                                         fontSize: '14px',
                                         fontFamily: 'Comfortaa, sans-serif',
@@ -645,7 +645,9 @@ export default function AccountPanel({
                                         style={{
                                             flex: 1,
                                             padding: '12px',
-                                            backgroundColor: deleteConfirmText === 'DELETE' ? '#E07A5F' : '#D1D5DB',
+                                            // A11Y-C1: white on the old coral fill was 2.95:1;
+                                            // the error red is 6.54:1 and reads as destructive.
+                                            backgroundColor: deleteConfirmText === 'DELETE' ? '#B3261E' : '#D1D5DB',
                                             color: 'white',
                                             fontWeight: 700,
                                             fontSize: '14px',
