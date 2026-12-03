@@ -627,7 +627,7 @@ export const handler = async (event) => {
         // ── The welcome email, through Opeari's own pipe. ─────────
         const mail = { firstName, siteUrl, tempPassword, lang: preferredLanguage }
         const { data: emailData, error: emailError } = await resend.emails.send({
-            from: 'Opeari Support <support@opeari.com>',
+            from: 'Opeari <hello@opeari.com>',
             replyTo: 'breada@opeari.com',
             to: [email],
             subject: preferredLanguage === 'es'
