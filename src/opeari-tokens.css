@@ -44,6 +44,25 @@
    BASE STYLES
    ================================ */
 
+/* Element defaults live in @layer components (tokens-css pass,
+   2026-12-03). Tailwind v4's layer order is
+   theme < base < components < utilities, so these defaults now sit
+   ABOVE Tailwind's preflight (base) — bare elements keep exactly
+   the look they have always had — but BELOW utilities, so a
+   Tailwind class a component sets on an input, label or heading
+   finally wins. Before this, these rules were unlayered, and
+   unlayered CSS beats every layered utility at any specificity:
+   that is what squashed the referral form's consent checkboxes
+   (PR #59 had to pin them with inline styles) and silently
+   overrode label/input styling across the app. @layer base was
+   rejected for these rules: this file is imported BEFORE
+   Tailwind, so within-layer source order would hand ties to
+   preflight (its input font/color/background reset) and strip
+   the default control look. The component classes below
+   (.btn-*, .card, .tag*) stay unlayered on purpose — they are
+   opt-in design-system classes, not element defaults. */
+@layer components {
+
 body {
   font-family: 'Inter', sans-serif;
   background-color: var(--opeari-bg);
@@ -58,6 +77,8 @@ h4,
 h5,
 h6 {
   color: var(--opeari-text-heading);
+}
+
 }
 
 /* ================================
@@ -199,7 +220,10 @@ h6 {
 
 /* ================================
    FORM ELEMENTS
+   (in @layer components — see BASE STYLES note above)
    ================================ */
+
+@layer components {
 
 input,
 textarea,
@@ -238,6 +262,8 @@ label {
   color: var(--opeari-text-heading);
   margin-bottom: 0.5rem;
   font-size: 0.95rem;
+}
+
 }
 
 /* ================================
