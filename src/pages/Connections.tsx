@@ -68,7 +68,7 @@ export default function Connections() {
           return;
         }
 
-        const [{ data: members, error: memErr }, { data: sits }, { data: cgProfiles }] = await Promise.all([
+        const [{ data: members, error: memErr }, { data: sits }] = await Promise.all([
           supabase
             .from('members_connected')
             .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio, is_test')
@@ -77,12 +77,6 @@ export default function Connections() {
             .from('sits')
             .select('family_member_id, caregiver_member_id, status')
             .or(`family_member_id.eq.${myId},caregiver_member_id.eq.${myId}`),
-          supabase
-            .from('caregiver_profiles')
-            // Build #22: profiles are keyed by user_id — the old
-            // member_id column doesn't exist, so rates never loaded.
-            .select('user_id, hourly_rate, rate_basis_children')
-            .in('user_id', connectedIds),
         ]);
 
         if (memErr) throw memErr;
@@ -90,12 +84,34 @@ export default function Connections() {
         // Caregiver rate per member — caregiver cards show role ·
         // neighborhood · rate, never a looking-for line (round 3).
         // Build #3: the rate carries the basis she stated for it.
+        //
+        // Village rates (2026-12-03): the read goes through
+        // get_caregiver_profile_facts — the same door MemberProfile
+        // uses — because caregiver_profiles is own-row-only under
+        // RLS, so the old direct select silently returned nothing
+        // for every other member and only a caregiver's OWN rate
+        // ever loaded here. One call per caregiver connection, all
+        // in parallel; a failed call just leaves that row without
+        // a rate, exactly as the list renders without facts.
         const rateById = new Map<string, number>();
         const basisById = new Map<string, number | null>();
-        (cgProfiles || []).forEach(p => {
-          if (p.hourly_rate != null) rateById.set(p.user_id, Number(p.hourly_rate));
-          basisById.set(p.user_id, p.rate_basis_children != null ? Number(p.rate_basis_children) : null);
-        });
+        const caregiverIds = (members || [])
+          .filter(m => m.role === 'caregiver' || m.role === 'both')
+          .map(m => m.id);
+        await Promise.all(caregiverIds.map(async (id) => {
+          try {
+            const { data: facts, error: factsErr } = await supabase
+              .rpc('get_caregiver_profile_facts', { p_member_id: id });
+            if (factsErr || !facts) return;
+            const f = facts as any;
+            if (f.hourly_rate != null && f.hourly_rate !== '') {
+              const rate = Number(f.hourly_rate);
+              if (!Number.isNaN(rate)) rateById.set(id, rate);
+            }
+            const basis = f.rate_basis_children;
+            basisById.set(id, (typeof basis === 'number' && Number.isInteger(basis) && basis >= 1 && basis <= 12) ? basis : null);
+          } catch { /* caregiver facts are additive only */ }
+        }));
 
         // Sit rank per connection: 0 = upcoming sit, 1 = past sit, 2 = none.
         const rank = new Map<string, number>();
