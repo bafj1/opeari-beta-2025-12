@@ -57,7 +57,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Role Type */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-[#17573F]">What is your primary role? <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">What is your primary role? <span className="text-[#B3261E]">*</span></label>
                 <div className="grid grid-cols-2 gap-2.5">
                     {[
                         { id: 'nanny', label: 'Nanny', icon: Baby },
@@ -135,7 +135,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Years Experience */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-[#17573F]">Years of Experience <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Years of Experience <span className="text-[#B3261E]">*</span></label>
                 <div className="flex flex-wrap gap-2">
                     {YEARS.map(y => (
                         <button
@@ -155,7 +155,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Age Groups */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-[#17573F]">Ages you're comfortable with <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Ages you're comfortable with <span className="text-[#B3261E]">*</span></label>
                 <div className="grid grid-cols-2 gap-2.5">
                     {AGE_GROUPS.map(g => {
                         const isSelected = data.ageGroups?.includes(g.id);
@@ -248,7 +248,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
 
             {/* Bio */}
             <div className="space-y-2">
-                <label className="text-sm font-semibold text-[#17573F]">Brief Bio <span className="text-red-500">*</span></label>
+                <label className="text-sm font-semibold text-[#17573F]">Brief Bio <span className="text-[#B3261E]">*</span></label>
                 <div className="relative">
                     <textarea
                         value={data.bio}
@@ -260,7 +260,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                         className="w-full p-3 border border-[#8BD7C7] rounded-xl focus:ring-2 focus:ring-opeari-green focus:border-transparent min-h-[100px] text-sm"
                         placeholder="Tell families a bit about your style, hobbies, or why you love childcare..."
                     />
-                    <div className={`absolute bottom-3 right-3 text-xs font-medium ${data.bio && data.bio.length > BIO_MAX * 0.9 ? 'text-[#E07A5F]' : 'text-[#546E5C]'}`}>
+                    <div className={`absolute bottom-3 right-3 text-xs font-medium ${data.bio && data.bio.length > BIO_MAX * 0.9 ? 'text-[#9C4A1F]' : 'text-[#546E5C]'}`}>
                         {data.bio?.length || 0}/{BIO_MAX}
                     </div>
                 </div>

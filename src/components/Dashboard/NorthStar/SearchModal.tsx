@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { memberLabel } from '../../../lib/sitHelpers';
 import { X } from 'lucide-react';
+import ModalShell from '../../common/ModalShell';
 
 // Header search — searches the signed-in member's own connections by
 // name and opens the person's profile. (The previous version searched
@@ -73,7 +74,10 @@ export default function SearchModal({ open, onClose }: { open: boolean; onClose:
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-start justify-center pt-20 p-4"
             onClick={(e) => e.target === e.currentTarget && onClose()}
         >
-            <div className="bg-white rounded-[20px] max-w-lg w-full p-6">
+            {/* A11Y-F1: dialog semantics + focus trap + Escape via
+                ModalShell; initial focus stays with the input's
+                existing autoFocus. */}
+            <ModalShell label="Search your village by name" onEscape={onClose} initialFocus="none" className="bg-white rounded-[20px] max-w-lg w-full p-6">
                 <div className="flex items-center gap-3 mb-4">
                     <div className="flex-1 relative">
                         <input
@@ -82,6 +86,7 @@ export default function SearchModal({ open, onClose }: { open: boolean; onClose:
                             onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                             placeholder="Search your village by name..."
+                            aria-label="Search your village by name"
                             className="w-full px-4 py-3 rounded-[15px] border border-[#8BD7C7] focus:border-[#1e6b4e] focus:outline-none text-sm"
                             autoFocus
                         />
@@ -143,7 +148,7 @@ export default function SearchModal({ open, onClose }: { open: boolean; onClose:
                         </div>
                     )}
                 </div>
-            </div>
+            </ModalShell>
         </div>
     );
 }

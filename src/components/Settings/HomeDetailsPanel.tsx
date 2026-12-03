@@ -337,7 +337,7 @@ export default function HomeDetailsPanel() {
                             value={details.pet_notes}
                             onChange={e => setDetails(prev => ({ ...prev, pet_notes: e.target.value }))}
                             placeholder="E.g., Friendly golden retriever, stays in a separate room during care hours..."
-                            className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
+                            className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
                             rows={2}
                         />
                     </div>
@@ -368,7 +368,7 @@ export default function HomeDetailsPanel() {
                     value={details.home_allergy_notes}
                     onChange={e => setDetails(prev => ({ ...prev, home_allergy_notes: e.target.value }))}
                     placeholder="Additional allergy details or severity notes..."
-                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
+                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
                     rows={2}
                 />
             </section>
@@ -381,7 +381,7 @@ export default function HomeDetailsPanel() {
                     value={details.home_terrain}
                     onChange={e => setDetails(prev => ({ ...prev, home_terrain: e.target.value }))}
                     placeholder="e.g. Steep hill, two flights of stairs, flat and step-free"
-                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
                 />
                 <p className="text-xs text-[#546E5C] mt-2">
                     Helps your sitter know what to expect — shown in the care details.
@@ -403,14 +403,14 @@ export default function HomeDetailsPanel() {
                                     value={outing.name}
                                     onChange={e => setOuting(i, 'name', e.target.value)}
                                     placeholder="Place — e.g., Polliwog Park"
-                                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
                                 />
                                 <input
                                     type="text"
                                     value={outing.address}
                                     onChange={e => setOuting(i, 'address', e.target.value)}
                                     placeholder="Address"
-                                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
                                 />
                             </div>
                             <button
@@ -440,7 +440,7 @@ export default function HomeDetailsPanel() {
                     value={details.home_notes}
                     onChange={e => setDetails(prev => ({ ...prev, home_notes: e.target.value }))}
                     placeholder="Anything else a caregiver should know about your home? E.g., gate code, nearby park, quiet hours..."
-                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl text-sm text-[#546E5C] placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
+                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl text-sm text-[#546E5C] placeholder-[#546E5C] focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent resize-none"
                     rows={3}
                 />
             </section>

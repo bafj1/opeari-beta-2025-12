@@ -133,7 +133,9 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
             icon: HandHeart,
             selectedBorder: '#E07A5F',
             selectedBg: 'rgba(248, 195, 179, 0.2)',
-            selectedColor: '#E07A5F',
+            // A11Y-C1: selectedColor is also the card's label text —
+            // #E07A5F text is 2.84:1; the deep coral tone passes AA.
+            selectedColor: '#9C4A1F',
         },
         {
             value: 'both',
@@ -685,7 +687,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
                         maxLength={500}
                     />
                     <div className="flex justify-end mt-1">
-                        <span className={`text-xs ${(formData.bio || '').length >= 450 ? 'text-[#E07A5F]' : 'text-opeari-text-secondary/70'}`}>
+                        <span className={`text-xs ${(formData.bio || '').length >= 450 ? 'text-[#9C4A1F]' : 'text-opeari-text-secondary/70'}`}>
                             {(formData.bio || '').length}/500 characters
                         </span>
                     </div>

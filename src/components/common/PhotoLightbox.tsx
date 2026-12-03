@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
+import { useModalShell } from '../../hooks/useModalShell';
 
 // ── The full-size photo viewer (build #7) ───────────────────────
 // One lightbox for every photo in the app: the care updates feed,
@@ -40,6 +41,12 @@ export default function PhotoLightbox({ photos, index, onClose, onNavigate, save
     onNavigate: (index: number) => void;
     saveHrefFor?: (photo: LightboxPhoto, index: number) => string;
 }) {
+    // A11Y-F1: trap Tab inside the viewer and land focus on the
+    // Close button on open. Escape/arrows keep their own handler
+    // below, so no onEscape is passed here.
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalShell(dialogRef, { active: index !== null, initialFocus: 'first' });
+
     useEffect(() => {
         if (index === null) return;
         const onKey = (e: KeyboardEvent) => {
@@ -56,9 +63,11 @@ export default function PhotoLightbox({ photos, index, onClose, onNavigate, save
 
     return (
         <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Photo, full size"
+            tabIndex={-1}
             onClick={onClose}
             style={{
                 position: 'fixed', inset: 0, zIndex: 1000,

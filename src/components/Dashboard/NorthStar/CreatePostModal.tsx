@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Loader2, Sparkles } from 'lucide-react';
 import { useViewer } from '../../../hooks/useViewer';
 import { createPost, type Post } from '../../../api/posts';
+import ModalShell from '../../common/ModalShell';
 
 // Conversation starter prompts - rotate randomly
 const conversationStarters = [
@@ -92,15 +93,17 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
             {/* Backdrop */}
             <div className="absolute inset-0 bg-black/50" onClick={onClose} />
 
-            {/* Modal */}
-            <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
+            {/* Modal — A11Y-F1: ModalShell gives it dialog semantics,
+                focus trap, initial focus and Escape-to-close. */}
+            <ModalShell labelledBy="create-post-title" onEscape={onClose} className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 overflow-hidden">
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-[#E8F5F0]">
-                    <h2 className="text-lg font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                    <h2 id="create-post-title" className="text-lg font-semibold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, cursive' }}>
                         Share with your village
                     </h2>
                     <button
                         onClick={onClose}
+                        aria-label="Close"
                         className="p-1 hover:bg-[#e8f5f0] rounded-full transition-colors"
                     >
                         <X className="w-5 h-5 text-[#546E5C]" />
@@ -177,7 +180,7 @@ export function CreatePostModal({ onClose, onPostCreated, onSuccess }: CreatePos
                         )}
                     </button>
                 </div>
-            </div>
+            </ModalShell>
         </div>
     );
 }

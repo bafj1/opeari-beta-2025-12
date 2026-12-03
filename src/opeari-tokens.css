@@ -31,6 +31,11 @@
      BORDERS & SHADOWS
      ================================ */
   --opeari-border: #8BD7C7;
+  /* A11Y-C4: mint alone is 1.60:1 on Warm White — under the 3:1
+     WCAG 1.4.11 floor for a component boundary. Form controls use
+     this darker green for their identifying border instead; mint
+     stays as decoration elsewhere. */
+  --opeari-border-input: #546E5C;
   --opeari-shadow: rgba(0, 0, 0, 0.08);
   --opeari-shadow-hover: rgba(0, 0, 0, 0.12);
 }
@@ -84,7 +89,10 @@ h6 {
 
 .btn-accent {
   background-color: var(--opeari-coral);
-  color: var(--opeari-green);
+  /* A11Y-C3: #1E6B4E on coral is 4.11:1 — fails AA at this
+     class's own 16px size. #17573F measures 5.44:1 on coral and
+     4.76:1 on the coral hover shade. */
+  color: #17573F;
   font-weight: 600;
   padding: 0.875rem 1.75rem;
   border-radius: 50px;
@@ -100,7 +108,8 @@ h6 {
 
 .btn-accent:hover {
   background-color: var(--opeari-coral-hover);
-  color: white;
+  /* A11Y-C3: white on the coral hover shade was 1.78:1. */
+  color: #17573F;
   transform: translateY(-2px);
 }
 
@@ -197,7 +206,7 @@ textarea,
 select {
   width: 100%;
   padding: 0.875rem 1rem;
-  border: 2px solid var(--opeari-border);
+  border: 2px solid var(--opeari-border-input);
   border-radius: 12px;
   background-color: white;
   font-family: 'Inter', sans-serif;
@@ -214,9 +223,13 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(30, 107, 78, 0.1);
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--opeari-text-secondary);
-  opacity: 0.7;
+  /* A11Y-C2: at 0.7 opacity the placeholder blended to ~2.98:1;
+     full opacity is 5.58:1 on white. Placeholders are the only
+     label on some inputs, so they must be readable. */
+  opacity: 1;
 }
 
 label {

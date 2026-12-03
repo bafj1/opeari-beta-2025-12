@@ -152,11 +152,13 @@ h6 {
     cursor: pointer;
 }
 
-/* The box itself */
+/* The box itself — A11Y-C4: the border is what identifies the
+   box, and mint alone is 1.60:1 (WCAG 1.4.11 needs 3:1), so the
+   box border is the primary green. */
 .checkbox-custom {
     width: 20px;
     height: 20px;
-    border: 2px solid #8BD7C7;
+    border: 2px solid #1E6B4E;
     border-radius: 4px;
     display: flex;
     align-items: center;
@@ -185,13 +187,15 @@ h6 {
 
 /* Hover state */
 .flexible-checkbox:hover .checkbox-custom {
-    border-color: #8bd7c7;
+    border-color: #1E6B4E;
 }
 
-/* Focus state for accessibility */
+/* Focus state for accessibility — A11Y-C4: the old mint glow
+   blended to ~1.20:1 (effectively no visible focus). This now
+   matches the global :focus-visible green ring. */
 .sr-only:focus-visible+.checkbox-custom {
-    box-shadow: 0 0 0 2px rgba(139, 215, 199, 0.4);
-    border-color: #8bd7c7;
+    box-shadow: 0 0 0 2px #FFFAF5, 0 0 0 4px #1E6B4E;
+    border-color: #1E6B4E;
 }
 
 /* Category-colored variants (calendar Show filters, 2026-12-02):
@@ -202,7 +206,10 @@ h6 {
    for their category. Light fills take a deep-toned checkmark so
    the tick stays visible. */
 .checkbox-custom--looking {
-    border-color: #edae9a;
+    /* A11Y-C4: the light coral border was ~1.9:1 unchecked; the
+       category's own deep tone keeps the category identity and
+       clears 3:1. The checked fill below stays coral. */
+    border-color: #9A4A2F;
 }
 
 .sr-only:checked+.checkbox-custom--looking {
@@ -215,7 +222,9 @@ h6 {
 }
 
 .checkbox-custom--past {
-    border-color: #b8bfc7;
+    /* A11Y-C4: the light gray border was ~1.8:1 unchecked; the
+       category's checkmark tone clears 3:1. */
+    border-color: #546E5C;
 }
 
 .sr-only:checked+.checkbox-custom--past {

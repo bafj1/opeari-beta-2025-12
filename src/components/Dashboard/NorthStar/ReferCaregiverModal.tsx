@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Mail, Check, Copy, Loader2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import ModalShell from '../../common/ModalShell';
 
 interface ReferCaregiverModalProps {
     isOpen: boolean;
@@ -287,15 +288,18 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                 onClick={handleClose}
             />
 
-            {/* Modal */}
-            <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal — A11Y-F1: ModalShell gives it dialog semantics,
+                focus trap and Escape-to-close; initial focus stays
+                with the search field's existing autoFocus. */}
+            <ModalShell labelledBy="refer-caregiver-title" onEscape={handleClose} initialFocus="none" className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] overflow-hidden flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                    <h2 className="text-lg font-semibold text-gray-900" style={{ fontFamily: 'Comfortaa, cursive' }}>
+                    <h2 id="refer-caregiver-title" className="text-lg font-semibold text-gray-900" style={{ fontFamily: 'Comfortaa, cursive' }}>
                         Refer a Caregiver
                     </h2>
                     <button
                         onClick={handleClose}
+                        aria-label="Close"
                         className="p-1 hover:bg-gray-100 rounded-full transition-colors"
                     >
                         <X className="w-5 h-5 text-gray-500" />
@@ -435,7 +439,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
 
                                         {/* Show loading state */}
                                         {isSearching && (
-                                            <p style={{ color: '#9CA3AF', fontSize: '13px', padding: '8px 0' }}>
+                                            <p style={{ color: '#546E5C', fontSize: '13px', padding: '8px 0' }}>
                                                 Searching...
                                             </p>
                                         )}
@@ -613,7 +617,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                         </div>
                     </>
                 )}
-            </div>
+            </ModalShell>
         </div>
     );
 }

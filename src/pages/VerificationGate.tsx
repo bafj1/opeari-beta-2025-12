@@ -146,7 +146,7 @@ export default function VerificationGate() {
                                 <button
                                     onClick={handleContinue}
                                     disabled={loading}
-                                    className="w-full bg-[#F8C3B3] text-[#1e6b4e] py-4 rounded-xl font-bold hover:bg-[#f5b2a1] transition-all hover:-translate-y-0.5 shadow-button hover:shadow-button-hover disabled:opacity-70"
+                                    className="w-full bg-[#F8C3B3] text-[#17573F] py-4 rounded-xl font-bold hover:bg-[#f5b2a1] transition-all hover:-translate-y-0.5 shadow-button hover:shadow-button-hover disabled:opacity-70"
                                 >
                                     {loading ? 'Processing...' : 'Join the interest list →'}
                                 </button>

@@ -57,7 +57,7 @@ export default function ChipMultiSelect({
                                 px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 border
                                 ${isSelected
                                     ? 'bg-[#1E6B4E] text-white border-[#1E6B4E] shadow-sm'
-                                    : 'bg-white text-[#1E6B4E] border-[#1E6B4E]/20 hover:border-[#1E6B4E]/50 hover:bg-[#1E6B4E]/5'
+                                    : 'bg-white text-[#1E6B4E] border-[#546E5C] hover:border-[#1E6B4E] hover:bg-[#1E6B4E]/5'
                                 }
                                 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
                             `}

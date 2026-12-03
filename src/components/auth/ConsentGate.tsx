@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { TOS_VERSION, PRIVACY_VERSION } from '../../lib/auth/ensureMemberRow';
 import { useLang, strings } from '../../lib/i18n';
+import { useModalShell } from '../../hooks/useModalShell';
 
 // Re-consent gate (Batch 3, "work through all 40").
 //
@@ -50,6 +51,15 @@ export default function ConsentGate() {
     const [stalePrivacy, setStalePrivacy] = useState(false);
     const [accepting, setAccepting] = useState(false);
     const [acceptError, setAcceptError] = useState<string | null>(null);
+    // A11Y-F1: the gate is a true modal — focus moves into it and
+    // Tab is trapped while it is on screen. No Escape handler: a
+    // consent gate must not be Escapable; the only ways out are
+    // its explicit Accept / Sign out buttons. The trap is active
+    // only while the blocking card is rendered (it steps aside on
+    // the gate-exempt legal routes).
+    const gateRef = useRef<HTMLDivElement>(null);
+    const gateVisible = state === 'stale' && pathname !== '/terms' && pathname !== '/privacy';
+    useModalShell(gateRef, { active: gateVisible, initialFocus: 'container' });
 
     useEffect(() => {
         if (!user) {
@@ -145,9 +155,11 @@ export default function ConsentGate() {
 
     return (
         <div
+            ref={gateRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="consent-gate-title"
+            tabIndex={-1}
             style={{
                 position: 'fixed', inset: 0, zIndex: 200,
                 background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center',

@@ -47,6 +47,11 @@ export const ScheduleGrid = ({ value: rawValue, onChange }: ScheduleGridProps) =
   // Standard capitalized display names, but we use lowercase keys for storage
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const times = ['Morning', 'Afternoon', 'Evening'];
+  // Full day names for the cells' accessible labels (A11Y-L1).
+  const fullDay: Record<string, string> = {
+    Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday',
+    Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday',
+  };
 
   const toggle = (day: string, time: string) => {
     const dayLower = day.toLowerCase();
@@ -134,6 +139,7 @@ export const ScheduleGrid = ({ value: rawValue, onChange }: ScheduleGridProps) =
               type="button"
               key={q.label}
               onClick={() => handleQuickSelect(q)}
+              aria-pressed={isSelected}
               className={`px-4 py-2 border rounded-full text-sm font-bold transition-all 
                                 ${isSelected
                   ? 'bg-[#1e6b4e] border-[#1e6b4e] text-white'
@@ -154,27 +160,46 @@ export const ScheduleGrid = ({ value: rawValue, onChange }: ScheduleGridProps) =
       </div>
 
       <div className="border border-gray-200 rounded-xl p-2 md:p-4 bg-white overflow-x-auto">
+        {/* A11Y-L1: the grid is a labelled group with instructions
+            for assistive tech; every cell carries an accessible
+            name and pressed state, selection shows a check mark
+            as well as the green fill (not color alone), and the
+            time labels use the AA-passing secondary green. */}
+        <p id="schedule-grid-help" className="sr-only">
+          Select the times you are usually available. Each button toggles one day and time block.
+        </p>
         {/* Fixed min-width grid container for horizontal scrolling on mobile */}
-        <div className="min-w-[400px] grid grid-cols-[auto_repeat(7,1fr)] gap-y-2 gap-x-1 text-center text-xs">
+        <div
+          role="group"
+          aria-label="Weekly availability"
+          aria-describedby="schedule-grid-help"
+          className="min-w-[400px] grid grid-cols-[auto_repeat(7,1fr)] gap-y-2 gap-x-1 text-center text-xs"
+        >
           <div />
           {days.map(d => <div key={d} className="font-bold text-opeari-heading py-2">{d}</div>)}
 
           {times.map(time => (
             <React.Fragment key={time}>
-              <div className="text-left font-medium text-gray-400 self-center text-[11px] pr-2">{time}</div>
+              <div className="text-left font-medium text-[#546E5C] self-center text-[11px] pr-2">{time}</div>
               {days.map(day => {
-                const isSel = value[day.toLowerCase()]?.includes(time);
+                const isSel = !!value[day.toLowerCase()]?.includes(time);
                 return (
                   <button
                     type="button"
                     key={`${day}-${time}`}
                     onClick={() => toggle(day, time)}
+                    aria-label={`${fullDay[day]} ${time}`}
+                    aria-pressed={isSel}
                     className={`h-9 rounded-lg border transition-all 
                                             ${isSel
                         ? 'bg-[#d8f5e5] border-opeari-green border-2 shadow-inner'
                         : 'bg-gray-50 border-gray-100 hover:bg-[#e8f5f0] hover:border-opeari-mint'}
                                         `}
-                  />
+                  >
+                    {isSel && (
+                      <span aria-hidden="true" className="text-[#1E6B4E] font-bold text-sm leading-none">✓</span>
+                    )}
+                  </button>
                 );
               })}
             </React.Fragment>

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { strings, useLangHint } from '../../lib/i18n'
 import { changePassword } from '../../lib/auth/changePassword'
 import type { Lang } from '../../lib/sitHelpers'
+import { useModalShell } from '../../hooks/useModalShell'
 
 // Password security (2026-12-02): the forced set-your-password
 // screen. AuthContext renders this INSTEAD of the app whenever the
@@ -32,6 +33,11 @@ function strengthOf(password: string): { color: string; width: string } {
 }
 
 export default function ForcePasswordChange({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => void }) {
+    // A11Y-F1: this screen replaces the app until the password is
+    // changed, so it traps focus like the consent gate and offers
+    // no Escape — the only ways out are its explicit buttons.
+    const gateRef = useRef<HTMLDivElement>(null)
+    useModalShell(gateRef, { initialFocus: 'container' })
     const [lang, setLang] = useLangHint()
     const P = strings(lang).password
     const SS = strings(lang).settings
@@ -90,7 +96,7 @@ export default function ForcePasswordChange({ onDone, onSignOut }: { onDone: () 
 
     return (
         <div style={{ minHeight: '100vh', background: '#FFFAF5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Comfortaa, sans-serif' }}>
-            <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%', boxSizing: 'border-box' }}>
+            <div ref={gateRef} role="dialog" aria-modal="true" aria-labelledby="pwsec-gate-title" tabIndex={-1} style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 20, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)', padding: 28, maxWidth: 440, width: '100%', boxSizing: 'border-box' }}>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 16 }} role="group" aria-label="Language / Idioma">
                     <button type="button" onClick={() => setLang('en' as Lang)} style={toggleStyle(lang === 'en')}>{SS.english}</button>
                     <button type="button" onClick={() => setLang('es' as Lang)} style={toggleStyle(lang === 'es')}>{SS.espanol}</button>
@@ -103,12 +109,12 @@ export default function ForcePasswordChange({ onDone, onSignOut }: { onDone: () 
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                             </svg>
                         </div>
-                        <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 8px' }}>{P.successTitle}</h1>
+                        <h1 id="pwsec-gate-title" style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 8px' }}>{P.successTitle}</h1>
                         <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: 0, fontFamily: 'Inter, sans-serif' }}>{P.successBody}</p>
                     </div>
                 ) : (
                     <>
-                        <h1 style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
+                        <h1 id="pwsec-gate-title" style={{ fontSize: 20, fontWeight: 700, color: '#1E6B4E', margin: '0 0 12px' }}>
                             {P.gateTitle}
                         </h1>
                         <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>

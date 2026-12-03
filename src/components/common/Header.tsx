@@ -1,10 +1,11 @@
 import { Link, useLocation } from 'react-router-dom'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { MessageCircle, Search } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useViewer } from '../../hooks/useViewer'
 import { supabase } from '../../lib/supabase'
 import NotificationDropdown from './NotificationDropdown'
+import { useModalShell } from '../../hooks/useModalShell'
 import SearchModal from '../Dashboard/NorthStar/SearchModal'
 
 interface HeaderProps {
@@ -17,6 +18,12 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
   const { viewer } = useViewer()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
+  // A11Y-F1: the mobile drawer is a modal dialog — trap focus in
+  // it while open and close on Escape. (The hook no-ops when the
+  // drawer is display:none, i.e. when the same state has opened
+  // the desktop profile menu instead.)
+  const drawerRef = useRef<HTMLDivElement>(null)
+  useModalShell(drawerRef, { active: menuOpen, onEscape: () => setMenuOpen(false), initialFocus: 'first' })
   const [loggingOut, setLoggingOut] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
@@ -391,12 +398,14 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                     aria-hidden="true"
                   />
                   <div
+                    ref={drawerRef}
                     id="mobile-menu"
                     className="fixed top-0 right-0 z-50 h-full w-[80%] max-w-[320px] bg-white shadow-[-8px_0_32px_rgba(30,107,78,0.25)] flex flex-col animate-in slide-in-from-right duration-200"
                     style={{ height: '100dvh' }}
                     role="dialog"
                     aria-modal="true"
                     aria-label="Main menu"
+                    tabIndex={-1}
                   >
                     <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-opeari-border">
                       <span className="flex items-center gap-2">
