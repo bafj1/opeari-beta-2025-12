@@ -1,0 +1,337 @@
+import { createClient } from '@supabase/supabase-js'
+import { Resend } from 'resend'
+import { createHash } from 'node:crypto'
+
+// Batch 4 (2026-12-02): the public referral link's back end.
+//
+// A parent who has agreed to refer her nanny opens the link Breada
+// sent her, completes the structured referral on /refer-a-nanny,
+// and lands here. This function is the form's only door:
+//
+//   GET  ?t=<token>  — resolve a prefilled link (the token is the
+//                      credential: 256-bit random, stored hashed)
+//                      and return the referrer prefill, nothing else.
+//   POST             — validate, cap, store the referral as a
+//                      PENDING record, and email the nanny.
+//
+// The audit's guards, as built:
+//   * The stored referral is invisible everywhere until the nanny
+//     joins, is approved, and the approval function converts it
+//     (migration 20261201002100, §4 — the display RPC reads only
+//     converted rows with the referrer's share consent).
+//   * The notification email carries the referrer's first name +
+//     last initial and the structured strength tags — NEVER the
+//     written note, never the referrer's contact details. She
+//     reads the full referral in-app after she joins.
+//   * Submission caps: at most 3 live referrals per nanny, 5 per
+//     referrer per 24h, 10 per IP per 24h. A capped submission
+//     answers exactly like a stored one (no oracle) and writes
+//     nothing. The honeypot does the same.
+//   * A referral never creates an account or a waitlist row. The
+//     email invites her to the waitlist; joining is her choice,
+//     and approval stays a human decision, as everywhere on Opeari.
+
+const headers = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The strength tags are the reflection tag set's keys — one
+// vocabulary for "what she's great at", from referral to session.
+const TAG_KEYS = ['on_time', 'great_updates', 'followed_plan', 'warm_with_kids', 'calm_under_pressure', 'left_tidy']
+const TAG_LABELS = {
+    en: {
+        on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
+        warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy'
+    },
+    es: {
+        on_time: 'Puntual', great_updates: 'Buenas novedades', followed_plan: 'Siguió el plan de cuidado',
+        warm_with_kids: 'Cariñosa con los niños', calm_under_pressure: 'Tranquila bajo presión', left_tidy: 'Dejó todo ordenado'
+    }
+}
+const DURATION_KEYS = ['lt_6_months', '6_12_months', '1_2_years', '2_5_years', '5_plus_years']
+const AGE_KEYS = ['infant', 'toddler', 'preschool', 'school_age']
+
+function escapeHtml(s) {
+    return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+}
+
+function cleanStr(v, max) {
+    if (typeof v !== 'string') return ''
+    return v.trim().slice(0, max)
+}
+
+function displayName(full) {
+    const parts = String(full || '').trim().split(/\s+/).filter(Boolean)
+    if (parts.length === 0) return ''
+    if (parts.length === 1) return parts[0]
+    return `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
+}
+
+function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
+    const es = lang === 'es'
+    const tagChips = tags.map(t =>
+        `<span style="display: inline-block; background: #F0FAF4; border: 1px solid #8BD7C7; color: #1E6B4E; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; margin: 0 6px 8px 0;">${escapeHtml(t)}</span>`
+    ).join('')
+    return `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
+    <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <div style="background: #1E6B4E; padding: 32px; text-align: center;">
+            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${es ? 'Te han recomendado en Opeari' : "You've been referred to Opeari"}</h1>
+        </div>
+        <div style="padding: 32px;">
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${es ? (nannyFirst ? `Hola, ${escapeHtml(nannyFirst)}:` : 'Hola:') : (nannyFirst ? `Hi ${escapeHtml(nannyFirst)},` : 'Hi,')}</p>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                ${es
+                    ? `${escapeHtml(referrerDisplay)}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían. Esto es lo que destacó de ti:`
+                    : `${escapeHtml(referrerDisplay)}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`}
+            </p>
+            <div style="margin: 0 0 16px;">${tagChips}</div>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+                ${es
+                    ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
+                    : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join."}
+            </p>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 24px;">
+                ${es
+                    ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
+                    : "You haven't been added automatically — joining is your choice. If you'd like, join the waitlist and we'll review your application personally, as we do every new member."}
+            </p>
+            <div style="text-align: center; margin: 0 0 24px;">
+                <a href="${siteUrl}/waitlist" style="display: inline-block; background: #1E6B4E; color: white; font-weight: 700; font-size: 16px; padding: 14px 28px; border-radius: 12px; text-decoration: none;">${es ? 'Unirme a la lista de espera' : 'Join the waitlist'}</a>
+            </div>
+            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">${es ? '— El equipo de Opeari' : '— The Opeari Team'}</p>
+        </div>
+        <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
+            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari Support</p>
+            <p style="color: #999; font-size: 12px; margin: 12px 0 0;">${es ? 'Cada familia necesita una comunidad. Opeari construye la tuya.' : 'Every family needs a village. Opeari builds yours.'}</p>
+        </div>
+    </div>
+</div>
+    `
+}
+
+function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
+    const es = lang === 'es'
+    const lines = [
+        es ? (nannyFirst ? `Hola, ${nannyFirst}:` : 'Hola:') : (nannyFirst ? `Hi ${nannyFirst},` : 'Hi,'),
+        '',
+        es
+            ? `${referrerDisplay}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían. Esto es lo que destacó de ti:`
+            : `${referrerDisplay}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`,
+        '',
+        ...tags.map(t => `• ${t}`),
+        '',
+        es
+            ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
+            : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join.",
+        '',
+        es
+            ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
+            : "You haven't been added automatically — joining is your choice. If you'd like, join the waitlist and we'll review your application personally, as we do every new member.",
+        '',
+        `${siteUrl}/waitlist`,
+        '',
+        es ? '— El equipo de Opeari' : '— The Opeari Team',
+    ]
+    return lines.join('\n')
+}
+
+export const handler = async (event) => {
+    if (event.httpMethod === 'OPTIONS') {
+        return { statusCode: 200, headers, body: '' }
+    }
+
+    const supabaseUrl = process.env.SUPABASE_URL
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!supabaseUrl || !supabaseServiceKey) {
+        console.error('submit-referral: CONFIG ERROR — missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY')
+        return { statusCode: 500, headers, body: JSON.stringify({ ok: false, code: 'server_error' }) }
+    }
+    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+    const siteUrl = process.env.URL || 'https://opeari.com'
+
+    // ── GET: resolve a prefilled link ──────────────────────────────
+    if (event.httpMethod === 'GET') {
+        const token = (event.queryStringParameters || {}).t || ''
+        if (!token) {
+            return { statusCode: 200, headers, body: JSON.stringify({ ok: true, prefill: null }) }
+        }
+        const { data, error } = await supabase.rpc('resolve_referral_link', { p_token: token })
+        if (error) {
+            console.error('submit-referral: resolve failed:', error)
+            return { statusCode: 200, headers, body: JSON.stringify({ ok: true, prefill: null }) }
+        }
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true, prefill: data || null }) }
+    }
+
+    if (event.httpMethod !== 'POST') {
+        return { statusCode: 405, headers, body: 'Method not allowed' }
+    }
+
+    // ── POST: a referral submission ────────────────────────────────
+    let body
+    try {
+        body = JSON.parse(event.body || '{}')
+    } catch {
+        return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
+    }
+
+    // Honeypot (the waitlist/caregiver-interest pattern): a filled
+    // trap reads as a quiet success and writes nothing.
+    if (typeof body.website === 'string' && body.website.length > 0) {
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) }
+    }
+
+    const referrerName = cleanStr(body.referrerName, 80)
+    const referrerEmail = cleanStr(body.referrerEmail, 254).toLowerCase()
+    const referrerPhone = cleanStr(body.referrerPhone, 32)
+    const nannyName = cleanStr(body.nannyName, 80)
+    const nannyEmail = cleanStr(body.nannyEmail, 254).toLowerCase()
+    const nannyPhone = cleanStr(body.nannyPhone, 32)
+    const duration = cleanStr(body.duration, 24)
+    const note = cleanStr(body.note, 600)
+    const lang = body.notifyLanguage === 'es' ? 'es' : 'en'
+    const childrenAges = Array.isArray(body.childrenAges)
+        ? body.childrenAges.filter(a => AGE_KEYS.includes(a)) : []
+    const strengthTags = Array.isArray(body.strengthTags)
+        ? [...new Set(body.strengthTags.filter(t => TAG_KEYS.includes(t)))] : []
+
+    const valid =
+        referrerName.length >= 2 &&
+        EMAIL_RE.test(referrerEmail) &&
+        nannyName.length >= 2 &&
+        EMAIL_RE.test(nannyEmail) &&
+        DURATION_KEYS.includes(duration) &&
+        childrenAges.length >= 1 &&
+        strengthTags.length >= 1 &&
+        note.length >= 10
+    if (!valid) {
+        return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
+    }
+
+    try {
+        // Resolve the link, if one was carried. A dead link never
+        // blocks a referral a person was asked for — it just lands
+        // unlinked, and the miss is logged.
+        let linkId = null
+        if (typeof body.token === 'string' && body.token.length >= 32) {
+            const { data: prefill } = await supabase.rpc('resolve_referral_link', { p_token: body.token })
+            if (prefill) {
+                const { data: linkRow } = await supabase
+                    .from('referral_links')
+                    .select('id')
+                    .eq('token_hash', createHash('sha256').update(body.token).digest('hex'))
+                    .maybeSingle()
+                linkId = linkRow?.id || null
+            } else {
+                console.log('submit-referral: submission carried an unresolvable token — stored unlinked.')
+            }
+        }
+
+        // Caps. A capped submission returns the same success as a
+        // stored one and writes nothing — no oracle.
+        const ipRaw = (event.headers['x-forwarded-for'] || event.headers['X-Forwarded-For'] || '').split(',')[0].trim()
+        const ipHash = ipRaw ? createHash('sha256').update(ipRaw).digest('hex') : null
+        const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+        const [{ count: perNanny }, { count: perReferrer }, { count: perIp }] = await Promise.all([
+            supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
+                .eq('nanny_email', nannyEmail).in('status', ['pending', 'attached']),
+            supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
+                .eq('referrer_email', referrerEmail).gte('created_at', dayAgo),
+            ipHash
+                ? supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
+                    .eq('ip_hash', ipHash).gte('created_at', dayAgo)
+                : Promise.resolve({ count: 0 }),
+        ])
+        if ((perNanny ?? 0) >= 3 || (perReferrer ?? 0) >= 5 || (perIp ?? 0) >= 10) {
+            console.log(`submit-referral: cap reached (nanny=${perNanny}, referrer=${perReferrer}, ip=${perIp}) — quiet success, nothing written.`)
+            return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) }
+        }
+
+        // If the referrer is already a member, tie the referral to
+        // her — it is what lets the profile line name her (subject
+        // to her consent choices) once this converts.
+        let referrerMemberId = null
+        try {
+            const { data: refMember } = await supabase
+                .from('members').select('id').ilike('email', referrerEmail).maybeSingle()
+            referrerMemberId = refMember?.id || null
+        } catch { /* garnish */ }
+
+        const { data: inserted, error: insertError } = await supabase
+            .from('pending_referrals')
+            .insert({
+                link_id: linkId,
+                referrer_name: referrerName,
+                referrer_email: referrerEmail,
+                referrer_phone: referrerPhone || null,
+                referrer_member_id: referrerMemberId,
+                share_consent: body.shareConsent === true,
+                name_display_consent: body.nameDisplayConsent === true,
+                nanny_name: nannyName,
+                nanny_email: nannyEmail,
+                nanny_phone: nannyPhone || null,
+                duration,
+                children_ages: childrenAges,
+                strength_tags: strengthTags,
+                note,
+                notify_language: lang,
+                ip_hash: ipHash
+            })
+            .select('id')
+            .single()
+        if (insertError) throw insertError
+
+        // The notification email — first name + last initial and the
+        // tags only (guard 2). A mail failure never strands the
+        // referral: the row stands, Breada can follow up by hand.
+        const resendApiKey = process.env.RESEND_API_KEY
+        if (resendApiKey) {
+            try {
+                const resend = new Resend(resendApiKey)
+                const mail = {
+                    nannyFirst: nannyName.split(/\s+/)[0],
+                    referrerDisplay: displayName(referrerName),
+                    tags: strengthTags.map(t => TAG_LABELS[lang][t]),
+                    lang,
+                    siteUrl
+                }
+                const { error: mailError } = await resend.emails.send({
+                    from: 'Opeari Support <support@opeari.com>',
+                    replyTo: 'support@opeari.com',
+                    to: [nannyEmail],
+                    subject: lang === 'es' ? 'Te han recomendado en Opeari' : "You've been referred to Opeari",
+                    html: notifyEmailHtml(mail),
+                    text: notifyEmailText(mail)
+                })
+                if (mailError) {
+                    console.error('submit-referral: notification email FAILED:', mailError)
+                } else {
+                    await supabase.from('pending_referrals')
+                        .update({ emailed_at: new Date().toISOString() })
+                        .eq('id', inserted.id)
+                }
+            } catch (mailErr) {
+                console.error('submit-referral: notification email threw (referral still stored):', mailErr)
+            }
+        } else {
+            console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
+        }
+
+        // Uniform success body — identical to the capped/honeypot
+        // responses, so the raw response never reveals whether a
+        // submission was stored (verifier-gate B4 caveat, 2026-12-02).
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) }
+    } catch (err) {
+        console.error('submit-referral: unhandled error:', err)
+        return { statusCode: 500, headers, body: JSON.stringify({ ok: false, code: 'server_error' }) }
+    }
+}

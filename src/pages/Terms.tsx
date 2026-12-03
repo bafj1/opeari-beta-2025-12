@@ -125,7 +125,7 @@ const Terms = () => {
                     <section className="pt-8 border-t border-[#1e6b4e]/10">
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Contact</h2>
                         <p>
-                            Questions? <a href="mailto:breada@opeari.com" aria-label="Email Opeari" className="text-[#1e6b4e] font-bold underline hover:opacity-80">Get in touch</a>
+                            Questions? <a href="mailto:support@opeari.com" aria-label="Email Opeari" className="text-[#1e6b4e] font-bold underline hover:opacity-80">Get in touch</a>
                         </p>
                     </section>
 

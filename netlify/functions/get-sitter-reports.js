@@ -100,7 +100,55 @@ export const handler = async (event) => {
             }
         })
 
-        return { statusCode: 200, headers, body: JSON.stringify({ reports: out }) }
+        // Round 7: the family's reports ride the same queue call —
+        // one operator surface for both private lines. A failure
+        // here never costs the sitter queue its read.
+        let familyOut = []
+        try {
+            const { data: famReports, error: famError } = await supabase
+                .from('family_reports')
+                .select('id, sit_id, reporter_member_id, caregiver_member_id, reason, note, needs_support, source, status, created_at, reviewed_at')
+                .order('created_at', { ascending: false })
+                .limit(100)
+            if (famError) throw famError
+            const famRows = famReports || []
+            const famMemberIds = [...new Set(famRows.flatMap(r => [r.reporter_member_id, r.caregiver_member_id]).filter(Boolean))]
+            const { data: famMembers } = famMemberIds.length
+                ? await supabase.from('members').select('id, first_name, last_name').in('id', famMemberIds)
+                : { data: [] }
+            const famById = new Map((famMembers || []).map(m => [m.id, m]))
+            const famLabel = (id) => {
+                const m = id ? famById.get(id) : null
+                if (!m) return 'A member'
+                const first = (m.first_name || '').trim()
+                const initial = (m.last_name || '').trim().charAt(0)
+                return first ? (initial ? `${first} ${initial}.` : first) : 'A member'
+            }
+            const famSitIds = [...new Set(famRows.map(r => r.sit_id).filter(Boolean))]
+            const { data: famSits } = famSitIds.length
+                ? await supabase.from('sits').select('id, sit_date, start_time, end_time, children_names').in('id', famSitIds)
+                : { data: [] }
+            const famSitById = new Map((famSits || []).map(s => [s.id, s]))
+            familyOut = famRows.map(r => {
+                const sit = r.sit_id ? famSitById.get(r.sit_id) : null
+                return {
+                    ...r,
+                    reason_label: REASON_LABELS[r.reason] || r.reason,
+                    reporter_label: famLabel(r.reporter_member_id),
+                    caregiver_label: famLabel(r.caregiver_member_id),
+                    booking: sit ? {
+                        sit_date: sit.sit_date,
+                        start_time: sit.start_time,
+                        end_time: sit.end_time,
+                        children_names: sit.children_names,
+                    } : null,
+                }
+            })
+        } catch (famErr) {
+            console.error('get-sitter-reports: family reports read failed (sitter queue unaffected):', famErr)
+        }
+
+        return { statusCode: 200, headers, body: JSON.stringify({ reports: out, familyReports: familyOut }) }
     } catch (err) {
         console.error('get-sitter-reports: unhandled error:', err)
         return { statusCode: 500, headers, body: JSON.stringify({ error: err.message }) }

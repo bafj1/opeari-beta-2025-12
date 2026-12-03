@@ -107,9 +107,10 @@ export default function CaregiverInterest() {
                                 />
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-1">
-                                        <label className="text-sm font-bold text-[#17573F] ml-1">First Name</label>
+                                        <label htmlFor="ci-first_name" className="text-sm font-bold text-[#17573F] ml-1">First Name</label>
                                         <input
                                             required
+                                            id="ci-first_name"
                                             name="first_name"
                                             value={formData.first_name}
                                             onChange={handleChange}
@@ -118,10 +119,11 @@ export default function CaregiverInterest() {
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-sm font-bold text-[#17573F] ml-1">Last Name</label>
+                                        <label htmlFor="ci-last_name" className="text-sm font-bold text-[#17573F] ml-1">Last Name</label>
                                         <input
                                             required
-                                            name="last_name"
+                                            id="ci-last_name"
+                                        name="last_name"
                                             value={formData.last_name}
                                             onChange={handleChange}
                                             className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
@@ -131,27 +133,30 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-[#17573F] ml-1">Email</label>
+                                    <label htmlFor="ci-email" className="text-sm font-bold text-[#17573F] ml-1">Email</label>
                                     <input
                                         required
                                         type="email"
+                                        id="ci-email"
                                         name="email"
+                                        aria-describedby={status === 'duplicate' ? 'ci-email-note' : undefined}
                                         value={formData.email}
                                         onChange={handleChange}
                                         className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                         placeholder="jane@example.com"
                                     />
                                     {status === 'duplicate' && (
-                                        <p className="text-sm text-[#1e6b4e] mt-1 flex items-center gap-1">
+                                        <p id="ci-email-note" role="status" className="text-sm text-[#1e6b4e] mt-1 flex items-center gap-1">
                                             <CheckCircle size={14} /> Looks like you're already on the list — we'll be in touch.
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-[#17573F] ml-1">ZIP Code</label>
+                                    <label htmlFor="ci-zip" className="text-sm font-bold text-[#17573F] ml-1">ZIP Code</label>
                                     <input
                                         required
+                                        id="ci-zip"
                                         name="zip"
                                         value={formData.zip}
                                         onChange={handleChange}
@@ -162,9 +167,10 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-[#17573F] ml-1">Role</label>
+                                    <label htmlFor="ci-role" className="text-sm font-bold text-[#17573F] ml-1">Role</label>
                                     <select
                                         required
+                                        id="ci-role"
                                         name="role"
                                         value={formData.role}
                                         onChange={handleChange}
@@ -181,9 +187,10 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-[#17573F] ml-1">Experience</label>
+                                    <label htmlFor="ci-experience" className="text-sm font-bold text-[#17573F] ml-1">Experience</label>
                                     <select
                                         required
+                                        id="ci-experience"
                                         name="experience"
                                         value={formData.experience}
                                         onChange={handleChange}
@@ -199,8 +206,9 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold text-[#17573F] ml-1">Notes <span className="text-gray-400 font-normal">(Optional)</span></label>
+                                    <label htmlFor="ci-notes" className="text-sm font-bold text-[#17573F] ml-1">Notes <span className="text-gray-400 font-normal">(Optional)</span></label>
                                     <textarea
+                                        id="ci-notes"
                                         name="notes"
                                         value={formData.notes}
                                         onChange={handleChange}

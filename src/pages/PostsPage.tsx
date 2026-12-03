@@ -559,9 +559,11 @@ export default function PostsPage() {
                 throw error;
             }
 
-            // Send email notification to admin
+            // Send email notification to admin. Round 7: this URL
+            // is a real function now — it used to point at a route
+            // that never existed, and reports landed unread.
             try {
-                await fetch('/api/notify-report', {
+                await fetch('/.netlify/functions/notify-report', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -573,7 +575,7 @@ export default function PostsPage() {
                     })
                 });
             } catch (emailErr) {
-                console.log('Email notification skipped (no endpoint configured)');
+                console.log('Report saved; the operator email could not be sent from here — the report is in the queue either way.');
             }
 
             // Show success

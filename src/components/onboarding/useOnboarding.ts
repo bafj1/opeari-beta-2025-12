@@ -327,6 +327,14 @@ export function useOnboarding() {
             await ensureMemberRow();
 
             if (authUser) {
+                // Batch 4 (UX-02): metadata only — onboarding never
+                // sets a password. It used to staple data.password
+                // onto this updateUser (8-char minimum, no breach
+                // check, no history), bypassing the one
+                // change-password door and duplicating the set the
+                // forced-change gate already required at sign-in.
+                // The password is set at the gate and in Settings,
+                // both through the door; there is no third path.
                 const updates: any = {
                     data: {
                         intent: canonicalIntent, // Standardized key
@@ -336,21 +344,7 @@ export function useOnboarding() {
                     }
                 };
 
-                // Only add password if it meets the 8-character minimum the form states and enforces
-                if (data.password && data.password.length >= 8) {
-                    updates.password = data.password;
-                }
-
-                console.log('Sanitized updates payload:', updates);
-                let { error: updateError } = await supabase.auth.updateUser(updates);
-
-                // RETRY LOGIC: If password is same as old one (422), retry without password
-                if (updateError && (updateError.status === 422 || updateError.message.toLowerCase().includes("password"))) {
-                    console.warn('Password update failed (likely same as old). Retrying metadata update only...');
-                    delete updates.password;
-                    const retry = await supabase.auth.updateUser(updates);
-                    updateError = retry.error;
-                }
+                const { error: updateError } = await supabase.auth.updateUser(updates);
 
                 if (updateError) {
                     console.error('Failed to update user metadata:', updateError);
@@ -596,7 +590,7 @@ export function useOnboarding() {
                 case 2: return !!(data.caregiverRole && data.yearsExperience && data.ageGroups?.length && data.bio); // Experience
                 case 3: return !!data.availabilityType; // Availability
                 case 4: return true; // Verification (Informational)
-                case 5: return !!(data.password && data.password.length >= 8 && data.password === passwordConfirm); // Account
+                case 5: return true; // Account — informational since UX-02 (no password is set here)
                 default: return true;
             }
         }
@@ -620,7 +614,7 @@ export function useOnboarding() {
             }
             case 3: return true;
             case 4: return true;
-            case 5: return !!(data.password && data.password.length >= 8 && data.password === passwordConfirm);
+            case 5: return true;
             default: return true;
         }
     };
