@@ -33,7 +33,30 @@
     content="Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them." />
   <meta property="og:image" content="https://opeari.com/og-image.png" />
   <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image:height" content="1200" />
+
+  <!-- Structured data: the machine-readable name claim that binds
+       "Opeari" to opeari.com for search engines. Facts only — no
+       sameAs until a profile URL is verified. -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "name": "Opeari",
+          "url": "https://opeari.com/",
+          "logo": "https://opeari.com/logo.svg",
+          "description": "Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them."
+        },
+        {
+          "@type": "WebSite",
+          "name": "Opeari",
+          "url": "https://opeari.com/"
+        }
+      ]
+    }
+  </script>
 
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image" />
