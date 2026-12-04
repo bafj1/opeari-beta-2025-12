@@ -64,7 +64,7 @@ export default function VerificationGate() {
                         You're on the list!
                     </h1>
                     <div className="space-y-4 text-[#546E5C] mb-8">
-                        <p>If verification is ever added, we'll email you. Opeari does not run background checks today.</p>
+                        <p>If we ever offer optional verification, we'll email you first. Nothing is being checked or verified in the meantime — Opeari does not run background checks today.</p>
                     </div>
                     <button
                         onClick={() => navigate('/dashboard')}
@@ -103,7 +103,7 @@ export default function VerificationGate() {
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-3">A note on verification</h1>
-                                <p className="text-[#546E5C] text-lg">Opeari does not run background checks or verify identities. Families and caregivers here connect with people they already know, or who were referred by someone they know.</p>
+                                <p className="text-[#546E5C] text-lg">Opeari does not run background checks or verify identities — not today, and not as a step you can pay to skip. Families and caregivers here connect with people they already know, or who were referred by someone they know. Trust on Opeari starts with the people who can speak for you.</p>
                             </div>
 
                             <div className="space-y-3">
@@ -136,10 +136,10 @@ export default function VerificationGate() {
                             {/* Interest Card */}
                             <div className="p-5 bg-[#fffaf5] rounded-xl border border-[#F8C3B3] flex flex-col gap-2">
                                 <div className="flex justify-between items-center">
-                                    <span className="font-bold text-opeari-heading">No checks, no fees today</span>
-                                    <span className="text-xs font-bold text-[#17573F] uppercase tracking-wide">Optional, someday - not required</span>
+                                    <span className="font-bold text-opeari-heading">No checks today — and nothing to pay for</span>
+                                    <span className="text-xs font-bold text-[#17573F] uppercase tracking-wide">Interest list only</span>
                                 </div>
-                                <p className="text-xs text-[#546E5C]">If we ever add optional verification, we will explain exactly what it covers before anyone pays for it or relies on it. Join the list below to hear about it.</p>
+                                <p className="text-xs text-[#546E5C]">If we ever offer optional verification, we will explain exactly what it covers, what it costs, and what it does not cover — before anyone pays for it or relies on it. Joining the list below only asks us to email you if that day comes. It does not start a check, and there is no fee.</p>
                             </div>
 
                             <div className="flex flex-col gap-3 pt-2">
@@ -148,7 +148,7 @@ export default function VerificationGate() {
                                     disabled={loading}
                                     className="w-full bg-[#F8C3B3] text-[#17573F] py-4 rounded-xl font-bold hover:bg-[#f5b2a1] transition-all hover:-translate-y-0.5 shadow-button hover:shadow-button-hover disabled:opacity-70"
                                 >
-                                    {loading ? 'Processing...' : 'Join the interest list →'}
+                                    {loading ? 'Processing...' : 'Email me if verification is ever offered'}
                                 </button>
                                 <button
                                     onClick={handleMaybeLater}

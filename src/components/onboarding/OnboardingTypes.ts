@@ -105,7 +105,7 @@ export const STEPS = [
     { id: 1, img: '/opeari-welcome-green.webp', text: "You're early — and that matters. Early families help shape how Opeari grows in their neighborhood.", textCaregiver: "You're early — and that matters. You're helping us build a trusted foundation for local care." },
     { id: 2, img: '/opeari-explore.webp', text: "No pressure. Just possibilities. We'll figure out what works together.", textCaregiver: "Great caregivers make great villages. Let's connect you with families who need you." },
     { id: 3, img: '/opeari-happy.webp', text: "Flexibility is the whole point. Most families don't have a fixed schedule — and that's okay.", textCaregiver: "Flexibility works both ways. You set the terms that work for your life." },
-    { id: 4, img: '/opeari-connect.webp', text: "Your family. Your village. We match based on what matters to you.", textCaregiver: "Trust is everything. We help you find families where you'll be valued." },
+    { id: 4, img: '/opeari-connect.webp', text: "Your family. Your village. Care with people who already know you — or who come recommended by someone who does.", textCaregiver: "Trust is everything. We help you find families where you'll be valued." },
     { id: 5, img: '/opeari-proud.webp', text: "Almost there. Save your progress so you can come back anytime." },
     { id: 6, img: '/opeari-village-hero.webp', text: "Welcome to the neighborhood!\nLet's say hello to your future village." },
 ]

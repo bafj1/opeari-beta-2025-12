@@ -93,7 +93,7 @@ export default function CaregiverExperienceStep({ data, updateData }: CaregiverE
                     <div className="mt-2 animate-fade-in">
                         <input
                             type="text"
-                            placeholder="Please specify... *Will require verification"
+                            placeholder="Please specify..."
                             className="w-full p-3 border border-[#8BD7C7] rounded-xl text-sm focus:ring-2 focus:ring-[#1e6b4e] focus:outline-none"
                             autoFocus
                         />

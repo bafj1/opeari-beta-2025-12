@@ -78,8 +78,11 @@ const Privacy = () => {
                     {/* Cookies & Analytics */}
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Cookies & Analytics</h2>
+                        <p className="mb-4">
+                            We use Google Analytics (GA4) to understand how Opeari is used — which pages people visit, how long they stay, and what kind of device they are on — so we can improve the platform. Google Analytics sets a cookie that gives your browser a random identifier, and it receives information such as the pages you view, your approximate location (from your IP address; Google does not store the full address), and your device and browser type.
+                        </p>
                         <p>
-                            Opeari may use basic analytics tools to understand how the platform is used and improve functionality. These tools collect anonymized usage data and are not used to identify you personally.
+                            This data is not anonymous in the strict sense: the random identifier can link your visits together. We do not send Google your name, your email address, your children&rsquo;s details, or the contents of your care sessions, and we do not use analytics data to advertise to you. You can block analytics cookies in your browser settings, and Opeari will still work.
                         </p>
                     </section>
 
@@ -112,10 +115,13 @@ const Privacy = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Data Retention</h2>
                         <p className="mb-4">
-                            We keep your information while your account is active, so your care history and your children&rsquo;s care details are there when you come back.
+                            We keep your information while your account is active, so your care history and your children&rsquo;s care details are there when you come back — but children&rsquo;s records do not stay forever.
+                        </p>
+                        <p className="mb-4">
+                            We delete your children&rsquo;s records — their profiles, care details, allergy and care-plan notes, and the records of their care sessions, including any photos shared during a session — 12 months after your family&rsquo;s last care session with us. Photos shared during a care session are deleted with that session&rsquo;s record; we do not keep a separate copy.
                         </p>
                         <p>
-                            You may request deletion of your data at any time. If you delete your account, there is a 30-day grace period in case the deletion was a mistake; after that, your information is deleted, except records we need to keep for safety or legal reasons.
+                            You may request deletion of your data at any time, and deleting your account deletes your children&rsquo;s records sooner. If you delete your account, there is a 30-day grace period in case the deletion was a mistake; after that, your information — including your children&rsquo;s records and care photos — is deleted, except for the limited records we must keep for safety or legal reasons. When a record is kept for one of those reasons, we keep only what the reason requires.
                         </p>
                     </section>
 
