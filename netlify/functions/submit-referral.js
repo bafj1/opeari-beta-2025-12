@@ -44,6 +44,15 @@ import { createHash } from 'node:crypto'
 //     failure-isolated: a failed operator email never changes the
 //     submission's answer, and the daily referral watch is the
 //     backstop if one is ever missed.
+//   * (2026-12-03, the quick door) The form's 20-second core needs
+//     only her name, ONE contact (email or phone), the referrer's
+//     name, and 1–3 strength tags. Duration, ages, the note, and
+//     the referrer's own contacts are optional (migration
+//     20261203003000 relaxed the three NOT NULLs that blocked a
+//     partial row). A phone-only referral stores with no email:
+//     no notification email can be sent, so the operator copy —
+//     which carries the phone — is how she gets reached, and the
+//     attach trigger still matches her by phone when she applies.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -101,7 +110,7 @@ function displayName(full) {
     return `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
 }
 
-function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
+function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
     const es = lang === 'es'
     const tagChips = tags.map(t =>
         `<span style="display: inline-block; background: #F0FAF4; border: 1px solid #8BD7C7; color: #1E6B4E; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; margin: 0 6px 8px 0;">${escapeHtml(t)}</span>`
@@ -120,11 +129,11 @@ function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
                     : `${escapeHtml(referrerDisplay)}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`}
             </p>
             <div style="margin: 0 0 16px;">${tagChips}</div>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
+            ${hasNote ? `<p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 ${es
                     ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
                     : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join."}
-            </p>
+            </p>` : ''}
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 24px;">
                 ${es
                     ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
@@ -144,7 +153,7 @@ function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
     `
 }
 
-function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
+function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
     const es = lang === 'es'
     const lines = [
         es ? (nannyFirst ? `Hola, ${nannyFirst}:` : 'Hola:') : (nannyFirst ? `Hi ${nannyFirst},` : 'Hi,'),
@@ -154,10 +163,12 @@ function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl }) {
             : `${referrerDisplay}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`,
         '',
         ...tags.map(t => `• ${t}`),
-        '',
-        es
-            ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
-            : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join.",
+        ...(hasNote ? [
+            '',
+            es
+                ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
+                : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join.",
+        ] : []),
         '',
         es
             ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
@@ -179,7 +190,7 @@ function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, re
         '',
         'Nanny referred',
         `Name: ${nannyName}`,
-        `Email: ${nannyEmail}`,
+        `Email: ${nannyEmail || 'Not provided'}`,
         `Phone: ${nannyPhone || 'Not provided'}`,
         '',
         'Referred by',
@@ -187,12 +198,12 @@ function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, re
         `Email: ${referrerEmail || 'Not provided'}`,
         `Phone: ${referrerPhone || 'Not provided'}`,
         '',
-        `How long she has worked for them: ${durationLabel}`,
-        `Kids' ages: ${ageLabels.join(', ')}`,
+        `How long she has worked for them: ${durationLabel || 'Not provided'}`,
+        `Kids' ages: ${ageLabels.length ? ageLabels.join(', ') : 'Not provided'}`,
         `Strengths they picked: ${tagLabels.join(', ')}`,
         '',
         'What they wrote:',
-        note,
+        note || 'Not provided',
         '',
         `Referrer joined the waitlist herself: ${joinWaitlist ? 'Yes' : 'No'}`,
         `Submitted: ${submittedAt}`,
@@ -217,18 +228,18 @@ function operatorEmailHtml(fields) {
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">A new referral just came in through opeari.com/refer-a-nanny.</p>
             ${heading('Nanny referred')}
             ${row('Name', fields.nannyName)}
-            ${row('Email', fields.nannyEmail)}
+            ${row('Email', fields.nannyEmail || 'Not provided')}
             ${row('Phone', fields.nannyPhone || 'Not provided')}
             ${heading('Referred by')}
             ${row('Name', fields.referrerName)}
             ${row('Email', fields.referrerEmail || 'Not provided')}
             ${row('Phone', fields.referrerPhone || 'Not provided')}
             ${heading('The referral')}
-            ${row('How long she has worked for them', fields.durationLabel)}
-            ${row("Kids' ages", fields.ageLabels.join(', '))}
+            ${row('How long she has worked for them', fields.durationLabel || 'Not provided')}
+            ${row("Kids' ages", fields.ageLabels.length ? fields.ageLabels.join(', ') : 'Not provided')}
             ${row('Strengths they picked', fields.tagLabels.join(', '))}
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 6px;"><strong>What they wrote:</strong></p>
-            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 16px; white-space: pre-wrap;">${escapeHtml(fields.note)}</p>
+            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 16px; white-space: pre-wrap;">${escapeHtml(fields.note || 'Not provided')}</p>
             ${row('Referrer joined the waitlist herself', fields.joinWaitlist ? 'Yes' : 'No')}
             ${row('Submitted', fields.submittedAt)}
             <p style="color: #666; font-size: 13px; line-height: 1.6; margin: 16px 0 0;">The referral is stored as pending. It stays invisible until the nanny joins and is approved.</p>
@@ -297,7 +308,7 @@ export const handler = async (event) => {
     const childrenAges = Array.isArray(body.childrenAges)
         ? body.childrenAges.filter(a => AGE_KEYS.includes(a)) : []
     const strengthTags = Array.isArray(body.strengthTags)
-        ? [...new Set(body.strengthTags.filter(t => TAG_KEYS.includes(t)))] : []
+        ? [...new Set(body.strengthTags.filter(t => TAG_KEYS.includes(t)))].slice(0, 3) : []
 
     // The referrer's email is optional — the form's "why we ask"
     // line says so — with one exception: the waitlist opt-in makes
@@ -307,15 +318,25 @@ export const handler = async (event) => {
         ? !joinWaitlist
         : EMAIL_RE.test(referrerEmail)
 
+    // Quick-door validation: the core is her name, ONE reachable
+    // contact, the referrer's name, and at least one tag. A filled
+    // nanny email must be a real one (a malformed email never
+    // silently counts as a phone); a phone needs 7–15 digits.
+    // Duration, ages, and the note are optional — a present
+    // duration must still be a real key, and the note keeps its
+    // 600-char cap (cleanStr above).
+    const nannyPhoneDigits = nannyPhone.replace(/\D/g, '')
+    const nannyContactOk =
+        (nannyEmail !== '' && EMAIL_RE.test(nannyEmail)) ||
+        (nannyPhoneDigits.length >= 7 && nannyPhoneDigits.length <= 15)
     const valid =
         referrerName.length >= 2 &&
         referrerEmailOk &&
         nannyName.length >= 2 &&
-        EMAIL_RE.test(nannyEmail) &&
-        DURATION_KEYS.includes(duration) &&
-        childrenAges.length >= 1 &&
-        strengthTags.length >= 1 &&
-        note.length >= 10
+        (nannyEmail === '' || EMAIL_RE.test(nannyEmail)) &&
+        nannyContactOk &&
+        (duration === '' || DURATION_KEYS.includes(duration)) &&
+        strengthTags.length >= 1
     if (!valid) {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
     }
@@ -345,8 +366,11 @@ export const handler = async (event) => {
         const ipHash = ipRaw ? createHash('sha256').update(ipRaw).digest('hex') : null
         const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
         const [{ count: perNanny }, { count: perReferrer }, { count: perIp }] = await Promise.all([
+            // The per-nanny cap keys on whichever contact she was
+            // reached by — email when there is one, else the phone
+            // exactly as submitted (a cap, not a matcher).
             supabase.from('pending_referrals').select('id', { count: 'exact', head: true })
-                .eq('nanny_email', nannyEmail).in('status', ['pending', 'attached']),
+                .eq(nannyEmail ? 'nanny_email' : 'nanny_phone', nannyEmail || nannyPhone).in('status', ['pending', 'attached']),
             // The per-referrer cap keys on her email; an email-less
             // referral has no referrer key to count (the per-nanny
             // and per-IP caps still bind it).
@@ -387,12 +411,12 @@ export const handler = async (event) => {
                 share_consent: body.shareConsent === true,
                 name_display_consent: body.nameDisplayConsent === true,
                 nanny_name: nannyName,
-                nanny_email: nannyEmail,
+                nanny_email: nannyEmail || null,
                 nanny_phone: nannyPhone || null,
-                duration,
+                duration: duration || null,
                 children_ages: childrenAges,
                 strength_tags: strengthTags,
-                note,
+                note: note || null,
                 notify_language: lang,
                 ip_hash: ipHash
             })
@@ -403,8 +427,14 @@ export const handler = async (event) => {
         // The notification email — first name + last initial and the
         // tags only (guard 2). A mail failure never strands the
         // referral: the row stands, Breada can follow up by hand.
+        // A phone-only referral has no inbox to send to: the send
+        // is skipped, and the operator copy below (which carries
+        // the phone) is the reach path.
         const resendApiKey = process.env.RESEND_API_KEY
-        if (resendApiKey) {
+        if (resendApiKey && !nannyEmail) {
+            console.log('submit-referral: phone-only referral stored — no nanny notification email (no email given); operator copy carries the phone.')
+        }
+        if (resendApiKey && nannyEmail) {
             try {
                 const resend = new Resend(resendApiKey)
                 const mail = {
@@ -412,7 +442,8 @@ export const handler = async (event) => {
                     referrerDisplay: displayName(referrerName),
                     tags: strengthTags.map(t => TAG_LABELS[lang][t]),
                     lang,
-                    siteUrl
+                    siteUrl,
+                    hasNote: note.length > 0
                 }
                 const { error: mailError } = await resend.emails.send({
                     from: 'Opeari Support <support@opeari.com>',
@@ -432,7 +463,7 @@ export const handler = async (event) => {
             } catch (mailErr) {
                 console.error('submit-referral: notification email threw (referral still stored):', mailErr)
             }
-        } else {
+        } else if (!resendApiKey) {
             console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
         }
 
@@ -454,7 +485,7 @@ export const handler = async (event) => {
                     referrerName,
                     referrerEmail,
                     referrerPhone,
-                    durationLabel: DURATION_LABELS[duration] || duration,
+                    durationLabel: duration ? (DURATION_LABELS[duration] || duration) : '',
                     ageLabels: childrenAges.map(a => AGE_LABELS[a] || a),
                     tagLabels: strengthTags.map(t => TAG_LABELS.en[t] || t),
                     note,
