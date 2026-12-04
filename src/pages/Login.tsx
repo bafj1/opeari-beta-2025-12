@@ -6,14 +6,11 @@ import { Eye, EyeOff } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 import { strings, useLangHint } from '../lib/i18n'
 
-// Port (2026-12-01, Breada's call): password is the DEFAULT sign-in
-// this page offers. The emailed sign-in link was removed in Wave 1
-// while the vendor's emailed-link defect (SU-574355) was unrepaired —
-// a visible door that cannot open only strands people. It returned
-// 2026-12-03, after a fresh emailed link was proven to verify
-// end-to-end: members can also ask for a one-time sign-in link by
-// email. The link never creates an account (shouldCreateUser off) —
-// entry stays waitlist + approval only.
+// Port (2026-12-01, Breada's call): password is the ONLY sign-in this
+// page offers. The emailed sign-in link was demoted in Wave 1 and is
+// now removed entirely — while the vendor's emailed-link defect is
+// unrepaired, a visible door that cannot open only strands people.
+// It returns when a fresh emailed link is proven to verify.
 
 export default function Login() {
   const navigate = useNavigate()
@@ -33,9 +30,6 @@ export default function Login() {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetEmail, setResetEmail] = useState('')
   const [resetState, setResetState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
-  const [linkOpen, setLinkOpen] = useState(false)
-  const [linkEmail, setLinkEmail] = useState('')
-  const [linkState, setLinkState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
 
   // Redirect if already logged in (inside effect to prevent render loop)
   useEffect(() => {
@@ -121,43 +115,6 @@ export default function Login() {
     } catch (err) {
       console.error('Reset request error:', err)
       setResetState('error')
-    }
-  }
-
-  const handleLinkRequest = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLinkState('sending')
-
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: linkEmail.trim().toLowerCase(),
-        options: {
-          // An emailed sign-in link must never create an account:
-          // entry stays waitlist + approval only.
-          shouldCreateUser: false,
-          // Land on the same confirm page every other auth email
-          // link uses; it exchanges the token and routes onward.
-          emailRedirectTo: `${window.location.origin}/auth/confirm`,
-        },
-      })
-
-      if (error) {
-        // With shouldCreateUser off, an address with no account comes
-        // back as otp_disabled ("Signups not allowed for otp"). That
-        // outcome gets the same neutral confirmation as a real send —
-        // nothing here may reveal which addresses have an account.
-        const code = (error as { code?: string }).code
-        if (code === 'otp_disabled' || error.message?.includes('Signups not allowed')) {
-          setLinkState('sent')
-          return
-        }
-        throw error
-      }
-
-      setLinkState('sent')
-    } catch (err) {
-      console.error('Sign-in link error:', err)
-      setLinkState('error')
     }
   }
 
@@ -291,7 +248,7 @@ export default function Login() {
                   placeholder="you@example.com"
                   required
                   autoComplete="email"
-                  className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                  className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                 />
               </div>
 
@@ -308,7 +265,7 @@ export default function Login() {
                     placeholder={S.passwordPlaceholder}
                     required
                     autoComplete="current-password"
-                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                   />
                   <button
                     type="button"
@@ -375,77 +332,6 @@ export default function Login() {
               </div>
             </form>
 
-            {/* Emailed sign-in link (returned 2026-12-03) — a second
-                door beside the password, never a replacement. The
-                confirmation is identical whether or not the address
-                has an account, same as the reset panel below. */}
-            <div className="flex items-center gap-4 mt-6" aria-hidden="true">
-              <div className="flex-1 border-t border-[#8bd7c7]" />
-              <span className="text-sm text-[#546E5C]">{S.linkOr}</span>
-              <div className="flex-1 border-t border-[#8bd7c7]" />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setLinkOpen((open) => !open)
-                if (!linkEmail && email) setLinkEmail(email)
-              }}
-              aria-expanded={linkOpen}
-              className="w-full h-12 mt-4 bg-white text-[#1E6B4E] font-semibold rounded-full border-2 border-[#1E6B4E] hover:bg-[#1E6B4E]/5 transition-colors"
-            >
-              {S.linkToggle}
-            </button>
-
-            {linkOpen && (
-              <div className="mt-6 rounded-xl border border-[#8bd7c7] bg-[#fffaf5] px-5 py-5">
-                {linkState === 'sent' ? (
-                  <div className="text-center">
-                    <p className="font-semibold text-[#1E6B4E] mb-2">{S.linkSentTitle}</p>
-                    <p className="text-sm text-[#5a6e5a]">
-                      {S.linkSentBody}
-                    </p>
-                  </div>
-                ) : (
-                  <form onSubmit={handleLinkRequest} className="space-y-4">
-                    <div>
-                      <p className="font-semibold text-[#1E6B4E] mb-1">{S.linkTitle}</p>
-                      <p className="text-sm text-[#5a6e5a]">
-                        {S.linkBody}
-                      </p>
-                    </div>
-                    {linkState === 'error' && (
-                      <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
-                        {S.linkError}
-                      </div>
-                    )}
-                    <div>
-                      <label htmlFor="link-email" className="block text-sm font-medium text-[#1E6B4E] mb-2">
-                        {S.email}
-                      </label>
-                      <input
-                        id="link-email"
-                        type="email"
-                        value={linkEmail}
-                        onChange={(e) => setLinkEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        required
-                        autoComplete="email"
-                        className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={linkState === 'sending'}
-                      className="w-full py-3 bg-[#1E6B4E] text-white font-semibold rounded-full hover:bg-[#165a40] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {linkState === 'sending' ? S.linkSending : S.linkButton}
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
-
             {/* Support password reset — emailed reset links are broken
                 vendor-side, so requests are collected here and Opeari
                 support emails a temporary password (the
@@ -484,7 +370,7 @@ export default function Login() {
                         placeholder="you@example.com"
                         required
                         autoComplete="email"
-                        className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                        className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                       />
                     </div>
                     <button

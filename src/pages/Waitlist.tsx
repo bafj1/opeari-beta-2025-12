@@ -380,7 +380,7 @@ export default function Waitlist() {
 
 
   // Shared input styles
-  const inputClass = "w-full px-3.5 py-2.5 border border-[#8BD7C7] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
+  const inputClass = "w-full px-3.5 py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
   const labelClass = "block text-[0.7rem] font-bold mb-1.5 text-[#527a6a] uppercase tracking-wide"
 
   return (
@@ -698,8 +698,8 @@ export default function Waitlist() {
                     </span>
                     <span className="block text-[0.7rem] text-[#527a6a] mt-1 leading-tight opacity-80">
                       {preferredLanguage === 'es'
-                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para crear allí una comunidad de familias y cuidadoras recomendadas: personas que llegan a través de alguien que las conoce.'
-                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to grow a village of referred families and caregivers there — people who join through someone who knows them."}
+                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para tener coincidencias verificadas allí.'
+                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to have verified matches there."}
                     </span>
                   </span>
                 </label>
@@ -844,7 +844,7 @@ export default function Waitlist() {
 
               <div className="mb-4">
                 <label htmlFor="linkedin" className={labelClass}>
-                  LinkedIn <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional — helps us get to know you)</span>
+                  LinkedIn <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional — helps verify you)</span>
                 </label>
                 <input
                   id="linkedin"

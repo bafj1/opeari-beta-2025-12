@@ -114,7 +114,7 @@ export default function CaregiverInterest() {
                                             name="first_name"
                                             value={formData.first_name}
                                             onChange={handleChange}
-                                            className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                            className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                             placeholder="Jane"
                                         />
                                     </div>
@@ -126,7 +126,7 @@ export default function CaregiverInterest() {
                                         name="last_name"
                                             value={formData.last_name}
                                             onChange={handleChange}
-                                            className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                            className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                             placeholder="Doe"
                                         />
                                     </div>
@@ -142,7 +142,7 @@ export default function CaregiverInterest() {
                                         aria-describedby={status === 'duplicate' ? 'ci-email-note' : undefined}
                                         value={formData.email}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                        className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                         placeholder="jane@example.com"
                                     />
                                     {status === 'duplicate' && (
@@ -160,7 +160,7 @@ export default function CaregiverInterest() {
                                         name="zip"
                                         value={formData.zip}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-[#8BD7C7] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
+                                        className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all"
                                         placeholder="12345"
                                         pattern="[0-9]{5}"
                                     />
@@ -174,7 +174,7 @@ export default function CaregiverInterest() {
                                         name="role"
                                         value={formData.role}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
+                                        className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
                                     >
                                         <option value="">Select a role...</option>
                                         <option value="Professional nanny">Professional nanny</option>
@@ -194,7 +194,7 @@ export default function CaregiverInterest() {
                                         name="experience"
                                         value={formData.experience}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
+                                        className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
                                     >
                                         <option value="">Years of experience...</option>
                                         <option value="New">New</option>
@@ -212,7 +212,7 @@ export default function CaregiverInterest() {
                                         name="notes"
                                         value={formData.notes}
                                         onChange={handleChange}
-                                        className="w-full p-3 rounded-xl border border-gray-200 focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all h-24"
+                                        className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all h-24"
                                         placeholder="Anything you want us to know?"
                                     />
                                 </div>

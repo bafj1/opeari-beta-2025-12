@@ -93,7 +93,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
     const [pendingRole, setPendingRole] = useState<string | null>(null);
 
     // Styles
-    const inputClass = "w-full p-3.5 rounded-xl border-[1.5px] border-opeari-mint/40 bg-white text-opeari-text-body text-sm font-comfortaa focus:outline-none focus:border-opeari-green transition-all duration-200 placeholder:text-opeari-text-secondary/50";
+    const inputClass = "w-full p-3.5 rounded-xl border-[1.5px] border-[#546E5C] bg-white text-opeari-text-body text-sm font-comfortaa focus:outline-none focus:border-opeari-green transition-all duration-200 placeholder:text-opeari-text-secondary/50";
     const labelClass = "block text-xs font-bold text-opeari-text-secondary uppercase tracking-wide mb-1.5";
 
     // Formatters
@@ -641,7 +641,7 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
                                 width: '100%',
                                 padding: '12px 16px',
                                 borderRadius: '12px',
-                                border: '1.5px solid rgba(139, 215, 199, 0.4)',
+                                border: '1.5px solid #546E5C',
                                 fontSize: '14px',
                                 fontFamily: 'Comfortaa, sans-serif',
                                 color: '#6B7280',

@@ -280,7 +280,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                 <select
                     value={yearsExperience}
                     onChange={(e) => setYearsExperience(e.target.value)}
-                    className="w-full sm:w-48 px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm bg-white"
+                    className="w-full sm:w-48 px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm bg-white"
                     aria-label="Years of childcare experience"
                 >
                     <option value="">Select...</option>
@@ -307,7 +307,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                         value={hourlyRate}
                         onChange={(e) => setHourlyRate(e.target.value)}
                         placeholder="25"
-                        className="w-full border border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                        className="w-full border border-[#546E5C] rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
                         // Inline padding on purpose (build #22): the
                         // global input rule in opeari-tokens.css is
                         // unlayered CSS and overrides Tailwind's pl-8,
@@ -526,7 +526,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     value={education}
                     onChange={(e) => setEducation(e.target.value)}
                     placeholder="e.g., B.A. in Early Childhood Education"
-                    className="w-full px-4 py-2.5 border border-[#8bd7c7]/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                    className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
                     aria-label="Education background"
                 />
             </div>

@@ -750,12 +750,18 @@ export default function Profile() {
               restated the same facts in a second format, detached
               from the days they belonged to. */}
           <div className="profile-availability" style={{ display: 'flex', alignItems: 'flex-start', gap: '24px', flexWrap: 'wrap' }}>
-            {/* Day circles with per-day hour micro-labels */}
-            <div style={{ display: 'flex', gap: '8px' }}>
+            {/* Day circles with per-day hour micro-labels.
+                Geometry (defect fix, 2026-12-03): the row is capped
+                at its natural 328px (7x40px + gaps) but shrinks with
+                the card via width:min(328px, 100%), and each column
+                flexes with a 40px cap — the previous fixed 328px row
+                pushed the Sunday column past the right edge of the
+                card at 360px, the same clip the member profile had. */}
+            <div style={{ display: 'flex', gap: '8px', width: 'min(328px, 100%)' }}>
               {allDays.map(d => {
                 const isAvailable = availDays.includes(d);
                 return (
-                  <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: 40 }}>
+                  <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flex: '1 1 0', minWidth: 0, maxWidth: 40 }}>
                     <div style={{
                       width: 40, height: 40, borderRadius: '50%',
                       backgroundColor: isAvailable ? '#1E6B4E' : '#F3F4F6',
