@@ -112,7 +112,7 @@ export default function ForgotPassword() {
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     required
-                                    className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                                    className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                                     placeholder="you@example.com"
                                 />
                             </div>

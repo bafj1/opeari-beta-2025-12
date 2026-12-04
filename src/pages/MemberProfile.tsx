@@ -1224,7 +1224,11 @@ export default function MemberProfile() {
                   statement anywhere on the page. The flexible flag
                   rides as a soft pill beside the heading. This
                   section is still the ONE place the overlap with
-                  the viewer's schedule is stated. A parent's
+                  the viewer's schedule is stated. (Geometry fix,
+                  2026-12-03: the columns flex within a 384px cap
+                  instead of fixed 48px, so the Sunday column no
+                  longer clips at phone widths; at full width the
+                  row renders exactly as before.) A parent's
                   availability is never rendered on their public
                   profile, and a caregiver with nothing stored
                   gets no section — no empty circles claiming a
@@ -1239,14 +1243,14 @@ export default function MemberProfile() {
                   </div>
                   {memberDays.length > 0 && (
                     <>
-                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start' }}>
+                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-start', width: '100%', maxWidth: 384 }}>
                         {DAY_MAP.map((day) => {
                           const theyAvailable = memberDays.includes(day.key);
                           const youAvailable = viewerDays.includes(day.key);
                           const isOverlap = theyAvailable && youAvailable;
                           const theyOnly = theyAvailable && !youAvailable;
                           return (
-                            <div key={day.key} style={{ width: 48, textAlign: 'center' }}>
+                            <div key={day.key} style={{ flex: '1 1 0', minWidth: 0, textAlign: 'center' }}>
                               <div
                                 style={{
                                   width: 40, height: 40, borderRadius: '50%', margin: '0 auto 4px',

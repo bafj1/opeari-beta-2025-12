@@ -47,7 +47,7 @@ const DURATIONS = [
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const inputCls = 'w-full px-4 py-3 rounded-xl border-2 border-[#E8F5F0] focus:border-[#1E6B4E] outline-none transition-colors text-[#2F3E34] bg-white';
+const inputCls = 'w-full px-4 py-3 rounded-xl border-2 border-[#546E5C] focus:border-[#1E6B4E] outline-none transition-colors text-[#2F3E34] bg-white';
 const labelCls = 'block text-sm font-bold text-opeari-heading mb-1.5';
 
 export default function ReferNanny() {

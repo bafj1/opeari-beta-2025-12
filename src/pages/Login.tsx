@@ -291,7 +291,7 @@ export default function Login() {
                   placeholder="you@example.com"
                   required
                   autoComplete="email"
-                  className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                  className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                 />
               </div>
 
@@ -308,7 +308,7 @@ export default function Login() {
                     placeholder={S.passwordPlaceholder}
                     required
                     autoComplete="current-password"
-                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                    className="w-full px-4 py-3 pr-12 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                   />
                   <button
                     type="button"
@@ -431,7 +431,7 @@ export default function Login() {
                         placeholder="you@example.com"
                         required
                         autoComplete="email"
-                        className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                        className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                       />
                     </div>
                     <button
@@ -484,7 +484,7 @@ export default function Login() {
                         placeholder="you@example.com"
                         required
                         autoComplete="email"
-                        className="w-full px-4 py-3 rounded-xl border border-[#8bd7c7] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
+                        className="w-full px-4 py-3 rounded-xl border border-[#546E5C] text-[#1E6B4E] placeholder-[#546E5C] focus:outline-none focus:border-[#1E6B4E] focus:ring-2 focus:ring-[#1E6B4E]/20 transition-all"
                       />
                     </div>
                     <button

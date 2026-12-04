@@ -459,7 +459,7 @@ export default function HomeDetailsPanel() {
                         value={details.budget_min || ''}
                         onChange={e => setDetails(prev => ({ ...prev, budget_min: parseInt(e.target.value) || 0 }))}
                         placeholder="20"
-                        className="w-24 px-3 py-2.5 border-2 border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] text-center focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                        className="w-24 px-3 py-2.5 border-2 border-[#546E5C] rounded-xl text-sm text-[#1e6b4e] text-center focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
                         min={0}
                     />
                     <span className="text-sm text-[#546E5C]">to</span>
@@ -468,7 +468,7 @@ export default function HomeDetailsPanel() {
                         value={details.budget_max || ''}
                         onChange={e => setDetails(prev => ({ ...prev, budget_max: parseInt(e.target.value) || 0 }))}
                         placeholder="40"
-                        className="w-24 px-3 py-2.5 border-2 border-[#8bd7c7]/30 rounded-xl text-sm text-[#1e6b4e] text-center focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
+                        className="w-24 px-3 py-2.5 border-2 border-[#546E5C] rounded-xl text-sm text-[#1e6b4e] text-center focus:outline-none focus:ring-2 focus:ring-[#1e6b4e] focus:border-transparent"
                         min={0}
                     />
                 </div>
