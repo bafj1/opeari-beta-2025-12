@@ -45,11 +45,12 @@ import { createHash } from 'node:crypto'
 //     submission's answer, and the daily referral watch is the
 //     backstop if one is ever missed.
 //   * (2026-12-03, the quick door) The form's 20-second core needs
-//     only her name, ONE contact (email or phone), the referrer's
-//     name, and 1–3 strength tags. Duration, ages, the note, and
-//     the referrer's own contacts are optional (migration
-//     20261203003000 relaxed the three NOT NULLs that blocked a
-//     partial row). A phone-only referral stores with no email:
+//     only her name, separate phone and email prompts (either one
+//     is enough), and the referrer's name. A sentence about her,
+//     duration, ages, strength tags, and the referrer's own
+//     contacts are optional (migration 20261203003000 relaxed the
+//     three NOT NULLs that blocked a partial row). A phone-only
+//     referral stores with no email:
 //     no notification email can be sent, so the operator copy —
 //     which carries the phone — is how she gets reached, and the
 //     attach trigger still matches her by phone when she applies.
@@ -112,6 +113,7 @@ function displayName(full) {
 
 function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
     const es = lang === 'es'
+    const hasTags = tags.length > 0
     const tagChips = tags.map(t =>
         `<span style="display: inline-block; background: #F0FAF4; border: 1px solid #8BD7C7; color: #1E6B4E; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; margin: 0 6px 8px 0;">${escapeHtml(t)}</span>`
     ).join('')
@@ -125,10 +127,10 @@ function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, has
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${es ? (nannyFirst ? `Hola, ${escapeHtml(nannyFirst)}:` : 'Hola:') : (nannyFirst ? `Hi ${escapeHtml(nannyFirst)},` : 'Hi,')}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 ${es
-                    ? `${escapeHtml(referrerDisplay)}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían. Esto es lo que destacó de ti:`
-                    : `${escapeHtml(referrerDisplay)}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`}
+                    ? `${escapeHtml(referrerDisplay)}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.${hasTags ? ' Esto es lo que destacó de ti:' : ''}`
+                    : `${escapeHtml(referrerDisplay)}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust.${hasTags ? " Here's what they picked out about you:" : ''}`}
             </p>
-            <div style="margin: 0 0 16px;">${tagChips}</div>
+            ${hasTags ? `<div style="margin: 0 0 16px;">${tagChips}</div>` : ''}
             ${hasNote ? `<p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 ${es
                     ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
@@ -155,14 +157,14 @@ function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, has
 
 function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
     const es = lang === 'es'
+    const hasTags = tags.length > 0
     const lines = [
         es ? (nannyFirst ? `Hola, ${nannyFirst}:` : 'Hola:') : (nannyFirst ? `Hi ${nannyFirst},` : 'Hi,'),
         '',
         es
-            ? `${referrerDisplay}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían. Esto es lo que destacó de ti:`
-            : `${referrerDisplay}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust. Here's what they picked out about you:`,
-        '',
-        ...tags.map(t => `• ${t}`),
+            ? `${referrerDisplay}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.${hasTags ? ' Esto es lo que destacó de ti:' : ''}`
+            : `${referrerDisplay}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust.${hasTags ? " Here's what they picked out about you:" : ''}`,
+        ...(hasTags ? ['', ...tags.map(t => `• ${t}`)] : []),
         ...(hasNote ? [
             '',
             es
@@ -200,7 +202,7 @@ function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, re
         '',
         `How long she has worked for them: ${durationLabel || 'Not provided'}`,
         `Kids' ages: ${ageLabels.length ? ageLabels.join(', ') : 'Not provided'}`,
-        `Strengths they picked: ${tagLabels.join(', ')}`,
+        ...(tagLabels.length ? [`Strengths they picked: ${tagLabels.join(', ')}`] : []),
         '',
         'What they wrote:',
         note || 'Not provided',
@@ -237,7 +239,7 @@ function operatorEmailHtml(fields) {
             ${heading('The referral')}
             ${row('How long she has worked for them', fields.durationLabel || 'Not provided')}
             ${row("Kids' ages", fields.ageLabels.length ? fields.ageLabels.join(', ') : 'Not provided')}
-            ${row('Strengths they picked', fields.tagLabels.join(', '))}
+            ${fields.tagLabels.length ? row('Strengths they picked', fields.tagLabels.join(', ')) : ''}
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 6px;"><strong>What they wrote:</strong></p>
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 16px; white-space: pre-wrap;">${escapeHtml(fields.note || 'Not provided')}</p>
             ${row('Referrer joined the waitlist herself', fields.joinWaitlist ? 'Yes' : 'No')}
@@ -318,11 +320,12 @@ export const handler = async (event) => {
         ? !joinWaitlist
         : EMAIL_RE.test(referrerEmail)
 
-    // Quick-door validation: the core is her name, ONE reachable
-    // contact, the referrer's name, and at least one tag. A filled
-    // nanny email must be a real one (a malformed email never
-    // silently counts as a phone); a phone needs 7–15 digits.
-    // Duration, ages, and the note are optional — a present
+    // Quick-door validation: the core is her name, at least one
+    // reachable contact, and the referrer's name. Phone and email
+    // are separate fields; a filled field must be valid on its own
+    // (a malformed email never silently counts as a phone, and a
+    // malformed phone is rejected even beside a valid email).
+    // Duration, ages, tags, and the note are optional — a present
     // duration must still be a real key, and the note keeps its
     // 600-char cap (cleanStr above).
     const nannyPhoneDigits = nannyPhone.replace(/\D/g, '')
@@ -338,8 +341,7 @@ export const handler = async (event) => {
         (nannyEmail === '' || EMAIL_RE.test(nannyEmail)) &&
         (nannyPhone === '' || nannyPhoneOk) &&
         nannyContactOk &&
-        (duration === '' || DURATION_KEYS.includes(duration)) &&
-        strengthTags.length >= 1
+        (duration === '' || DURATION_KEYS.includes(duration))
     if (!valid) {
         return { statusCode: 400, headers, body: JSON.stringify({ ok: false, code: 'invalid_request' }) }
     }

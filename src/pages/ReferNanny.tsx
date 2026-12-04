@@ -9,12 +9,13 @@ import { strings, useLang } from '../lib/i18n';
 // referral. (2026-12-03, the quick door: the two warmest referrers
 // ever both bypassed the full form — one chose a phone call, one
 // DM'd the contact — and the referral table sat at zero. So the
-// page now leads with the 20-second core: her name, ONE contact
-// (phone or email), the referrer's name, and 1–3 strength tags.
-// Everything else — how long, which ages, the written note, the
-// referrer's own contact details, her second contact — lives in a
-// collapsed "Add more detail" section and submits exactly as
-// before when filled. One form, one submission path.)
+// page now leads with the 20-second core: her name, separate phone
+// and email prompts (either one is enough), the referrer's name,
+// and an optional sentence or two in the referrer's own words.
+// Everything else — how long, which ages, the strength tags, and
+// the referrer's own contact details — lives in a collapsed
+// "Add more detail" section and submits exactly as before when
+// filled. One form, one submission path.)
 //
 // The guards live server-side (submit-referral + migrations
 // 20261201002100, 20261203002700, 20261203003000) and this page
@@ -72,7 +73,7 @@ export default function ReferNanny() {
     const [prefilled, setPrefilled] = useState(false);
     const [form, setForm] = useState({
         referrerFirst: '', referrerLast: '', referrerEmail: '', referrerPhone: '',
-        nannyFirst: '', nannyLast: '', nannyContact: '', nannyOther: '',
+        nannyFirst: '', nannyLast: '', nannyEmail: '', nannyPhone: '',
         duration: '', note: '',
     });
     const [ages, setAges] = useState<string[]>([]);
@@ -119,28 +120,26 @@ export default function ReferNanny() {
     const toggleIn = (list: string[], setList: (v: string[]) => void, key: string) =>
         setList(list.includes(key) ? list.filter(x => x !== key) : [...list, key]);
 
-    // Tags cap at 3 — a fourth tap is simply refused (the hint
-    // under the label says "Pick 1 to 3").
+    // Tags are optional detail now and cap at 3 — a fourth tap is
+    // simply refused (the hint under the label says "Pick up to 3").
     const toggleTag = (key: string) => {
         if (tags.includes(key)) setTags(tags.filter(x => x !== key));
         else if (tags.length < MAX_TAGS) setTags([...tags, key]);
     };
 
-    // The one nanny contact field accepts either channel. The
-    // optional second contact fills whichever channel the first
-    // one didn't — the pair is split back into the handler's
-    // email/phone fields at submit, so the wire shape is unchanged.
-    const contactTrim = form.nannyContact.trim();
-    const otherTrim = form.nannyOther.trim();
-    const contactIsEmail = EMAIL_RE.test(contactTrim);
-    const contactIsPhone = !contactIsEmail && isPhoneLike(contactTrim);
-    const contactValid = contactIsEmail || contactIsPhone;
-    const nannyEmail = contactIsEmail
-        ? contactTrim.toLowerCase()
-        : (EMAIL_RE.test(otherTrim) ? otherTrim.toLowerCase() : '');
-    const nannyPhone = contactIsPhone
-        ? contactTrim
-        : (isPhoneLike(otherTrim) ? otherTrim : '');
+    // Phone and email are separate prompts: either one is enough,
+    // and each filled field must be valid on its own. A malformed
+    // entry never silently counts as the other channel.
+    const nannyEmailTrim = form.nannyEmail.trim();
+    const nannyPhoneTrim = form.nannyPhone.trim();
+    const nannyEmailValid = nannyEmailTrim === '' || EMAIL_RE.test(nannyEmailTrim);
+    const nannyPhoneValid = nannyPhoneTrim === '' || isPhoneLike(nannyPhoneTrim);
+    const contactValid =
+        nannyEmailValid && nannyPhoneValid &&
+        ((nannyEmailTrim !== '' && EMAIL_RE.test(nannyEmailTrim)) ||
+            (nannyPhoneTrim !== '' && isPhoneLike(nannyPhoneTrim)));
+    const nannyEmail = nannyEmailTrim.toLowerCase();
+    const nannyPhone = nannyPhoneTrim;
 
     // Her email is optional — the "why we ask" line says so — with
     // one exception: checking the waitlist opt-in makes it required
@@ -155,8 +154,7 @@ export default function ReferNanny() {
         form.nannyFirst.trim().length >= 1 && form.nannyLast.trim().length >= 1 &&
         contactValid &&
         form.referrerFirst.trim().length >= 1 && form.referrerLast.trim().length >= 1 &&
-        referrerEmailOk &&
-        tags.length >= 1;
+        referrerEmailOk;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -252,8 +250,12 @@ export default function ReferNanny() {
                         </div>
                     </div>
                     <div className="mb-4">
-                        <label className={labelCls} htmlFor="ref-n-contact">{S.nannyContact}</label>
-                        <input id="ref-n-contact" className={inputCls} value={form.nannyContact} onChange={set('nannyContact')} autoComplete="off" aria-describedby="ref-n-contact-why" />
+                        <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhoneNumber}</label>
+                        <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} autoComplete="off" placeholder={S.nannyPhonePlaceholder} aria-describedby="ref-n-contact-why" />
+                    </div>
+                    <div className="mb-4">
+                        <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
+                        <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} aria-describedby="ref-n-contact-why" />
                         <p id="ref-n-contact-why" className="text-xs text-[#546E5C] mt-1.5">
                             {form.nannyFirst.trim()
                                 ? S.nannyContactWhy.replace('{name}', form.nannyFirst.trim())
@@ -261,29 +263,25 @@ export default function ReferNanny() {
                         </p>
                     </div>
 
-                    <h2 className="text-lg font-bold text-opeari-heading mt-5 mb-4">{S.yourDetails}</h2>
-                    <div className="grid grid-cols-2 gap-4 mb-4">
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-first">{S.firstName}</label>
-                            <input id="ref-rf-first" className={inputCls} value={form.referrerFirst} onChange={set('referrerFirst')} autoComplete="given-name" />
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-last">{S.lastName}</label>
-                            <input id="ref-rf-last" className={inputCls} value={form.referrerLast} onChange={set('referrerLast')} autoComplete="family-name" />
-                        </div>
+                    <div className="mb-5">
+                        <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>
+                        <textarea id="ref-note" className={inputCls} rows={3} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} aria-describedby="ref-note-hint" />
+                        <p id="ref-note-hint" className="text-xs text-[#546E5C] mt-1.5">{S.noteHint}</p>
                     </div>
 
-                    <fieldset className="mb-2">
-                        <legend className={labelCls}>{S.strengthsLabel}</legend>
-                        <p className="text-xs text-[#546E5C] mb-2">{S.tagsMax}</p>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {TAG_DEFS.map(t => (
-                                <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleTag(t.key)}>
-                                    {CP[t.labelKey]}
-                                </button>
-                            ))}
+                    <section aria-labelledby="ref-about-you" className="rounded-3xl p-4 sm:p-5 mb-2" style={{ background: '#FFF0E9' }}>
+                        <h2 id="ref-about-you" className="text-lg font-bold text-opeari-heading mb-4">{S.yourDetails}</h2>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className={labelCls} htmlFor="ref-rf-first">{S.firstName}</label>
+                                <input id="ref-rf-first" className={inputCls} value={form.referrerFirst} onChange={set('referrerFirst')} autoComplete="given-name" />
+                            </div>
+                            <div>
+                                <label className={labelCls} htmlFor="ref-rf-last">{S.lastName}</label>
+                                <input id="ref-rf-last" className={inputCls} value={form.referrerLast} onChange={set('referrerLast')} autoComplete="family-name" />
+                            </div>
                         </div>
-                    </fieldset>
+                    </section>
 
                     {/* ── Optional detail ────────────────────────── */}
                     <button
@@ -319,11 +317,17 @@ export default function ReferNanny() {
                                 </div>
                             </fieldset>
 
-                            <div className="mb-4">
-                                <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>
-                                <textarea id="ref-note" className={inputCls} rows={4} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} aria-describedby="ref-note-hint" />
-                                <p id="ref-note-hint" className="text-xs text-[#546E5C] mt-1.5">{S.noteHint}</p>
-                            </div>
+                            <fieldset className="mb-4">
+                                <legend className={labelCls}>{S.strengthsLabel}</legend>
+                                <p className="text-xs text-[#546E5C] mb-2">{S.tagsMax}</p>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    {TAG_DEFS.map(t => (
+                                        <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleTag(t.key)}>
+                                            {CP[t.labelKey]}
+                                        </button>
+                                    ))}
+                                </div>
+                            </fieldset>
 
                             <div className="grid sm:grid-cols-2 gap-4 mb-4">
                                 <div>
@@ -334,10 +338,6 @@ export default function ReferNanny() {
                                 <div>
                                     <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
                                     <input id="ref-rf-phone" type="tel" className={inputCls} value={form.referrerPhone} onChange={set('referrerPhone')} autoComplete="tel" />
-                                </div>
-                                <div>
-                                    <label className={labelCls} htmlFor="ref-n-other">{contactIsEmail ? S.nannyPhone : S.nannyEmailOptional}</label>
-                                    <input id="ref-n-other" className={inputCls} value={form.nannyOther} onChange={set('nannyOther')} autoComplete="off" />
                                 </div>
                             </div>
                         </div>
