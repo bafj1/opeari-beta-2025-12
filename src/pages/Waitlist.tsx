@@ -698,8 +698,8 @@ export default function Waitlist() {
                     </span>
                     <span className="block text-[0.7rem] text-[#527a6a] mt-1 leading-tight opacity-80">
                       {preferredLanguage === 'es'
-                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para tener coincidencias verificadas allí.'
-                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to have verified matches there."}
+                        ? 'Estamos creciendo ciudad por ciudad y priorizando los lugares a los que nuestros miembros quieren ir. Cuéntanos a dónde, y trabajaremos para crear allí una comunidad de familias y cuidadoras recomendadas: personas que llegan a través de alguien que las conoce.'
+                        : "We're growing city by city and prioritizing the places our members want to go. Tell us where, and we'll work to grow a village of referred families and caregivers there — people who join through someone who knows them."}
                     </span>
                   </span>
                 </label>
@@ -844,7 +844,7 @@ export default function Waitlist() {
 
               <div className="mb-4">
                 <label htmlFor="linkedin" className={labelClass}>
-                  LinkedIn <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional — helps verify you)</span>
+                  LinkedIn <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional — helps us get to know you)</span>
                 </label>
                 <input
                   id="linkedin"
