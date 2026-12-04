@@ -20,5 +20,23 @@
 # the SPA behaves exactly as before.
 /shared-summary/* /.netlify/functions/shared-summary-meta 200
 
+# --- Public-route link previews (SEO shell pass, 2026-12-03) ---
+# The function returns the app shell with per-route title, meta
+# description, Open Graph and canonical tags injected, so a pasted
+# /waitlist or /refer-a-nanny link unfurls as that page — not the
+# generic homepage card. Browsers get the same shell and the SPA
+# behaves exactly as before. Keep this list in step with ROUTE_META
+# in netlify/functions/route-meta.js.
+/waitlist /.netlify/functions/route-meta 200
+/why-opeari /.netlify/functions/route-meta 200
+/faq /.netlify/functions/route-meta 200
+/how-it-works /.netlify/functions/route-meta 200
+/contact /.netlify/functions/route-meta 200
+/privacy /.netlify/functions/route-meta 200
+/terms /.netlify/functions/route-meta 200
+/refer-a-nanny /.netlify/functions/route-meta 200
+/login /.netlify/functions/route-meta 200
+/guia /.netlify/functions/route-meta 200
+
 # --- SPA fallback LAST ---
 /* /index.html 200

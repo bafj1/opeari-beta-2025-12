@@ -148,11 +148,51 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/profile\//, title: 'Member Profile | Opeari' },
 ];
 
+// Per-route meta description for the public pages, applied on every
+// navigation alongside the title above. Crawlers and unfurlers that
+// don't run JS get the same values from the route-meta Netlify
+// function (netlify/functions/route-meta.js) — keep the two maps in
+// step. Descriptions reuse each page's own Helmet copy where a page
+// has one. Routes not listed here fall back to the homepage
+// description, matching the title fallback above.
+const DEFAULT_DESCRIPTION = "Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them.";
+
+const ROUTE_META: Record<string, string> = {
+  '/': DEFAULT_DESCRIPTION,
+  '/waitlist': 'Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally.',
+  '/why-opeari': 'Why Opeari exists: a calmer way to coordinate care with sitters you already know and trust — no agencies, no strangers, no marketplace.',
+  '/faq': 'Common questions about Opeari — how it works, trust and safety, and coordinating care with people you already know.',
+  '/how-it-works': 'Three steps: get invited by someone who knows you, confirm your care with secure care details, then follow the day with updates and photos — and a summary after.',
+  '/contact': "Contact Opeari support. We're here to help you build your childcare village.",
+  '/privacy': 'Privacy Policy for Opeari (Beta). How we collect, use, and protect your data.',
+  '/terms': 'Terms of Use for Opeari (Beta). Read our guidelines for building a safe, trusted care network.',
+  '/refer-a-nanny': 'Refer a nanny you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
+  '/login': 'Sign in to Opeari to coordinate care with sitters you already know and trust.',
+  '/guia': 'Cómo funciona Opeari y qué aceptas al unirte, explicado en español: la lista de espera, tu tarifa, el día del cuidado, la seguridad y tu privacidad.',
+};
+
+function setMetaTag(attr: 'name' | 'property', key: string, content: string) {
+  const el = document.querySelector(`meta[${attr}="${key}"]`);
+  if (el) el.setAttribute('content', content);
+}
+
 function RouteTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
     const match = ROUTE_TITLES.find(r => r.pattern.test(pathname));
-    document.title = match ? match.title : 'Opeari - Every family needs a village. Opeari builds yours.';
+    const title = match ? match.title : 'Opeari - Every family needs a village. Opeari builds yours.';
+    document.title = title;
+    const description = ROUTE_META[pathname] ?? DEFAULT_DESCRIPTION;
+    const pageUrl = pathname === '/' ? 'https://opeari.com/' : `https://opeari.com${pathname}`;
+    setMetaTag('name', 'description', description);
+    setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:description', description);
+    setMetaTag('property', 'og:url', pageUrl);
+    setMetaTag('property', 'twitter:title', title);
+    setMetaTag('property', 'twitter:description', description);
+    setMetaTag('property', 'twitter:url', pageUrl);
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute('href', pageUrl);
   }, [pathname]);
   return null;
 }
