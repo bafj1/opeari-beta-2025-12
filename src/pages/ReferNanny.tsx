@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, AlertCircle, ChevronDown } from 'lucide-react';
+import { AlertCircle, ChevronDown } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
+import { EmptyPear } from '../components/Dashboard/homeChrome';
 
 // ── Refer a Nanny (Batch 4; quick door 2026-12-03) ───────────────
 // The public half of the referral link flow. A parent who agreed
@@ -141,10 +142,11 @@ export default function ReferNanny() {
     const nannyEmail = nannyEmailTrim.toLowerCase();
     const nannyPhone = nannyPhoneTrim;
 
-    // Her email is optional — the "why we ask" line says so — with
-    // one exception: checking the waitlist opt-in makes it required
-    // (it is the waitlist's key), and a filled-in email must always
-    // be a real one. The function enforces the same pairing.
+    // The referrer's email is optional — its label in the About-you
+    // band says so — with one exception: checking the waitlist
+    // opt-in makes it required (it is the waitlist's key), and a
+    // filled-in email must always be a real one. The function
+    // enforces the same pairing.
     const referrerEmailTrim = form.referrerEmail.trim();
     const referrerEmailOk = referrerEmailTrim === ''
         ? !joinWaitlist
@@ -204,8 +206,8 @@ export default function ReferNanny() {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
                 <div className="bg-white rounded-3xl shadow-card p-8 max-w-md w-full text-center animate-fade-in">
-                    <div className="text-[#1E6B4E] mb-6 flex justify-center">
-                        <CheckCircle size={64} />
+                    <div className="mb-5 flex justify-center">
+                        <EmptyPear src="/opeari-proud.webp" width={88} />
                     </div>
                     <h1 className="text-3xl font-bold text-opeari-heading mb-4">
                         {form.nannyFirst.trim()
@@ -224,7 +226,10 @@ export default function ReferNanny() {
     return (
         <div className="min-h-screen bg-opeari-bg py-3 px-4">
             <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-5 sm:p-8 animate-fade-in">
-                <h1 className="text-3xl font-bold text-opeari-heading mb-1">{S.title}</h1>
+                <div className="flex items-start gap-3">
+                    <EmptyPear src="/opeari-happy.webp" width={52} />
+                    <h1 className="text-3xl font-bold text-opeari-heading mb-1">{S.title}</h1>
+                </div>
                 <p className="font-semibold text-[#1E6B4E] mb-4">{S.quickSubline}</p>
                 {prefilled && (
                     <p className="text-sm font-semibold text-[#1E6B4E] bg-[#F0FAF4] border border-[#8BD7C7] rounded-xl px-4 py-3 mb-4">{S.prefilledNote}</p>
@@ -251,22 +256,16 @@ export default function ReferNanny() {
                     </div>
                     <div className="mb-3">
                         <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhoneNumber}</label>
-                        <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} autoComplete="off" placeholder={S.nannyPhonePlaceholder} aria-describedby="ref-n-contact-why" />
+                        <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} autoComplete="off" placeholder={S.nannyPhonePlaceholder} />
                     </div>
                     <div className="mb-3">
                         <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
-                        <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} aria-describedby="ref-n-contact-why" />
-                        <p id="ref-n-contact-why" className="text-xs text-[#2F3E34] mt-1">
-                            {form.nannyFirst.trim()
-                                ? S.nannyContactWhy.replace('{name}', form.nannyFirst.trim())
-                                : S.nannyContactWhyGeneric}
-                        </p>
+                        <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} />
                     </div>
 
                     <div className="mb-4">
                         <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>
-                        <textarea id="ref-note" className={inputCls} rows={3} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} aria-describedby="ref-note-hint" />
-                        <p id="ref-note-hint" className="text-xs text-[#2F3E34] mt-1">{S.noteHint}</p>
+                        <textarea id="ref-note" className={inputCls} rows={3} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} />
                     </div>
 
                     <section aria-labelledby="ref-about-you" className="rounded-3xl px-4 py-3 sm:px-5 sm:py-4 mb-1" style={{ background: '#FFF0E9' }}>
@@ -280,6 +279,10 @@ export default function ReferNanny() {
                                 <label className={labelCls} htmlFor="ref-rf-last">{S.lastName}</label>
                                 <input id="ref-rf-last" className={inputCls} value={form.referrerLast} onChange={set('referrerLast')} autoComplete="family-name" />
                             </div>
+                        </div>
+                        <div className="mt-3">
+                            <label className={labelCls} htmlFor="ref-rf-email">{S.yourEmailOptional}</label>
+                            <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" />
                         </div>
                     </section>
 
@@ -329,16 +332,9 @@ export default function ReferNanny() {
                                 </div>
                             </fieldset>
 
-                            <div className="grid sm:grid-cols-2 gap-3 mb-3">
-                                <div>
-                                    <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
-                                    <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" aria-describedby="ref-rf-email-why" />
-                                    <p id="ref-rf-email-why" className="text-xs text-[#2F3E34] mt-1">{S.emailWhy}</p>
-                                </div>
-                                <div>
-                                    <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
-                                    <input id="ref-rf-phone" type="tel" className={inputCls} value={form.referrerPhone} onChange={set('referrerPhone')} autoComplete="tel" />
-                                </div>
+                            <div className="mb-3">
+                                <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
+                                <input id="ref-rf-phone" type="tel" className={inputCls} value={form.referrerPhone} onChange={set('referrerPhone')} autoComplete="tel" />
                             </div>
                         </div>
                     )}
@@ -354,7 +350,7 @@ export default function ReferNanny() {
                             <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
                         </label>
                         <label htmlFor="ref-join" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
-                            <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => { setJoinWaitlist(e.target.checked); if (e.target.checked) setShowDetail(true); }} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
+                            <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => setJoinWaitlist(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
                             <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.joinWaitlist}</span>
                         </label>
                     </div>
