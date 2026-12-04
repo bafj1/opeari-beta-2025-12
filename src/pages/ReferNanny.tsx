@@ -1,25 +1,30 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, AlertCircle } from 'lucide-react';
+import { AlertCircle, ChevronDown } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
+import { EmptyPear } from '../components/Dashboard/homeChrome';
 
-// ── Refer a Nanny (Batch 4) ──────────────────────────────────────
+// ── Refer a Nanny (Batch 4; quick door 2026-12-03) ───────────────
 // The public half of the referral link flow. A parent who agreed
 // to refer her nanny opens the link she was sent (her details
 // prefilled by the token, resolved server-side) and completes a
-// STRUCTURED referral: how long, which ages, the reflection tag
-// set for strengths, a short note, and two consent choices.
-// (2026-12-03: the contact fields carry "why we ask" lines; the
-// referrer's own email is optional unless she checks the waitlist
-// opt-in for herself at the end of the form — the one case where
-// a submission also creates a waitlist row, and it is hers.)
+// referral. (2026-12-03, the quick door: the two warmest referrers
+// ever both bypassed the full form — one chose a phone call, one
+// DM'd the contact — and the referral table sat at zero. So the
+// page now leads with the 20-second core: her name, separate phone
+// and email prompts (either one is enough), the referrer's name,
+// and an optional sentence or two in the referrer's own words.
+// Everything else — how long, which ages, the strength tags, and
+// the referrer's own contact details — lives in a collapsed
+// "Add more detail" section and submits exactly as before when
+// filled. One form, one submission path.)
 //
-// The guards live server-side (submit-referral + migration
-// 20261201002100) and this page honors them in what it promises:
-// the referral is invisible until the nanny joins and is approved;
-// her email carries the tags, never the note; joining is her
-// choice — a referral never creates an account. No login: the
-// link token (when present) is the only credential, and the form
-// works without one too.
+// The guards live server-side (submit-referral + migrations
+// 20261201002100, 20261203002700, 20261203003000) and this page
+// honors them in what it promises: the referral is invisible until
+// the nanny joins and is approved; her email carries the tags,
+// never the note; joining is her choice — a referral never creates
+// an account. No login: the link token (when present) is the only
+// credential, and the form works without one too.
 
 const TAG_DEFS = [
     { key: 'on_time', labelKey: 'tagOnTime' },
@@ -46,9 +51,19 @@ const DURATIONS = [
 ] as const;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_CHARS_RE = /^[+()\-.\s\d]+$/;
+const MAX_TAGS = 3;
+
+function phoneDigits(v: string) {
+    return v.replace(/\D/g, '');
+}
+function isPhoneLike(v: string) {
+    const d = phoneDigits(v);
+    return PHONE_CHARS_RE.test(v.trim()) && d.length >= 7 && d.length <= 15;
+}
 
 const inputCls = 'w-full px-4 py-3 rounded-xl border-2 border-[#546E5C] focus:border-[#1E6B4E] outline-none transition-colors text-[#2F3E34] bg-white';
-const labelCls = 'block text-sm font-bold text-opeari-heading mb-1.5';
+const labelCls = 'block text-sm font-bold text-opeari-heading mb-1';
 
 export default function ReferNanny() {
     const lang = useLang();
@@ -67,6 +82,7 @@ export default function ReferNanny() {
     const [shareConsent, setShareConsent] = useState(true);
     const [nameConsent, setNameConsent] = useState(false);
     const [joinWaitlist, setJoinWaitlist] = useState(false);
+    const [showDetail, setShowDetail] = useState(false);
     const [honeypot, setHoneypot] = useState('');
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'invalid' | 'error'>('idle');
 
@@ -105,22 +121,42 @@ export default function ReferNanny() {
     const toggleIn = (list: string[], setList: (v: string[]) => void, key: string) =>
         setList(list.includes(key) ? list.filter(x => x !== key) : [...list, key]);
 
-    // Her email is optional — the "why we ask" line says so — with
-    // one exception: checking the waitlist opt-in makes it required
-    // (it is the waitlist's key), and a filled-in email must always
-    // be a real one. The function enforces the same pairing.
+    // Tags are optional detail now and cap at 3 — a fourth tap is
+    // simply refused (the hint under the label says "Pick up to 3").
+    const toggleTag = (key: string) => {
+        if (tags.includes(key)) setTags(tags.filter(x => x !== key));
+        else if (tags.length < MAX_TAGS) setTags([...tags, key]);
+    };
+
+    // Phone and email are separate prompts: either one is enough,
+    // and each filled field must be valid on its own. A malformed
+    // entry never silently counts as the other channel.
+    const nannyEmailTrim = form.nannyEmail.trim();
+    const nannyPhoneTrim = form.nannyPhone.trim();
+    const nannyEmailValid = nannyEmailTrim === '' || EMAIL_RE.test(nannyEmailTrim);
+    const nannyPhoneValid = nannyPhoneTrim === '' || isPhoneLike(nannyPhoneTrim);
+    const contactValid =
+        nannyEmailValid && nannyPhoneValid &&
+        ((nannyEmailTrim !== '' && EMAIL_RE.test(nannyEmailTrim)) ||
+            (nannyPhoneTrim !== '' && isPhoneLike(nannyPhoneTrim)));
+    const nannyEmail = nannyEmailTrim.toLowerCase();
+    const nannyPhone = nannyPhoneTrim;
+
+    // The referrer's email is optional — its label in the About-you
+    // band says so — with one exception: checking the waitlist
+    // opt-in makes it required (it is the waitlist's key), and a
+    // filled-in email must always be a real one. The function
+    // enforces the same pairing.
     const referrerEmailTrim = form.referrerEmail.trim();
     const referrerEmailOk = referrerEmailTrim === ''
         ? !joinWaitlist
         : EMAIL_RE.test(referrerEmailTrim);
 
     const valid =
-        form.referrerFirst.trim().length >= 1 && form.referrerLast.trim().length >= 1 &&
-        referrerEmailOk &&
         form.nannyFirst.trim().length >= 1 && form.nannyLast.trim().length >= 1 &&
-        EMAIL_RE.test(form.nannyEmail.trim()) &&
-        form.duration !== '' && ages.length >= 1 && tags.length >= 1 &&
-        form.note.trim().length >= 10 && form.note.trim().length <= 600;
+        contactValid &&
+        form.referrerFirst.trim().length >= 1 && form.referrerLast.trim().length >= 1 &&
+        referrerEmailOk;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -134,11 +170,11 @@ export default function ReferNanny() {
                 body: JSON.stringify({
                     token,
                     referrerName: `${form.referrerFirst.trim()} ${form.referrerLast.trim()}`,
-                    referrerEmail: form.referrerEmail.trim(),
+                    referrerEmail: referrerEmailTrim,
                     referrerPhone: form.referrerPhone.trim(),
                     nannyName: `${form.nannyFirst.trim()} ${form.nannyLast.trim()}`,
-                    nannyEmail: form.nannyEmail.trim(),
-                    nannyPhone: form.nannyPhone.trim(),
+                    nannyEmail,
+                    nannyPhone,
                     duration: form.duration,
                     childrenAges: ages,
                     strengthTags: tags,
@@ -162,7 +198,7 @@ export default function ReferNanny() {
         background: active ? '#1E6B4E' : '#fff',
         color: active ? '#fff' : '#1E6B4E',
         border: '2px solid #8BD7C7',
-        fontSize: 12.5, fontWeight: 700, padding: '9px 14px', borderRadius: 50,
+        fontSize: 12, fontWeight: 700, padding: '7px 11px', borderRadius: 50,
         cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
     } as React.CSSProperties);
 
@@ -170,17 +206,17 @@ export default function ReferNanny() {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
                 <div className="bg-white rounded-3xl shadow-card p-8 max-w-md w-full text-center animate-fade-in">
-                    <div className="text-[#1E6B4E] mb-6 flex justify-center">
-                        <CheckCircle size={64} />
+                    <div className="mb-5 flex justify-center">
+                        <EmptyPear src="/opeari-proud.webp" width={88} />
                     </div>
                     <h1 className="text-3xl font-bold text-opeari-heading mb-4">
                         {form.nannyFirst.trim()
                             ? S.successTitleNamed.replace('{name}', form.nannyFirst.trim())
                             : S.successTitle}
                     </h1>
-                    <p className="text-[#546E5C] leading-relaxed">{S.successBody}</p>
+                    <p className="text-[#2F3E34] leading-relaxed">{nannyEmail ? S.successBody : S.successBodyContact}</p>
                     {joinWaitlist && (
-                        <p className="text-[#546E5C] leading-relaxed mt-3">{S.successWaitlistNote}</p>
+                        <p className="text-[#2F3E34] leading-relaxed mt-3">{S.successWaitlistNote}</p>
                     )}
                 </div>
             </div>
@@ -188,12 +224,15 @@ export default function ReferNanny() {
     }
 
     return (
-        <div className="min-h-screen bg-opeari-bg py-10 px-4">
-            <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-6 sm:p-10 animate-fade-in">
-                <h1 className="text-3xl font-bold text-opeari-heading mb-3">{S.title}</h1>
-                <p className="text-[#546E5C] leading-relaxed mb-8">{S.intro}</p>
+        <div className="min-h-screen bg-opeari-bg py-3 px-4">
+            <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-5 sm:p-8 animate-fade-in">
+                <div className="flex items-start gap-3">
+                    <EmptyPear src="/opeari-happy.webp" width={52} />
+                    <h1 className="text-3xl font-bold text-opeari-heading mb-1">{S.title}</h1>
+                </div>
+                <p className="font-semibold text-[#1E6B4E] mb-4">{S.quickSubline}</p>
                 {prefilled && (
-                    <p className="text-sm font-semibold text-[#1E6B4E] bg-[#F0FAF4] border border-[#8BD7C7] rounded-xl px-4 py-3 mb-6">{S.prefilledNote}</p>
+                    <p className="text-sm font-semibold text-[#1E6B4E] bg-[#F0FAF4] border border-[#8BD7C7] rounded-xl px-4 py-3 mb-4">{S.prefilledNote}</p>
                 )}
 
                 <form onSubmit={handleSubmit} noValidate>
@@ -203,29 +242,9 @@ export default function ReferNanny() {
                         <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={e => setHoneypot(e.target.value)} /></label>
                     </div>
 
-                    <h2 className="text-lg font-bold text-opeari-heading mt-2 mb-4">{S.yourDetails}</h2>
-                    <div className="grid sm:grid-cols-2 gap-4 mb-4">
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-first">{S.firstName}</label>
-                            <input id="ref-rf-first" className={inputCls} value={form.referrerFirst} onChange={set('referrerFirst')} autoComplete="given-name" />
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-last">{S.lastName}</label>
-                            <input id="ref-rf-last" className={inputCls} value={form.referrerLast} onChange={set('referrerLast')} autoComplete="family-name" />
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
-                            <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" aria-describedby="ref-rf-email-why" />
-                            <p id="ref-rf-email-why" className="text-xs text-[#546E5C] mt-1.5">{S.emailWhy}</p>
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
-                            <input id="ref-rf-phone" type="tel" className={inputCls} value={form.referrerPhone} onChange={set('referrerPhone')} autoComplete="tel" />
-                        </div>
-                    </div>
-
-                    <h2 className="text-lg font-bold text-opeari-heading mt-8 mb-4">{S.nannyDetails}</h2>
-                    <div className="grid sm:grid-cols-2 gap-4 mb-4">
+                    {/* ── The quick core ─────────────────────────── */}
+                    <h2 className="text-lg font-bold text-opeari-heading mb-3">{S.nannyDetails}</h2>
+                    <div className="grid grid-cols-2 gap-3 mb-3">
                         <div>
                             <label className={labelCls} htmlFor="ref-n-first">{S.nannyFirstName}</label>
                             <input id="ref-n-first" className={inputCls} value={form.nannyFirst} onChange={set('nannyFirst')} />
@@ -234,60 +253,94 @@ export default function ReferNanny() {
                             <label className={labelCls} htmlFor="ref-n-last">{S.nannyLastName}</label>
                             <input id="ref-n-last" className={inputCls} value={form.nannyLast} onChange={set('nannyLast')} />
                         </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
-                            <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} aria-describedby="ref-n-email-why" />
-                            <p id="ref-n-email-why" className="text-xs text-[#546E5C] mt-1.5">
-                                {form.nannyFirst.trim()
-                                    ? S.nannyEmailWhy.replace('{name}', form.nannyFirst.trim())
-                                    : S.nannyEmailWhyGeneric}
-                            </p>
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhone}</label>
-                            <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} />
-                        </div>
                     </div>
-
-                    <div className="mb-4">
-                        <label className={labelCls} htmlFor="ref-duration">{S.howLong}</label>
-                        <select id="ref-duration" className={inputCls} value={form.duration} onChange={set('duration')}>
-                            <option value="">—</option>
-                            {DURATIONS.map(d => (
-                                <option key={d.key} value={d.key}>{S[d.labelKey]}</option>
-                            ))}
-                        </select>
+                    <div className="mb-3">
+                        <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhoneNumber}</label>
+                        <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} autoComplete="off" placeholder={S.nannyPhonePlaceholder} />
                     </div>
-
-                    <fieldset className="mb-4">
-                        <legend className={labelCls}>{S.agesLabel}</legend>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {AGE_DEFS.map(a => (
-                                <button key={a.key} type="button" aria-pressed={ages.includes(a.key)} style={chip(ages.includes(a.key))} onClick={() => toggleIn(ages, setAges, a.key)}>
-                                    {S[a.labelKey]}
-                                </button>
-                            ))}
-                        </div>
-                    </fieldset>
-
-                    <fieldset className="mb-4">
-                        <legend className={labelCls}>{S.strengthsLabel}</legend>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {TAG_DEFS.map(t => (
-                                <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleIn(tags, setTags, t.key)}>
-                                    {CP[t.labelKey]}
-                                </button>
-                            ))}
-                        </div>
-                    </fieldset>
+                    <div className="mb-3">
+                        <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
+                        <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} />
+                    </div>
 
                     <div className="mb-4">
                         <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>
-                        <textarea id="ref-note" className={inputCls} rows={4} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} aria-describedby="ref-note-hint" />
-                        <p id="ref-note-hint" className="text-xs text-[#546E5C] mt-1.5">{S.noteHint}</p>
+                        <textarea id="ref-note" className={inputCls} rows={3} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} />
                     </div>
 
-                    <div className="flex flex-col gap-3 mb-6">
+                    <section aria-labelledby="ref-about-you" className="rounded-3xl px-4 py-3 sm:px-5 sm:py-4 mb-1" style={{ background: '#FFF0E9' }}>
+                        <h2 id="ref-about-you" className="text-lg font-bold text-opeari-heading mb-3">{S.yourDetails}</h2>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className={labelCls} htmlFor="ref-rf-first">{S.firstName}</label>
+                                <input id="ref-rf-first" className={inputCls} value={form.referrerFirst} onChange={set('referrerFirst')} autoComplete="given-name" />
+                            </div>
+                            <div>
+                                <label className={labelCls} htmlFor="ref-rf-last">{S.lastName}</label>
+                                <input id="ref-rf-last" className={inputCls} value={form.referrerLast} onChange={set('referrerLast')} autoComplete="family-name" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <label className={labelCls} htmlFor="ref-rf-email">{S.yourEmailOptional}</label>
+                            <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" />
+                        </div>
+                    </section>
+
+                    {/* ── Optional detail ────────────────────────── */}
+                    <button
+                        type="button"
+                        aria-expanded={showDetail}
+                        onClick={() => setShowDetail(v => !v)}
+                        className="flex items-center gap-2 mt-3 mb-1 font-bold text-[#1E6B4E]"
+                        style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 15 }}
+                    >
+                        <ChevronDown size={18} style={{ transform: showDetail ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+                        {S.moreDetail}
+                    </button>
+                    {showDetail && (
+                        <div className="animate-fade-in">
+                            <div className="mb-3">
+                                <label className={labelCls} htmlFor="ref-duration">{S.howLong}</label>
+                                <select id="ref-duration" className={inputCls} value={form.duration} onChange={set('duration')}>
+                                    <option value="">—</option>
+                                    {DURATIONS.map(d => (
+                                        <option key={d.key} value={d.key}>{S[d.labelKey]}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <fieldset className="mb-3">
+                                <legend className={labelCls}>{S.agesLabel}</legend>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    {AGE_DEFS.map(a => (
+                                        <button key={a.key} type="button" aria-pressed={ages.includes(a.key)} style={chip(ages.includes(a.key))} onClick={() => toggleIn(ages, setAges, a.key)}>
+                                            {S[a.labelKey]}
+                                        </button>
+                                    ))}
+                                </div>
+                            </fieldset>
+
+                            <fieldset className="mb-3">
+                                <legend className={labelCls}>{S.strengthsLabel}</legend>
+                                <p className="text-xs text-[#2F3E34] mb-2">{S.tagsMax}</p>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    {TAG_DEFS.map(t => (
+                                        <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleTag(t.key)}>
+                                            {CP[t.labelKey]}
+                                        </button>
+                                    ))}
+                                </div>
+                            </fieldset>
+
+                            <div className="mb-3">
+                                <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
+                                <input id="ref-rf-phone" type="tel" className={inputCls} value={form.referrerPhone} onChange={set('referrerPhone')} autoComplete="tel" />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Consents (settled stack, unchanged) ────── */}
+                    <div className="flex flex-col gap-3 mt-4 mb-5">
                         <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
                             <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
                             <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
@@ -318,6 +371,11 @@ export default function ReferNanny() {
                         {status === 'submitting' ? S.sending : S.submit}
                     </button>
                 </form>
+
+                {/* The long trust intro moved below the form in the
+                    quick-door layout: the ask comes first, the
+                    reassurance stays on the page. */}
+                <p className="text-sm text-[#2F3E34] leading-relaxed mt-6">{S.intro}</p>
             </div>
         </div>
     );
