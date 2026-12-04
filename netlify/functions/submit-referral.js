@@ -326,14 +326,17 @@ export const handler = async (event) => {
     // duration must still be a real key, and the note keeps its
     // 600-char cap (cleanStr above).
     const nannyPhoneDigits = nannyPhone.replace(/\D/g, '')
+    const nannyPhoneOk = /^[+()\-.\s\d]+$/.test(nannyPhone)
+        && nannyPhoneDigits.length >= 7 && nannyPhoneDigits.length <= 15
     const nannyContactOk =
         (nannyEmail !== '' && EMAIL_RE.test(nannyEmail)) ||
-        (nannyPhoneDigits.length >= 7 && nannyPhoneDigits.length <= 15)
+        nannyPhoneOk
     const valid =
         referrerName.length >= 2 &&
         referrerEmailOk &&
         nannyName.length >= 2 &&
         (nannyEmail === '' || EMAIL_RE.test(nannyEmail)) &&
+        (nannyPhone === '' || nannyPhoneOk) &&
         nannyContactOk &&
         (duration === '' || DURATION_KEYS.includes(duration)) &&
         strengthTags.length >= 1
