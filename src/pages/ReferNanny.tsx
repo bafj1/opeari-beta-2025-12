@@ -62,7 +62,7 @@ function isPhoneLike(v: string) {
 }
 
 const inputCls = 'w-full px-4 py-3 rounded-xl border-2 border-[#546E5C] focus:border-[#1E6B4E] outline-none transition-colors text-[#2F3E34] bg-white';
-const labelCls = 'block text-sm font-bold text-opeari-heading mb-1.5';
+const labelCls = 'block text-sm font-bold text-opeari-heading mb-1';
 
 export default function ReferNanny() {
     const lang = useLang();
@@ -212,9 +212,9 @@ export default function ReferNanny() {
                             ? S.successTitleNamed.replace('{name}', form.nannyFirst.trim())
                             : S.successTitle}
                     </h1>
-                    <p className="text-[#546E5C] leading-relaxed">{nannyEmail ? S.successBody : S.successBodyContact}</p>
+                    <p className="text-[#2F3E34] leading-relaxed">{nannyEmail ? S.successBody : S.successBodyContact}</p>
                     {joinWaitlist && (
-                        <p className="text-[#546E5C] leading-relaxed mt-3">{S.successWaitlistNote}</p>
+                        <p className="text-[#2F3E34] leading-relaxed mt-3">{S.successWaitlistNote}</p>
                     )}
                 </div>
             </div>
@@ -222,12 +222,12 @@ export default function ReferNanny() {
     }
 
     return (
-        <div className="min-h-screen bg-opeari-bg py-6 px-4">
-            <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-6 sm:p-10 animate-fade-in">
-                <h1 className="text-3xl font-bold text-opeari-heading mb-2">{S.title}</h1>
-                <p className="font-semibold text-[#1E6B4E] mb-5">{S.quickSubline}</p>
+        <div className="min-h-screen bg-opeari-bg py-3 px-4">
+            <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-5 sm:p-8 animate-fade-in">
+                <h1 className="text-3xl font-bold text-opeari-heading mb-1">{S.title}</h1>
+                <p className="font-semibold text-[#1E6B4E] mb-4">{S.quickSubline}</p>
                 {prefilled && (
-                    <p className="text-sm font-semibold text-[#1E6B4E] bg-[#F0FAF4] border border-[#8BD7C7] rounded-xl px-4 py-3 mb-6">{S.prefilledNote}</p>
+                    <p className="text-sm font-semibold text-[#1E6B4E] bg-[#F0FAF4] border border-[#8BD7C7] rounded-xl px-4 py-3 mb-4">{S.prefilledNote}</p>
                 )}
 
                 <form onSubmit={handleSubmit} noValidate>
@@ -238,8 +238,8 @@ export default function ReferNanny() {
                     </div>
 
                     {/* ── The quick core ─────────────────────────── */}
-                    <h2 className="text-lg font-bold text-opeari-heading mt-2 mb-4">{S.nannyDetails}</h2>
-                    <div className="grid grid-cols-2 gap-4 mb-4">
+                    <h2 className="text-lg font-bold text-opeari-heading mb-3">{S.nannyDetails}</h2>
+                    <div className="grid grid-cols-2 gap-3 mb-3">
                         <div>
                             <label className={labelCls} htmlFor="ref-n-first">{S.nannyFirstName}</label>
                             <input id="ref-n-first" className={inputCls} value={form.nannyFirst} onChange={set('nannyFirst')} />
@@ -249,29 +249,29 @@ export default function ReferNanny() {
                             <input id="ref-n-last" className={inputCls} value={form.nannyLast} onChange={set('nannyLast')} />
                         </div>
                     </div>
-                    <div className="mb-4">
+                    <div className="mb-3">
                         <label className={labelCls} htmlFor="ref-n-phone">{S.nannyPhoneNumber}</label>
                         <input id="ref-n-phone" type="tel" className={inputCls} value={form.nannyPhone} onChange={set('nannyPhone')} autoComplete="off" placeholder={S.nannyPhonePlaceholder} aria-describedby="ref-n-contact-why" />
                     </div>
-                    <div className="mb-4">
+                    <div className="mb-3">
                         <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
                         <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} aria-describedby="ref-n-contact-why" />
-                        <p id="ref-n-contact-why" className="text-xs text-[#546E5C] mt-1.5">
+                        <p id="ref-n-contact-why" className="text-xs text-[#2F3E34] mt-1">
                             {form.nannyFirst.trim()
                                 ? S.nannyContactWhy.replace('{name}', form.nannyFirst.trim())
                                 : S.nannyContactWhyGeneric}
                         </p>
                     </div>
 
-                    <div className="mb-5">
+                    <div className="mb-4">
                         <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>
                         <textarea id="ref-note" className={inputCls} rows={3} maxLength={600} value={form.note} onChange={set('note')} placeholder={S.notePlaceholder} aria-describedby="ref-note-hint" />
-                        <p id="ref-note-hint" className="text-xs text-[#546E5C] mt-1.5">{S.noteHint}</p>
+                        <p id="ref-note-hint" className="text-xs text-[#2F3E34] mt-1">{S.noteHint}</p>
                     </div>
 
-                    <section aria-labelledby="ref-about-you" className="rounded-3xl p-4 sm:p-5 mb-2" style={{ background: '#FFF0E9' }}>
-                        <h2 id="ref-about-you" className="text-lg font-bold text-opeari-heading mb-4">{S.yourDetails}</h2>
-                        <div className="grid grid-cols-2 gap-4">
+                    <section aria-labelledby="ref-about-you" className="rounded-3xl px-4 py-3 sm:px-5 sm:py-4 mb-1" style={{ background: '#FFF0E9' }}>
+                        <h2 id="ref-about-you" className="text-lg font-bold text-opeari-heading mb-3">{S.yourDetails}</h2>
+                        <div className="grid grid-cols-2 gap-3">
                             <div>
                                 <label className={labelCls} htmlFor="ref-rf-first">{S.firstName}</label>
                                 <input id="ref-rf-first" className={inputCls} value={form.referrerFirst} onChange={set('referrerFirst')} autoComplete="given-name" />
@@ -288,7 +288,7 @@ export default function ReferNanny() {
                         type="button"
                         aria-expanded={showDetail}
                         onClick={() => setShowDetail(v => !v)}
-                        className="flex items-center gap-2 mt-4 mb-2 font-bold text-[#1E6B4E]"
+                        className="flex items-center gap-2 mt-3 mb-1 font-bold text-[#1E6B4E]"
                         style={{ fontFamily: 'Comfortaa, sans-serif', fontSize: 15 }}
                     >
                         <ChevronDown size={18} style={{ transform: showDetail ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
@@ -296,7 +296,7 @@ export default function ReferNanny() {
                     </button>
                     {showDetail && (
                         <div className="animate-fade-in">
-                            <div className="mb-4">
+                            <div className="mb-3">
                                 <label className={labelCls} htmlFor="ref-duration">{S.howLong}</label>
                                 <select id="ref-duration" className={inputCls} value={form.duration} onChange={set('duration')}>
                                     <option value="">—</option>
@@ -306,7 +306,7 @@ export default function ReferNanny() {
                                 </select>
                             </div>
 
-                            <fieldset className="mb-4">
+                            <fieldset className="mb-3">
                                 <legend className={labelCls}>{S.agesLabel}</legend>
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     {AGE_DEFS.map(a => (
@@ -317,9 +317,9 @@ export default function ReferNanny() {
                                 </div>
                             </fieldset>
 
-                            <fieldset className="mb-4">
+                            <fieldset className="mb-3">
                                 <legend className={labelCls}>{S.strengthsLabel}</legend>
-                                <p className="text-xs text-[#546E5C] mb-2">{S.tagsMax}</p>
+                                <p className="text-xs text-[#2F3E34] mb-2">{S.tagsMax}</p>
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     {TAG_DEFS.map(t => (
                                         <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleTag(t.key)}>
@@ -329,11 +329,11 @@ export default function ReferNanny() {
                                 </div>
                             </fieldset>
 
-                            <div className="grid sm:grid-cols-2 gap-4 mb-4">
+                            <div className="grid sm:grid-cols-2 gap-3 mb-3">
                                 <div>
                                     <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
                                     <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" aria-describedby="ref-rf-email-why" />
-                                    <p id="ref-rf-email-why" className="text-xs text-[#546E5C] mt-1.5">{S.emailWhy}</p>
+                                    <p id="ref-rf-email-why" className="text-xs text-[#2F3E34] mt-1">{S.emailWhy}</p>
                                 </div>
                                 <div>
                                     <label className={labelCls} htmlFor="ref-rf-phone">{S.phone}</label>
@@ -344,7 +344,7 @@ export default function ReferNanny() {
                     )}
 
                     {/* ── Consents (settled stack, unchanged) ────── */}
-                    <div className="flex flex-col gap-3 mt-5 mb-6">
+                    <div className="flex flex-col gap-3 mt-4 mb-5">
                         <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
                             <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
                             <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
@@ -379,7 +379,7 @@ export default function ReferNanny() {
                 {/* The long trust intro moved below the form in the
                     quick-door layout: the ask comes first, the
                     reassurance stays on the page. */}
-                <p className="text-sm text-[#546E5C] leading-relaxed mt-8">{S.intro}</p>
+                <p className="text-sm text-[#2F3E34] leading-relaxed mt-6">{S.intro}</p>
             </div>
         </div>
     );

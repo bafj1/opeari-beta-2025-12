@@ -200,14 +200,14 @@ function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, re
         `Email: ${referrerEmail || 'Not provided'}`,
         `Phone: ${referrerPhone || 'Not provided'}`,
         '',
-        `How long she has worked for them: ${durationLabel || 'Not provided'}`,
+        `How long they have cared for this family: ${durationLabel || 'Not provided'}`,
         `Kids' ages: ${ageLabels.length ? ageLabels.join(', ') : 'Not provided'}`,
         ...(tagLabels.length ? [`Strengths they picked: ${tagLabels.join(', ')}`] : []),
         '',
         'What they wrote:',
         note || 'Not provided',
         '',
-        `Referrer joined the waitlist herself: ${joinWaitlist ? 'Yes' : 'No'}`,
+        `Referrer joined the waitlist: ${joinWaitlist ? 'Yes' : 'No'}`,
         `Submitted: ${submittedAt}`,
         '',
         'The referral is stored as pending. It stays invisible until the nanny joins and is approved.',
@@ -237,12 +237,12 @@ function operatorEmailHtml(fields) {
             ${row('Email', fields.referrerEmail || 'Not provided')}
             ${row('Phone', fields.referrerPhone || 'Not provided')}
             ${heading('The referral')}
-            ${row('How long she has worked for them', fields.durationLabel || 'Not provided')}
+            ${row('How long they have cared for this family', fields.durationLabel || 'Not provided')}
             ${row("Kids' ages", fields.ageLabels.length ? fields.ageLabels.join(', ') : 'Not provided')}
             ${fields.tagLabels.length ? row('Strengths they picked', fields.tagLabels.join(', ')) : ''}
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 6px;"><strong>What they wrote:</strong></p>
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0 0 16px; white-space: pre-wrap;">${escapeHtml(fields.note || 'Not provided')}</p>
-            ${row('Referrer joined the waitlist herself', fields.joinWaitlist ? 'Yes' : 'No')}
+            ${row('Referrer joined the waitlist', fields.joinWaitlist ? 'Yes' : 'No')}
             ${row('Submitted', fields.submittedAt)}
             <p style="color: #666; font-size: 13px; line-height: 1.6; margin: 16px 0 0;">The referral is stored as pending. It stays invisible until the nanny joins and is approved.</p>
         </div>
