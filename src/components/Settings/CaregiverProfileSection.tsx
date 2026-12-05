@@ -2,6 +2,13 @@ import { useState, useEffect, type MutableRefObject } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { certificationKeyOf } from '../../lib/certifications';
+import { strings, useLang } from '../../lib/i18n';
+
+// Service interests (2026-12-05): canonical values for the
+// "I also offer" hand-raising, shared with the waitlist form's
+// "What else would you use Opeari for?" — the operator reads both
+// sides of the same gauge. Labels come from the i18n dictionary.
+const serviceInterestValues = ['pet_care', 'house_sitting', 'senior_companionship', 'tutoring'] as const;
 
 const helpWithOptions = [
     'Dishes',
@@ -35,6 +42,8 @@ interface CaregiverProfileSectionProps {
 export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSectionProps) {
     const { viewer } = useViewer();
     const userId = viewer?.member?.id;
+    const lang = useLang();
+    const s = strings(lang);
     const [loading, setLoading] = useState(true);
 
     // Fields
@@ -59,6 +68,10 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     const [canLift, setCanLift] = useState(false);
     const [comfortableStairs, setComfortableStairs] = useState(false);
     const [helpWith, setHelpWith] = useState<string[]>([]);
+    // Service interests (2026-12-05): interest only — stored on the
+    // profile, counted by the operator. Never rendered on the
+    // public profile, never a bookable offering.
+    const [serviceInterests, setServiceInterests] = useState<string[]>([]);
 
     useEffect(() => {
         if (!userId) return;
@@ -81,6 +94,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setCertifications(data.certifications || []);
                     setEducation(data.education || '');
                     setHelpWith(data.help_with || []);
+                    setServiceInterests(data.service_interests || []);
                 }
 
                 // Load physical capabilities from members table
@@ -135,16 +149,24 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
 
         // Try to include education — column may not exist yet
         payload.education = education || null;
+        // Same garnish treatment for service_interests (2026-12-05):
+        // the column rides its own migration, and a profile save
+        // must never fail because it has not landed yet.
+        payload.service_interests = serviceInterests;
 
         const { error } = await supabase
             .from('caregiver_profiles')
             .upsert(payload, { onConflict: 'user_id' });
 
         if (error) {
-            // If education column doesn't exist yet, retry without it
-            if (error.message?.includes('education') || error.code === 'PGRST204') {
-                console.warn('Education column not yet available, saving without it');
-                delete payload.education;
+            // If a garnish column doesn't exist yet, retry without it
+            const missing = ['education', 'service_interests'].filter(
+                (col) => error.message?.includes(col)
+            );
+            if (missing.length > 0 || error.code === 'PGRST204') {
+                const drop = missing.length > 0 ? missing : ['education', 'service_interests'];
+                console.warn(`Column(s) not yet available (${drop.join(', ')}), saving without them`);
+                for (const col of drop) delete payload[col];
                 const { error: retryError } = await supabase
                     .from('caregiver_profiles')
                     .upsert(payload, { onConflict: 'user_id' });
@@ -188,6 +210,14 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
             prev.includes(item)
                 ? prev.filter(c => c !== item)
                 : [...prev, item]
+        );
+    };
+
+    const toggleServiceInterest = (value: string) => {
+        setServiceInterests(prev =>
+            prev.includes(value)
+                ? prev.filter(c => c !== value)
+                : [...prev, value]
         );
     };
 
@@ -264,6 +294,13 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
             </div>
         );
     }
+
+    const serviceInterestLabels: Record<string, string> = {
+        pet_care: s.serviceInterests.petCare,
+        house_sitting: s.serviceInterests.houseSitting,
+        senior_companionship: s.serviceInterests.seniorCompanionship,
+        tutoring: s.serviceInterests.tutoring,
+    };
 
     return (
         <div className="mt-8 pt-8 border-t border-[#8bd7c7]/30">
@@ -432,6 +469,37 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             aria-label={`Happy to help with: ${item}`}
                         >
                             {item}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* I also offer (2026-12-05): hand-raising for services
+                Opeari does not offer yet. Interest only — these
+                chips never render on the public profile, create no
+                offering, and open no booking path. The note says so
+                in as many words. */}
+            <div className="mb-6">
+                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                    {s.serviceInterests.label}
+                </label>
+                <p className="text-xs text-[#546E5C] mb-3">
+                    {s.serviceInterests.note}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    {serviceInterestValues.map(value => (
+                        <button
+                            key={value}
+                            type="button"
+                            onClick={() => toggleServiceInterest(value)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${serviceInterests.includes(value)
+                                ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                }`}
+                            aria-pressed={serviceInterests.includes(value)}
+                            aria-label={`${s.serviceInterests.label}: ${serviceInterestLabels[value]}`}
+                        >
+                            {serviceInterestLabels[value]}
                         </button>
                     ))}
                 </div>

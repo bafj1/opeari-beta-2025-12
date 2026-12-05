@@ -740,6 +740,18 @@ const EN = {
         familyLineAfter: 'At 5, your account comes up for review with the Opeari team. For a late cancellation (within 24 hours of the start), we recommend sending your sitter 1 hour at her rate as a courtesy.',
         familyReview: 'Your account is flagged for review with the Opeari team — they have been alerted. Nothing about this is public.',
     },
+    // Service interests (2026-12-05): the "I also offer"
+    // hand-raising in Settings → Caregiver Details. Interest only —
+    // a checked box counts a hand for the operator; it adds no
+    // service to the profile and nothing becomes bookable.
+    serviceInterests: {
+        label: 'I Also Offer',
+        note: "We're gauging interest in more ways to help through Opeari. Checking a box only tells us you're interested — it doesn't add a service to your profile, and families can't book it.",
+        petCare: 'Pet care',
+        houseSitting: 'House sitting',
+        seniorCompanionship: 'Senior companionship',
+        tutoring: 'Tutoring',
+    },
     // Batch 4: the public referral page (/refer-a-nanny). A parent
     // who agreed to refer her nanny completes this structured
     // referral; it stays invisible until the nanny joins and is
@@ -1386,6 +1398,14 @@ const ES: typeof EN = {
         lateCancelMany: 'cancelaciones tardías',
         familyLineAfter: 'A las 5, tu cuenta pasa a revisión con el equipo de Opeari. Para una cancelación tardía (dentro de las 24 horas previas), recomendamos enviarle a tu cuidadora 1 hora a su tarifa como cortesía.',
         familyReview: 'Tu cuenta está marcada para una revisión con el equipo de Opeari — ya fue avisado. Nada de esto es público.',
+    },
+    serviceInterests: {
+        label: 'También ofrezco',
+        note: 'Estamos midiendo el interés en nuevas formas de ayudar a través de Opeari. Marcar una opción solo nos dice que te interesa: no agrega un servicio a tu perfil y las familias no pueden reservarlo.',
+        petCare: 'Cuidado de mascotas',
+        houseSitting: 'Cuidado de casas',
+        seniorCompanionship: 'Compañía para personas mayores',
+        tutoring: 'Tutoría',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',

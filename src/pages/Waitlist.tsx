@@ -13,6 +13,16 @@ interface ResolvedReferrer {
   display: string
 }
 
+// Service interests (2026-12-05): the canonical values stored on
+// the waitlist row. Interest only — the operator counts hands per
+// service; nothing here is offered or bookable.
+const SERVICE_INTEREST_OPTIONS = [
+  { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
+  { value: 'house_sitting', en: 'House sitting', es: 'Cuidado de casas' },
+  { value: 'senior_companionship', en: 'Senior companionship', es: 'Compañía para personas mayores' },
+  { value: 'tutoring', en: 'Tutoring', es: 'Tutoría' },
+]
+
 export default function Waitlist() {
   const [searchParams] = useSearchParams()
   const referredByCode = searchParams.get('ref')
@@ -39,6 +49,12 @@ export default function Waitlist() {
   // read in the admin queue as demand by ZIP.
   const [travelInterest, setTravelInterest] = useState(false)
   const [travelZip, setTravelZip] = useState('')
+  // Service interests (2026-12-05): optional hand-raising for
+  // services Opeari does not offer yet — the same gauge pattern as
+  // travel, stored on the row and counted by the operator.
+  const [serviceInterests, setServiceInterests] = useState<string[]>([])
+  const toggleServiceInterest = (value: string) =>
+    setServiceInterests(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [referralName, setReferralName] = useState('')
@@ -147,6 +163,7 @@ export default function Waitlist() {
         preferred_language: preferredLanguage,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
+        service_interests: serviceInterests,
         ...(resolvedReferrer
           ? {
               referrer_member_id: resolvedReferrer.memberId,
@@ -161,7 +178,7 @@ export default function Waitlist() {
       // waitlist signup must never fail because the garnish is
       // missing; the row itself is the important part.
       let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
-      if (dbError && (resolvedReferrer || preferredLanguage !== 'en' || travelInterest)) {
+      if (dbError && (resolvedReferrer || preferredLanguage !== 'en' || travelInterest || serviceInterests.length > 0)) {
         const retry = await supabase.from('waitlist').insert(baseRow)
         dbError = retry.error
       }
@@ -727,6 +744,41 @@ export default function Waitlist() {
                     )}
                   </div>
                 )}
+              </div>
+
+              {/* Service interests (2026-12-05): optional
+                  hand-raising for services Opeari does not offer
+                  yet, asked bilingually like travel above it.
+                  Interest only — the operator counts hands per
+                  service; nothing checked here is bookable. */}
+              <div className="mb-4">
+                <label id="services-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Para qué más? / Other services' : 'Other Services / ¿Para qué más?'}</label>
+                <div className="border border-[#8BD7C7] rounded-xl p-3 bg-white">
+                  <span className="block text-[0.85rem] font-bold text-[#1e6b4e] mb-1">
+                    {preferredLanguage === 'es' ? '¿Para qué más usarías Opeari?' : 'What else would you use Opeari for?'}
+                  </span>
+                  <span className="block text-[0.7rem] text-[#527a6a] mb-3 leading-tight opacity-80">
+                    {preferredLanguage === 'es'
+                      ? 'Opcional: estamos midiendo el interés en nuevas formas en que Opeari podría ayudar. Ninguno de estos servicios se ofrece todavía; marcar una opción solo levanta la mano.'
+                      : "Optional — we're gauging interest in new ways Opeari could help. None of these are offered yet; checking a box just raises your hand."}
+                  </span>
+                  <div className="space-y-2" role="group" aria-labelledby="services-label">
+                    {SERVICE_INTEREST_OPTIONS.map((option) => (
+                      <label key={option.value} className="flex items-center gap-3 cursor-pointer" style={{ display: 'flex' }}>
+                        <input
+                          type="checkbox"
+                          checked={serviceInterests.includes(option.value)}
+                          onChange={() => toggleServiceInterest(option.value)}
+                          className="w-4 h-4 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? option.es : option.en}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Divider */}

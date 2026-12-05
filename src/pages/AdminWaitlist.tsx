@@ -5,6 +5,15 @@ import { Phone } from 'lucide-react'
 
 const logoImg = '/logo.svg'
 
+// Service interests (2026-12-05): canonical values → operator
+// labels, shared by the per-row display and the hands-up counts.
+const SERVICE_INTEREST_LABELS: Record<string, string> = {
+    pet_care: 'Pet care',
+    house_sitting: 'House sitting',
+    senior_companionship: 'Senior companionship',
+    tutoring: 'Tutoring',
+}
+
 interface WaitlistEntry {
     id: string
     created_at: string
@@ -44,6 +53,9 @@ interface WaitlistEntry {
     // waitlist form (checkbox + US ZIP).
     travel_interest?: boolean
     travel_zip?: string
+    // Service interests (2026-12-05): the waitlist form's "What
+    // else would you use Opeari for?" checkboxes. Interest only.
+    service_interests?: string[]
     urgency?: string        // Legacy
     converted_at?: string
 }
@@ -601,6 +613,17 @@ export default function AdminWaitlist() {
         .slice()
         .sort((a, b) => Number(referralOf(b) !== null) - Number(referralOf(a) !== null))
 
+    // Service-interest counts across ALL waitlist rows (not the
+    // current filter): how many hands are up per service. Caregiver
+    // profiles carry the supply side of the same gauge — the count
+    // query for that side lives in the build's evidence packet.
+    const serviceInterestCounts = Object.keys(SERVICE_INTEREST_LABELS).map((value) => ({
+        value,
+        label: SERVICE_INTEREST_LABELS[value],
+        count: entries.filter(e => (e.service_interests || []).includes(value)).length,
+    }))
+    const serviceInterestTotal = serviceInterestCounts.reduce((sum, c) => sum + c.count, 0)
+
     if (!isAuthenticated) {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
@@ -662,6 +685,20 @@ export default function AdminWaitlist() {
                         </button>
                     </div>
                 </div>
+
+                {/* Service interests (2026-12-05): hands up per
+                    service, from the waitlist form's "What else
+                    would you use Opeari for?" — demand side only;
+                    caregiver profiles carry the supply side. */}
+                {isAuthenticated && serviceInterestTotal > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-opeari-border p-6 mb-8">
+                        <h2 className="text-lg font-bold text-opeari-heading m-0">Service interest — hands up</h2>
+                        <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                            {serviceInterestCounts.map(c => `${c.label}: ${c.count}`).join(' · ')}
+                            {' '}— from the waitlist form. Interest only; none of these services are offered yet.
+                        </p>
+                    </div>
+                )}
 
                 {/* Reliability build: the review queue. A flag is a
                     prompt for Breada's judgment, never an automatic
@@ -1156,6 +1193,14 @@ export default function AdminWaitlist() {
                                                                     <span className="text-opeari-text-secondary inline-block w-20">Travel:</span>
                                                                     <span className="font-medium">
                                                                         Would use Opeari while traveling{entry.travel_zip ? <> — ZIP <span className="font-mono">{entry.travel_zip}</span></> : ''}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {entry.service_interests && entry.service_interests.length > 0 && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Also:</span>
+                                                                    <span className="font-medium">
+                                                                        Interested in {entry.service_interests.map(v => SERVICE_INTEREST_LABELS[v] || v).join(', ')}
                                                                     </span>
                                                                 </div>
                                                             )}
