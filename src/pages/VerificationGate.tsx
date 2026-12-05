@@ -10,17 +10,18 @@ export default function VerificationGate() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [error, setError] = useState('');
 
     const handleContinue = async () => {
         if (!user) return;
         setLoading(true);
+        setError('');
         try {
-            // Update database: status='pending', fee_acknowledged=true
+            // Update database: status='pending' (joins the verification interest list)
             const { error } = await supabase
                 .from('members')
                 .update({
-                    vetting_status: 'pending',
-                    vetting_fee_acknowledged: true
+                    vetting_status: 'pending'
                 })
                 .eq('id', user.id);
 
@@ -28,8 +29,7 @@ export default function VerificationGate() {
             setShowSuccess(true);
         } catch (err) {
             console.error('Error starting verification:', err);
-            // Fallback: navigate to dashboard? Or show error?
-            // For now, let's just log it.
+            setError("We couldn't save that just now. Please try again, or email support@opeari.com and we'll add you to the list.");
         } finally {
             setLoading(false);
         }
@@ -141,6 +141,12 @@ export default function VerificationGate() {
                                 </div>
                                 <p className="text-xs text-[#546E5C]">If we ever offer optional verification, we will explain exactly what it covers, what it costs, and what it does not cover — before anyone pays for it or relies on it. Joining the list below only asks us to email you if that day comes. It does not start a check, and there is no fee.</p>
                             </div>
+
+                            {error && (
+                                <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
+                                    {error}
+                                </div>
+                            )}
 
                             <div className="flex flex-col gap-3 pt-2">
                                 <button
