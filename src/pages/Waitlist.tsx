@@ -15,12 +15,11 @@ interface ResolvedReferrer {
 
 // Service interests (2026-12-05): the canonical values stored on
 // the waitlist row. Interest only — the operator counts hands per
-// service; nothing here is offered or bookable.
+// service; nothing here is offered or bookable. Pet care only to
+// start (Breada's call, 2026-12-05); the array column leaves room
+// to add more services later without a schema change.
 const SERVICE_INTEREST_OPTIONS = [
   { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
-  { value: 'house_sitting', en: 'House sitting', es: 'Cuidado de casas' },
-  { value: 'senior_companionship', en: 'Senior companionship', es: 'Compañía para personas mayores' },
-  { value: 'tutoring', en: 'Tutoring', es: 'Tutoría' },
 ]
 
 export default function Waitlist() {
@@ -178,7 +177,11 @@ export default function Waitlist() {
       // waitlist signup must never fail because the garnish is
       // missing; the row itself is the important part.
       let { error: dbError } = await supabase.from('waitlist').insert(insertRow)
-      if (dbError && (resolvedReferrer || preferredLanguage !== 'en' || travelInterest || serviceInterests.length > 0)) {
+      if (dbError) {
+        // The retry is unconditional: insertRow always carries the
+        // garnish keys (even an empty service_interests array), so
+        // gating the retry on garnish state would let a missing
+        // column fail a plain signup (verifier round 1, C4).
         const retry = await supabase.from('waitlist').insert(baseRow)
         dbError = retry.error
       }
