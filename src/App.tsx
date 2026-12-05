@@ -43,7 +43,6 @@ const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
-const RequestNewLink = lazy(() => import('./pages/RequestNewLink'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const UpdatePassword = lazy(() => import('./pages/UpdatePassword'));
 const AuthCallback = lazy(() => import('./pages/AuthCallback'));
@@ -119,7 +118,6 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/login$/, title: 'Opeari - Login' },
   { pattern: /^\/forgot-password$/, title: 'Forgot Password | Opeari' },
   { pattern: /^\/update-password$/, title: 'Set New Password | Opeari' },
-  { pattern: /^\/request-link$/, title: 'Request a Sign-In Link | Opeari' },
   { pattern: /^\/auth\/confirm$/, title: 'Signing You In | Opeari' },
   { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
@@ -230,7 +228,6 @@ function App() {
               <Route path="/update-password" element={<UpdatePassword />} />
               {/* /signin retired (build #22) — one sign-in door: /login. */}
               <Route path="/signin" element={<Navigate to="/login" replace />} />
-              <Route path="/request-link" element={<RequestNewLink />} />
               {/* Fix pass: /caregiver-interest is the public sitter
                   door (the Facebook-group link). It lived behind
                   ProtectedRoute, so a signed-out sitter met a

@@ -41,11 +41,6 @@
     <changefreq>yearly</changefreq>
   </url>
   <url>
-    <loc>https://opeari.com/request-link</loc>
-    <priority>0.4</priority>
-    <changefreq>yearly</changefreq>
-  </url>
-  <url>
     <loc>https://opeari.com/refer-a-nanny</loc>
     <priority>0.7</priority>
     <changefreq>monthly</changefreq>
