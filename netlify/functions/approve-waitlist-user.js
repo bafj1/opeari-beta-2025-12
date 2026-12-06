@@ -218,6 +218,23 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
                         recipient_email: nannyEmail,
                         text: pr.note,
                         relationship: ['Family she cared for'],
+                        // Profile offerings (2026-12-05): the kinds
+                        // of care this referral names ride INTO the
+                        // endorsement — they are what the endorsement
+                        // is FOR, and the profile's "Care I offer"
+                        // row reads them from endorsements.services
+                        // (migration 20261205040000). Before this,
+                        // the conversion held caretaker_services in
+                        // hand and wrote it only to the caregiver's
+                        // own profile fields — a claim, where the
+                        // display rule needs proof. Validated
+                        // against the same canonical list
+                        // applyCaretakerServices uses; absent on a
+                        // pre-migration row reads as unspecified
+                        // (childcare, the historical default).
+                        services: Array.isArray(pr.caretaker_services)
+                            ? pr.caretaker_services.filter(s => CARETAKER_SERVICE_KEYS.includes(s))
+                            : [],
                         source: 'referral_link',
                         is_visible: pr.share_consent === true
                     })

@@ -752,6 +752,29 @@ const EN = {
         postpartumDoula: 'Postpartum doula',
         nightNurse: 'Night nurse / overnight newborn care',
     },
+    // Profile offerings (2026-12-05): the "Care I offer" row on a
+    // caregiver's profile. An offering renders ONLY when a visible
+    // endorsement names it (endorsements.services, migration
+    // 20261205040000; the display list is computed in
+    // get_caregiver_profile_facts) — a caregiver's own interests
+    // never display on their own. The night-nurse value renders
+    // here as "Overnight newborn care": "night nurse" is a
+    // discovery term on interest/referral chips, never a title on
+    // a person's profile.
+    profileOfferings: {
+        heading: 'Care I offer',
+        babysitting: 'Babysitting',
+        nanny: 'Nanny',
+        birthDoula: 'Birth doula',
+        postpartumDoula: 'Postpartum doula',
+        overnightNewborn: 'Overnight newborn care',
+        petCare: 'Pet care',
+        duePrefix: 'Accepting families due',
+        endorseCareLabel: 'What care did they provide your family? (optional)',
+        dueWindowLabel: 'Due dates you are accepting',
+        dueWindowNote: 'For doula and overnight newborn care: the due dates you are accepting now. This shows on your profile with the care a family has endorsed you for.',
+        dueWindowPlaceholder: 'e.g., March–May',
+    },
     // Batch 4: the public referral page (/refer-a-caretaker). A parent
     // who agreed to refer her nanny completes this structured
     // referral; it stays invisible until the nanny joins and is
@@ -1420,6 +1443,24 @@ const ES: typeof EN = {
         birthDoula: 'Doula de parto',
         postpartumDoula: 'Doula posparto',
         nightNurse: 'Enfermera nocturna / cuidado nocturno del recién nacido',
+    },
+    // Profile offerings (2026-12-05): see the EN note above. The
+    // service labels reuse this dictionary's own referral-form ES
+    // renderings (svcBabysitting / svcNanny / svcNightNurse), so
+    // the same kind of care reads the same way everywhere.
+    profileOfferings: {
+        heading: 'Cuidado que ofrezco',
+        babysitting: 'Cuidado ocasional de niños',
+        nanny: 'Cuidado regular de niños',
+        birthDoula: 'Doula de parto',
+        postpartumDoula: 'Doula posparto',
+        overnightNewborn: 'Cuidado nocturno del recién nacido',
+        petCare: 'Cuidado de mascotas',
+        duePrefix: 'Aceptando familias con fecha de parto en',
+        endorseCareLabel: '¿Qué tipo de cuidado le brindó a tu familia? (opcional)',
+        dueWindowLabel: 'Fechas de parto que estás aceptando',
+        dueWindowNote: 'Para doulas y cuidado nocturno del recién nacido: las fechas de parto que estás aceptando ahora. Esto se muestra en tu perfil junto con el cuidado por el que una familia te ha respaldado.',
+        dueWindowPlaceholder: 'p. ej., marzo–mayo',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',

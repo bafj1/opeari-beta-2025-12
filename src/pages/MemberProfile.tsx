@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { Globe, Wind, PawPrint, Car, MapPin, Moon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useViewer } from '../hooks/useViewer'
+import { strings, useLang } from '../lib/i18n'
 import { supabase } from '../lib/supabase'
 import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
@@ -20,6 +21,23 @@ type Schedule = Record<string, string[]>
 // Helper to humanize care types (shared mapping — see sitHelpers)
 function humanizeCareType(raw: string): string {
   return careTypePhrase(raw);
+}
+
+// Profile offerings (2026-12-05): the canonical caretaker-services
+// values, in display order, and their profile labels. The stored
+// night-nurse value renders as "Overnight newborn care" — never
+// "night nurse" on a person's profile.
+const OFFERING_VALUES = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care'] as const;
+function offeringLabel(value: string, t: ReturnType<typeof strings>): string {
+  switch (value) {
+    case 'babysitting': return t.profileOfferings.babysitting;
+    case 'nanny': return t.profileOfferings.nanny;
+    case 'birth_doula': return t.profileOfferings.birthDoula;
+    case 'postpartum_doula': return t.profileOfferings.postpartumDoula;
+    case 'night_nurse': return t.profileOfferings.overnightNewborn;
+    case 'pet_care': return t.profileOfferings.petCare;
+    default: return value;
+  }
 }
 
 // Prod Schema: No JSONB for kids.
@@ -90,6 +108,16 @@ interface MemberData {
   // second lock (the RPC already filters; this keeps the rule
   // true even if a future caller hands this page a raw list).
   cg_proof_keys?: string[]
+  // Profile offerings (2026-12-05): the FINAL "Care I offer"
+  // display list, computed in get_caregiver_profile_facts — an
+  // offering is present only when a visible endorsement names
+  // it (endorsements.services). Undefined until the migration
+  // ships; the row then simply does not render.
+  cg_offerings?: string[]
+  // The caretaker-set due-date window for doula / overnight
+  // care ("March–May"), from the same RPC. Renders only when a
+  // doula/overnight offering displays.
+  cg_due_window?: string | null
 
   // Aliases from Prod Schema
   situation: string
@@ -187,6 +215,13 @@ export default function MemberProfile() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { viewer } = useViewer()
+  // Profile offerings (2026-12-05): this page's older copy is
+  // hardcoded English; the NEW strings (the "Care I offer" row,
+  // the due-date line, the endorsement form's care picker) come
+  // from the dictionary so they render in the viewer's language
+  // from day one.
+  const lang = useLang()
+  const s = strings(lang)
 
   const [loading, setLoading] = useState(true)
   const [member, setMember] = useState<MemberData | null>(null)
@@ -216,6 +251,10 @@ export default function MemberProfile() {
   // and relationship, never a rating. No rating state exists.
   const [endorseText, setEndorseText] = useState('')
   const [endorseRelationship, setEndorseRelationship] = useState<string[]>([])
+  // Profile offerings (2026-12-05): the kinds of care this
+  // endorsement is FOR (endorsements.services) — what unlocks
+  // the matching offering on the caregiver's profile.
+  const [endorseServices, setEndorseServices] = useState<string[]>([])
   const [endorseSaving, setEndorseSaving] = useState(false)
   const [hasEndorsed, setHasEndorsed] = useState(false)
   const [existingEndorsement, setExistingEndorsement] = useState<any>(null)
@@ -660,6 +699,13 @@ export default function MemberProfile() {
             // rule (proof on file, or it does not display).
             fullMember.cg_certifications = documentedCertificationLabels(f.certifications, fullMember.cg_proof_keys);
             fullMember.cg_education = f.education || null;
+            // Profile offerings (2026-12-05): the proof-gated
+            // display list + the due-date window, from the same
+            // RPC (migration 20261205040000). Absent on an
+            // un-migrated database — both stay unset and nothing
+            // new renders.
+            fullMember.cg_offerings = Array.isArray(f.offerings) ? f.offerings : [];
+            fullMember.cg_due_window = f.due_window || null;
           }
         } catch { /* caregiver facts are additive only */ }
       }
@@ -728,13 +774,18 @@ export default function MemberProfile() {
         try {
           const { data: myEndorsement } = await supabase
             .from('endorsements')
-            .select('id, rating, text, relationship')
+            .select('id, rating, text, relationship, services')
             .eq('author_id', user.id)
             .eq('recipient_id', id)
             .maybeSingle();
           if (myEndorsement) {
             setHasEndorsed(true);
             setExistingEndorsement(myEndorsement);
+            // Profile offerings (2026-12-05): prefill the care
+            // picker with what this endorsement already names,
+            // so editing an endorsement never silently drops
+            // its offerings.
+            setEndorseServices(Array.isArray((myEndorsement as any).services) ? (myEndorsement as any).services : []);
           }
         } catch { /* table might not exist */ }
       }
@@ -793,6 +844,7 @@ export default function MemberProfile() {
           .update({
             text: endorseText.trim(),
             relationship: endorseRelationship,
+            services: endorseServices,
             updated_at: new Date().toISOString(),
           })
           .eq('id', existingEndorsement.id);
@@ -806,6 +858,7 @@ export default function MemberProfile() {
           rating: null,
           text: endorseText.trim(),
           relationship: endorseRelationship,
+          services: endorseServices,
         });
         if (error) throw error;
         setToast({ message: 'Endorsement submitted!', type: 'success' });
@@ -967,6 +1020,18 @@ export default function MemberProfile() {
   const viewerDays = availabilityDaysOf(viewer?.member);
   const memberDays = availabilityDaysOf(member);
   const availDetail = availabilityDetailOf(member);
+  // Profile offerings (2026-12-05): the proof-gated display list
+  // from get_caregiver_profile_facts, and the due-date line that
+  // rides in the Availability section when a doula/overnight
+  // offering displays and the caretaker set a window. A doula
+  // may have no day bubbles at all — the due line can be the
+  // section's only content, so it joins the section's render
+  // condition below.
+  const cgOfferings: string[] = Array.isArray(member.cg_offerings) ? member.cg_offerings : [];
+  const hasDoulaOffering = cgOfferings.some(o => o === 'birth_doula' || o === 'postpartum_doula' || o === 'night_nurse');
+  const dueLine = hasDoulaOffering && member.cg_due_window
+    ? `${s.profileOfferings.duePrefix} ${member.cg_due_window}`
+    : null;
   const overlapDays = viewerDays.filter((d: string) => memberDays.includes(d));
   const DAY_MAP = [
     { key: 'mon', label: 'M', full: 'Mon' },
@@ -1233,7 +1298,7 @@ export default function MemberProfile() {
                   profile, and a caregiver with nothing stored
                   gets no section — no empty circles claiming a
                   schedule she never set. */}
-              {isCaregiver && (memberDays.length > 0 || Object.keys(availDetail.byDay).length > 0 || availDetail.flexible) && (
+              {isCaregiver && (memberDays.length > 0 || Object.keys(availDetail.byDay).length > 0 || availDetail.flexible || dueLine) && (
                 <div style={{ marginBottom: 20 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.primary }}>Availability</div>
@@ -1294,6 +1359,18 @@ export default function MemberProfile() {
                         </p>
                       )}
                     </>
+                  )}
+                  {/* Profile offerings (2026-12-05): the due-date
+                      window line — doula/overnight availability,
+                      stated in the Availability section's one
+                      place. Renders only when a doula/overnight
+                      offering displays (an endorsement names it)
+                      and the caretaker set a window. */}
+                  {dueLine && (
+                    <p style={{ fontSize: 13, color: COLORS.primary, fontWeight: 600, margin: memberDays.length > 0 ? '10px 0 0' : '2px 0 0', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Moon style={{ width: 13, height: 13 }} />
+                      {dueLine}
+                    </p>
                   )}
                 </div>
               )}
@@ -1450,23 +1527,56 @@ export default function MemberProfile() {
             </div>
           </div>
 
-          {/* Services Offered / Looking For — SEPARATE card */}
-          {member.care_types && member.care_types.length > 0 && (
+          {/* Services Offered / Looking For — SEPARATE card.
+              Profile offerings (2026-12-05): the card also hosts
+              the "Care I offer" row, so its render condition
+              extends to a caregiver whose endorsed offerings exist
+              even when she listed no care_types. */}
+          {((member.care_types && member.care_types.length > 0) || (isCaregiver && cgOfferings.length > 0)) && (
             <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>
                 {isCaregiver ? 'Services Offered' : 'Looking For'}
               </h3>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {member.care_types.map((ct: string, i: number) => (
-                  <span key={i} style={{
-                    ...TALLY_CHIP,
-                    background: isCaregiver ? '#FFF3EC' : TALLY_WASH,
-                    border: isCaregiver ? '1px solid #F8C3B3' : '1px solid rgba(139, 215, 199, 0.55)',
-                  }}>
-                    {careTypeLabel(ct)}
-                  </span>
-                ))}
-              </div>
+              {member.care_types && member.care_types.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {member.care_types.map((ct: string, i: number) => (
+                    <span key={i} style={{
+                      ...TALLY_CHIP,
+                      background: isCaregiver ? '#FFF3EC' : TALLY_WASH,
+                      border: isCaregiver ? '1px solid #F8C3B3' : '1px solid rgba(139, 215, 199, 0.55)',
+                    }}>
+                      {careTypeLabel(ct)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {/* Care I offer (2026-12-05): the endorsed offerings.
+                  Every chip here is backed by a visible
+                  endorsement naming that kind of care
+                  (endorsements.services, gated in
+                  get_caregiver_profile_facts) — the same proof
+                  rule as certifications. Her own stated interests
+                  never render here. No rate rides on these chips:
+                  there is no per-offering rate field, and no
+                  platform-set price is ever shown. */}
+              {isCaregiver && cgOfferings.length > 0 && (
+                <div style={{ marginTop: member.care_types && member.care_types.length > 0 ? 18 : 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                    {s.profileOfferings.heading}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {cgOfferings.map((o: string) => (
+                      <span key={o} style={{
+                        ...TALLY_CHIP,
+                        background: '#FFF3EC',
+                        border: '1px solid #F8C3B3',
+                      }}>
+                        {offeringLabel(o, s)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1774,6 +1884,38 @@ export default function MemberProfile() {
                         }}
                       >
                         {rel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Profile offerings (2026-12-05): what care this
+                  endorsement is FOR. Optional — an endorsement
+                  that names nothing reads as childcare, the
+                  historical default. What gets picked here is
+                  what can display on her profile as an endorsed
+                  offering; nothing displays on her own say-so. */}
+              <div style={{ marginBottom: 16 }}>
+                <p style={{ fontSize: 13, color: COLORS.textMuted, marginBottom: 8 }}>{s.profileOfferings.endorseCareLabel}</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {OFFERING_VALUES.map(value => {
+                    const isSelected = endorseServices.includes(value);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setEndorseServices((prev: string[]) => isSelected ? prev.filter((v: string) => v !== value) : [...prev, value])}
+                        style={{
+                          padding: '6px 14px', borderRadius: 20, fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                          fontFamily: 'Comfortaa, sans-serif',
+                          background: isSelected ? COLORS.primary : '#fff',
+                          color: isSelected ? '#fff' : COLORS.textMuted,
+                          border: isSelected ? `1.5px solid ${COLORS.primary}` : '1.5px solid #e5e7eb',
+                        }}
+                      >
+                        {offeringLabel(value, s)}
                       </button>
                     );
                   })}
