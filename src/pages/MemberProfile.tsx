@@ -701,7 +701,7 @@ export default function MemberProfile() {
             fullMember.cg_education = f.education || null;
             // Profile offerings (2026-12-05): the proof-gated
             // display list + the due-date window, from the same
-            // RPC (migration 20261205040000). Absent on an
+            // RPC (migration 20261205050000). Absent on an
             // un-migrated database — both stay unset and nothing
             // new renders.
             fullMember.cg_offerings = Array.isArray(f.offerings) ? f.offerings : [];

@@ -162,7 +162,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // must never fail because it has not landed yet.
         payload.service_interests = serviceInterests;
         // Same again for due_window (2026-12-05): its migration
-        // (20261205040000) rides with the profile-offerings build.
+        // (20261205050000) rides with the profile-offerings build.
         payload.due_window = dueWindow.trim() || null;
 
         const { error } = await supabase

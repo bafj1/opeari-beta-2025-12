@@ -223,7 +223,7 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
                         // endorsement — they are what the endorsement
                         // is FOR, and the profile's "Care I offer"
                         // row reads them from endorsements.services
-                        // (migration 20261205040000). Before this,
+                        // (migration 20261205050000). Before this,
                         // the conversion held caretaker_services in
                         // hand and wrote it only to the caregiver's
                         // own profile fields — a claim, where the

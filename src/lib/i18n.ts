@@ -755,7 +755,7 @@ const EN = {
     // Profile offerings (2026-12-05): the "Care I offer" row on a
     // caregiver's profile. An offering renders ONLY when a visible
     // endorsement names it (endorsements.services, migration
-    // 20261205040000; the display list is computed in
+    // 20261205050000; the display list is computed in
     // get_caregiver_profile_facts) — a caregiver's own interests
     // never display on their own. The night-nurse value renders
     // here as "Overnight newborn care": "night nurse" is a
