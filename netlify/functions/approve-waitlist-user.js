@@ -175,6 +175,44 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
     }
 }
 
+// Service interests (2026-12-05): the hands a person raised on
+// the waitlist form ("What else would you use Opeari for?") become
+// the pre-selected "I Also Offer" chips on their caregiver
+// profile when they are approved — the waitlist row is the
+// source, the profile editor is where they change them afterward.
+// Garnish discipline, like everything else in this function:
+// filling only — a profile that already carries selections keeps
+// them (the member's own edits always win), and any failure logs
+// while the approval stands.
+const SERVICE_INTEREST_VALUES = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse']
+
+async function seedServiceInterests(supabase, { memberId, interests }) {
+    if (!interests || interests.length === 0) return
+    try {
+        const { data: profile } = await supabase
+            .from('caregiver_profiles')
+            .select('id, service_interests')
+            .eq('user_id', memberId)
+            .maybeSingle()
+        if (profile) {
+            if ((profile.service_interests || []).length === 0) {
+                const { error } = await supabase
+                    .from('caregiver_profiles')
+                    .update({ service_interests: interests })
+                    .eq('id', profile.id)
+                if (error) console.error('approve-waitlist-user: service-interest seed update failed (non-fatal):', error)
+            }
+        } else {
+            const { error } = await supabase
+                .from('caregiver_profiles')
+                .insert({ user_id: memberId, service_interests: interests })
+            if (error) console.error('approve-waitlist-user: service-interest seed insert failed (non-fatal):', error)
+        }
+    } catch (seedErr) {
+        console.error('approve-waitlist-user: service-interest seed failed (non-fatal):', seedErr)
+    }
+}
+
 // Build #9: the welcome renders in the language the person chose
 // on the waitlist form (waitlist.preferred_language) — for a
 // Spanish-first sitter this email is her first contact with Opeari,
@@ -397,6 +435,23 @@ export const handler = async (event) => {
                 .maybeSingle()
             if (langRow?.preferred_language === 'es') preferredLanguage = 'es'
         } catch { /* pre-Build-#9 database: no language column yet */ }
+
+        // Service interests (2026-12-05): the row's hand-raises,
+        // read the same tolerated way — approval must work
+        // identically on a database where the column has not
+        // landed yet. Filtered to the canonical values, so nothing
+        // unexpected can ride from a form row into a profile.
+        let waitlistInterests = []
+        try {
+            const { data: intRow } = await supabase
+                .from('waitlist')
+                .select('service_interests')
+                .eq('id', waitlistId)
+                .maybeSingle()
+            if (Array.isArray(intRow?.service_interests)) {
+                waitlistInterests = intRow.service_interests.filter(v => SERVICE_INTEREST_VALUES.includes(v))
+            }
+        } catch { /* pre-service-interests database: no column yet */ }
         if (rowError) throw rowError
         if (!row) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: 'Waitlist entry not found' }) }
@@ -408,6 +463,10 @@ export const handler = async (event) => {
         const firstName = (row.first_name || '').trim()
         const lastName = (row.last_name || '').trim()
         const memberRole = row.role === 'caregiver' ? 'caregiver' : 'family'
+        // The service-interest seed applies only to people joining
+        // as caregivers — the chips live on a caregiver profile,
+        // and a family-only member has none to seed.
+        const seedInterests = (row.role === 'caregiver' || row.role === 'both') ? waitlistInterests : []
 
         const markWaitlistApproved = async () => {
             const { error } = await supabase
@@ -434,6 +493,7 @@ export const handler = async (event) => {
             if (existingMember.role === 'caregiver' || existingMember.role === 'both') {
                 await convertPendingReferrals(supabase, { waitlistId: row.id, memberId: existingMember.id, nannyEmail: email })
             }
+            await seedServiceInterests(supabase, { memberId: existingMember.id, interests: seedInterests })
             console.log(`approve-waitlist-user: ${email} is already a member — nothing created, no email sent.`)
             return {
                 statusCode: 200, headers,
@@ -535,6 +595,7 @@ export const handler = async (event) => {
                 // A concurrent path created the row first — that is
                 // the approved end state, same as already_member.
                 await markWaitlistApproved()
+                await seedServiceInterests(supabase, { memberId: authUser.id, interests: seedInterests })
                 console.log(`approve-waitlist-user: member row for ${email} appeared concurrently — treating as already_member.`)
                 return {
                     statusCode: 200, headers,
@@ -546,6 +607,11 @@ export const handler = async (event) => {
         }
 
         await markWaitlistApproved()
+
+        // Service interests (2026-12-05): her waitlist hand-raises
+        // are her profile's starting chips (no-op for family-only
+        // approvals and for profiles that already carry selections).
+        await seedServiceInterests(supabase, { memberId: authUser.id, interests: seedInterests })
 
         // Batch 4: a caregiver who arrived with a link referral —
         // convert it now, so her profile launches with the referral

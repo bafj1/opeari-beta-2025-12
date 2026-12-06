@@ -748,6 +748,9 @@ const EN = {
         label: 'I Also Offer',
         note: "We're gauging interest in more ways to help through Opeari. Checking a box only tells us you're interested — it doesn't add a service to your profile, and families can't book it.",
         petCare: 'Pet care',
+        birthDoula: 'Birth doula',
+        postpartumDoula: 'Postpartum doula',
+        nightNurse: 'Night nurse / overnight newborn care',
     },
     // Batch 4: the public referral page (/refer-a-nanny). A parent
     // who agreed to refer her nanny completes this structured
@@ -1400,6 +1403,9 @@ const ES: typeof EN = {
         label: 'También ofrezco',
         note: 'Estamos midiendo el interés en nuevas formas de ayudar a través de Opeari. Marcar una opción solo nos dice que te interesa: no agrega un servicio a tu perfil y las familias no pueden reservarlo.',
         petCare: 'Cuidado de mascotas',
+        birthDoula: 'Doula de parto',
+        postpartumDoula: 'Doula posparto',
+        nightNurse: 'Enfermera nocturna / cuidado nocturno del recién nacido',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',
