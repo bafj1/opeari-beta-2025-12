@@ -321,7 +321,7 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                             </p>
                         </div>
                     ) : (
-                        <div className="p-6">
+                        <div className="p-6 overflow-y-auto">
                             <div className="text-center">
                                 <div className="w-16 h-16 bg-[#1E6B4E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
                                     <Check className="w-8 h-8 text-[#1E6B4E]" />
@@ -355,6 +355,21 @@ export function ReferCaregiverModal({ isOpen, onClose, userId, onSuccess }: Refe
                                         <><Copy className="w-4 h-4" /> Copy message</>
                                     )}
                                 </button>
+                            </div>
+                            {/* Pass-it-on QR (2026-12-06): the show-your-phone
+                                twin of the copy button above — the code opens
+                                the public referral page on the other person's
+                                phone, ready for a referral of their own. The
+                                asset encodes the canonical URL only (no member
+                                code), so it is safe to show or screenshot. */}
+                            <div className="mt-4 rounded-xl border border-[#8BD7C7] bg-[#FFFAF5] p-4 text-center">
+                                <p className="text-sm font-bold text-[#1E6B4E]" style={{ fontFamily: 'Comfortaa, sans-serif' }}>
+                                    In person instead?
+                                </p>
+                                <p className="text-sm text-gray-600 mt-1">
+                                    Show them this code — it opens the referral page on their phone.
+                                </p>
+                                <img src="/refer-qr.svg" alt="QR code that opens the Opeari referral page" width={144} height={144} className="mx-auto mt-3" />
                             </div>
                             <button
                                 type="button"

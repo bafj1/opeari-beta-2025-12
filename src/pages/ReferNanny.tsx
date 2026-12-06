@@ -467,6 +467,17 @@ export default function ReferNanny() {
                     quick-door layout: the ask comes first, the
                     reassurance stays on the page. */}
                 <p className="text-sm text-[#2F3E34] leading-relaxed mt-6">{S.intro}</p>
+
+                {/* Pass-it-on QR (2026-12-06): the same page on
+                    another phone. The asset encodes the canonical
+                    referral URL only — never the viewer's link
+                    token — so a scan always opens a fresh form and
+                    a shared screenshot can never carry a credential. */}
+                <div className="mt-6 rounded-3xl border-2 border-[#8BD7C7] bg-[#FFFAF5] px-5 py-5 text-center">
+                    <h2 className="text-lg font-bold text-opeari-heading mb-1">{S.qrTitle}</h2>
+                    <p className="text-sm text-[#2F3E34] leading-relaxed mb-4">{S.qrBody}</p>
+                    <img src="/refer-qr.svg" alt={S.qrAlt} width={168} height={168} className="mx-auto" loading="lazy" />
+                </div>
             </div>
         </div>
     );

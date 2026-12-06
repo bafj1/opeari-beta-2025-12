@@ -948,6 +948,9 @@ const EN = {
         successBody: "We've emailed your caretaker the invite to join the waitlist, with your first name and anything you picked out. Joining is their choice — and if they apply, your referral will be waiting with the application.",
         successBodyContact: "Your referral is with us — we'll reach out to your caretaker with the invite to join the waitlist. Joining is their choice, and if they apply, your referral will be waiting with the application.",
         successWaitlistNote: "You're on the waitlist too — we review every new member personally, and we'll email you when your spot opens.",
+        qrTitle: 'Pass it on',
+        qrBody: 'Know another family with a wonderful caretaker? Let them scan this code to open this page on their phone and send a referral of their own.',
+        qrAlt: 'QR code that opens the Opeari referral page',
     },
     // Caregiver interest (2026-12-06): the public sitter door
     // (/caregiver-interest), adopted into the taxonomy. The kind
@@ -1708,6 +1711,9 @@ const ES: typeof EN = {
         successBody: 'Enviamos la invitación a unirse a la lista de espera, con tu nombre y lo que destacaste. Unirse es su decisión, y si se postula, tu recomendación estará esperando junto a su solicitud.',
         successBodyContact: 'Ya tenemos tu recomendación: contactaremos a la persona que recomiendas con la invitación a unirse a la lista de espera. Unirse es su decisión, y si se postula, tu recomendación estará esperando junto a su solicitud.',
         successWaitlistNote: 'También estás en la lista de espera: revisamos personalmente a cada miembro nuevo y te escribiremos cuando se abra tu lugar.',
+        qrTitle: 'Compártelo',
+        qrBody: '¿Conoces a otra familia con una persona cuidadora maravillosa? Que escanee este código para abrir esta página en su teléfono y enviar su propia recomendación.',
+        qrAlt: 'Código QR que abre la página de recomendaciones de Opeari',
     },
     // Caregiver interest (2026-12-06): see the EN note above. ES
     // renderings are everyday-UI tier (machine-drafted, batch
