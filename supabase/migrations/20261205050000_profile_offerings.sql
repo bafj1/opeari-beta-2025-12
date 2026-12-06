@@ -56,14 +56,35 @@
 --     travels. Row rule, grants, and every existing returned
 --     fact are unchanged.
 --
+-- UNION BODY (added after the round-1 verifier FAIL, 2026-12-05):
+-- the step-3 build (doula paperwork) rehearsed its own CREATE
+-- OR REPLACE of this same function on staging — returning
+-- 'service_type', 'has_doula_offering', 'doula_paperwork' —
+-- and the two bodies silently clobbered each other: whichever
+-- migration applied last erased the other build's facts. This
+-- §3 is therefore the UNION of both extensions over the §5
+-- base: every key either build returns is returned here, with
+-- each build's computation verbatim. Step 3's migration must
+-- carry this same union body (or apply before this one and be
+-- superseded by it) — two divergent bodies for one function is
+-- the defect, and it is fixed by convergence, not by ordering
+-- luck. §2 also adds step 3's doula_paperwork column IF NOT
+-- EXISTS, so the union body is safe on a database where step
+-- 3's migration has not landed yet (plpgsql resolves the
+-- column at call time; a missing column would break the facts
+-- call). Step 3's own ADD COLUMN IF NOT EXISTS then no-ops.
+--
 -- GRANT / POLICY CHANGES IN THIS FILE (explicit, for the weekly
 -- grant-diff probe):
 --   · TABLE public.endorsements: one additive column (§1). No
 --     grant or policy change — the column rides the table's
 --     existing policies, exactly as caretaker_services rode
 --     pending_referrals' in 20261205030000.
---   · TABLE public.caregiver_profiles: one additive column
---     (§2). No grant or policy change.
+--   · TABLE public.caregiver_profiles: two additive columns
+--     (§2: due_window, and step 3's doula_paperwork carried
+--     IF NOT EXISTS for union-body safety — its owning build's
+--     migration defines it identically). No grant or policy
+--     change.
 --   · FUNCTION get_caregiver_profile_facts(uuid): CREATE OR
 --     REPLACE, body extended as above; EXECUTE grants
 --     re-asserted verbatim (REVOKE from PUBLIC, anon; GRANT to
@@ -85,6 +106,13 @@ alter table public.caregiver_profiles
 
 comment on column public.caregiver_profiles.due_window is
     'Profile offerings (2026-12-05): the caretaker-set due-date window for doula / overnight-newborn care (free text, e.g. ''March–May''), rendered on the profile as "Accepting families due …". Shown only when set, and only when a doula/overnight offering displays (an endorsement names one).';
+
+-- Step 3's column, carried IF NOT EXISTS so the §3 union body
+-- is safe whichever build's migration lands first (see the
+-- header's UNION BODY note). Identical definition to the one
+-- step 3 rehearsed on staging: text[] not null default '{}'.
+alter table public.caregiver_profiles
+    add column if not exists doula_paperwork text[] not null default '{}';
 
 -- ── §3 ── The one door learns the two new facts ──────────────
 CREATE OR REPLACE FUNCTION public.get_caregiver_profile_facts(p_member_id uuid)
@@ -112,6 +140,9 @@ DECLARE
     v_fam text[] := '{}';
     v_effective text[] := '{}';
     v_offerings text[] := '{}';
+    -- Step 3 (doula paperwork), union body
+    v_paperwork text[] := '{}';
+    v_has_doula boolean := false;
 BEGIN
     IF v_caller IS NULL OR p_member_id IS NULL THEN
         RETURN NULL;
@@ -135,7 +166,8 @@ BEGIN
 
     SELECT hourly_rate, rate_basis_children, transportation,
            years_experience, age_groups, education, certifications,
-           languages, service_interests, due_window
+           languages, service_type, service_interests, doula_paperwork,
+           due_window
       INTO v_prof
       FROM public.caregiver_profiles
      WHERE user_id = p_member_id;
@@ -170,6 +202,19 @@ BEGIN
             v_documented := v_documented || jsonb_build_array(v_entry);
         END IF;
     END LOOP;
+
+    -- Step 3: the paperwork facts leave only in canonical shape,
+    -- and the offering gate is computed here so the raw
+    -- service_interests array never travels to another member.
+    SELECT COALESCE(array_agg(x ORDER BY array_position(
+               ARRAY['provides_receipts', 'hsa_fsa_paperwork', 'employer_benefits', 'medi_cal_enrolled'], x)), '{}')
+      INTO v_paperwork
+      FROM unnest(COALESCE(v_prof.doula_paperwork, '{}'::text[])) AS x
+     WHERE x = ANY (ARRAY['provides_receipts', 'hsa_fsa_paperwork', 'employer_benefits', 'medi_cal_enrolled']);
+
+    v_has_doula :=
+        COALESCE(v_prof.service_type, '') IN ('birth_doula', 'postpartum_doula', 'night_nurse')
+        OR COALESCE(v_prof.service_interests, '{}'::text[]) && ARRAY['birth_doula', 'postpartum_doula', 'night_nurse'];
 
     -- Profile offerings (2026-12-05): the display list for the
     -- "Care I offer" row, computed here so the rule lives in one
@@ -227,6 +272,9 @@ BEGIN
         'proof_cert_keys', to_jsonb(v_proof_keys),
         'stated_cert_count', v_stated_count,
         'proven_cert_count', v_proven_count,
+        'service_type', v_prof.service_type,
+        'has_doula_offering', v_has_doula,
+        'doula_paperwork', COALESCE(to_jsonb(v_paperwork), '[]'::jsonb),
         'offerings', to_jsonb(v_offerings),
         'due_window', v_prof.due_window
     );
