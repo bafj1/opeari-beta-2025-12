@@ -1062,7 +1062,7 @@ export default function AdminWaitlist() {
                                     <div className="font-bold text-opeari-heading">{row.first_name} {row.last_name}</div>
                                     <a href={`mailto:${row.email}`} className="text-sm text-[#1E6B4E] hover:underline font-medium">{row.email}</a>
                                     {row.zip && <div className="text-sm text-opeari-text-secondary font-mono">{row.zip}</div>}
-                                    {row.role && <div className="text-sm text-opeari-text-secondary">{row.role}</div>}
+                                    {row.role && <div className="text-sm text-opeari-text-secondary">{CARETAKER_SERVICE_LABELS[row.role] || row.role}</div>}
                                     {row.experience && <div className="text-sm text-opeari-text-secondary">{row.experience}</div>}
                                     <div className="text-xs text-opeari-text-secondary">
                                         {new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}

@@ -84,6 +84,14 @@ export default function Waitlist() {
 
   const showReferralName = ['friend', 'neighbor', 'parent_group', 'other'].includes(referralSource)
 
+  // Give Care path (2026-12-06): a visitor who is here to PROVIDE
+  // care gets giver-voiced versions of the three family-framed
+  // spots — the services card question and helper, the timeline
+  // question and helper, and the why-join placeholder. 'both'
+  // keeps the family versions (they need care too). Only display
+  // copy changes; every stored value is untouched.
+  const isGiver = userType === 'caregiver'
+
   const generateReferralCode = (name: string) => {
     const cleanName = name.toUpperCase().slice(0, 4).padEnd(4, 'X')
     const random = Math.random().toString(36).substring(2, 6).toUpperCase()
@@ -710,12 +718,18 @@ export default function Waitlist() {
                 <label id="services-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Para qué más?' : 'Other Services'}</label>
                 <div className="border border-[#8BD7C7] rounded-xl p-3 bg-white">
                   <span className="block text-[0.85rem] font-bold text-[#1e6b4e] mb-1">
-                    {preferredLanguage === 'es' ? '¿Para qué más usarías Opeari?' : 'What else would you use Opeari for?'}
+                    {isGiver
+                      ? (preferredLanguage === 'es' ? '¿Qué otro cuidado ofreces?' : 'What other care do you offer?')
+                      : (preferredLanguage === 'es' ? '¿Para qué más usarías Opeari?' : 'What else would you use Opeari for?')}
                   </span>
                   <span className="block text-[0.7rem] text-[#527a6a] mb-3 leading-tight opacity-80">
-                    {preferredLanguage === 'es'
-                      ? 'Opcional. El cuidado de doula, el cuidado nocturno del recién nacido y el cuidado de niños viviendo en casa ya están disponibles; durante nuestro lanzamiento inicial, coordinamos esas solicitudes personalmente. El cuidado de mascotas todavía no se ofrece; marcarlo solo levanta la mano.'
-                      : "Optional. Doula care, overnight newborn care, and live-in nanny care are available now — during our early launch, we match those requests personally. Pet care isn't offered yet; checking it just raises your hand."}
+                    {isGiver
+                      ? (preferredLanguage === 'es'
+                        ? 'Opcional. Además del cuidado de niños ocasional y regular: el cuidado de doula, el cuidado nocturno del recién nacido y el cuidado de niños viviendo en casa ya están disponibles; durante nuestro lanzamiento inicial, coordinamos esas conexiones personalmente. El cuidado de mascotas todavía no se puede reservar; marcarlo solo levanta la mano.'
+                        : "Optional. Beyond babysitting and nanny care: doula care, overnight newborn care, and live-in nanny care are live kinds — during our early launch, we make those matches personally. Pet care isn't bookable yet; checking it just raises your hand.")
+                      : (preferredLanguage === 'es'
+                        ? 'Opcional. El cuidado de doula, el cuidado nocturno del recién nacido y el cuidado de niños viviendo en casa ya están disponibles; durante nuestro lanzamiento inicial, coordinamos esas solicitudes personalmente. El cuidado de mascotas todavía no se ofrece; marcarlo solo levanta la mano.'
+                        : "Optional. Doula care, overnight newborn care, and live-in nanny care are available now — during our early launch, we match those requests personally. Pet care isn't offered yet; checking it just raises your hand.")}
                   </span>
                   <div className="space-y-2" role="group" aria-labelledby="services-label">
                     {SERVICE_INTEREST_OPTIONS.map((option) => (
@@ -813,14 +827,16 @@ export default function Waitlist() {
                     className={`${inputClass} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")] bg-no-repeat bg-[right_14px_center] pr-10`}
                     aria-required="true"
                   >
-                    <option value="">When do you need care?</option>
+                    <option value="">{isGiver ? (preferredLanguage === 'es' ? '¿Cuándo podrías empezar?' : 'When could you start?') : 'When do you need care?'}</option>
                     <option value="asap">ASAP (Ready now)</option>
                     <option value="1-3months">1-3 months</option>
                     <option value="3-6months">3-6 months</option>
                     <option value="exploring">Just exploring</option>
                   </select>
                   <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
-                    Helps us prioritize families who need care immediately.
+                    {isGiver
+                      ? (preferredLanguage === 'es' ? 'Nos ayuda a saber a partir de cuándo puedes empezar a ofrecer cuidado.' : 'Helps us know when you could start with a family.')
+                      : 'Helps us prioritize families who need care immediately.'}
                   </p>
                 </div>
 
@@ -954,7 +970,7 @@ export default function Waitlist() {
                   id="whyJoin"
                   value={whyJoin}
                   onChange={(e) => setWhyJoin(e.target.value)}
-                  placeholder="Looking for a date-night sitter nearby..."
+                  placeholder={isGiver ? (preferredLanguage === 'es' ? 'Cinco años de experiencia cuidando niños, buscando una familia cercana entre semana...' : 'Nanny of 5 years, looking for a weekday family nearby...') : 'Looking for a date-night sitter nearby...'}
                   className={`${inputClass} min-h-[60px] resize-y`}
                 />
                 <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
