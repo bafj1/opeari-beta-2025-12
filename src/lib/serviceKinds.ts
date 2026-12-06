@@ -5,8 +5,12 @@
 // service_interests, and care_needs.service_type, so reporting
 // lines up across the funnel later.
 //
-// Babysitting and nannying are the childcare family: needs of those
-// kinds flow through the usual posting paths (village, community).
+// Babysitting, nannying, and live-in nannying are the childcare
+// family: needs of those kinds flow through the usual posting paths
+// (village, community). A live-in nanny is a regular household
+// employment arrangement — NOT the J-1 au pair program, which stays
+// excluded from the taxonomy (a former au pair is referred as a
+// nanny).
 // Every other kind is CONCIERGE-ONLY for now: the need is saved,
 // the Opeari team matches by hand, and the need never posts to the
 // open caregiver board (enforced in the form, the card, the
@@ -16,6 +20,7 @@
 export type ServiceKind =
     | 'babysitting'
     | 'nanny'
+    | 'live_in_nanny'
     | 'birth_doula'
     | 'postpartum_doula'
     | 'night_nurse'
@@ -24,6 +29,7 @@ export type ServiceKind =
 export const SERVICE_KINDS: ServiceKind[] = [
     'babysitting',
     'nanny',
+    'live_in_nanny',
     'birth_doula',
     'postpartum_doula',
     'night_nurse',
@@ -45,13 +51,14 @@ export const CONCIERGE_SERVICE_KINDS: ServiceKind[] = [
  */
 export function isChildcareServiceType(value: string | null | undefined): boolean {
     if (!value) return true;
-    return value === 'childcare' || value === 'babysitting' || value === 'nanny';
+    return value === 'childcare' || value === 'babysitting' || value === 'nanny' || value === 'live_in_nanny';
 }
 
 /** The EN display label for a kind (operator + card surfaces). */
 export const SERVICE_KIND_LABELS: Record<ServiceKind, string> = {
     babysitting: 'Babysitting',
     nanny: 'Nanny',
+    live_in_nanny: 'Live-in nanny',
     birth_doula: 'Birth doula',
     postpartum_doula: 'Postpartum doula',
     // On parent- and member-facing surfaces the overnight kind is

@@ -593,6 +593,23 @@ const EN = {
         tagHomeOnTime: 'Home on time',
         tagPaidPromptly: 'Paid promptly',
         tagEasyToReach: 'Easy to reach',
+        // Caretaker services step 3 (2026-12-05): the doula tag
+        // set — what a family taps when the caretaker they are
+        // referring or reflecting on provided birth, postpartum,
+        // or overnight newborn care. A different vocabulary from
+        // the childcare set above because the work is different;
+        // the referral form shows the set that follows the kinds
+        // of care selected. Positive only, same as above.
+        tagDoulaNewbornCare: 'Newborn care',
+        tagDoulaFeedingSupport: 'Feeding support',
+        tagDoulaSleepShaping: 'Sleep shaping',
+        tagDoulaOvernightSupport: 'Overnight support',
+        tagDoulaRecoverySupport: 'Recovery support',
+        tagDoulaCalmPresence: 'Calm, steady presence',
+        tagDoulaSiblingCare: 'Sibling care',
+        tagDoulaMealPrep: 'Meal prep & household help',
+        tagDoulaMultiples: 'Multiples',
+        tagDoulaCSection: 'C-section recovery',
         // Batch 2: one-tap rebook on the completed care page —
         // same children and details, a fresh date and time.
         bookAgainBefore: 'Book',
@@ -774,6 +791,7 @@ const EN = {
         heading: 'Care I offer',
         babysitting: 'Babysitting',
         nanny: 'Nanny',
+        liveInNanny: 'Live-in nanny',
         birthDoula: 'Birth doula',
         postpartumDoula: 'Postpartum doula',
         overnightNewborn: 'Overnight newborn care',
@@ -787,8 +805,9 @@ const EN = {
     // Caretaker-services build (2026-12-05): the care-need form's
     // opening question — what KIND of care is this need for — and
     // the concierge copy for the kinds the Opeari team matches by
-    // hand (everything except babysitting and nannying, which flow
-    // through the usual posting paths). Labels for the six kinds
+    // hand (everything except the childcare family — babysitting,
+    // nannying, live-in nannying — which flows
+    // through the usual posting paths). Labels for the seven kinds
     // reuse the referral section's svc* keys, except overnight
     // newborn care, which stands on its own here (never the paired
     // chip label, never "night nurse" alone).
@@ -797,6 +816,7 @@ const EN = {
         overnightNewbornCare: 'Overnight newborn care',
         babysittingDesc: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
         nannyDesc: 'Regular, longer-term care on a set schedule.',
+        liveInDesc: 'A nanny who lives in your home — steady, full-time care as part of the household.',
         birthDoulaDesc: 'A trained companion for pregnancy and the birth itself — support for you and your partner on the day.',
         postpartumDoulaDesc: 'Hands-on help at home in the first weeks after your baby arrives — feeding, rest, and recovery.',
         overnightDesc: 'A newborn specialist takes the night — feeds, changes, and settling — so you can sleep.',
@@ -811,6 +831,22 @@ const EN = {
         doneTitle: "We've got it",
         doneBody: "We're matching this one personally — we'll be in touch.",
         cardLine: "Matched personally by the Opeari team — this request isn't posted publicly, and it isn't sent to caregivers from here.",
+    },
+    // Caretaker services step 3 (2026-12-05): the doula paperwork
+    // facts. A caregiver who has raised a hand for doula or
+    // overnight newborn care can say what reimbursement paperwork
+    // she can provide; the checked facts show on her profile so a
+    // family planning around employer benefits or HSA/FSA knows
+    // before they reach out. Information only — Opeari never bills
+    // insurance and never handles a reimbursement; the money and
+    // the paperwork move between the family and the caregiver.
+    doulaPaperwork: {
+        label: 'Doula & Overnight Paperwork',
+        note: "For doulas and overnight newborn caregivers: tell families what paperwork you can provide for their reimbursement. These facts show on your profile. Opeari doesn't bill insurance or handle reimbursements — paperwork and payment stay between you and the family.",
+        providesReceipts: 'Provides receipts for reimbursement',
+        hsaFsaPaperwork: 'HSA/FSA paperwork',
+        employerBenefits: 'Employer benefits (Progyny, Carrot)',
+        mediCalEnrolled: 'Medi-Cal enrolled',
     },
     // Batch 4: the public referral page (/refer-a-caretaker). A parent
     // who agreed to refer her nanny completes this structured
@@ -891,6 +927,7 @@ const EN = {
         servicesLabel: 'What kind of care do they provide?',
         svcBabysitting: 'Babysitting',
         svcNanny: 'Nanny',
+        svcLiveInNanny: 'Live-in nanny',
         svcBirthDoula: 'Birth doula',
         svcDoula: 'Postpartum doula',
         svcNightNurse: 'Night nurse / overnight newborn care',
@@ -1358,6 +1395,16 @@ const ES: typeof EN = {
         tagHomeOnTime: 'Volvió a tiempo',
         tagPaidPromptly: 'Pagó a tiempo',
         tagEasyToReach: 'Fácil de contactar',
+        tagDoulaNewbornCare: 'Cuidado del recién nacido',
+        tagDoulaFeedingSupport: 'Apoyo con la alimentación',
+        tagDoulaSleepShaping: 'Apoyo con el sueño',
+        tagDoulaOvernightSupport: 'Apoyo nocturno',
+        tagDoulaRecoverySupport: 'Apoyo en la recuperación',
+        tagDoulaCalmPresence: 'Presencia tranquila y constante',
+        tagDoulaSiblingCare: 'Cuidado de hermanos',
+        tagDoulaMealPrep: 'Preparación de comidas y ayuda en el hogar',
+        tagDoulaMultiples: 'Experiencia con múltiples',
+        tagDoulaCSection: 'Apoyo tras la cesárea',
         bookAgainBefore: 'Volver a reservar a',
         bookAgainAfter: '',
         bookAgainSub: 'Los mismos niños y detalles de cuidado que la última vez: solo eliges la nueva fecha y la nueva hora.',
@@ -1498,6 +1545,7 @@ const ES: typeof EN = {
         heading: 'Cuidado que ofrezco',
         babysitting: 'Cuidado ocasional de niños',
         nanny: 'Cuidado regular de niños',
+        liveInNanny: 'Cuidado de niños viviendo en casa',
         birthDoula: 'Doula de parto',
         postpartumDoula: 'Doula posparto',
         overnightNewborn: 'Cuidado nocturno del recién nacido',
@@ -1513,6 +1561,7 @@ const ES: typeof EN = {
         overnightNewbornCare: 'Cuidado nocturno del recién nacido',
         babysittingDesc: 'Cuidado ocasional por unas horas: una salida en pareja, una cita, una tarde fuera.',
         nannyDesc: 'Cuidado regular y a largo plazo, con un horario fijo.',
+        liveInDesc: 'Cuidado constante y a tiempo completo, de una persona que vive en tu hogar.',
         birthDoulaDesc: 'Una acompañante capacitada para el embarazo y el parto: apoyo para ti y tu pareja ese día.',
         postpartumDoulaDesc: 'Ayuda práctica en casa durante las primeras semanas después de la llegada de tu bebé: alimentación, descanso y recuperación.',
         overnightDesc: 'Una especialista en recién nacidos se encarga de la noche — tomas, cambios y arrullo — para que puedas dormir.',
@@ -1527,6 +1576,14 @@ const ES: typeof EN = {
         doneTitle: 'Ya lo tenemos',
         doneBody: 'Estamos coordinando esto personalmente: nos pondremos en contacto.',
         cardLine: 'Coordinado personalmente por el equipo de Opeari: esta solicitud no se publica ni se envía desde aquí.',
+    },
+    doulaPaperwork: {
+        label: 'Documentos de doula y cuidado nocturno',
+        note: 'Para doulas y personas que cuidan recién nacidos durante la noche: cuéntales a las familias qué documentos puedes entregar para su reembolso. Estos datos se muestran en tu perfil. Opeari no factura a seguros ni gestiona reembolsos: los documentos y el pago quedan entre tú y la familia.',
+        providesReceipts: 'Entrega recibos para reembolso',
+        hsaFsaPaperwork: 'Documentos para HSA/FSA',
+        employerBenefits: 'Beneficios del empleador (Progyny, Carrot)',
+        mediCalEnrolled: 'Con inscripción en Medi-Cal',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',
@@ -1595,6 +1652,7 @@ const ES: typeof EN = {
         servicesLabel: '¿Qué tipo de cuidado ofrece?',
         svcBabysitting: 'Cuidado ocasional de niños',
         svcNanny: 'Cuidado regular de niños',
+        svcLiveInNanny: 'Cuidado de niños viviendo en casa',
         svcBirthDoula: 'Doula de parto',
         svcDoula: 'Doula posparto',
         svcNightNurse: 'Cuidado nocturno del recién nacido',

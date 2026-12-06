@@ -97,12 +97,14 @@ async function findAuthUserByEmail(supabase, email) {
 // Taxonomy refined the same day: the form's original combined
 // childcare chip split into 'babysitting' and 'nanny', and
 // 'birth_doula' joined the doula kinds.
-const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 const CARETAKER_SERVICE_ORDER = ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 // The childcare family: kinds that belong to the profile's
 // 'childcare' service_type. They never overwrite service_type;
 // their granularity is preserved in service_interests instead.
-const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
+// 'live_in_nanny' joined the family 2026-12-05 (a regular
+// household employment arrangement, not the J-1 au pair program).
+const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny', 'live_in_nanny']
 
 // Carry a converted referral's kinds of care into the caregiver's
 // profile, using the fields that already exist
@@ -115,6 +117,10 @@ const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
 // and all other kinds are interests — and the childcare-family
 // kinds themselves are union-merged into service_interests too,
 // so "babysitting" vs "nanny" is never lost.
+// One edge: if the profile already carries a different
+// non-childcare kind the caregiver set for herself, the primary
+// is never written over it — it is demoted into service_interests
+// instead, so no referred kind is ever dropped (LE-8).
 // Garnish discipline, like everything in the conversion path: any
 // failure logs and the approval stands.
 async function applyCaretakerServices(supabase, memberId, services) {
@@ -133,14 +139,21 @@ async function applyCaretakerServices(supabase, memberId, services) {
             .eq('user_id', memberId)
             .maybeSingle()
         if (profile) {
-            const update = {
-                service_interests: [...new Set([...(profile.service_interests || []), ...extra])]
-            }
+            const interests = [...(profile.service_interests || []), ...extra]
+            const update = {}
             // Only lift the primary off the childcare default —
             // never overwrite a kind the caregiver set for herself.
             if (primary && (!profile.service_type || profile.service_type === 'childcare')) {
                 update.service_type = primary
+            } else if (primary) {
+                // The profile already carries a different kind the
+                // caregiver set for herself, so the primary cannot
+                // land in service_type. Demote it into
+                // service_interests instead of dropping it — the
+                // referred kind survives on the profile either way.
+                interests.push(primary)
             }
+            update.service_interests = [...new Set(interests)]
             const { error } = await supabase
                 .from('caregiver_profiles')
                 .update(update)
@@ -286,7 +299,7 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
 // filling only — a profile that already carries selections keeps
 // them (the member's own edits always win), and any failure logs
 // while the approval stands.
-const SERVICE_INTEREST_VALUES = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse']
+const SERVICE_INTEREST_VALUES = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse', 'live_in_nanny']
 
 async function seedServiceInterests(supabase, { memberId, interests }) {
     if (!interests || interests.length === 0) return

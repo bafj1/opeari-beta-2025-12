@@ -12,6 +12,7 @@ const SERVICE_INTEREST_LABELS: Record<string, string> = {
     birth_doula: 'Birth doula',
     postpartum_doula: 'Postpartum doula',
     night_nurse: 'Night nurse / overnight newborn care',
+    live_in_nanny: 'Live-in nanny',
 }
 
 // Refer a caretaker (2026-12-05): the canonical caretaker_services
@@ -20,6 +21,7 @@ const SERVICE_INTEREST_LABELS: Record<string, string> = {
 const CARETAKER_SERVICE_LABELS: Record<string, string> = {
     babysitting: 'Babysitting',
     nanny: 'Nanny',
+    live_in_nanny: 'Live-in nanny',
     birth_doula: 'Birth doula',
     postpartum_doula: 'Postpartum doula',
     night_nurse: 'Night nurse / overnight newborn care',
