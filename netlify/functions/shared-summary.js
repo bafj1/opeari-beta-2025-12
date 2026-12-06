@@ -79,7 +79,7 @@ export const handler = async (event) => {
         // links table does not exist and the query errors — fall
         // back to the legacy row lookup so live links keep
         // working through the deploy window.
-        const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id, family_member_id';
+        const BOOKING_FIELDS = 'id, children_names, sit_date, start_time, end_time, mood, summary_text, meals_text, nap_text, caregiver_member_id, family_member_id, service_type, care_need_id';
         let booking = null;
         let linkExpiresAt = null;
         // Overnight fix batch (2026-12-03): create_summary_share
@@ -237,12 +237,29 @@ export const handler = async (event) => {
             }
         }
 
+        // The session's kind of care (2026-12-05): the sit's own
+        // service_type wins, then the booked need's — the same
+        // reading the care page makes, so the shared summary shapes
+        // itself (overnight lead block) exactly as the in-app one
+        // does. Server-side rows only; nothing in the share link
+        // can influence it.
+        let serviceType = booking.service_type || null;
+        if ((!serviceType || serviceType === 'childcare') && booking.care_need_id) {
+            const { data: needRow } = await supabase
+                .from('care_needs')
+                .select('service_type')
+                .eq('id', booking.care_need_id)
+                .maybeSingle();
+            if (needRow?.service_type) serviceType = needRow.service_type;
+        }
+
         const payload = {
             childNames: booking.children_names || '',
             senderFirstName,
             senderLabel,
             sitterFirstName,
             sitterLabel,
+            serviceType,
             dateLabel: formatDateLong(booking.sit_date),
             timeLabel: booking.start_time && booking.end_time
                 ? `${formatTime12(booking.start_time)} – ${formatTime12(booking.end_time)}`

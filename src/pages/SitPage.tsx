@@ -16,7 +16,7 @@ import PhotoLightbox from '../components/common/PhotoLightbox';
 import SitConfirmBar, { careStartDate } from '../components/sits/SitConfirmBar';
 import BriefConfirmBar from '../components/sits/BriefConfirmBar';
 import ShareCareWith from '../components/sits/ShareCareWith';
-import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData } from '../components/sits/SummaryKeepsake';
+import SummaryKeepsake, { firstChildName, summaryTitle, type CareSummaryData, type NightLead } from '../components/sits/SummaryKeepsake';
 import SummaryReactions from '../components/sits/SummaryReactions';
 import UpdateReaction, { type UpdateReactionRow } from '../components/sits/UpdateReaction';
 import { FarePanel, KidCareCard, PlayIdeasCard, SafetyStrip, allergenLabel, kidName, kidNapGlance } from '../components/sits/CareBrief';
@@ -61,6 +61,38 @@ const UPDATE_KINDS: { value: string; label: string }[] = [
     { value: 'note', label: 'Note' },
 ];
 
+// Overnight / doula care (2026-12-05): a night with a newborn is not
+// a day of childcare, so the composer offers the kinds that describe
+// the night — feeds, diapers, sleep stretches, settling, and mom's
+// rest — over the same photo + note paths. The stored kind values
+// are admitted by the sit_updates kind CHECK (migration
+// 20261205040000). Wording describes care, never medical status.
+const OVERNIGHT_UPDATE_KINDS: { value: string; label: string }[] = [
+    { value: 'feed', label: 'Feed' },
+    { value: 'diaper', label: 'Diaper' },
+    { value: 'sleep', label: 'Sleep stretch' },
+    { value: 'settled', label: 'Settled in' },
+    { value: 'resting', label: 'Resting (for mom)' },
+    { value: 'photo', label: 'Photo' },
+    { value: 'note', label: 'Note' },
+];
+
+// The session's kind of care: the sit's own service_type wins, then
+// the booked need's — either may carry the stamp depending on the
+// path that created the booking. Anything unrecognized (including
+// the 'childcare' default and pet care, which has no care-day
+// composer of its own yet) renders exactly as childcare does today.
+const OVERNIGHT_SERVICE_TYPES = new Set(['birth_doula', 'postpartum_doula', 'night_nurse']);
+function sessionServiceType(sitType: unknown, needType: unknown): string {
+    for (const t of [sitType, needType]) {
+        if (typeof t === 'string' && t && t !== 'childcare') return t;
+    }
+    return 'childcare';
+}
+function isOvernightServiceType(t: string): boolean {
+    return OVERNIGHT_SERVICE_TYPES.has(t);
+}
+
 const KIND_LABELS: Record<string, string> = {
     arrival: 'Arrival',
     photo: 'Photo',
@@ -71,6 +103,10 @@ const KIND_LABELS: Record<string, string> = {
     note: 'Note',
     summary: 'Summary',
     urgent: 'Needs attention now',
+    feed: 'Feed',
+    sleep: 'Sleep stretch',
+    settled: 'Settled in',
+    resting: 'Resting',
 };
 
 // Update types are color-coded so a parent scanning the feed can tell
@@ -85,6 +121,12 @@ const KIND_CHIP_STYLES: Record<string, CSSProperties> = {
     note: { background: '#EEF3F0', color: '#546E5C' },
     arrival: { background: '#d8f5e5', color: '#1E6B4E' },
     summary: { background: '#1E6B4E', color: '#fff' },
+    // Overnight kinds wear the same palette as their daytime kin:
+    // a feed reads like a meal, a sleep stretch like a nap.
+    feed: { background: '#1E6B4E', color: '#fff' },
+    sleep: { background: '#8BD7C7', color: '#17573F' },
+    settled: { background: '#F8C3B3', color: '#17573F' },
+    resting: { background: '#e8f5f0', color: '#17573F' },
     // The one approved off-palette treatment: deep red is reserved
     // for urgent / expired semantics, nowhere else in the product.
     urgent: { background: '#B3261E', color: '#fff' },
@@ -125,7 +167,7 @@ function effectiveTime(u: any): string {
 // the frame lines compose in the SITTER's language (she reviews and
 // sends the text); the update bodies inside them are her own words
 // either way and are never translated.
-function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = 'en'): string {
+function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = 'en', overnight = false): string {
     const S = strings(lang).carePage;
     const lines: string[] = [];
     const byKind = (kind: string) => updates.filter(u => u.kind === kind);
@@ -146,6 +188,22 @@ function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = '
     // carry them as first-class events, not bury them in Notes.
     const urgents = byKind('urgent');
     if (urgents.length > 0) lines.push(`${S.summaryNeededAttention}: ${urgents.map(timedBody).join('; ')}.`);
+    // Overnight / doula care (2026-12-05): the summary leads with
+    // the night itself — the sleep stretches and the feeds are the
+    // first thing a parent checks in the morning — then settling
+    // and mom's rest, then the shared kinds below. Childcare
+    // sessions never carry these kinds and never take this branch,
+    // so their composed text is unchanged.
+    if (overnight) {
+        const sleeps = byKind('sleep');
+        if (sleeps.length > 0) lines.push(`${S.summarySleep}: ${sleeps.map(timedBody).join('; ')}.`);
+        const feeds = byKind('feed');
+        if (feeds.length > 0) lines.push(`${S.summaryFeeds}: ${feeds.map(timedBody).join('; ')}.`);
+        const settled = byKind('settled');
+        if (settled.length > 0) lines.push(`${S.summarySettled}: ${settled.map(timedBody).join('; ')}.`);
+        const resting = byKind('resting');
+        if (resting.length > 0) lines.push(`${S.summaryResting}: ${resting.map(timedBody).join('; ')}.`);
+    }
     const meals = byKind('meal');
     if (meals.length > 0) lines.push(`${S.summaryMeals}: ${meals.map(timedBody).join('; ')}.`);
     const naps = byKind('nap');
@@ -172,6 +230,25 @@ function composeSummary(updates: any[], arrivedAt: string | null, lang: Lang = '
             : `Photos shared: ${photoCount}.`);
     }
     return lines.join('\n');
+}
+
+// The overnight summary's lead block (2026-12-05): the night's
+// sleep stretches and feeds as timed lines, grouped — the five-
+// second answer for a parent reading at 6 AM. Built from the same
+// feed the keepsake timeline shows; null when the night carried
+// neither, so the card falls back to its usual shape.
+function buildNightLead(updates: any[], S: { nightAtAGlance: string; summarySleep: string; summaryFeeds: string }): NightLead | null {
+    const timed = (u: any) => {
+        const body = String(u.body || '').trim().replace(/\.+$/, '');
+        return `${formatUpdateTime(effectiveTime(u))}${body ? ` — ${body}` : ''}`;
+    };
+    const groups: NightLead['groups'] = [];
+    const sleeps = updates.filter(u => u.kind === 'sleep');
+    if (sleeps.length > 0) groups.push({ heading: S.summarySleep, lines: sleeps.map(timed) });
+    const feeds = updates.filter(u => u.kind === 'feed');
+    if (feeds.length > 0) groups.push({ heading: S.summaryFeeds, lines: feeds.map(timed) });
+    if (groups.length === 0) return null;
+    return { title: S.nightAtAGlance, groups };
 }
 
 // Emergency contact data is stored as three loose fields, and real
@@ -310,6 +387,7 @@ export default function SitPage() {
 
     const [sit, setSit] = useState<any | null>(null);
     const [needTitleText, setNeedTitleText] = useState<string | null>(null);
+    const [needServiceType, setNeedServiceType] = useState<string | null>(null);
     const [needRate, setNeedRate] = useState<number | null>(null);
     const [profileRate, setProfileRate] = useState<number | null>(null);
     const [needPlayIdeas, setNeedPlayIdeas] = useState<string[]>([]);
@@ -494,6 +572,7 @@ export default function SitPage() {
     useEffect(() => {
         setSit(null);
         setNeedTitleText(null);
+        setNeedServiceType(null);
         setNeedRate(null);
         setProfileRate(null);
         setNeedPlayIdeas([]);
@@ -594,9 +673,10 @@ export default function SitPage() {
                 // shows the rate, Care details shows the ideas.
                 // Wave 2: the co-parent's access level rides along —
                 // cancelling and no-show reporting check it.
-                .select('title, hourly_rate, play_ideas, co_parent_access, co_parent_member_id')
+                .select('title, hourly_rate, play_ideas, co_parent_access, co_parent_member_id, service_type')
                 .eq('id', sitRow.care_need_id)
                 .maybeSingle();
+            setNeedServiceType(needRow?.service_type || null);
             setNeedAccess(needRow?.co_parent_access || null);
             setNeedCoParentId(needRow?.co_parent_member_id || null);
             setNeedTitleText(needRow?.title?.trim() || null);
@@ -775,13 +855,19 @@ export default function SitPage() {
         };
     }, [id, loadAll]);
 
+    // The session's kind of care, from the sit's own stamp or the
+    // booked need's — server-side data only, never anything the
+    // viewer sends, so the composer's shape can't be spoofed.
+    const serviceType = sit ? sessionServiceType(sit.service_type, needServiceType) : 'childcare';
+    const overnightCare = isOvernightServiceType(serviceType);
+
     // Keep the end-of-care summary composed from the feed until the
     // sitter touches it — after that, her edit is the text.
     useEffect(() => {
         if (!sit || summaryEdited) return;
         if (sit.status !== 'confirmed' && sit.status !== 'in_progress') return;
-        setSummaryDraft(composeSummary(updates, sit.arrived_at, lang));
-    }, [updates, sit, summaryEdited, lang]);
+        setSummaryDraft(composeSummary(updates, sit.arrived_at, lang, overnightCare));
+    }, [updates, sit, summaryEdited, lang, overnightCare]);
 
     // Batch 2: once care has ended, the end-time field starts from
     // the recorded leave time, so fixing it is an edit, not a
@@ -872,6 +958,10 @@ export default function SitPage() {
             case 'nap': return S.kindNap;
             case 'activity': return S.kindActivity;
             case 'diaper': return S.kindDiaper;
+            case 'feed': return S.kindFeed;
+            case 'sleep': return S.kindSleep;
+            case 'settled': return S.kindSettled;
+            case 'resting': return S.kindResting;
             case 'photo': return S.kindPhoto;
             case 'arrival': return S.kindArrival;
             case 'summary': return S.kindSummary;
@@ -1865,6 +1955,7 @@ export default function SitPage() {
                 ? `${formatTime12(sit.start_time)} – ${formatTime12(sit.end_time)}`
                 : '',
         mood: sit.mood || null,
+        nightLead: overnightCare ? buildNightLead(updates, S) : null,
         summaryText: sit.summary_text || null,
         mealsText: sit.meals_text || null,
         napText: sit.nap_text || null,
@@ -2793,7 +2884,7 @@ export default function SitPage() {
                                 </span>
                             </div>
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                                {UPDATE_KINDS.map(k => {
+                                {(overnightCare ? OVERNIGHT_UPDATE_KINDS : UPDATE_KINDS).map(k => {
                                     const selected = draftKind === k.value;
                                     const chip = KIND_CHIP_STYLES[k.value] || KIND_CHIP_STYLES.note;
                                     return (

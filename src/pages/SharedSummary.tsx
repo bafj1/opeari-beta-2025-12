@@ -39,7 +39,30 @@ const KIND_LABELS: Record<string, string> = {
     activity: 'Activity',
     diaper: 'Diaper',
     note: 'Note',
+    feed: 'Feed',
+    sleep: 'Sleep stretch',
+    settled: 'Settled in',
+    resting: 'Resting',
 };
+
+// Overnight / doula sessions (2026-12-05): the shared summary
+// carries the same night-at-a-glance lead as the in-app card when
+// the session's kind is overnight care — decided from the payload's
+// server-side service type, never from anything in the link.
+const OVERNIGHT_SERVICE_TYPES = new Set(['birth_doula', 'postpartum_doula', 'night_nurse']);
+
+function buildSharedNightLead(payload: SharedPayload) {
+    if (!payload.serviceType || !OVERNIGHT_SERVICE_TYPES.has(payload.serviceType)) return null;
+    const timed = (h: { at: string; body: string }) =>
+        `${formatSummaryTime(h.at)}${h.body ? ` — ${h.body.replace(/\.+$/, '')}` : ''}`;
+    const groups: { heading: string; lines: string[] }[] = [];
+    const sleeps = (payload.highlights || []).filter(h => h.kind === 'sleep');
+    if (sleeps.length > 0) groups.push({ heading: 'Sleep stretches', lines: sleeps.map(timed) });
+    const feeds = (payload.highlights || []).filter(h => h.kind === 'feed');
+    if (feeds.length > 0) groups.push({ heading: 'Feeds', lines: feeds.map(timed) });
+    if (groups.length === 0) return null;
+    return { title: 'The night at a glance', groups };
+}
 
 interface SharedPayload {
     childNames: string;
@@ -51,6 +74,7 @@ interface SharedPayload {
     timeLabel: string;
     startTime: string | null;
     mood: string | null;
+    serviceType: string | null;
     summaryText: string | null;
     mealsText: string | null;
     napText: string | null;
@@ -141,6 +165,7 @@ export default function SharedSummary() {
                     dateLabel: payload.dateLabel,
                     timeLabel: payload.timeLabel,
                     mood: payload.mood,
+                    nightLead: buildSharedNightLead(payload),
                     summaryText: payload.summaryText,
                     mealsText: payload.mealsText,
                     napText: payload.napText,
