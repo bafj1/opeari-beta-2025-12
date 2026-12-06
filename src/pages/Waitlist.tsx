@@ -15,11 +15,14 @@ interface ResolvedReferrer {
 
 // Service interests (2026-12-05): the canonical values stored on
 // the waitlist row. Interest only — the operator counts hands per
-// service; nothing here is offered or bookable. Pet care only to
-// start (Breada's call, 2026-12-05); the array column leaves room
-// to add more services later without a schema change.
+// service; nothing here is offered or bookable. Pet care first
+// (Breada's call, 2026-12-05); postpartum doula and night nurse
+// added the same day — the array column leaves room to add more
+// services later without a schema change.
 const SERVICE_INTEREST_OPTIONS = [
   { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
+  { value: 'postpartum_doula', en: 'Postpartum doula', es: 'Doula posparto' },
+  { value: 'night_nurse', en: 'Night nurse', es: 'Enfermera nocturna' },
 ]
 
 export default function Waitlist() {

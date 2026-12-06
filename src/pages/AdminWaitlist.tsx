@@ -9,6 +9,8 @@ const logoImg = '/logo.svg'
 // labels, shared by the per-row display and the hands-up counts.
 const SERVICE_INTEREST_LABELS: Record<string, string> = {
     pet_care: 'Pet care',
+    postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Night nurse',
 }
 
 interface WaitlistEntry {
