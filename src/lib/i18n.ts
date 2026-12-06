@@ -776,6 +776,7 @@ const EN = {
         petCare: 'Pet care',
         birthDoula: 'Birth doula',
         postpartumDoula: 'Postpartum doula',
+        liveInNanny: 'Live-in nanny',
         nightNurse: 'Night nurse / overnight newborn care',
     },
     // Profile offerings (2026-12-05): the "Care I offer" row on a
@@ -950,6 +951,40 @@ const EN = {
         qrTitle: 'Pass it on',
         qrBody: 'Know another family with a wonderful caretaker? Let them scan this code to open this page on their phone and send a referral of their own.',
         qrAlt: 'QR code that opens the Opeari referral page',
+    },
+    // Caregiver interest (2026-12-06): the public sitter door
+    // (/caregiver-interest), adopted into the taxonomy. The kind
+    // labels themselves are the referral section's svc* keys (one
+    // vocabulary, the referral form's label set), so this section
+    // carries only the page's own prose. The stored role value is
+    // the canonical ServiceKind key (serviceKinds.ts).
+    caregiverInterest: {
+        headline: 'Want to provide care through Opeari?',
+        intro: "We're invite-only for caregivers right now, and we review every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. Opeari takes no cut of your pay while we're in beta, and if a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy. Share a few details and we'll reach out if there's a fit nearby.",
+        panelLine: "Great caregivers make great villages. Let's connect you with families who need you.",
+        firstName: 'First Name',
+        lastName: 'Last Name',
+        email: 'Email',
+        zip: 'ZIP Code',
+        roleLabel: 'What kind of care do you provide?',
+        rolePlaceholder: 'Select a kind of care...',
+        experienceLabel: 'Experience',
+        experiencePlaceholder: 'Years of experience...',
+        expNew: 'New',
+        exp1_2: '1–2 years',
+        exp3_5: '3–5 years',
+        exp5_10: '5–10 years',
+        exp10plus: '10+ years',
+        notesLabel: 'Notes',
+        optionalTag: '(Optional)',
+        notesPlaceholder: 'Anything you want us to know?',
+        submit: 'Join caregiver early access',
+        submitting: 'Saving...',
+        privacyNote: "We'll never share your info.",
+        duplicateNote: "Looks like you're already on the list — we'll be in touch.",
+        errorText: 'Something went wrong. Please try again.',
+        successTitle: "You're on the list!",
+        successBody: "Thanks — we're invite-only right now, and we review every request personally. If there's a fit nearby, we'll reach out with next steps.",
     },
 };
 
@@ -1538,6 +1573,7 @@ const ES: typeof EN = {
         petCare: 'Cuidado de mascotas',
         birthDoula: 'Doula de parto',
         postpartumDoula: 'Doula posparto',
+        liveInNanny: 'Cuidado de niños viviendo en casa',
         nightNurse: 'Enfermera nocturna / cuidado nocturno del recién nacido',
     },
     // Profile offerings (2026-12-05): see the EN note above. The
@@ -1678,6 +1714,39 @@ const ES: typeof EN = {
         qrTitle: 'Compártelo',
         qrBody: '¿Conoces a otra familia con una persona cuidadora maravillosa? Que escanee este código para abrir esta página en su teléfono y enviar su propia recomendación.',
         qrAlt: 'Código QR que abre la página de recomendaciones de Opeari',
+    },
+    // Caregiver interest (2026-12-06): see the EN note above. ES
+    // renderings are everyday-UI tier (machine-drafted, batch
+    // review); the kind labels are the referral section's svc*
+    // keys, including svcNightNurse 'Cuidado nocturno del
+    // recién nacido'.
+    caregiverInterest: {
+        headline: '¿Quieres ofrecer cuidado a través de Opeari?',
+        intro: 'Por ahora, el acceso para personas cuidadoras es solo por invitación y revisamos cada solicitud personalmente. Aquí tú pones tu tarifa y tu disponibilidad, trabajas con familias que ya te conocen — o que conocen a alguien que te conoce — y las familias te pagan directamente. Opeari no se queda con ninguna parte de tu pago mientras estamos en beta, y si una familia cancela dentro de las 24 horas de una reserva, recomendamos que te envíe una hora a tu tarifa como cortesía. Comparte algunos datos y te contactaremos si hay una buena opción cerca de ti.',
+        panelLine: 'El buen cuidado hace grandes comunidades. Te conectamos con familias que te necesitan.',
+        firstName: 'Nombre',
+        lastName: 'Apellido',
+        email: 'Correo electrónico',
+        zip: 'Código postal',
+        roleLabel: '¿Qué tipo de cuidado ofreces?',
+        rolePlaceholder: 'Selecciona un tipo de cuidado...',
+        experienceLabel: 'Experiencia',
+        experiencePlaceholder: 'Años de experiencia...',
+        expNew: 'Sin experiencia',
+        exp1_2: '1–2 años',
+        exp3_5: '3–5 años',
+        exp5_10: '5–10 años',
+        exp10plus: '10+ años',
+        notesLabel: 'Notas',
+        optionalTag: '(Opcional)',
+        notesPlaceholder: '¿Algo que quieras contarnos?',
+        submit: 'Solicitar acceso anticipado',
+        submitting: 'Guardando...',
+        privacyNote: 'Nunca compartiremos tu información.',
+        duplicateNote: 'Parece que ya estás en la lista; te contactaremos.',
+        errorText: 'Algo salió mal. Inténtalo de nuevo.',
+        successTitle: '¡Ya estás en la lista!',
+        successBody: 'Gracias. Por ahora el acceso es solo por invitación y revisamos cada solicitud personalmente. Si hay una buena opción cerca de ti, te contactaremos con los próximos pasos.',
     },
 };
 
