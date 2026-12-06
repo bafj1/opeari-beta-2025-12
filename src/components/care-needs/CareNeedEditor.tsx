@@ -468,6 +468,21 @@ const ClockCue: React.FC = () => (
     </svg>
 );
 
+// The specialty section's fold cue (2026-12-06 collapse) — drawn,
+// not typed, same rule as the moon and clock above.
+const ChevronCue: React.FC<{ open: boolean }> = ({ open }) => (
+    <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        style={{ flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}
+    >
+        <path d="M5 9l7 7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+);
+
 function chipRow<T extends string>(
     options: { value: T; label: string }[],
     value: T,
@@ -567,6 +582,23 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         { value: 'pet_care', label: RF.svcPetCare, description: NK.petCareDesc },
     ];
     const isConcierge = !isChildcareServiceType(draft.serviceKind);
+    // Specialty collapse (2026-12-06): the specialty section folds
+    // shut behind its header so the everyday kinds — the ones a
+    // repeat parent scans on every need — end the picker. Two
+    // protections ride with the fold: the collapsed header still
+    // NAMES all four specialty kinds in a summary line (visible
+    // seeds, not a hidden expander — the waitlist rule), and the
+    // section is FORCED open whenever a specialty kind is the
+    // current selection, so editing an existing specialty need can
+    // never hide its own answer and the toggle never fights a
+    // selection. First-need expansion (open by default for a member
+    // with no prior needs) is deliberately NOT wired: neither parent
+    // passes that signal and the editor does not fetch it — a named
+    // deviation in the build's evidence packet, not plumbing
+    // invented here.
+    const specialtySelected = specialtyOptions.some((opt) => opt.value === draft.serviceKind);
+    const [specialtyOpen, setSpecialtyOpen] = useState(false);
+    const specialtyExpanded = specialtyOpen || specialtySelected;
     // Build #49: the share picker's search box (everyone beyond the
     // household + shared-before shortlist lives behind it).
     const [shareQuery, setShareQuery] = useState('');
@@ -752,13 +784,47 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 and matched by hand. Since the 2026-12-06 dedupe this
                 is the ONLY kind picker on the form: the everyday
                 kinds at full size, the specialty kinds smaller below
-                their own header. */}
+                their own header, which folds shut when no specialty
+                kind is selected (2026-12-06 collapse — the collapsed
+                header still names all four kinds). */}
             <div>
                 <span style={labelStyle}>{NK.question}</span>
                 <div role="radiogroup" aria-label={NK.question} style={{ display: 'grid', gap: 8 }}>
                     {everydayOptions.map((opt) => kindCard(opt))}
-                    <span style={{ ...labelStyle, fontSize: 11, margin: '6px 0 0' }}>{NK.specialtyLabel}</span>
-                    {specialtyOptions.map((opt) => kindCard(opt, true))}
+                    <button
+                        type="button"
+                        aria-expanded={specialtyExpanded}
+                        aria-controls={`${idPrefix}-specialty-kinds`}
+                        onClick={() => { if (!specialtySelected) setSpecialtyOpen((v) => !v); }}
+                        style={{
+                            ...labelStyle,
+                            fontSize: 11,
+                            margin: '6px 0 0',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            background: 'none',
+                            border: 'none',
+                            padding: '2px 0',
+                            cursor: specialtySelected ? 'default' : 'pointer',
+                            textAlign: 'left',
+                        }}
+                    >
+                        <span>{NK.specialtyLabel}</span>
+                        <ChevronCue open={specialtyExpanded} />
+                    </button>
+                    {!specialtyExpanded && (
+                        <span style={{ fontSize: 12.5, color: '#5b6f63', lineHeight: 1.5, marginTop: -4 }}>
+                            {specialtyOptions.map((opt) => opt.label).join(' · ')}
+                        </span>
+                    )}
+                    {specialtyExpanded && (
+                        <div id={`${idPrefix}-specialty-kinds`} style={{ display: 'grid', gap: 8 }}>
+                            {specialtyOptions.map((opt) => kindCard(opt, true))}
+                        </div>
+                    )}
                 </div>
                 {isConcierge && (
                     <p style={infoStyle}>
