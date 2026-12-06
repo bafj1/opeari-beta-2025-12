@@ -791,6 +791,7 @@ const EN = {
         heading: 'Care I offer',
         babysitting: 'Babysitting',
         nanny: 'Nanny',
+        liveInNanny: 'Live-in nanny',
         birthDoula: 'Birth doula',
         postpartumDoula: 'Postpartum doula',
         overnightNewborn: 'Overnight newborn care',
@@ -804,8 +805,9 @@ const EN = {
     // Caretaker-services build (2026-12-05): the care-need form's
     // opening question — what KIND of care is this need for — and
     // the concierge copy for the kinds the Opeari team matches by
-    // hand (everything except babysitting and nannying, which flow
-    // through the usual posting paths). Labels for the six kinds
+    // hand (everything except the childcare family — babysitting,
+    // nannying, live-in nannying — which flows
+    // through the usual posting paths). Labels for the seven kinds
     // reuse the referral section's svc* keys, except overnight
     // newborn care, which stands on its own here (never the paired
     // chip label, never "night nurse" alone).
@@ -814,6 +816,7 @@ const EN = {
         overnightNewbornCare: 'Overnight newborn care',
         babysittingDesc: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
         nannyDesc: 'Regular, longer-term care on a set schedule.',
+        liveInDesc: 'A nanny who lives in your home — steady, full-time care as part of the household.',
         birthDoulaDesc: 'A trained companion for pregnancy and the birth itself — support for you and your partner on the day.',
         postpartumDoulaDesc: 'Hands-on help at home in the first weeks after your baby arrives — feeding, rest, and recovery.',
         overnightDesc: 'A newborn specialist takes the night — feeds, changes, and settling — so you can sleep.',
@@ -924,6 +927,7 @@ const EN = {
         servicesLabel: 'What kind of care do they provide?',
         svcBabysitting: 'Babysitting',
         svcNanny: 'Nanny',
+        svcLiveInNanny: 'Live-in nanny',
         svcBirthDoula: 'Birth doula',
         svcDoula: 'Postpartum doula',
         svcNightNurse: 'Night nurse / overnight newborn care',
@@ -1541,6 +1545,7 @@ const ES: typeof EN = {
         heading: 'Cuidado que ofrezco',
         babysitting: 'Cuidado ocasional de niños',
         nanny: 'Cuidado regular de niños',
+        liveInNanny: 'Cuidado de niños viviendo en casa',
         birthDoula: 'Doula de parto',
         postpartumDoula: 'Doula posparto',
         overnightNewborn: 'Cuidado nocturno del recién nacido',
@@ -1556,6 +1561,7 @@ const ES: typeof EN = {
         overnightNewbornCare: 'Cuidado nocturno del recién nacido',
         babysittingDesc: 'Cuidado ocasional por unas horas: una salida en pareja, una cita, una tarde fuera.',
         nannyDesc: 'Cuidado regular y a largo plazo, con un horario fijo.',
+        liveInDesc: 'Cuidado constante y a tiempo completo, de una persona que vive en tu hogar.',
         birthDoulaDesc: 'Una acompañante capacitada para el embarazo y el parto: apoyo para ti y tu pareja ese día.',
         postpartumDoulaDesc: 'Ayuda práctica en casa durante las primeras semanas después de la llegada de tu bebé: alimentación, descanso y recuperación.',
         overnightDesc: 'Una especialista en recién nacidos se encarga de la noche — tomas, cambios y arrullo — para que puedas dormir.',
@@ -1646,6 +1652,7 @@ const ES: typeof EN = {
         servicesLabel: '¿Qué tipo de cuidado ofrece?',
         svcBabysitting: 'Cuidado ocasional de niños',
         svcNanny: 'Cuidado regular de niños',
+        svcLiveInNanny: 'Cuidado de niños viviendo en casa',
         svcBirthDoula: 'Doula de parto',
         svcDoula: 'Doula posparto',
         svcNightNurse: 'Cuidado nocturno del recién nacido',

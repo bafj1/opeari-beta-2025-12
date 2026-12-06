@@ -28,11 +28,12 @@ function humanizeCareType(raw: string): string {
 // values, in display order, and their profile labels. The stored
 // night-nurse value renders as "Overnight newborn care" — never
 // "night nurse" on a person's profile.
-const OFFERING_VALUES = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care'] as const;
+const OFFERING_VALUES = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care'] as const;
 function offeringLabel(value: string, t: ReturnType<typeof strings>): string {
   switch (value) {
     case 'babysitting': return t.profileOfferings.babysitting;
     case 'nanny': return t.profileOfferings.nanny;
+    case 'live_in_nanny': return t.profileOfferings.liveInNanny;
     case 'birth_doula': return t.profileOfferings.birthDoula;
     case 'postpartum_doula': return t.profileOfferings.postpartumDoula;
     case 'night_nurse': return t.profileOfferings.overnightNewborn;

@@ -185,9 +185,11 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
     const serviceKind: ServiceKind =
         st === 'birth_doula' || st === 'postpartum_doula' || st === 'night_nurse' || st === 'pet_care'
             ? st
-            : st === 'nanny' || kind === 'nanny'
-                ? 'nanny'
-                : 'babysitting';
+            : st === 'live_in_nanny'
+                ? 'live_in_nanny'
+                : st === 'nanny' || kind === 'nanny'
+                    ? 'nanny'
+                    : 'babysitting';
     // The legacy "Children: …" line inside notes is redundant with the
     // structured children selection — strip it for display.
     const notes = (need.notes_for_caregiver || '')
@@ -558,12 +560,13 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     const lang = useLang();
     const NK = strings(lang).needKind;
     const RF = strings(lang).referral;
-    // Caretaker-services (2026-12-05): the opening question's six
+    // Caretaker-services (2026-12-05): the opening question's seven
     // kinds. Labels reuse the referral section's svc* strings,
     // except overnight newborn care, which stands on its own here.
     const serviceOptions: { value: ServiceKind; label: string; description: string }[] = [
         { value: 'babysitting', label: RF.svcBabysitting, description: NK.babysittingDesc },
         { value: 'nanny', label: RF.svcNanny, description: NK.nannyDesc },
+        { value: 'live_in_nanny', label: RF.svcLiveInNanny, description: NK.liveInDesc },
         { value: 'birth_doula', label: RF.svcBirthDoula, description: NK.birthDoulaDesc },
         { value: 'postpartum_doula', label: RF.svcDoula, description: NK.postpartumDoulaDesc },
         { value: 'night_nurse', label: NK.overnightNewbornCare, description: NK.overnightDesc },
@@ -638,7 +641,11 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     // childcare shape untouched in the draft; the payload builder
     // empties the childcare-only fields for them.
     const pickServiceKind = (serviceKind: ServiceKind) => {
-        if (serviceKind === 'nanny') set({ serviceKind, kind: 'nanny', mode: 'recurring', endMode: 'date' });
+        // A live-in nanny rides the nanny shape (recurring, rate
+        // framing intact): she is a household employee, not an
+        // au pair — the legacy au_pair shape suppresses the hourly
+        // rate for the stipend model and does not apply here.
+        if (serviceKind === 'nanny' || serviceKind === 'live_in_nanny') set({ serviceKind, kind: 'nanny', mode: 'recurring', endMode: 'date' });
         else if (serviceKind === 'babysitting') {
             set({
                 serviceKind,
@@ -712,9 +719,10 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         <div style={{ display: 'grid', gap: 16 }}>
             {/* The opening question (caretaker-services, 2026-12-05):
                 what KIND of care is this need for? One tap decides
-                the whole shape of the form — babysitting and
-                nannying flow exactly as before; the other kinds are
-                concierge-only and matched by hand. */}
+                the whole shape of the form — the childcare family
+                (babysitting, nannying, live-in nannying) flows
+                exactly as before; the other kinds are concierge-only
+                and matched by hand. */}
             <div>
                 <span style={labelStyle}>{NK.question}</span>
                 <div role="radiogroup" aria-label={NK.question} style={{ display: 'grid', gap: 8 }}>

@@ -97,12 +97,14 @@ async function findAuthUserByEmail(supabase, email) {
 // Taxonomy refined the same day: the form's original combined
 // childcare chip split into 'babysitting' and 'nanny', and
 // 'birth_doula' joined the doula kinds.
-const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 const CARETAKER_SERVICE_ORDER = ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 // The childcare family: kinds that belong to the profile's
 // 'childcare' service_type. They never overwrite service_type;
 // their granularity is preserved in service_interests instead.
-const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
+// 'live_in_nanny' joined the family 2026-12-05 (a regular
+// household employment arrangement, not the J-1 au pair program).
+const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny', 'live_in_nanny']
 
 // Carry a converted referral's kinds of care into the caregiver's
 // profile, using the fields that already exist
@@ -297,7 +299,7 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
 // filling only — a profile that already carries selections keeps
 // them (the member's own edits always win), and any failure logs
 // while the approval stands.
-const SERVICE_INTEREST_VALUES = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse']
+const SERVICE_INTEREST_VALUES = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse', 'live_in_nanny']
 
 async function seedServiceInterests(supabase, { memberId, interests }) {
     if (!interests || interests.length === 0) return

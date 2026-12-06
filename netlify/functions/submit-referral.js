@@ -98,9 +98,9 @@ const AGE_KEYS = ['infant', 'toddler', 'preschool', 'school_age']
 // 20261205030000, shared with caregiver_profiles.service_type /
 // service_interests so approval can carry the selection over
 // without translation. Anything else in the payload is dropped.
-const SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const SERVICE_KEYS = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 const SERVICE_LABELS = {
-    babysitting: 'Babysitting', nanny: 'Nanny', birth_doula: 'Birth doula',
+    babysitting: 'Babysitting', nanny: 'Nanny', live_in_nanny: 'Live-in nanny', birth_doula: 'Birth doula',
     postpartum_doula: 'Postpartum doula',
     night_nurse: 'Night nurse / overnight newborn care', pet_care: 'Pet care'
 }

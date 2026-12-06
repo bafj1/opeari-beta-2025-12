@@ -24,6 +24,7 @@ const SERVICE_INTEREST_OPTIONS = [
   { value: 'birth_doula', en: 'Birth doula', es: 'Doula de parto' },
   { value: 'postpartum_doula', en: 'Postpartum doula', es: 'Doula posparto' },
   { value: 'night_nurse', en: 'Night nurse / overnight newborn care', es: 'Enfermera nocturna / cuidado nocturno del recién nacido' },
+  { value: 'live_in_nanny', en: 'Live-in nanny', es: 'Cuidado de niños viviendo en casa' },
 ]
 
 export default function Waitlist() {

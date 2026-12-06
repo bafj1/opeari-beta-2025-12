@@ -81,6 +81,11 @@ const AGE_DEFS = [
     { key: 'school_age', labelKey: 'ageSchool' },
 ] as const;
 
+// 'live_in_nanny' added 2026-12-05 (taxonomy sweep): it is a
+// childcare-family kind, so a mixed live-in + doula selection
+// keeps the childcare tag set alongside the doula set.
+CHILDCARE_SERVICE_KEYS.push('live_in_nanny');
+
 // The kinds of care the referred caretaker provides (2026-12-05).
 // Keys are the canonical caretaker_services values from migration
 // 20261205030000 — the same vocabulary caregiver_profiles uses
@@ -89,6 +94,7 @@ const AGE_DEFS = [
 const SERVICE_DEFS = [
     { key: 'babysitting', labelKey: 'svcBabysitting' },
     { key: 'nanny', labelKey: 'svcNanny' },
+    { key: 'live_in_nanny', labelKey: 'svcLiveInNanny' },
     { key: 'birth_doula', labelKey: 'svcBirthDoula' },
     { key: 'postpartum_doula', labelKey: 'svcDoula' },
     { key: 'night_nurse', labelKey: 'svcNightNurse' },
