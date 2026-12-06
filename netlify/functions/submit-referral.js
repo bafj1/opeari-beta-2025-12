@@ -65,15 +65,30 @@ const headers = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // The strength tags are the reflection tag set's keys — one
 // vocabulary for "what she's great at", from referral to session.
-const TAG_KEYS = ['on_time', 'great_updates', 'followed_plan', 'warm_with_kids', 'calm_under_pressure', 'left_tidy']
+// Step 3 (2026-12-05) adds the doula set: when the referral names
+// a doula kind of care, the form offers these keys instead of (or
+// alongside) the childcare six. Same storage column, same cap —
+// one vocabulary per kind of work.
+const TAG_KEYS = ['on_time', 'great_updates', 'followed_plan', 'warm_with_kids', 'calm_under_pressure', 'left_tidy',
+    'newborn_care', 'feeding_support', 'sleep_shaping', 'overnight_support', 'recovery_support',
+    'calm_steady_presence', 'sibling_care', 'meal_prep_household', 'multiples', 'csection_recovery']
 const TAG_LABELS = {
     en: {
         on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
-        warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy'
+        warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy',
+        newborn_care: 'Newborn care', feeding_support: 'Feeding support', sleep_shaping: 'Sleep shaping',
+        overnight_support: 'Overnight support', recovery_support: 'Recovery support',
+        calm_steady_presence: 'Calm, steady presence', sibling_care: 'Sibling care',
+        meal_prep_household: 'Meal prep & household help', multiples: 'Multiples', csection_recovery: 'C-section recovery'
     },
     es: {
         on_time: 'Puntual', great_updates: 'Buenas novedades', followed_plan: 'Siguió el plan de cuidado',
-        warm_with_kids: 'Cariñosa con los niños', calm_under_pressure: 'Tranquila bajo presión', left_tidy: 'Dejó todo ordenado'
+        warm_with_kids: 'Cariñosa con los niños', calm_under_pressure: 'Tranquila bajo presión', left_tidy: 'Dejó todo ordenado',
+        newborn_care: 'Cuidado del recién nacido', feeding_support: 'Apoyo con la alimentación', sleep_shaping: 'Apoyo con el sueño',
+        overnight_support: 'Apoyo nocturno', recovery_support: 'Apoyo en la recuperación',
+        calm_steady_presence: 'Presencia tranquila y constante', sibling_care: 'Cuidado de hermanos',
+        meal_prep_household: 'Preparación de comidas y ayuda en el hogar', multiples: 'Experiencia con múltiples',
+        csection_recovery: 'Apoyo tras la cesárea'
     }
 }
 const DURATION_KEYS = ['lt_6_months', '6_12_months', '1_2_years', '2_5_years', '5_plus_years']

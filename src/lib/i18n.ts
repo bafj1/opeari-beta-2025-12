@@ -593,6 +593,23 @@ const EN = {
         tagHomeOnTime: 'Home on time',
         tagPaidPromptly: 'Paid promptly',
         tagEasyToReach: 'Easy to reach',
+        // Caretaker services step 3 (2026-12-05): the doula tag
+        // set — what a family taps when the caretaker they are
+        // referring or reflecting on provided birth, postpartum,
+        // or overnight newborn care. A different vocabulary from
+        // the childcare set above because the work is different;
+        // the referral form shows the set that follows the kinds
+        // of care selected. Positive only, same as above.
+        tagDoulaNewbornCare: 'Newborn care',
+        tagDoulaFeedingSupport: 'Feeding support',
+        tagDoulaSleepShaping: 'Sleep shaping',
+        tagDoulaOvernightSupport: 'Overnight support',
+        tagDoulaRecoverySupport: 'Recovery support',
+        tagDoulaCalmPresence: 'Calm, steady presence',
+        tagDoulaSiblingCare: 'Sibling care',
+        tagDoulaMealPrep: 'Meal prep & household help',
+        tagDoulaMultiples: 'Multiples',
+        tagDoulaCSection: 'C-section recovery',
         // Batch 2: one-tap rebook on the completed care page —
         // same children and details, a fresh date and time.
         bookAgainBefore: 'Book',
@@ -811,6 +828,22 @@ const EN = {
         doneTitle: "We've got it",
         doneBody: "We're matching this one personally — we'll be in touch.",
         cardLine: "Matched personally by the Opeari team — this request isn't posted publicly, and it isn't sent to caregivers from here.",
+    },
+    // Caretaker services step 3 (2026-12-05): the doula paperwork
+    // facts. A caregiver who has raised a hand for doula or
+    // overnight newborn care can say what reimbursement paperwork
+    // she can provide; the checked facts show on her profile so a
+    // family planning around employer benefits or HSA/FSA knows
+    // before they reach out. Information only — Opeari never bills
+    // insurance and never handles a reimbursement; the money and
+    // the paperwork move between the family and the caregiver.
+    doulaPaperwork: {
+        label: 'Doula & Overnight Paperwork',
+        note: "For doulas and overnight newborn caregivers: tell families what paperwork you can provide for their reimbursement. These facts show on your profile. Opeari doesn't bill insurance or handle reimbursements — paperwork and payment stay between you and the family.",
+        providesReceipts: 'Provides receipts for reimbursement',
+        hsaFsaPaperwork: 'HSA/FSA paperwork',
+        employerBenefits: 'Employer benefits (Progyny, Carrot)',
+        mediCalEnrolled: 'Medi-Cal enrolled',
     },
     // Batch 4: the public referral page (/refer-a-caretaker). A parent
     // who agreed to refer her nanny completes this structured
@@ -1358,6 +1391,16 @@ const ES: typeof EN = {
         tagHomeOnTime: 'Volvió a tiempo',
         tagPaidPromptly: 'Pagó a tiempo',
         tagEasyToReach: 'Fácil de contactar',
+        tagDoulaNewbornCare: 'Cuidado del recién nacido',
+        tagDoulaFeedingSupport: 'Apoyo con la alimentación',
+        tagDoulaSleepShaping: 'Apoyo con el sueño',
+        tagDoulaOvernightSupport: 'Apoyo nocturno',
+        tagDoulaRecoverySupport: 'Apoyo en la recuperación',
+        tagDoulaCalmPresence: 'Presencia tranquila y constante',
+        tagDoulaSiblingCare: 'Cuidado de hermanos',
+        tagDoulaMealPrep: 'Preparación de comidas y ayuda en el hogar',
+        tagDoulaMultiples: 'Experiencia con múltiples',
+        tagDoulaCSection: 'Apoyo tras la cesárea',
         bookAgainBefore: 'Volver a reservar a',
         bookAgainAfter: '',
         bookAgainSub: 'Los mismos niños y detalles de cuidado que la última vez: solo eliges la nueva fecha y la nueva hora.',
@@ -1527,6 +1570,14 @@ const ES: typeof EN = {
         doneTitle: 'Ya lo tenemos',
         doneBody: 'Estamos coordinando esto personalmente: nos pondremos en contacto.',
         cardLine: 'Coordinado personalmente por el equipo de Opeari: esta solicitud no se publica ni se envía desde aquí.',
+    },
+    doulaPaperwork: {
+        label: 'Documentos de doula y cuidado nocturno',
+        note: 'Para doulas y personas que cuidan recién nacidos durante la noche: cuéntales a las familias qué documentos puedes entregar para su reembolso. Estos datos se muestran en tu perfil. Opeari no factura a seguros ni gestiona reembolsos: los documentos y el pago quedan entre tú y la familia.',
+        providesReceipts: 'Entrega recibos para reembolso',
+        hsaFsaPaperwork: 'Documentos para HSA/FSA',
+        employerBenefits: 'Beneficios del empleador (Progyny, Carrot)',
+        mediCalEnrolled: 'Con inscripción en Medi-Cal',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',

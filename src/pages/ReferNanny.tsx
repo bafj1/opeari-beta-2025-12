@@ -38,6 +38,42 @@ const TAG_DEFS = [
     { key: 'left_tidy', labelKey: 'tagLeftTidy' },
 ] as const;
 
+// Caretaker services step 3 (2026-12-05): the doula tag set. When
+// the kinds of care selected above include a doula kind (birth,
+// postpartum, overnight newborn), the strengths question speaks
+// that work's vocabulary — newborns, feeding, sleep, recovery —
+// instead of the childcare set. The two sets union when both
+// kinds are selected; pet care alone keeps the childcare set.
+const DOULA_TAG_DEFS = [
+    { key: 'newborn_care', labelKey: 'tagDoulaNewbornCare' },
+    { key: 'feeding_support', labelKey: 'tagDoulaFeedingSupport' },
+    { key: 'sleep_shaping', labelKey: 'tagDoulaSleepShaping' },
+    { key: 'overnight_support', labelKey: 'tagDoulaOvernightSupport' },
+    { key: 'recovery_support', labelKey: 'tagDoulaRecoverySupport' },
+    { key: 'calm_steady_presence', labelKey: 'tagDoulaCalmPresence' },
+    { key: 'sibling_care', labelKey: 'tagDoulaSiblingCare' },
+    { key: 'meal_prep_household', labelKey: 'tagDoulaMealPrep' },
+    { key: 'multiples', labelKey: 'tagDoulaMultiples' },
+    { key: 'csection_recovery', labelKey: 'tagDoulaCSection' },
+] as const;
+
+const DOULA_SERVICE_KEYS = ['birth_doula', 'postpartum_doula', 'night_nurse'];
+const CHILDCARE_SERVICE_KEYS = ['babysitting', 'nanny'];
+
+// The tag defs that follow from the kinds of care selected. No
+// selection (or pet care alone) reads as childcare — the form's
+// standing default. A doula-only selection shows only the doula
+// set; a mixed selection shows both sets.
+function tagDefsForServices(selected: string[]) {
+    const hasDoula = selected.some(k => DOULA_SERVICE_KEYS.includes(k));
+    const hasChildcare = selected.some(k => CHILDCARE_SERVICE_KEYS.includes(k)) || selected.includes('pet_care');
+    const defs: readonly { key: string; labelKey: string }[] = [
+        ...((!hasDoula || hasChildcare) ? TAG_DEFS : []),
+        ...(hasDoula ? DOULA_TAG_DEFS : []),
+    ];
+    return defs.length > 0 ? defs : TAG_DEFS;
+}
+
 const AGE_DEFS = [
     { key: 'infant', labelKey: 'ageInfant' },
     { key: 'toddler', labelKey: 'ageToddler' },
@@ -144,6 +180,18 @@ export default function ReferNanny() {
     const toggleTag = (key: string) => {
         if (tags.includes(key)) setTags(tags.filter(x => x !== key));
         else if (tags.length < MAX_TAGS) setTags([...tags, key]);
+    };
+
+    // Step 3: the tag set follows the kinds of care selected.
+    // Changing the kinds prunes any already-picked tag that no
+    // longer belongs to the visible set, so a tag is never
+    // submitted invisibly after its kind is unselected.
+    const visibleTagDefs = tagDefsForServices(services);
+    const toggleService = (key: string) => {
+        const next = services.includes(key) ? services.filter(x => x !== key) : [...services, key];
+        setServices(next);
+        const allowed = new Set(tagDefsForServices(next).map(d => d.key));
+        setTags(prev => prev.filter(t => allowed.has(t)));
     };
 
     // Phone and email are separate prompts: either one is enough,
@@ -293,7 +341,7 @@ export default function ReferNanny() {
                         <legend className={labelCls}>{S.servicesLabel}</legend>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                             {SERVICE_DEFS.map(sv => (
-                                <button key={sv.key} type="button" aria-pressed={services.includes(sv.key)} style={chip(services.includes(sv.key))} onClick={() => toggleIn(services, setServices, sv.key)}>
+                                <button key={sv.key} type="button" aria-pressed={services.includes(sv.key)} style={chip(services.includes(sv.key))} onClick={() => toggleService(sv.key)}>
                                     {S[sv.labelKey]}
                                 </button>
                             ))}
@@ -361,9 +409,9 @@ export default function ReferNanny() {
                                 <legend className={labelCls}>{S.strengthsLabel}</legend>
                                 <p className="text-xs text-[#2F3E34] mb-2">{S.tagsMax}</p>
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    {TAG_DEFS.map(t => (
+                                    {visibleTagDefs.map(t => (
                                         <button key={t.key} type="button" aria-pressed={tags.includes(t.key)} style={chip(tags.includes(t.key))} onClick={() => toggleTag(t.key)}>
-                                            {CP[t.labelKey]}
+                                            {CP[t.labelKey as keyof typeof CP]}
                                         </button>
                                     ))}
                                 </div>

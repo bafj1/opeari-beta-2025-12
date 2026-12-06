@@ -9,7 +9,7 @@ import Toast from '../components/ui/Toast'
 import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, availabilityDetailOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
-import { documentedCertificationLabels } from '../lib/certifications'
+import { documentedCertificationLabels, certificationProofWording } from '../lib/certifications'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import { isChildcareServiceType } from '../lib/serviceKinds'
 import PhotoLightbox from '../components/common/PhotoLightbox'
@@ -119,6 +119,12 @@ interface MemberData {
   // care ("March–May"), from the same RPC. Renders only when a
   // doula/overnight offering displays.
   cg_due_window?: string | null
+  // Caretaker services step 3 (2026-12-05): the doula paperwork
+  // facts (canonical keys) and the gate for showing them — both
+  // from get_caregiver_profile_facts. The paperwork card renders
+  // only when the gate is true and at least one fact is checked.
+  cg_doula_paperwork?: string[]
+  cg_has_doula_offering?: boolean
 
   // Aliases from Prod Schema
   situation: string
@@ -707,6 +713,12 @@ export default function MemberProfile() {
             // new renders.
             fullMember.cg_offerings = Array.isArray(f.offerings) ? f.offerings : [];
             fullMember.cg_due_window = f.due_window || null;
+            // Step 3: the doula paperwork facts ride the same
+            // door. The RPC filters the stored list to the
+            // canonical keys and computes the offering gate, so
+            // this page only maps keys to words.
+            fullMember.cg_doula_paperwork = Array.isArray(f.doula_paperwork) ? f.doula_paperwork : [];
+            fullMember.cg_has_doula_offering = f.has_doula_offering === true;
           }
         } catch { /* caregiver facts are additive only */ }
       }
@@ -1093,6 +1105,20 @@ export default function MemberProfile() {
   // in their own Certifications card, after the endorsements, no
   // longer inside Experience.
   const certificationLabels = member.cg_certifications || [];
+  // Step 3 (2026-12-05): the doula paperwork facts. Keys come
+  // pre-filtered to the canonical set by the data layer; the gate
+  // (a doula/overnight offering) comes with them. Unknown keys
+  // render nothing — a stored value without words here is never
+  // shown raw.
+  const DOULA_PAPERWORK_LABELS: Record<string, string> = {
+    provides_receipts: 'Provides receipts for reimbursement',
+    hsa_fsa_paperwork: 'HSA/FSA paperwork',
+    employer_benefits: 'Employer benefits (Progyny, Carrot)',
+    medi_cal_enrolled: 'Medi-Cal enrolled',
+  };
+  const doulaPaperworkLabels = (member.cg_has_doula_offering ? (member.cg_doula_paperwork || []) : [])
+    .map(k => DOULA_PAPERWORK_LABELS[k])
+    .filter(Boolean);
   const educationText = (member.cg_education || '').trim();
   const hasExperienceCard = isCaregiver && (!!yearsDisplay || ageGroupLabels.length > 0 || !!educationText);
 
@@ -1989,6 +2015,10 @@ export default function MemberProfile() {
                   const TAG_LABELS: Record<string, string> = {
                     on_time: 'On time', great_updates: 'Great updates', followed_plan: 'Followed the care plan',
                     warm_with_kids: 'Warm with the kids', calm_under_pressure: 'Calm under pressure', left_tidy: 'Left things tidy',
+                    newborn_care: 'Newborn care', feeding_support: 'Feeding support', sleep_shaping: 'Sleep shaping',
+                    overnight_support: 'Overnight support', recovery_support: 'Recovery support',
+                    calm_steady_presence: 'Calm, steady presence', sibling_care: 'Sibling care',
+                    meal_prep_household: 'Meal prep & household help', multiples: 'Multiples', csection_recovery: 'C-section recovery',
                   };
                   const DURATION_LABELS: Record<string, string> = {
                     lt_6_months: 'Less than 6 months', '6_12_months': '6–12 months', '1_2_years': '1–2 years',
@@ -2081,7 +2111,30 @@ export default function MemberProfile() {
                     <svg style={{ width: 15, height: 15, color: COLORS.primary, flexShrink: 0 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                     </svg>
-                    {label} — proof on file
+                    {label} — {certificationProofWording(label)}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Reimbursement paperwork (step 3, 2026-12-05): the
+              doula's own checked facts about what paperwork she
+              can provide a family — shown only for a caregiver
+              with a doula/overnight offering, and only the facts
+              she checked. Information only: nothing here says
+              Opeari bills insurance or handles a reimbursement,
+              and no line is added or implied beyond her checks. */}
+          {isCaregiver && doulaPaperworkLabels.length > 0 && (
+            <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>Reimbursement paperwork</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {doulaPaperworkLabels.map(label => (
+                  <p key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: '#2d3a35', margin: 0, fontFamily: 'Inter, sans-serif' }}>
+                    <svg style={{ width: 15, height: 15, color: COLORS.primary, flexShrink: 0 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    {label}
                   </p>
                 ))}
               </div>
