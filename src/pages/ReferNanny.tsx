@@ -58,7 +58,10 @@ const DOULA_TAG_DEFS = [
 ] as const;
 
 const DOULA_SERVICE_KEYS = ['birth_doula', 'postpartum_doula', 'night_nurse'];
-const CHILDCARE_SERVICE_KEYS = ['babysitting', 'nanny'];
+// 'live_in_nanny' added 2026-12-05 (taxonomy sweep): it is a
+// childcare-family kind, so a mixed live-in + doula selection
+// keeps the childcare tag set alongside the doula set.
+const CHILDCARE_SERVICE_KEYS = ['babysitting', 'nanny', 'live_in_nanny'];
 
 // The tag defs that follow from the kinds of care selected. No
 // selection (or pet care alone) reads as childcare — the form's
@@ -80,11 +83,6 @@ const AGE_DEFS = [
     { key: 'preschool', labelKey: 'agePreschool' },
     { key: 'school_age', labelKey: 'ageSchool' },
 ] as const;
-
-// 'live_in_nanny' added 2026-12-05 (taxonomy sweep): it is a
-// childcare-family kind, so a mixed live-in + doula selection
-// keeps the childcare tag set alongside the doula set.
-CHILDCARE_SERVICE_KEYS.push('live_in_nanny');
 
 // The kinds of care the referred caretaker provides (2026-12-05).
 // Keys are the canonical caretaker_services values from migration
@@ -467,6 +465,17 @@ export default function ReferNanny() {
                     quick-door layout: the ask comes first, the
                     reassurance stays on the page. */}
                 <p className="text-sm text-[#2F3E34] leading-relaxed mt-6">{S.intro}</p>
+
+                {/* Pass-it-on QR (2026-12-06): the same page on
+                    another phone. The asset encodes the canonical
+                    referral URL only — never the viewer's link
+                    token — so a scan always opens a fresh form and
+                    a shared screenshot can never carry a credential. */}
+                <div className="mt-6 rounded-3xl border-2 border-[#8BD7C7] bg-[#FFFAF5] px-5 py-5 text-center">
+                    <h2 className="text-lg font-bold text-opeari-heading mb-1">{S.qrTitle}</h2>
+                    <p className="text-sm text-[#2F3E34] leading-relaxed mb-4">{S.qrBody}</p>
+                    <img src="/refer-qr.svg" alt={S.qrAlt} width={168} height={168} className="mx-auto" loading="lazy" />
+                </div>
             </div>
         </div>
     );
