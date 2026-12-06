@@ -53,6 +53,13 @@ export interface CareNeed {
     rate_mode?: 'sitter' | 'budget' | 'open' | null;
     rate_basis?: 'hourly' | 'monthly' | null;
 
+    // Caretaker-services taxonomy (2026-12-05): which kind of care
+    // this need is for — see src/lib/serviceKinds.ts. 'childcare'
+    // is the stored default and covers every pre-taxonomy row;
+    // non-childcare kinds are concierge-only (matched by hand,
+    // never posted to the open board).
+    service_type?: string | null;
+
     // Legacy / optional fields for backward compatibility
     area_bucket?: string | null;
     start_timeframe?: string | null;

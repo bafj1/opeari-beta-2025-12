@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { serviceKindLabel } from '../lib/serviceKinds'
 
 const logoImg = '/logo.svg'
 
@@ -27,6 +28,16 @@ interface OperatorStats {
     pendingDeletions?: number
     waitlistPending: number
     waitlistSitterInvited: number
+    // Caretaker-services (2026-12-05): open concierge-kind needs
+    // awaiting a hand match, newest first.
+    conciergeNeeds?: {
+        id: string
+        serviceType: string
+        title: string | null
+        startDate: string | null
+        createdAt: string
+        familyName: string | null
+    }[]
     baselineMinutesPerBooking: number
     minutesPerTouch: number
     trend: {
@@ -185,6 +196,34 @@ export default function AdminDashboard() {
                                 )}
                             </div>
                         </div>
+
+                        {(stats.conciergeNeeds?.length ?? 0) > 0 && (
+                            <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                                <div className="p-6 border-b border-opeari-border">
+                                    <h2 className="text-lg font-bold text-opeari-heading m-0">Concierge requests — matched by hand</h2>
+                                    <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                        Families asked for care the platform does not post publicly yet. Each one is waiting on a personal match.
+                                    </p>
+                                </div>
+                                <div className="flex flex-col">
+                                    {stats.conciergeNeeds!.map((n) => (
+                                        <div key={n.id} className="flex items-center gap-4 px-6 py-4 border-b border-opeari-border last:border-b-0 max-md:flex-col max-md:items-start">
+                                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0" style={{ backgroundColor: '#E9F6F0', color: '#1E6B4E' }}>
+                                                {serviceKindLabel(n.serviceType) || n.serviceType}
+                                            </span>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-opeari-heading m-0">
+                                                    {n.familyName || 'A family'}{n.title ? ` — ${n.title}` : ''}
+                                                </p>
+                                                <p className="text-xs text-opeari-text-secondary m-0 mt-0.5">
+                                                    {n.startDate ? `Starts ${formatWeek(n.startDate)}` : 'No start date set'} · asked {new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden">
                             <div className="p-6 border-b border-opeari-border">

@@ -752,6 +752,34 @@ const EN = {
         postpartumDoula: 'Postpartum doula',
         nightNurse: 'Night nurse / overnight newborn care',
     },
+    // Caretaker-services build (2026-12-05): the care-need form's
+    // opening question — what KIND of care is this need for — and
+    // the concierge copy for the kinds the Opeari team matches by
+    // hand (everything except babysitting and nannying, which flow
+    // through the usual posting paths). Labels for the six kinds
+    // reuse the referral section's svc* keys, except overnight
+    // newborn care, which stands on its own here (never the paired
+    // chip label, never "night nurse" alone).
+    needKind: {
+        question: 'What kind of care?',
+        overnightNewbornCare: 'Overnight newborn care',
+        babysittingDesc: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
+        nannyDesc: 'Regular, longer-term care on a set schedule.',
+        birthDoulaDesc: 'A trained companion for pregnancy and the birth itself — support for you and your partner on the day.',
+        postpartumDoulaDesc: 'Hands-on help at home in the first weeks after your baby arrives — feeding, rest, and recovery.',
+        overnightDesc: 'A newborn specialist takes the night — feeds, changes, and settling — so you can sleep.',
+        petCareDesc: 'Feeding, walks, and company for your pets while you are away.',
+        childcareDetail: 'What kind of childcare?',
+        conciergeNote: "This kind of care is matched personally by the Opeari team. Tell us when you need it and anything that matters below — we'll be in touch to find your match.",
+        notesLabel: 'Anything we should know? (optional)',
+        notesPlaceholder: 'Timing, experience, what matters most — anything that helps us match you.',
+        planHeading: 'Matched personally by our team',
+        planBody: "We match this kind of care by hand, so it isn't posted to caregivers. Send your need to the Opeari team and we'll be in touch — nothing is shared publicly.",
+        planSend: 'Send to the Opeari team',
+        doneTitle: "We've got it",
+        doneBody: "We're matching this one personally — we'll be in touch.",
+        cardLine: "Matched personally by the Opeari team — this request isn't posted publicly, and it isn't sent to caregivers from here.",
+    },
     // Batch 4: the public referral page (/refer-a-caretaker). A parent
     // who agreed to refer her nanny completes this structured
     // referral; it stays invisible until the nanny joins and is
@@ -1413,6 +1441,26 @@ const ES: typeof EN = {
         birthDoula: 'Doula de parto',
         postpartumDoula: 'Doula posparto',
         nightNurse: 'Enfermera nocturna / cuidado nocturno del recién nacido',
+    },
+    needKind: {
+        question: '¿Qué tipo de cuidado?',
+        overnightNewbornCare: 'Cuidado nocturno del recién nacido',
+        babysittingDesc: 'Cuidado ocasional por unas horas: una salida en pareja, una cita, una tarde fuera.',
+        nannyDesc: 'Cuidado regular y a largo plazo, con un horario fijo.',
+        birthDoulaDesc: 'Una acompañante capacitada para el embarazo y el parto: apoyo para ti y tu pareja ese día.',
+        postpartumDoulaDesc: 'Ayuda práctica en casa durante las primeras semanas después de la llegada de tu bebé: alimentación, descanso y recuperación.',
+        overnightDesc: 'Una especialista en recién nacidos se encarga de la noche — tomas, cambios y arrullo — para que puedas dormir.',
+        petCareDesc: 'Comida, paseos y compañía para tus mascotas mientras no estás.',
+        childcareDetail: '¿Qué tipo de cuidado de niños?',
+        conciergeNote: 'Este tipo de cuidado lo coordina personalmente el equipo de Opeari. Cuéntanos cuándo lo necesitas y lo que sea importante abajo: nos pondremos en contacto para encontrar a la persona adecuada.',
+        notesLabel: '¿Algo que debamos saber? (opcional)',
+        notesPlaceholder: 'Horarios, experiencia, lo que más te importa: todo lo que nos ayude a encontrarte a la persona adecuada.',
+        planHeading: 'Coordinado personalmente por nuestro equipo',
+        planBody: 'Este tipo de cuidado lo coordinamos a mano, así que no se publica. Envía tu solicitud al equipo de Opeari y nos pondremos en contacto: nada se comparte públicamente.',
+        planSend: 'Enviar al equipo de Opeari',
+        doneTitle: 'Ya lo tenemos',
+        doneBody: 'Estamos coordinando esto personalmente: nos pondremos en contacto.',
+        cardLine: 'Coordinado personalmente por el equipo de Opeari: esta solicitud no se publica ni se envía desde aquí.',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',
