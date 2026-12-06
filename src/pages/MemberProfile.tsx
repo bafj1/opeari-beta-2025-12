@@ -11,6 +11,7 @@ import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, availabilityDetailOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { documentedCertificationLabels } from '../lib/certifications'
 import { sendCareRequestForNeed } from '../lib/careRequests'
+import { isChildcareServiceType } from '../lib/serviceKinds'
 import PhotoLightbox from '../components/common/PhotoLightbox'
 import { EmptyPear, HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
@@ -795,10 +796,13 @@ export default function MemberProfile() {
         try {
           const { data: needs } = await supabase
             .from('care_needs')
-            .select('id, name, care_type, days_needed, time_windows, status, is_active, notes_for_caregiver, children_display, start_date, end_date, start_time, end_time, duration_type')
+            .select('id, name, care_type, service_type, days_needed, time_windows, status, is_active, notes_for_caregiver, children_display, start_date, end_date, start_time, end_time, duration_type')
             .eq('member_id', id)
             .eq('is_active', true);
-          setCareNeeds(needs || []);
+          // Caretaker-services (2026-12-05): concierge kinds are
+          // matched by the Opeari team by hand — they never appear
+          // on a member's profile for other members to see.
+          setCareNeeds((needs || []).filter(n => isChildcareServiceType(n.service_type)));
         } catch { /* care_needs table might not exist */ }
       }
 
@@ -808,12 +812,15 @@ export default function MemberProfile() {
         try {
           const { data: myNeeds } = await supabase
             .from('care_needs')
-            .select('id, member_id, duration_type, start_date, end_date, days_needed, start_time, end_time, notes_for_caregiver, status, is_active')
+            .select('id, member_id, service_type, duration_type, start_date, end_date, days_needed, start_time, end_time, notes_for_caregiver, status, is_active')
             .eq('member_id', user.id)
             .eq('status', 'open')
             .eq('is_active', true)
             .order('start_date', { ascending: true });
-          setMyOpenNeeds(myNeeds || []);
+          // Only childcare needs can be sent to a caregiver —
+          // concierge kinds are matched by hand and are not offered
+          // in this picker (the send generator refuses them too).
+          setMyOpenNeeds((myNeeds || []).filter(n => isChildcareServiceType(n.service_type)));
           const { data: sent } = await supabase
             .from('notifications')
             .select('care_need_id')

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { childrenAgesOnly, describeNeedSchedule, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
+import { isChildcareServiceType } from '../../../lib/serviceKinds';
 import { sendCareEventEmail } from '../../../lib/notifications';
 
 // ── Requests from your connections ─────────────────────────────────────
@@ -13,6 +14,11 @@ import { sendCareEventEmail } from '../../../lib/notifications';
 // sent directly (a 'care_need' notification) live on the jobs card, and
 // needs she accepted or declined are not shown again. The section hides
 // entirely when there is nothing open.
+// Caretaker-services (2026-12-05): CHILDCARE needs only. Concierge
+// kinds (doula / overnight newborn / pet care) are matched by the
+// Opeari team by hand and must never surface here — filtered below,
+// and backstopped by the connections RLS policy itself (migration
+// 20261205040000).
 interface OpenNeed {
     need: any;
     familyName: string;
@@ -49,6 +55,7 @@ export default function ConnectionRequests({ userId }: { userId: string }) {
             .eq('is_active', true)
             .order('start_date', { ascending: true });
         const openNeeds = (needs || []).filter(n => {
+            if (!isChildcareServiceType(n.service_type)) return false;
             const lastDay = n.end_date || n.start_date;
             return !lastDay || lastDay >= todayIso;
         });

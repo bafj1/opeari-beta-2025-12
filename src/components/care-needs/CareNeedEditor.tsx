@@ -12,6 +12,8 @@ import {
     type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { bandsForKids } from '../../lib/playIdeas';
+import { strings, useLang } from '../../lib/i18n';
+import { isChildcareServiceType, type ServiceKind } from '../../lib/serviceKinds';
 
 /**
  * The ONE care-need editor (round 3): the create flow and the Edit Care
@@ -41,6 +43,15 @@ export type EditorCadence = 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
 export interface CareNeedDraft {
     title: string;
+    // Caretaker-services (2026-12-05): the opening question — what
+    // KIND of care is this need for (src/lib/serviceKinds.ts).
+    // Babysitting / nanny are the childcare family and flow as
+    // before; every other kind is concierge-only — the Opeari team
+    // matches by hand and the need never posts publicly. `kind`
+    // below stays the childcare shape (babysitter / nanny /
+    // mother's helper / au pair) and only renders for the
+    // childcare family.
+    serviceKind: ServiceKind;
     kind: EditorKind;
     mode: EditorMode;
     cadence: EditorCadence;
@@ -111,6 +122,7 @@ export function todayStr(): string {
 export function emptyDraft(kidIds: string[]): CareNeedDraft {
     return {
         title: '',
+        serviceKind: 'babysitting',
         kind: 'babysitter',
         mode: 'once',
         cadence: 'weekly',
@@ -165,6 +177,17 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
                 ? 'nanny'
                 : 'babysitter';
     const overnight = Boolean(need.overnight) || legacyOvernight;
+    // The taxonomy value the row carries. 'childcare' (the stored
+    // default, every pre-taxonomy row) and anything unrecognized
+    // derive from the childcare shape mapped above; the four
+    // concierge kinds carry through as themselves.
+    const st = (need.service_type || '').toLowerCase();
+    const serviceKind: ServiceKind =
+        st === 'birth_doula' || st === 'postpartum_doula' || st === 'night_nurse' || st === 'pet_care'
+            ? st
+            : st === 'nanny' || kind === 'nanny'
+                ? 'nanny'
+                : 'babysitting';
     // The legacy "Children: …" line inside notes is redundant with the
     // structured children selection — strip it for display.
     const notes = (need.notes_for_caregiver || '')
@@ -174,6 +197,7 @@ export function needToDraft(need: CareNeed, allKidIds: string[]): CareNeedDraft 
         .trim();
     return {
         title: need.name || '',
+        serviceKind,
         kind,
         mode,
         cadence,
@@ -235,6 +259,12 @@ export function draftToPayload(
         .join(', ');
     const rateNum = draft.rate.trim() === '' ? null : Number(draft.rate);
     const overnightNum = draft.overnightRate.trim() === '' ? null : Number(draft.overnightRate);
+    // Concierge kinds (doula / overnight newborn / pet care) carry
+    // none of the childcare-only payload: no children display, no
+    // play ideas, no rate framing, no overnight-stay flag. Forcing
+    // them empty here means a mid-form kind switch can never leak
+    // childcare fields into a concierge need (or the reverse).
+    const concierge = !isChildcareServiceType(draft.serviceKind);
     return {
         // Both title columns are written: different surfaces read
         // different ones (name on the editor/cards, title in
@@ -243,6 +273,9 @@ export function draftToPayload(
         title: titleText,
         kind: draft.kind,
         care_type: draft.kind === 'nanny' ? 'nanny' : draft.kind === 'au_pair' ? 'au_pair' : 'babysitter',
+        // The taxonomy value (src/lib/serviceKinds.ts) — the same
+        // stored vocabulary as the referral form and the profiles.
+        service_type: draft.serviceKind,
         // The mothers-helper sub-role: kind carries it, and the
         // boolean column the cards/detail read is kept in step.
         mothers_helper: draft.kind === 'mothers_helper',
@@ -266,17 +299,17 @@ export function draftToPayload(
         // sitter also stays NULL — her profile rate is the term
         // (build #26/#49); the create flow stamps rate_mode 'sitter'
         // on those.
-        hourly_rate: draft.kind === 'au_pair'
+        hourly_rate: concierge || draft.kind === 'au_pair'
             ? null
             : rateNum != null && !Number.isNaN(rateNum) ? rateNum : null,
-        rate_mode: draft.kind === 'au_pair' ? null : draft.allowProposals ? 'open' : 'budget',
-        rate_basis: draft.kind === 'nanny' ? draft.rateBasis : 'hourly',
-        overnight: draft.overnight,
-        overnight_rate: draft.overnight && overnightNum != null && !Number.isNaN(overnightNum)
+        rate_mode: concierge || draft.kind === 'au_pair' ? null : draft.allowProposals ? 'open' : 'budget',
+        rate_basis: concierge ? null : draft.kind === 'nanny' ? draft.rateBasis : 'hourly',
+        overnight: !concierge && draft.overnight,
+        overnight_rate: !concierge && draft.overnight && overnightNum != null && !Number.isNaN(overnightNum)
             ? overnightNum
             : null,
-        children_display: childrenDisplay || null,
-        play_ideas: draft.playIdeas,
+        children_display: concierge ? null : (childrenDisplay || null),
+        play_ideas: concierge ? [] : draft.playIdeas,
         co_parent_member_id: draft.shareWithId || null,
         co_parent_access: draft.shareWithId ? draft.shareAccess : 'view',
         notes_for_caregiver: draft.notes.trim() || null,
@@ -297,12 +330,15 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     const today = todayStr();
     if (draft.startDate && draft.startDate < today) {
         errors.dateError = 'That date has already passed — pick a day coming up.';
-    } else if (draft.startDate) {
+    } else if (draft.startDate && isChildcareServiceType(draft.serviceKind)) {
         // The settled planning horizon (Breada, 2026-11-27): care
         // can be planned at most 60 days out. The rule was decided
         // then but never enforced here — the rebook path (batch 2)
         // names it as a submit validation, so the one validator
-        // both flows share now carries it.
+        // both flows share now carries it. Childcare only: a birth
+        // doula is booked against a due date that is routinely
+        // further out than 60 days, and the concierge kinds are
+        // matched by hand, so the horizon does not apply to them.
         const max = new Date();
         max.setDate(max.getDate() + 60);
         const maxStr = `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
@@ -324,7 +360,13 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     const [eh, em] = draft.endTime.split(':').map(Number);
     const startMins = sh * 60 + sm;
     const endMins = eh * 60 + em;
-    if (timesPicked && endMins - startMins < 60) {
+    // Concierge kinds legitimately run past midnight (an overnight
+    // newborn shift is 10 PM → 6 AM): there, an end at or before
+    // the start reads as the next morning, not a too-short span.
+    const effEndMins = timesPicked && !isChildcareServiceType(draft.serviceKind) && endMins <= startMins
+        ? endMins + 24 * 60
+        : endMins;
+    if (timesPicked && effEndMins - startMins < 60) {
         errors.durationError = `Care needs to run at least 1 hour — right now that's ${formatTime12(draft.startTime)} to ${formatTime12(draft.endTime)}.`;
     }
     // The 1-hour lead rule (round 2): a same-day need can't start
@@ -333,7 +375,7 @@ export function validateDraft(draft: CareNeedDraft): DraftErrors {
     // 12-hour strings like '9:00', and 'T9:00:00' is an Invalid Date
     // in Chromium — the rule silently never fired on Android/Chrome
     // for hours 1–9, while Safari accepted it and showed the notice.
-    if (!errors.dateError && timesPicked && draft.startDate === today) {
+    if (!errors.dateError && timesPicked && draft.startDate === today && isChildcareServiceType(draft.serviceKind)) {
         const [hh, mm] = draft.startTime.split(':');
         const startAt = new Date(`${draft.startDate}T${hh.padStart(2, '0')}:${mm}:00`);
         if (startAt.getTime() - Date.now() < ONE_HOUR_MS) {
@@ -513,6 +555,21 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
 }) => {
     const set = (patch: Partial<CareNeedDraft>) => onChange({ ...draft, ...patch });
     const errors = useMemo(() => validateDraft(draft), [draft]);
+    const lang = useLang();
+    const NK = strings(lang).needKind;
+    const RF = strings(lang).referral;
+    // Caretaker-services (2026-12-05): the opening question's six
+    // kinds. Labels reuse the referral section's svc* strings,
+    // except overnight newborn care, which stands on its own here.
+    const serviceOptions: { value: ServiceKind; label: string; description: string }[] = [
+        { value: 'babysitting', label: RF.svcBabysitting, description: NK.babysittingDesc },
+        { value: 'nanny', label: RF.svcNanny, description: NK.nannyDesc },
+        { value: 'birth_doula', label: RF.svcBirthDoula, description: NK.birthDoulaDesc },
+        { value: 'postpartum_doula', label: RF.svcDoula, description: NK.postpartumDoulaDesc },
+        { value: 'night_nurse', label: NK.overnightNewbornCare, description: NK.overnightDesc },
+        { value: 'pet_care', label: RF.svcPetCare, description: NK.petCareDesc },
+    ];
+    const isConcierge = !isChildcareServiceType(draft.serviceKind);
     // Build #49: the share picker's search box (everyone beyond the
     // household + shared-before shortlist lives behind it).
     const [shareQuery, setShareQuery] = useState('');
@@ -574,8 +631,23 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         else if (kind === 'au_pair') set({ kind, mode: 'recurring', cadence: 'monthly', endMode: 'count' });
         else set({ kind });
     };
-    const isNanny = draft.kind === 'nanny';
-    const isAuPair = draft.kind === 'au_pair';
+    // Picking a kind at the opening question also picks the
+    // matching childcare shape, so the two questions can never
+    // disagree (a mother's helper stays a mother's helper — it is
+    // a babysitting-family modifier). Concierge kinds leave the
+    // childcare shape untouched in the draft; the payload builder
+    // empties the childcare-only fields for them.
+    const pickServiceKind = (serviceKind: ServiceKind) => {
+        if (serviceKind === 'nanny') set({ serviceKind, kind: 'nanny', mode: 'recurring', endMode: 'date' });
+        else if (serviceKind === 'babysitting') {
+            set({
+                serviceKind,
+                kind: draft.kind === 'nanny' || draft.kind === 'au_pair' ? 'babysitter' : draft.kind,
+            });
+        } else set({ serviceKind });
+    };
+    const isNanny = !isConcierge && draft.kind === 'nanny';
+    const isAuPair = !isConcierge && draft.kind === 'au_pair';
 
     const toggleRecurDay = (code: string) => {
         const has = draft.recurDays.includes(code);
@@ -638,6 +710,51 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
 
     return (
         <div style={{ display: 'grid', gap: 16 }}>
+            {/* The opening question (caretaker-services, 2026-12-05):
+                what KIND of care is this need for? One tap decides
+                the whole shape of the form — babysitting and
+                nannying flow exactly as before; the other kinds are
+                concierge-only and matched by hand. */}
+            <div>
+                <span style={labelStyle}>{NK.question}</span>
+                <div role="radiogroup" aria-label={NK.question} style={{ display: 'grid', gap: 8 }}>
+                    {serviceOptions.map((opt) => {
+                        const active = draft.serviceKind === opt.value;
+                        return (
+                            <button
+                                key={opt.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => pickServiceKind(opt.value)}
+                                style={{
+                                    textAlign: 'left',
+                                    padding: '11px 13px',
+                                    borderRadius: 14,
+                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
+                                    background: active ? '#E9F6F0' : '#fff',
+                                    cursor: 'pointer',
+                                    width: '100%',
+                                    boxSizing: 'border-box',
+                                }}
+                            >
+                                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: '#234434' }}>
+                                    {opt.label}
+                                </span>
+                                <span style={{ display: 'block', fontSize: 13, color: '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
+                                    {opt.description}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+                {isConcierge && (
+                    <p style={infoStyle}>
+                        <span>{NK.conciergeNote}</span>
+                    </p>
+                )}
+            </div>
+
             <div>
                 <label htmlFor={`${idPrefix}-title`} style={labelStyle}>Title (optional)</label>
                 <input
@@ -650,9 +767,10 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 />
             </div>
 
+            {!isConcierge && (
             <div>
-                <span style={labelStyle}>What kind of care?</span>
-                <div role="radiogroup" aria-label="What kind of care" style={{ display: 'grid', gap: 8 }}>
+                <span style={labelStyle}>{NK.childcareDetail}</span>
+                <div role="radiogroup" aria-label={NK.childcareDetail} style={{ display: 'grid', gap: 8 }}>
                     {KIND_OPTIONS.map((opt) => {
                         const active = draft.kind === opt.value;
                         const tones = kindChipStyle(opt.value);
@@ -685,6 +803,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                     })}
                 </div>
             </div>
+            )}
 
             {isNanny ? (
                 <div>
@@ -854,7 +973,10 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
             {/* Overnight stay (build #49): a modifier on the care, not
                 a kind of its own. Chunk 2: on, it adds a separate
                 per-night fee field to the rate section below — the
-                hourly rate stays primary. */}
+                hourly rate stays primary. Childcare only: an
+                overnight NEWBORN need is its own kind above, not
+                this modifier. */}
+            {!isConcierge && (
             <div>
                 <span style={labelStyle}>Overnight stay</span>
                 <button
@@ -904,8 +1026,9 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                     </span>
                 </button>
             </div>
+            )}
 
-            {kids.length > 0 && (
+            {kids.length > 0 && !isConcierge && (
                 <div>
                     <span style={labelStyle}>Which children?</span>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -941,7 +1064,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </div>
             )}
 
-            {ideaSuggestions.length > 0 && (
+            {ideaSuggestions.length > 0 && !isConcierge && (
                 <div>
                     <span style={labelStyle}>
                         Play ideas{ideaBands.length === 1 ? ` for ${ideaBands[0].label}` : ''} (optional)
@@ -982,7 +1105,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 </div>
             )}
 
-            {isAuPair ? (
+            {!isConcierge && (isAuPair ? (
                 <div>
                     <span style={labelStyle}>Rate</span>
                     <p style={{ margin: 0, fontSize: 13.5, color: '#5b6f63', lineHeight: 1.55 }}>
@@ -1077,7 +1200,7 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                     </label>
                     {draft.overnight && overnightFeeField}
                 </div>
-            )}
+            ))}
 
             {connections.length > 0 && !hideShare && (
                 <div>
@@ -1168,13 +1291,13 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
             )}
 
             <div>
-                <label htmlFor={`${idPrefix}-notes`} style={labelStyle}>Anything your sitter should know? (optional)</label>
+                <label htmlFor={`${idPrefix}-notes`} style={labelStyle}>{isConcierge ? NK.notesLabel : 'Anything your sitter should know? (optional)'}</label>
                 <textarea
                     id={`${idPrefix}-notes`}
                     value={draft.notes}
                     onChange={(e) => set({ notes: e.target.value })}
                     rows={3}
-                    placeholder="Allergies, routines, house quirks — the full details unlock once they accept."
+                    placeholder={isConcierge ? NK.notesPlaceholder : 'Allergies, routines, house quirks — the full details unlock once they accept.'}
                     style={{ ...inputStyle, resize: 'vertical' }}
                 />
             </div>
