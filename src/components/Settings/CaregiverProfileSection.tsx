@@ -8,7 +8,7 @@ import { strings, useLang } from '../../lib/i18n';
 // "I also offer" hand-raising, shared with the waitlist form's
 // "What else would you use Opeari for?" — the operator reads both
 // sides of the same gauge. Labels come from the i18n dictionary.
-const serviceInterestValues = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse'] as const;
+const serviceInterestValues = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse', 'live_in_nanny'] as const;
 
 const helpWithOptions = [
     'Dishes',
@@ -348,6 +348,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         birth_doula: s.serviceInterests.birthDoula,
         postpartum_doula: s.serviceInterests.postpartumDoula,
         night_nurse: s.serviceInterests.nightNurse,
+        live_in_nanny: s.serviceInterests.liveInNanny,
     };
 
     const doulaPaperworkLabels: Record<string, string> = {

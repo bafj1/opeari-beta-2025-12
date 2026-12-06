@@ -1,8 +1,44 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CheckCircle, AlertCircle } from 'lucide-react';
+import { strings, useLang } from '../lib/i18n';
+import { SERVICE_KINDS, type ServiceKind } from '../lib/serviceKinds';
 
 export default function CaregiverInterest() {
+    const lang = useLang();
+    const t = strings(lang);
+    const ci = t.caregiverInterest;
+
+    // Kind labels are the referral form's label set (the referral
+    // section's svc* keys) — one vocabulary across the funnel. The
+    // stored role value is the canonical ServiceKind key, the same
+    // value pending_referrals.caretaker_services and
+    // caregiver_profiles.service_interests carry. (Before
+    // 2026-12-06 this dropdown stored pre-taxonomy identity labels
+    // — "Professional nanny", "College student", "Other" — in the
+    // same free-text column; historical rows keep those strings,
+    // and the admin queue renders a kind key through
+    // serviceKindLabel with the raw string as fallback.)
+    const kindLabels: Record<ServiceKind, string> = {
+        babysitting: t.referral.svcBabysitting,
+        nanny: t.referral.svcNanny,
+        live_in_nanny: t.referral.svcLiveInNanny,
+        birth_doula: t.referral.svcBirthDoula,
+        postpartum_doula: t.referral.svcDoula,
+        night_nurse: t.referral.svcNightNurse,
+        pet_care: t.referral.svcPetCare,
+    };
+
+    // Experience values are stored verbatim (the historical
+    // strings); only the displayed label follows the language.
+    const experienceOptions = [
+        { value: 'New', label: ci.expNew },
+        { value: '1–2 years', label: ci.exp1_2 },
+        { value: '3–5 years', label: ci.exp3_5 },
+        { value: '5–10 years', label: ci.exp5_10 },
+        { value: '10+ years', label: ci.exp10plus },
+    ];
+
     const [formData, setFormData] = useState({
         first_name: '',
         last_name: '',
@@ -55,10 +91,10 @@ export default function CaregiverInterest() {
                         <CheckCircle size={64} />
                     </div>
                     <h1 className="text-3xl font-bold text-opeari-heading mb-4">
-                        You're on the list!
+                        {ci.successTitle}
                     </h1>
                     <div className="space-y-4 text-[#546E5C] mb-8">
-                        <p>Thanks — we're invite-only right now, and we review every request personally. If there's a fit nearby, we'll reach out with next steps.</p>
+                        <p>{ci.successBody}</p>
                     </div>
                 </div>
             </div>
@@ -79,7 +115,7 @@ export default function CaregiverInterest() {
                         />
                     </div>
                     <p className="text-xl text-[#1e6b4e] font-medium leading-relaxed animate-fade-in whitespace-pre-line">
-                        Great caregivers make great villages. Let's connect you with families who need you.
+                        {ci.panelLine}
                     </p>
                 </div>
 
@@ -89,8 +125,8 @@ export default function CaregiverInterest() {
                         <div className="max-w-xl mx-auto space-y-6">
 
                             <div>
-                                <h1 className="text-3xl font-bold text-opeari-heading mb-2">Want to provide care through Opeari?</h1>
-                                <p className="text-[#546E5C]">We're invite-only for caregivers right now, and we review every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. Opeari takes no cut of your pay while we're in beta, and if a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy. Share a few details and we'll reach out if there's a fit nearby.</p>
+                                <h1 className="text-3xl font-bold text-opeari-heading mb-2">{ci.headline}</h1>
+                                <p className="text-[#546E5C]">{ci.intro}</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-4">
@@ -107,7 +143,7 @@ export default function CaregiverInterest() {
                                 />
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-1">
-                                        <label htmlFor="ci-first_name" className="text-sm font-bold text-[#17573F] ml-1">First Name</label>
+                                        <label htmlFor="ci-first_name" className="text-sm font-bold text-[#17573F] ml-1">{ci.firstName}</label>
                                         <input
                                             required
                                             id="ci-first_name"
@@ -119,7 +155,7 @@ export default function CaregiverInterest() {
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label htmlFor="ci-last_name" className="text-sm font-bold text-[#17573F] ml-1">Last Name</label>
+                                        <label htmlFor="ci-last_name" className="text-sm font-bold text-[#17573F] ml-1">{ci.lastName}</label>
                                         <input
                                             required
                                             id="ci-last_name"
@@ -133,7 +169,7 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label htmlFor="ci-email" className="text-sm font-bold text-[#17573F] ml-1">Email</label>
+                                    <label htmlFor="ci-email" className="text-sm font-bold text-[#17573F] ml-1">{ci.email}</label>
                                     <input
                                         required
                                         type="email"
@@ -147,13 +183,13 @@ export default function CaregiverInterest() {
                                     />
                                     {status === 'duplicate' && (
                                         <p id="ci-email-note" role="status" className="text-sm text-[#1e6b4e] mt-1 flex items-center gap-1">
-                                            <CheckCircle size={14} /> Looks like you're already on the list — we'll be in touch.
+                                            <CheckCircle size={14} /> {ci.duplicateNote}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label htmlFor="ci-zip" className="text-sm font-bold text-[#17573F] ml-1">ZIP Code</label>
+                                    <label htmlFor="ci-zip" className="text-sm font-bold text-[#17573F] ml-1">{ci.zip}</label>
                                     <input
                                         required
                                         id="ci-zip"
@@ -167,7 +203,7 @@ export default function CaregiverInterest() {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label htmlFor="ci-role" className="text-sm font-bold text-[#17573F] ml-1">Role</label>
+                                    <label htmlFor="ci-role" className="text-sm font-bold text-[#17573F] ml-1">{ci.roleLabel}</label>
                                     <select
                                         required
                                         id="ci-role"
@@ -176,18 +212,15 @@ export default function CaregiverInterest() {
                                         onChange={handleChange}
                                         className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
                                     >
-                                        <option value="">Select a role...</option>
-                                        <option value="Professional nanny">Professional nanny</option>
-                                        <option value="Babysitter">Babysitter</option>
-                                        <option value="Parent with extra capacity">Parent with extra capacity</option>
-                                        <option value="College student">College student</option>
-                                        <option value="Retired / empty-nester">Retired / empty-nester</option>
-                                        <option value="Other">Other</option>
+                                        <option value="">{ci.rolePlaceholder}</option>
+                                        {SERVICE_KINDS.map(kind => (
+                                            <option key={kind} value={kind}>{kindLabels[kind]}</option>
+                                        ))}
                                     </select>
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label htmlFor="ci-experience" className="text-sm font-bold text-[#17573F] ml-1">Experience</label>
+                                    <label htmlFor="ci-experience" className="text-sm font-bold text-[#17573F] ml-1">{ci.experienceLabel}</label>
                                     <select
                                         required
                                         id="ci-experience"
@@ -196,24 +229,22 @@ export default function CaregiverInterest() {
                                         onChange={handleChange}
                                         className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all bg-white"
                                     >
-                                        <option value="">Years of experience...</option>
-                                        <option value="New">New</option>
-                                        <option value="1–2 years">1–2 years</option>
-                                        <option value="3–5 years">3–5 years</option>
-                                        <option value="5–10 years">5–10 years</option>
-                                        <option value="10+ years">10+ years</option>
+                                        <option value="">{ci.experiencePlaceholder}</option>
+                                        {experienceOptions.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
                                     </select>
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label htmlFor="ci-notes" className="text-sm font-bold text-[#17573F] ml-1">Notes <span className="text-gray-400 font-normal">(Optional)</span></label>
+                                    <label htmlFor="ci-notes" className="text-sm font-bold text-[#17573F] ml-1">{ci.notesLabel} <span className="text-gray-400 font-normal">{ci.optionalTag}</span></label>
                                     <textarea
                                         id="ci-notes"
                                         name="notes"
                                         value={formData.notes}
                                         onChange={handleChange}
                                         className="w-full p-3 rounded-xl border border-[#546E5C] focus:border-[#1e6b4e] focus:ring-2 focus:ring-[#8bd7c7] outline-none transition-all h-24"
-                                        placeholder="Anything you want us to know?"
+                                        placeholder={ci.notesPlaceholder}
                                     />
                                 </div>
 
@@ -223,16 +254,16 @@ export default function CaregiverInterest() {
                                         disabled={status === 'submitting'}
                                         className="w-full bg-[#1e6b4e] text-white py-4 rounded-xl font-bold hover:bg-[#154d38] transition-all hover:-translate-y-0.5 shadow-button hover:shadow-button-hover disabled:opacity-70 disabled:cursor-not-allowed"
                                     >
-                                        {status === 'submitting' ? 'Saving...' : 'Join caregiver early access'}
+                                        {status === 'submitting' ? ci.submitting : ci.submit}
                                     </button>
                                     <p className="text-xs text-gray-400 text-center mt-3">
-                                        We'll never share your info.
+                                        {ci.privacyNote}
                                     </p>
                                 </div>
                                 {status === 'error' && (
                                     <div className="p-3 bg-red-50 text-red-600 rounded-lg text-sm flex items-center gap-2">
                                         <AlertCircle size={16} />
-                                        Something went wrong. Please try again.
+                                        {ci.errorText}
                                     </div>
                                 )}
                             </form>
