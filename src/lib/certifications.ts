@@ -22,6 +22,26 @@ export const CERT_DISPLAY_LABELS: Record<string, string> = {
   special_needs: 'Special Needs Training',
   lifeguard: 'Water Safety / Lifeguard',
   water_safety: 'Water Safety / Lifeguard',
+  // Caretaker services step 3 (2026-12-05): the doula and
+  // nursing credentials. The profile label is the CREDENTIAL,
+  // never a job title — a "night nurse" is displayed as what she
+  // is certified or licensed as (design note §5).
+  birth_doula_certification: 'Certified Birth Doula',
+  postpartum_doula_certification: 'Certified Postpartum Doula',
+  newborn_care_specialist: 'Certified Newborn Care Specialist',
+  registered_nurse: 'RN',
+  licensed_vocational_nurse: 'LVN',
+}
+
+// Display labels that are licenses rather than certifications:
+// their proof line reads "license on file" instead of "proof on
+// file" (Breada's wording, 2026-12-05 — "RN — license on file").
+const LICENSE_DISPLAY_LABELS = new Set(['RN', 'LVN'])
+
+// The words after the em dash on a displayed certification line:
+// "<Label> — proof on file", or "— license on file" for licenses.
+export function certificationProofWording(label: string): string {
+  return LICENSE_DISPLAY_LABELS.has(label) ? 'license on file' : 'proof on file'
 }
 
 // The stated value's raw name: the string itself, or the { name }

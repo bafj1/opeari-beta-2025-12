@@ -2079,6 +2079,164 @@ export default function SitPage() {
         }
     };
 
+    // Summary-reflection build (2026-12-05): this section used to
+    // render far below the summary, where both sides missed it
+    // after the Nov 29 session (both reflections left blank). It
+    // now renders INSIDE the summary block, right after the
+    // summary content — the view both sides actually return to —
+    // and falls back to its original position on any completed
+    // day without a summary block. Same component, same state,
+    // same save_care_reflection write: one entry point, moved.
+                {/* ── HOW DID IT GO (reflections, after care ends) ─────
+                    Round 6 (fix 3): the stars are GONE. A reflection
+                    is a private note between the two people who were
+                    there (blind until both share, or 24 hours) plus
+                    one tap — "would you again?" — that only they and
+                    the Opeari team ever see. Nothing is scored,
+                    nothing is aggregated, nothing reaches a profile:
+                    endorsements are the public word here, not reviews.
+                    Batch 2: the "what went well" tags ride the same
+                    blind rule, and a "No" answer quietly flags for
+                    the operator (server-side, in save_care_reflection)
+                    — neither party ever sees the flag. */}
+    const reflectionSection = sit.status === 'completed' && (isFamilySide || isCaregiver) ? (
+                    <section style={cardStyle}>
+                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.howDidItGo}</h2>
+                        <div style={{ fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {myReflectionRow.at ? (
+                                <div>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.yourReflection}</p>
+                                    {againLabelFor(myReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} — {againLabelFor(myReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
+                                    {tagChips(myReflectionRow.tags)}
+                                    {myReflectionRow.text && (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
+                                    )}
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {isCaregiver ? S.againQuestionSitter : <>{S.againQuestionFamilyBefore} {otherDisplayName} {S.againQuestionFamilyAfter}</>}
+                                        </p>
+                                        <div role="group" aria-label={isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {(['yes', 'if_needed', 'no'] as const).map(a => (
+                                                <button
+                                                    key={a}
+                                                    type="button"
+                                                    aria-pressed={myAgain === a}
+                                                    onClick={() => setMyAgain(myAgain === a ? '' : a)}
+                                                    style={{
+                                                        background: myAgain === a ? '#1E6B4E' : '#fff',
+                                                        color: myAgain === a ? '#fff' : '#1E6B4E',
+                                                        border: '2px solid #8BD7C7',
+                                                        fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
+                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                    }}
+                                                >
+                                                    {againLabelFor(a)}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    {/* Batch 2: what went well, tapped.
+                                        The viewer's own side's set — the
+                                        family names the care, the sitter
+                                        names the hosting. */}
+                                    <div>
+                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
+                                            {S.tagsPrompt}
+                                        </p>
+                                        <div role="group" aria-label={S.tagsPrompt} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {myTagKeys.map(t => {
+                                                const active = myTags.includes(t);
+                                                return (
+                                                    <button
+                                                        key={t}
+                                                        type="button"
+                                                        aria-pressed={active}
+                                                        onClick={() => toggleTag(t)}
+                                                        style={{
+                                                            background: active ? '#1E6B4E' : '#fff',
+                                                            color: active ? '#fff' : '#1E6B4E',
+                                                            border: '2px solid #8BD7C7',
+                                                            fontSize: 12, fontWeight: 700, padding: '8px 14px', borderRadius: 50,
+                                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
+                                                        }}
+                                                    >
+                                                        {tagLabelFor(t)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                    <textarea
+                                        value={myReflection}
+                                        onChange={e => setMyReflection(e.target.value)}
+                                        rows={3}
+                                        aria-label={S.howDidItGo}
+                                        placeholder={S.reflectionPlaceholder}
+                                        style={{
+                                            width: '100%', boxSizing: 'border-box',
+                                            border: '2px solid #8BD7C7', borderRadius: 12,
+                                            padding: '12px 14px', fontSize: 14, color: '#2F3E34',
+                                            fontFamily: 'Inter, sans-serif', resize: 'vertical',
+                                            outlineColor: '#1E6B4E', background: '#fff',
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={saveReflection}
+                                        disabled={savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)}
+                                        style={{
+                                            ...pillButton, alignSelf: 'flex-start',
+                                            opacity: savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0) ? 0.55 : 1,
+                                            cursor: savingReflection ? 'wait' : 'pointer',
+                                        }}
+                                    >
+                                        {S.saveReflection}
+                                    </button>
+                                    <p style={{ fontSize: 12, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                                        {S.reflectionPrivateBefore} {otherDisplayName} {S.reflectionPrivateAfter}
+                                    </p>
+                                </div>
+                            )}
+                            {otherReflectionVisible ? (
+                                <div style={{ borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
+                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.theirReflectionBefore} {otherDisplayName}{S.theirReflectionAfter}</p>
+                                    {againLabelFor(otherReflectionRow.again) && (
+                                        <p style={{ margin: '0 0 4px' }}>
+                                            <span style={{
+                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
+                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
+                                            }}>
+                                                {isCaregiver ? `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}` : S.againQuestionSitter} — {againLabelFor(otherReflectionRow.again)}
+                                            </span>
+                                        </p>
+                                    )}
+                                    {tagChips(otherReflectionRow.tags)}
+                                    {otherReflectionRow.text && (
+                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
+                                    )}
+                                </div>
+                            ) : otherReflectionRow.at ? (
+                                <p style={{ fontSize: 12.5, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
+                                    {otherDisplayName} {S.otherSharedSuffix}
+                                </p>
+                            ) : null}
+                        </div>
+                    </section>
+    ) : null;
+
+
     // ── The summary block (build #42) ─────────────────────────
     // On a completed day the keepsake IS the headline: this block
     // renders directly under the page header (see the return
@@ -2260,6 +2418,12 @@ export default function SitPage() {
                     />
                 </div>
             </section>
+            {/* Summary-reflection build: the reflection prompt
+                closes the summary block — after the keepsake, the
+                reactions and the share card — for any participant
+                who has not left theirs yet. Participant-only: this
+                block never renders on the public share page. */}
+            {reflectionSection}
         </div>
     ) : null;
 
@@ -3587,154 +3751,12 @@ export default function SitPage() {
                     </section>
                 )}
 
-                {/* ── HOW DID IT GO (reflections, after care ends) ─────
-                    Round 6 (fix 3): the stars are GONE. A reflection
-                    is a private note between the two people who were
-                    there (blind until both share, or 24 hours) plus
-                    one tap — "would you again?" — that only they and
-                    the Opeari team ever see. Nothing is scored,
-                    nothing is aggregated, nothing reaches a profile:
-                    endorsements are the public word here, not reviews.
-                    Batch 2: the "what went well" tags ride the same
-                    blind rule, and a "No" answer quietly flags for
-                    the operator (server-side, in save_care_reflection)
-                    — neither party ever sees the flag. */}
-                {sit.status === 'completed' && (isFamilySide || isCaregiver) && (
-                    <section style={cardStyle}>
-                        <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.howDidItGo}</h2>
-                        <div style={{ fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            {myReflectionRow.at ? (
-                                <div>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.yourReflection}</p>
-                                    {againLabelFor(myReflectionRow.again) && (
-                                        <p style={{ margin: '0 0 4px' }}>
-                                            <span style={{
-                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
-                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
-                                            }}>
-                                                {isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} — {againLabelFor(myReflectionRow.again)}
-                                            </span>
-                                        </p>
-                                    )}
-                                    {tagChips(myReflectionRow.tags)}
-                                    {myReflectionRow.text && (
-                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{myReflectionRow.text}</p>
-                                    )}
-                                </div>
-                            ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                    <div>
-                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
-                                            {isCaregiver ? S.againQuestionSitter : <>{S.againQuestionFamilyBefore} {otherDisplayName} {S.againQuestionFamilyAfter}</>}
-                                        </p>
-                                        <div role="group" aria-label={isCaregiver ? S.againQuestionSitter : `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                            {(['yes', 'if_needed', 'no'] as const).map(a => (
-                                                <button
-                                                    key={a}
-                                                    type="button"
-                                                    aria-pressed={myAgain === a}
-                                                    onClick={() => setMyAgain(myAgain === a ? '' : a)}
-                                                    style={{
-                                                        background: myAgain === a ? '#1E6B4E' : '#fff',
-                                                        color: myAgain === a ? '#fff' : '#1E6B4E',
-                                                        border: '2px solid #8BD7C7',
-                                                        fontSize: 12, fontWeight: 700, padding: '10px 16px', borderRadius: 50,
-                                                        cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                    }}
-                                                >
-                                                    {againLabelFor(a)}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    {/* Batch 2: what went well, tapped.
-                                        The viewer's own side's set — the
-                                        family names the care, the sitter
-                                        names the hosting. */}
-                                    <div>
-                                        <p style={{ fontSize: 13, fontWeight: 600, color: '#546E5C', margin: '0 0 6px' }}>
-                                            {S.tagsPrompt}
-                                        </p>
-                                        <div role="group" aria-label={S.tagsPrompt} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                            {myTagKeys.map(t => {
-                                                const active = myTags.includes(t);
-                                                return (
-                                                    <button
-                                                        key={t}
-                                                        type="button"
-                                                        aria-pressed={active}
-                                                        onClick={() => toggleTag(t)}
-                                                        style={{
-                                                            background: active ? '#1E6B4E' : '#fff',
-                                                            color: active ? '#fff' : '#1E6B4E',
-                                                            border: '2px solid #8BD7C7',
-                                                            fontSize: 12, fontWeight: 700, padding: '8px 14px', borderRadius: 50,
-                                                            cursor: 'pointer', fontFamily: 'Comfortaa, sans-serif',
-                                                        }}
-                                                    >
-                                                        {tagLabelFor(t)}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                    <textarea
-                                        value={myReflection}
-                                        onChange={e => setMyReflection(e.target.value)}
-                                        rows={3}
-                                        aria-label={S.howDidItGo}
-                                        placeholder={S.reflectionPlaceholder}
-                                        style={{
-                                            width: '100%', boxSizing: 'border-box',
-                                            border: '2px solid #8BD7C7', borderRadius: 12,
-                                            padding: '12px 14px', fontSize: 14, color: '#2F3E34',
-                                            fontFamily: 'Inter, sans-serif', resize: 'vertical',
-                                            outlineColor: '#1E6B4E', background: '#fff',
-                                        }}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={saveReflection}
-                                        disabled={savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0)}
-                                        style={{
-                                            ...pillButton, alignSelf: 'flex-start',
-                                            opacity: savingReflection || (!myAgain && !myReflection.trim() && myTags.length === 0) ? 0.55 : 1,
-                                            cursor: savingReflection ? 'wait' : 'pointer',
-                                        }}
-                                    >
-                                        {S.saveReflection}
-                                    </button>
-                                    <p style={{ fontSize: 12, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                        {S.reflectionPrivateBefore} {otherDisplayName} {S.reflectionPrivateAfter}
-                                    </p>
-                                </div>
-                            )}
-                            {otherReflectionVisible ? (
-                                <div style={{ borderTop: '1px solid #e8f5f0', paddingTop: 14 }}>
-                                    <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 4px', fontWeight: 600 }}>{S.theirReflectionBefore} {otherDisplayName}{S.theirReflectionAfter}</p>
-                                    {againLabelFor(otherReflectionRow.again) && (
-                                        <p style={{ margin: '0 0 4px' }}>
-                                            <span style={{
-                                                background: '#E9F6F0', color: '#1E6B4E', fontSize: 12, fontWeight: 700,
-                                                padding: '3px 11px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
-                                            }}>
-                                                {isCaregiver ? `${S.againQuestionFamilyBefore} ${otherDisplayName} ${S.againQuestionFamilyAfter}` : S.againQuestionSitter} — {againLabelFor(otherReflectionRow.again)}
-                                            </span>
-                                        </p>
-                                    )}
-                                    {tagChips(otherReflectionRow.tags)}
-                                    {otherReflectionRow.text && (
-                                        <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, margin: 0 }}>{otherReflectionRow.text}</p>
-                                    )}
-                                </div>
-                            ) : otherReflectionRow.at ? (
-                                <p style={{ fontSize: 12.5, color: '#546E5C', margin: 0, lineHeight: 1.6 }}>
-                                    {otherDisplayName} {S.otherSharedSuffix}
-                                </p>
-                            ) : null}
-                        </div>
-                    </section>
-                )}
+                {/* ── HOW DID IT GO (reflections) ─────────────
+                    The section itself now lives in the summary
+                    block above (see reflectionSection) — this is
+                    its fallback seat for a completed day with no
+                    summary block. */}
+                {!hasSummary && reflectionSection}
 
                 {/* ── TELL OPEARI (Round 6, fix 4; Round 7 mirror) ──
                     Each seat's private line to the Opeari team,

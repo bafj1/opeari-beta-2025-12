@@ -537,6 +537,33 @@ export function useOnboarding() {
                             throw error;
                         }
                     }
+
+                    // Expecting (2026-12-05 spec, Part 1): FamilyStep
+                    // already collects "We're expecting" + timing and
+                    // promises future matching on them — persist the
+                    // answers in this same completion flow instead of
+                    // discarding them (members.expecting columns,
+                    // migration 20261205080000). Best-effort garnish,
+                    // the walkthrough skip-record pattern: a failed
+                    // expecting write logs and never blocks the
+                    // family's onboarding — the member row above is
+                    // already saved. The family can view, correct, or
+                    // remove this anytime in Settings → Children.
+                    try {
+                        const { error: expectingError } = await supabase
+                            .from('members')
+                            .update({
+                                expecting: !!data.expecting,
+                                expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
+                                expecting_updated_at: new Date().toISOString(),
+                            })
+                            .eq('id', authUser.id);
+                        if (expectingError) {
+                            console.error('Expecting write failed (non-blocking):', expectingError);
+                        }
+                    } catch (expectingErr) {
+                        console.error('Expecting write failed (non-blocking):', expectingErr);
+                    }
                 }
             };
 
@@ -641,3 +668,4 @@ export function useOnboarding() {
         saveError
     };
 }
+
