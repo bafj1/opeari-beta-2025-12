@@ -17,6 +17,8 @@ import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/househol
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
+import { strings, useLang } from '../lib/i18n';
+import { isChildcareServiceType } from '../lib/serviceKinds';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 import ThirdAdultPrompt from '../components/care-needs/ThirdAdultPrompt';
 
@@ -101,6 +103,11 @@ const PlanSit: React.FC = () => {
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [posted, setPosted] = useState(false);
     const [postedCommunity, setPostedCommunity] = useState(false);
+    // Caretaker-services (2026-12-05): a concierge kind (doula /
+    // overnight newborn / pet care) was saved for hand-matching.
+    const [sentConcierge, setSentConcierge] = useState(false);
+    const lang = useLang();
+    const NK = strings(lang).needKind;
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -428,8 +435,13 @@ const PlanSit: React.FC = () => {
     // invalid (the rebook form starts with all three blank), and
     // an un-picked schedule must never reach the insert.
     const schedulePicked = !!draft.startDate && !!draft.startTime && !!draft.endTime;
-    const complete = draftIsComplete(draft) && schedulePicked && (kids.length === 0 || draft.selectedKids.length > 0);
-    const canSubmit = complete && !sending && (postToVillage || postToCommunity || inviteNew || !!chosenId);
+    // Concierge kinds name no child (a pet-care need has none; a
+    // postpartum need is about the parent), so the children gate
+    // does not apply to them — and there is no audience to pick:
+    // the need goes to the Opeari team, full stop.
+    const isConcierge = !isChildcareServiceType(draft.serviceKind);
+    const complete = draftIsComplete(draft) && schedulePicked && (kids.length === 0 || draft.selectedKids.length > 0 || isConcierge);
+    const canSubmit = complete && !sending && (isConcierge || postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
         if (!user?.id || !canSubmit) return;
@@ -438,7 +450,7 @@ const PlanSit: React.FC = () => {
         try {
             const kidsById = new Map(kids.map((k) => [k.id, k]));
             const payload = draftToPayload(draft, kidsById);
-            if (directTarget && !isRebook) {
+            if (directTarget && !isRebook && !isConcierge) {
                 payload.hourly_rate = null;
                 // Chunk 2, completed by Build #3: EVERY direct send
                 // stamps the mode, rated or not, so every surface can
@@ -465,7 +477,7 @@ const PlanSit: React.FC = () => {
                     // discoverable by approved caregivers nearby
                     // through the staged preview only; everything
                     // else stays village_only, as before.
-                    visibility: postToCommunity ? 'community' : 'village_only',
+                    visibility: !isConcierge && postToCommunity ? 'community' : 'village_only',
                 })
                 .select('id')
                 .single();
@@ -497,7 +509,15 @@ const PlanSit: React.FC = () => {
             // sends its own; every other branch gets it beside the
             // share email, so no path shares silently in-app.
             let shareNoticeSent = false;
-            if (postToCommunity) {
+            if (isConcierge) {
+                // Concierge kinds: the need is saved village_only
+                // and flagged by its service_type; the Opeari team
+                // matches by hand from the operator view. Nobody is
+                // notified and nothing is posted — the co-parent
+                // share below still runs (sharing with a partner is
+                // the family's own business, not an audience).
+                setSentConcierge(true);
+            } else if (postToCommunity) {
                 // Community posting (build #45): nobody is notified.
                 // The need is discoverable in eligible caregivers'
                 // "Community requests near you" browsing, and hands
@@ -605,16 +625,18 @@ const PlanSit: React.FC = () => {
         }
     };
 
-    if (sentTo || posted || postedCommunity) {
+    if (sentTo || posted || postedCommunity || sentConcierge) {
         return (
             <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
                 <div style={{ maxWidth: 560, margin: '0 auto', padding: '48px 20px', textAlign: 'center' }}>
                     <div style={{ fontSize: 44 }} aria-hidden="true">✓</div>
                     <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 26, margin: '12px 0 8px' }}>
-                        {postedCommunity ? 'Posted to caregivers near you' : posted ? 'Posted to your caregivers' : `Request sent to ${sentTo}`}
+                        {sentConcierge ? NK.doneTitle : postedCommunity ? 'Posted to caregivers near you' : posted ? 'Posted to your caregivers' : `Request sent to ${sentTo}`}
                     </h1>
                     <p style={{ color: '#5b6f63', lineHeight: 1.6, margin: '0 0 24px' }}>
-                        {postedCommunity
+                        {sentConcierge
+                            ? NK.doneBody
+                            : postedCommunity
                             ? 'Approved caregivers near you can see it and let you know they are interested. You will get a notification when someone raises a hand, and you choose who to send the request to.'
                             : posted
                                 ? 'Your connected caregivers can see it in their requests and let you know if they can help.'
@@ -628,7 +650,7 @@ const PlanSit: React.FC = () => {
                                 borderRadius: 999, fontWeight: 700, textDecoration: 'none',
                             }}
                         >
-                            View my childcare needs
+                            {sentConcierge ? 'View my care needs' : 'View my childcare needs'}
                         </Link>
                         <Link
                             to="/village"
@@ -681,10 +703,10 @@ const PlanSit: React.FC = () => {
         <div className="min-h-screen" style={{ background: HOME_PAGE_BACKGROUND }}>
             <div style={{ maxWidth: 640, margin: '0 auto', padding: '28px 16px 64px' }}>
                 <h1 className="font-display" style={{ color: '#1E6B4E', fontSize: 28, margin: '0 0 6px' }}>
-                    Add a childcare need
+                    {isConcierge ? 'Add a care need' : 'Add a childcare need'}
                 </h1>
                 <p style={{ color: '#5b6f63', margin: '0 0 22px', lineHeight: 1.55 }}>
-                    Tell us what you need — then choose who it goes to.
+                    {isConcierge ? 'Tell us what you need — our team will take it from there.' : 'Tell us what you need — then choose who it goes to.'}
                 </p>
 
                 <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, marginBottom: 18, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
@@ -700,6 +722,37 @@ const PlanSit: React.FC = () => {
                 </div>
 
                 <div style={{ background: '#fff', border: '1px solid #8BD7C7', borderRadius: 24, padding: 20, boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
+                    {isConcierge ? (
+                    <>
+                    <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
+                        {NK.planHeading}
+                    </h2>
+                    <p style={{ color: '#5b6f63', fontSize: 14, margin: '0 0 14px', lineHeight: 1.5 }}>
+                        {NK.planBody}
+                    </p>
+                    {error && (
+                        <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '16px 0 0' }}>{error}</p>
+                    )}
+                    <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={!canSubmit}
+                        style={{
+                            marginTop: 20, width: '100%', padding: '14px 20px', borderRadius: 999, border: 'none',
+                            background: canSubmit ? '#1E6B4E' : '#CFC8BE', color: '#FFFAF5',
+                            fontSize: 16, fontWeight: 700, cursor: canSubmit ? 'pointer' : 'not-allowed',
+                        }}
+                    >
+                        {sending ? 'Sending…' : NK.planSend}
+                    </button>
+                    {!complete && (
+                        <p style={{ fontSize: 13, color: '#8a9a90', margin: '10px 0 0', textAlign: 'center' }}>
+                            Fix the highlighted date or time above to send.
+                        </p>
+                    )}
+                    </>
+                    ) : (
+                    <>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 19, margin: '0 0 4px' }}>
                         Have someone in mind?
                     </h2>
@@ -914,6 +967,8 @@ const PlanSit: React.FC = () => {
                         <p style={{ fontSize: 13, color: '#8a9a90', margin: '10px 0 0', textAlign: 'center' }}>
                             Fix the highlighted date or time above to send.
                         </p>
+                    )}
+                    </>
                     )}
                 </div>
 

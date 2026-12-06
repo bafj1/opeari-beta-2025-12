@@ -26,6 +26,8 @@ import {
     type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { resendCareRequestForNeed, sendCareRequestForNeed } from '../../lib/careRequests';
+import { strings, useLang } from '../../lib/i18n';
+import { isChildcareServiceType, serviceKindLabel } from '../../lib/serviceKinds';
 import { connectedThroughLabel, distanceWords } from '../../lib/distance';
 
 interface CareNeedCardProps {
@@ -94,6 +96,8 @@ function detectInviteContactKind(raw: string): InviteContactKind | null {
 
 export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly = false, accessLevel, onShareAccessChange }: CareNeedCardProps) {
     const { viewer } = useViewer();
+    const lang = useLang();
+    const NK = strings(lang).needKind;
     const myId = viewer?.member?.id;
     // Build #29 capability split. No accessLevel (and not the legacy
     // readOnly flag) means the viewer created this request and holds
@@ -352,6 +356,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
     const isFilled = (careNeed.status || '') === 'filled';
     const isExpired = !isFilled && !!lastDate && lastDate < todayLocal;
     const isOpen = (careNeed.status || 'open') === 'open' && careNeed.is_active !== false;
+    // Caretaker-services (2026-12-05): concierge kinds (doula /
+    // overnight newborn / pet care) are matched by the Opeari team
+    // by hand — on this card that means no audience toggle, no
+    // send/invite actions and no repost; the kind is labeled so the
+    // need never reads as a babysitting request.
+    const isConciergeNeed = !isChildcareServiceType(careNeed.service_type);
+    const conciergeLabel = serviceKindLabel(careNeed.service_type);
 
     const fetchInterested = useCallback(async () => {
         const { data } = await supabase
@@ -879,11 +890,16 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                             <h2 className="font-bold text-[#1e6b4e] text-base">
-                                {needTitle(careNeed) || kindLabel(careNeed)}
+                                {needTitle(careNeed) || (isConciergeNeed ? conciergeLabel : kindLabel(careNeed))}
                             </h2>
-                            {needTitle(careNeed) && (
+                            {needTitle(careNeed) && !isConciergeNeed && (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={kindChipStyle(careNeed.kind || careNeed.care_type)}>
                                     {kindLabel(careNeed)}
+                                </span>
+                            )}
+                            {isConciergeNeed && conciergeLabel && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E9F6F0', color: '#1E6B4E' }}>
+                                    {conciergeLabel}
                                 </span>
                             )}
                             {careNeed.mothers_helper && (
@@ -1217,7 +1233,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                                     shared viewer never
                                                     reposts someone else's
                                                     need. */}
-                                                {!isSharedView && careNeed.status === 'open' && (
+                                                {!isSharedView && careNeed.status === 'open' && !isConciergeNeed && (
                                                     <div className="border-b border-[#E8F5F0] mb-1 pb-1">
                                                         <button
                                                             onClick={handleRepost}
@@ -1276,7 +1292,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
 
             {/* Build #6: the repost receipt — the refresh is a fact
                 on the row, and the card says when it last happened. */}
-            {!isSharedView && (justReposted || repostedAt) && careNeed.status === 'open' && (
+            {!isSharedView && !isConciergeNeed && (justReposted || repostedAt) && careNeed.status === 'open' && (
                 <div className="mt-3 pt-3 border-t border-[#E8F5F0]" style={{ fontFamily: 'Inter, sans-serif' }}>
                     <p className="text-sm text-[#2F3E34] m-0 leading-relaxed">
                         {justReposted
@@ -1366,8 +1382,18 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 </div>
             )}
 
+            {/* ── Concierge kinds: no audience, no sending — the
+                Opeari team matches these by hand. ── */}
+            {canSend && isOpen && !isExpired && isConciergeNeed && (
+                <div className="mt-3">
+                    <p className="text-[13px] text-[#546E5C] leading-relaxed m-0" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        {NK.cardLine}
+                    </p>
+                </div>
+            )}
+
             {/* ── Find sitters / your people for this event ── */}
-            {canSend && isOpen && !isExpired && (
+            {canSend && isOpen && !isExpired && !isConciergeNeed && (
                 <div className="mt-3">
                     {/* Audience (build #45): village is the default;
                         community widens discovery to approved

@@ -142,7 +142,7 @@ export default function CalendarPage() {
                 if (ids.length === 0) return;
                 const { data: needs } = await supabase
                     .from('care_needs')
-                    .select('id, member_id, title, kind, care_type, days_needed, start_date, end_date, start_time, end_time, duration_type, status, is_active, children_display')
+                    .select('id, member_id, title, kind, care_type, service_type, days_needed, start_date, end_date, start_time, end_time, duration_type, status, is_active, children_display')
                     .in('id', ids)
                     .eq('status', 'open')
                     .eq('is_active', true)

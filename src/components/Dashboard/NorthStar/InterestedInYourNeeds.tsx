@@ -42,7 +42,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
     const load = useCallback(async () => {
         const { data: needs } = await supabase
             .from('care_needs')
-            .select('id, member_id, title, kind, care_type, mothers_helper, duration_type, start_date, end_date, days_needed, cadence, start_time, end_time, hourly_rate, children_display, notes_for_caregiver, status')
+            .select('id, member_id, title, kind, care_type, service_type, mothers_helper, duration_type, start_date, end_date, days_needed, cadence, start_time, end_time, hourly_rate, children_display, notes_for_caregiver, status')
             .eq('member_id', userId)
             .eq('status', 'open');
         if (!needs || needs.length === 0) { setItems([]); return; }

@@ -94,6 +94,13 @@ function buildDescription(payload) {
     const naps = count('nap');
     if (naps > 0) parts.push(naps === 1 ? 'a nap' : `${naps} naps`);
     else if (payload.napText) parts.push('a nap');
+    // Overnight kinds (2026-12-05): counted only when the night
+    // actually carried them — childcare payloads never do, so
+    // their description line is unchanged.
+    const feeds = count('feed');
+    if (feeds > 0) parts.push(feeds === 1 ? '1 feed' : `${feeds} feeds`);
+    const sleeps = count('sleep');
+    if (sleeps > 0) parts.push(sleeps === 1 ? '1 sleep stretch' : `${sleeps} sleep stretches`);
     const activities = count('activity');
     if (activities > 0) parts.push(activities === 1 ? '1 activity' : `${activities} activities`);
     const diapers = count('diaper');
