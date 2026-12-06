@@ -214,6 +214,77 @@ export const handler = async (event) => {
             })
         } catch { /* pre-taxonomy database: no service_type yet */ }
 
+        // Referrals view (2026-12-06): every structured referral a
+        // family has submitted, newest first — including the ones
+        // whose caretaker has not applied yet. Until now, a
+        // referral whose caretaker never joined the waitlist was
+        // visible only in the instant operator email (PR #70);
+        // this list is the persistent record the operator works
+        // from. The status is derived from the row's own stamps:
+        // the attach trigger moves a row pending → attached when
+        // its caretaker lands on the waitlist, and the approval
+        // function's conversion stamps status 'converted' with
+        // caregiver_member_id (and endorsement_id, when the
+        // endorsement insert landed) — so the derivation reads
+        // those stamps rather than re-inventing them:
+        //   converted — status 'converted'
+        //   applied   — a waitlist row is linked (waitlist_id set,
+        //               or the row sits in 'attached')
+        //   invited   — submitted, no waitlist link yet
+        //   expired   — the 12-month window closed unconverted
+        // Read-only: approvals stay in the waitlist queue, and
+        // nothing is sent from here.
+        let referrals = []
+        try {
+            const { data: refRows, error: refErr } = await supabase
+                .from('pending_referrals')
+                .select('id, created_at, referrer_name, referrer_email, referrer_phone, nanny_name, nanny_email, nanny_phone, note, caretaker_services, status, waitlist_id, caregiver_member_id, endorsement_id')
+                .order('created_at', { ascending: false })
+                .limit(100)
+            if (refErr) throw refErr
+            const rows = refRows || []
+            const wlIds = Array.from(new Set(rows.map(r => r.waitlist_id).filter(Boolean)))
+            const wlById = new Map()
+            if (wlIds.length > 0) {
+                const { data: wlRows } = await supabase
+                    .from('waitlist')
+                    .select('id, status')
+                    .in('id', wlIds)
+                for (const w of wlRows || []) wlById.set(w.id, w)
+            }
+            const cgIds = Array.from(new Set(rows.map(r => r.caregiver_member_id).filter(Boolean)))
+            const cgById = new Map()
+            if (cgIds.length > 0) {
+                const { data: cgRows } = await supabase
+                    .from('members')
+                    .select('id, first_name, last_name')
+                    .in('id', cgIds)
+                for (const m of cgRows || []) cgById.set(m.id, m)
+            }
+            referrals = rows.map(r => {
+                const wl = r.waitlist_id ? wlById.get(r.waitlist_id) : null
+                const cg = r.caregiver_member_id ? cgById.get(r.caregiver_member_id) : null
+                return {
+                    id: r.id,
+                    createdAt: r.created_at,
+                    referrerName: r.referrer_name,
+                    referrerEmail: r.referrer_email || null,
+                    referrerPhone: r.referrer_phone || null,
+                    nannyName: r.nanny_name,
+                    nannyEmail: r.nanny_email || null,
+                    nannyPhone: r.nanny_phone || null,
+                    note: r.note || null,
+                    services: Array.isArray(r.caretaker_services) ? r.caretaker_services : [],
+                    status: r.status === 'converted' ? 'converted'
+                        : r.status === 'expired' ? 'expired'
+                        : (r.waitlist_id || r.status === 'attached') ? 'applied'
+                        : 'invited',
+                    waitlistStatus: wl?.status || null,
+                    caregiverName: cg ? [cg.first_name, cg.last_name].filter(Boolean).join(' ') : null,
+                }
+            })
+        } catch { /* pre-Batch-4 database: no pending_referrals yet */ }
+
         const trend = weeks.map(w => ({
             weekStart: w.weekStart,
             sessions: w.sessions,
@@ -240,6 +311,7 @@ export const handler = async (event) => {
                 waitlistPending,
                 waitlistSitterInvited,
                 conciergeNeeds,
+                referrals,
                 baselineMinutesPerBooking: BASELINE_MINUTES_PER_BOOKING,
                 minutesPerTouch: MINUTES_PER_TOUCH,
                 trend,
