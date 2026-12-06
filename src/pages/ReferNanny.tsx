@@ -51,7 +51,9 @@ const AGE_DEFS = [
 // (service_type / service_interests), so the selection can carry
 // into the profile on approval without translation.
 const SERVICE_DEFS = [
-    { key: 'childcare', labelKey: 'svcChildcare' },
+    { key: 'babysitting', labelKey: 'svcBabysitting' },
+    { key: 'nanny', labelKey: 'svcNanny' },
+    { key: 'birth_doula', labelKey: 'svcBirthDoula' },
     { key: 'postpartum_doula', labelKey: 'svcDoula' },
     { key: 'night_nurse', labelKey: 'svcNightNurse' },
     { key: 'pet_care', labelKey: 'svcPetCare' },

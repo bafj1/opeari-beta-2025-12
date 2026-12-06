@@ -15,9 +15,11 @@ const SERVICE_INTEREST_LABELS: Record<string, string> = {
 // values from the referral form → the operator labels the queue
 // shows for what an attached referral's caretaker provides.
 const CARETAKER_SERVICE_LABELS: Record<string, string> = {
-    childcare: 'Babysitting / nanny',
+    babysitting: 'Babysitting',
+    nanny: 'Nanny',
+    birth_doula: 'Birth doula',
     postpartum_doula: 'Postpartum doula',
-    night_nurse: 'Night nurse',
+    night_nurse: 'Night nurse / overnight newborn care',
     pet_care: 'Pet care',
 }
 

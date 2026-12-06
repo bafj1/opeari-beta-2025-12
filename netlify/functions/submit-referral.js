@@ -83,10 +83,11 @@ const AGE_KEYS = ['infant', 'toddler', 'preschool', 'school_age']
 // 20261205030000, shared with caregiver_profiles.service_type /
 // service_interests so approval can carry the selection over
 // without translation. Anything else in the payload is dropped.
-const SERVICE_KEYS = ['childcare', 'postpartum_doula', 'night_nurse', 'pet_care']
+const SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
 const SERVICE_LABELS = {
-    childcare: 'Babysitting / nanny', postpartum_doula: 'Postpartum doula',
-    night_nurse: 'Night nurse', pet_care: 'Pet care'
+    babysitting: 'Babysitting', nanny: 'Nanny', birth_doula: 'Birth doula',
+    postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Night nurse / overnight newborn care', pet_care: 'Pet care'
 }
 // English labels for the operator email — the same words the form
 // shows (src/lib/i18n.ts, refer namespace). The operator reads

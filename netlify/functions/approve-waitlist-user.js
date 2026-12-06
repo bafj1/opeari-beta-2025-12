@@ -94,27 +94,38 @@ async function findAuthUserByEmail(supabase, email) {
 // Refer a caretaker (2026-12-05): the canonical kinds of care a
 // referral can name (migration 20261205030000), in the order they
 // take precedence when one becomes the profile's primary type.
-const CARETAKER_SERVICE_KEYS = ['childcare', 'postpartum_doula', 'night_nurse', 'pet_care']
-const CARETAKER_SERVICE_ORDER = ['postpartum_doula', 'night_nurse', 'pet_care']
+// Taxonomy refined the same day: the form's original combined
+// childcare chip split into 'babysitting' and 'nanny', and
+// 'birth_doula' joined the doula kinds.
+const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const CARETAKER_SERVICE_ORDER = ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+// The childcare family: kinds that belong to the profile's
+// 'childcare' service_type. They never overwrite service_type;
+// their granularity is preserved in service_interests instead.
+const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
 
 // Carry a converted referral's kinds of care into the caregiver's
 // profile, using the fields that already exist
 // (caregiver_profiles.service_type from 20261205020000 and
 // service_interests from 20261205000100 — no new profile fields).
 // The mapping: the first non-childcare kind, in canonical order,
-// becomes service_type when childcare was not also named; every
-// further kind lands in service_interests. When childcare was
-// named it stays the primary and all other kinds are interests.
+// becomes service_type when no childcare-family kind was also
+// named; every further kind lands in service_interests. When a
+// childcare-family kind was named, 'childcare' stays the primary
+// and all other kinds are interests — and the childcare-family
+// kinds themselves are union-merged into service_interests too,
+// so "babysitting" vs "nanny" is never lost.
 // Garnish discipline, like everything in the conversion path: any
 // failure logs and the approval stands.
 async function applyCaretakerServices(supabase, memberId, services) {
     try {
         const selected = new Set((services || []).filter(s => CARETAKER_SERVICE_KEYS.includes(s)))
+        if (selected.size === 0) return
+        const childcareKinds = CARETAKER_CHILDCARE_KEYS.filter(k => selected.has(k))
         const nonChildcare = CARETAKER_SERVICE_ORDER.filter(k => selected.has(k))
-        if (nonChildcare.length === 0) return
-        const hasChildcare = selected.has('childcare')
-        const primary = hasChildcare ? null : nonChildcare[0]
-        const extra = hasChildcare ? nonChildcare : nonChildcare.slice(1)
+        const hasChildcare = childcareKinds.length > 0
+        const primary = hasChildcare ? null : (nonChildcare[0] || null)
+        const extra = [...childcareKinds, ...(hasChildcare ? nonChildcare : nonChildcare.slice(1))]
 
         const { data: profile } = await supabase
             .from('caregiver_profiles')
