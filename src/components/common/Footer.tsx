@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { strings, useLang } from '../../lib/i18n'
 import InvitePrompt from './InvitePrompt'
 
 // The invite prompt belongs to the signed-in app only. This footer also
@@ -16,6 +17,8 @@ const APP_ROUTE_PREFIXES = [
 export default function Footer() {
     const { user } = useAuth()
     const { pathname } = useLocation()
+    const lang = useLang()
+    const t = strings(lang)
     const inApp = APP_ROUTE_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))
     // One invite per page (build #22): My Village and the care page
     // render their own invite prompt in context, so the footer stands
@@ -50,6 +53,9 @@ export default function Footer() {
                         </Link>
                         <Link to="/faq" className="text-[#1E6B4E] hover:opacity-70 transition-opacity">
                             FAQ
+                        </Link>
+                        <Link to="/refer-a-caretaker" className="text-[#1E6B4E] hover:opacity-70 transition-opacity">
+                            {t.footer.referCaretaker}
                         </Link>
                         <Link to="/privacy" className="text-[#1E6B4E] hover:opacity-70 transition-opacity">
                             Privacy

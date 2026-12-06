@@ -781,6 +781,13 @@ const EN = {
         endorsements: 'Endorsements',
         careSessions: 'Care sessions',
     },
+    // Footer nav (2026-12-05): the public link to the referral
+    // page. The other footer labels predate the dictionary and stay
+    // hardcoded English for now; this label goes through STRINGS so
+    // Spanish-preference members get it in Spanish.
+    footer: {
+        referCaretaker: 'Refer a caretaker',
+    },
     referral: {
         title: 'Refer a caretaker you trust',
         quickSubline: "Takes about 20 seconds — you can add more detail if you'd like.",
@@ -1434,6 +1441,9 @@ const ES: typeof EN = {
         connections: 'Conexiones',
         endorsements: 'Respaldos',
         careSessions: 'Sesiones de cuidado',
+    },
+    footer: {
+        referCaretaker: 'Recomienda a una persona cuidadora',
     },
     referral: {
         title: 'Recomienda a una persona cuidadora en la que confías',
