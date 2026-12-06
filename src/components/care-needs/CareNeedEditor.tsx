@@ -7,8 +7,8 @@ import {
     accessLevelLabel,
     coParentAccessOf,
     formatTime12,
-    kindChipStyle,
     rateWithBasisText,
+    serviceKindChipStyle,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
 import { bandsForKids } from '../../lib/playIdeas';
@@ -18,9 +18,11 @@ import { isChildcareServiceType, type ServiceKind } from '../../lib/serviceKinds
 /**
  * The ONE care-need editor (round 3): the create flow and the Edit Care
  * Need modal both render this component, so the two can never drift
- * apart again. Fields: title, kind cards (Babysitter / Nanny /
- * Mother's helper / Au pair — each with its one-line description,
- * build #49), Once-or-Recurring frequency with a
+ * apart again. Fields: title, ONE kind picker (2026-12-06 dedupe —
+ * the taxonomy kinds in two sections, everyday first and specialty
+ * smaller below; the legacy Babysitter / Nanny / Mother's helper /
+ * Au pair sub-picker is gone, so a need can never again carry two
+ * disagreeing kind answers), Once-or-Recurring frequency with a
  * Google-Calendar-style cadence + end choice, compact 12-hour time
  * pickers, an Overnight stay modifier (build #49 — overnight is no
  * longer a kind; chunk 2 made its fee a separate field on top of the
@@ -38,6 +40,14 @@ import { isChildcareServiceType, type ServiceKind } from '../../lib/serviceKinds
  */
 
 export type EditorKind = 'babysitter' | 'nanny' | 'mothers_helper' | 'au_pair';
+// The legacy childcare shapes. Since the 2026-12-06 picker dedupe the
+// parent never picks one of these directly — the ONE kind picker sets
+// the taxonomy kind (serviceKind below) and the shape is DERIVED from
+// it (babysitting → babysitter, nanny / live-in nanny → nanny).
+// 'mothers_helper' and 'au_pair' survive only as mappings for legacy
+// stored rows (needToDraft): no new selection can produce them —
+// mother's helper was never in the taxonomy, and an au pair is a J-1
+// agency placement, not a kind a family hires directly.
 export type EditorMode = 'once' | 'range' | 'recurring';
 export type EditorCadence = 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
@@ -48,9 +58,9 @@ export interface CareNeedDraft {
     // Babysitting / nanny are the childcare family and flow as
     // before; every other kind is concierge-only — the Opeari team
     // matches by hand and the need never posts publicly. `kind`
-    // below stays the childcare shape (babysitter / nanny /
-    // mother's helper / au pair) and only renders for the
-    // childcare family.
+    // below is the DERIVED childcare shape (see EditorKind): it is
+    // set from serviceKind, never picked on its own, and only the
+    // childcare family renders shape-dependent sections for it.
     serviceKind: ServiceKind;
     kind: EditorKind;
     mode: EditorMode;
@@ -290,7 +300,10 @@ export function draftToPayload(
         start_time: draft.startTime,
         end_time: draft.endTime,
         // Rate shape (build #49, reworked chunk 2, simplified
-        // Build #3): an au pair carries no hourly framing at all. An
+        // Build #3): a legacy au pair row carries no hourly framing
+        // at all (the shape is unreachable for new needs since the
+        // 2026-12-06 dedupe — it survives here so a stored au pair
+        // row saves back exactly as it was). An
         // overnight stay no longer replaces the hourly rate — the
         // hourly suggestion stands and the overnight fee rides on
         // top (both stored, read together as "$25/hr + $100/night").
@@ -438,31 +451,6 @@ const infoStyle: React.CSSProperties = {
     alignItems: 'flex-start',
 };
 
-// The kinds, each with the one line that tells a parent what it
-// means (build #49, founder's round-8 wording).
-const KIND_OPTIONS: { value: EditorKind; label: string; description: string }[] = [
-    {
-        value: 'babysitter',
-        label: 'Babysitter',
-        description: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
-    },
-    {
-        value: 'nanny',
-        label: 'Nanny',
-        description: 'Regular, longer-term care on a set schedule.',
-    },
-    {
-        value: 'mothers_helper',
-        label: "Mother's helper",
-        description: "An extra pair of hands while you're home — playing with the kids while you rest, work, or get things done.",
-    },
-    {
-        value: 'au_pair',
-        label: 'Au pair',
-        description: 'A live-in caregiver who becomes part of the household for a season or a year. Best when you have a comfortable private space of their own to offer.',
-    },
-];
-
 // A small moon, drawn not typed — no emoji in Opeari copy, ever.
 const MoonCue: React.FC<{ size?: number }> = ({ size = 15 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
@@ -560,13 +548,19 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
     const lang = useLang();
     const NK = strings(lang).needKind;
     const RF = strings(lang).referral;
-    // Caretaker-services (2026-12-05): the opening question's seven
-    // kinds. Labels reuse the referral section's svc* strings,
-    // except overnight newborn care, which stands on its own here.
-    const serviceOptions: { value: ServiceKind; label: string; description: string }[] = [
+    // Caretaker-services (2026-12-05): the ONE kind picker's kinds,
+    // in two sections (2026-12-06 dedupe). Labels reuse the referral
+    // section's svc* strings, except overnight newborn care, which
+    // stands on its own here. The everyday section is what a parent
+    // arranging regular childcare scans every time; the specialty
+    // section renders smaller below it — doula and overnight-newborn
+    // care are once-in-a-season asks, and pet care rides along there.
+    const everydayOptions: { value: ServiceKind; label: string; description: string }[] = [
         { value: 'babysitting', label: RF.svcBabysitting, description: NK.babysittingDesc },
         { value: 'nanny', label: RF.svcNanny, description: NK.nannyDesc },
         { value: 'live_in_nanny', label: RF.svcLiveInNanny, description: NK.liveInDesc },
+    ];
+    const specialtyOptions: { value: ServiceKind; label: string; description: string }[] = [
         { value: 'birth_doula', label: RF.svcBirthDoula, description: NK.birthDoulaDesc },
         { value: 'postpartum_doula', label: RF.svcDoula, description: NK.postpartumDoulaDesc },
         { value: 'night_nurse', label: NK.overnightNewbornCare, description: NK.overnightDesc },
@@ -623,23 +617,18 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         );
     };
 
-    // Picking a kind drives the form (build #49): a nanny is
-    // longer-term care, so the form becomes Recurring with an end
-    // date asked up front — no separate frequency decision to make.
-    const pickKind = (kind: EditorKind) => {
-        if (kind === 'nanny') set({ kind, mode: 'recurring', endMode: 'date' });
-        // Chunk 2: an au pair engagement runs in whole months —
-        // picking the kind sets a monthly recurrence counted in
-        // months, and the cadence choice below locks to Monthly.
-        else if (kind === 'au_pair') set({ kind, mode: 'recurring', cadence: 'monthly', endMode: 'count' });
-        else set({ kind });
-    };
-    // Picking a kind at the opening question also picks the
-    // matching childcare shape, so the two questions can never
-    // disagree (a mother's helper stays a mother's helper — it is
-    // a babysitting-family modifier). Concierge kinds leave the
-    // childcare shape untouched in the draft; the payload builder
-    // empties the childcare-only fields for them.
+    // The ONE pick drives the form: picking a kind at the opening
+    // question also derives the childcare shape, so the two can never
+    // disagree (the 2026-12-06 dedupe removed the second picker that
+    // used to ask again). A nanny is longer-term care, so the form
+    // becomes Recurring with an end date asked up front — no separate
+    // frequency decision to make. A legacy mother's-helper shape (it
+    // is a babysitting-family modifier) survives a babysitting pick;
+    // a legacy au pair shape converts to babysitter on an explicit
+    // babysitting pick, and is otherwise left exactly as stored.
+    // Concierge kinds leave the childcare shape untouched in the
+    // draft; the payload builder empties the childcare-only fields
+    // for them.
     const pickServiceKind = (serviceKind: ServiceKind) => {
         // A live-in nanny rides the nanny shape (recurring, rate
         // framing intact): she is a household employee, not an
@@ -653,6 +642,9 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
             });
         } else set({ serviceKind });
     };
+    // isAuPair can now only be true for a legacy stored row mapped in
+    // by needToDraft — its framing below (whole months, no hourly
+    // rate) renders for those rows exactly as before.
     const isNanny = !isConcierge && draft.kind === 'nanny';
     const isAuPair = !isConcierge && draft.kind === 'au_pair';
 
@@ -715,6 +707,41 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
         </div>
     );
 
+    // One card renderer for the unified picker: the legacy
+    // sub-picker's card shape and colored selected tones
+    // (serviceKindChipStyle), at two sizes — full for the everyday
+    // kinds, smaller for the specialty section.
+    const kindCard = (opt: { value: ServiceKind; label: string; description: string }, small = false) => {
+        const active = draft.serviceKind === opt.value;
+        const tones = serviceKindChipStyle(opt.value);
+        return (
+            <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => pickServiceKind(opt.value)}
+                style={{
+                    textAlign: 'left',
+                    padding: small ? '9px 11px' : '11px 13px',
+                    borderRadius: 14,
+                    border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
+                    background: active ? tones.background : '#fff',
+                    cursor: 'pointer',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                }}
+            >
+                <span style={{ display: 'block', fontSize: small ? 13.5 : 14.5, fontWeight: 700, color: active ? tones.color : '#234434' }}>
+                    {opt.label}
+                </span>
+                <span style={{ display: 'block', fontSize: small ? 12.5 : 13, color: active ? tones.color : '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
+                    {opt.description}
+                </span>
+            </button>
+        );
+    };
+
     return (
         <div style={{ display: 'grid', gap: 16 }}>
             {/* The opening question (caretaker-services, 2026-12-05):
@@ -722,39 +749,16 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                 the whole shape of the form — the childcare family
                 (babysitting, nannying, live-in nannying) flows
                 exactly as before; the other kinds are concierge-only
-                and matched by hand. */}
+                and matched by hand. Since the 2026-12-06 dedupe this
+                is the ONLY kind picker on the form: the everyday
+                kinds at full size, the specialty kinds smaller below
+                their own header. */}
             <div>
                 <span style={labelStyle}>{NK.question}</span>
                 <div role="radiogroup" aria-label={NK.question} style={{ display: 'grid', gap: 8 }}>
-                    {serviceOptions.map((opt) => {
-                        const active = draft.serviceKind === opt.value;
-                        return (
-                            <button
-                                key={opt.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                onClick={() => pickServiceKind(opt.value)}
-                                style={{
-                                    textAlign: 'left',
-                                    padding: '11px 13px',
-                                    borderRadius: 14,
-                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
-                                    background: active ? '#E9F6F0' : '#fff',
-                                    cursor: 'pointer',
-                                    width: '100%',
-                                    boxSizing: 'border-box',
-                                }}
-                            >
-                                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: '#234434' }}>
-                                    {opt.label}
-                                </span>
-                                <span style={{ display: 'block', fontSize: 13, color: '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
-                                    {opt.description}
-                                </span>
-                            </button>
-                        );
-                    })}
+                    {everydayOptions.map((opt) => kindCard(opt))}
+                    <span style={{ ...labelStyle, fontSize: 11, margin: '6px 0 0' }}>{NK.specialtyLabel}</span>
+                    {specialtyOptions.map((opt) => kindCard(opt, true))}
                 </div>
                 {isConcierge && (
                     <p style={infoStyle}>
@@ -774,44 +778,6 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                     style={inputStyle}
                 />
             </div>
-
-            {!isConcierge && (
-            <div>
-                <span style={labelStyle}>{NK.childcareDetail}</span>
-                <div role="radiogroup" aria-label={NK.childcareDetail} style={{ display: 'grid', gap: 8 }}>
-                    {KIND_OPTIONS.map((opt) => {
-                        const active = draft.kind === opt.value;
-                        const tones = kindChipStyle(opt.value);
-                        return (
-                            <button
-                                key={opt.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                onClick={() => pickKind(opt.value)}
-                                style={{
-                                    textAlign: 'left',
-                                    padding: '11px 13px',
-                                    borderRadius: 14,
-                                    border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
-                                    background: active ? tones.background : '#fff',
-                                    cursor: 'pointer',
-                                    width: '100%',
-                                    boxSizing: 'border-box',
-                                }}
-                            >
-                                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: active ? tones.color : '#234434' }}>
-                                    {opt.label}
-                                </span>
-                                <span style={{ display: 'block', fontSize: 13, color: active ? tones.color : '#5b6f63', lineHeight: 1.45, marginTop: 2 }}>
-                                    {opt.description}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-            )}
 
             {isNanny ? (
                 <div>
