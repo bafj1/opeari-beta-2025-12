@@ -503,6 +503,10 @@ const EN = {
         kindNote: 'Note',
         kindArrival: 'Arrival',
         kindSummary: 'Summary',
+        kindFeed: 'Feed',
+        kindSleep: 'Sleep stretch',
+        kindSettled: 'Settled in',
+        kindResting: 'Resting (for mom)',
         diaperWet: 'Wet',
         diaperDry: 'Dry',
         diaperBm: 'BM',
@@ -512,6 +516,11 @@ const EN = {
         moodTough: 'A little tough',
         summaryArrived: 'Arrived at',
         summaryNeededAttention: 'Needed attention',
+        summaryFeeds: 'Feeds',
+        summarySleep: 'Sleep stretches',
+        summarySettled: 'Settled in',
+        summaryResting: 'Resting',
+        nightAtAGlance: 'The night at a glance',
         summaryMeals: 'Meals',
         summaryNap: 'Nap',
         summaryWhatWeDid: 'What we did',
@@ -584,23 +593,6 @@ const EN = {
         tagHomeOnTime: 'Home on time',
         tagPaidPromptly: 'Paid promptly',
         tagEasyToReach: 'Easy to reach',
-        // Caretaker services step 3 (2026-12-05): the doula tag
-        // set — what a family taps when the caretaker they are
-        // referring or reflecting on provided birth, postpartum,
-        // or overnight newborn care. A different vocabulary from
-        // the childcare set above because the work is different;
-        // the referral form shows the set that follows the kinds
-        // of care selected. Positive only, same as above.
-        tagDoulaNewbornCare: 'Newborn care',
-        tagDoulaFeedingSupport: 'Feeding support',
-        tagDoulaSleepShaping: 'Sleep shaping',
-        tagDoulaOvernightSupport: 'Overnight support',
-        tagDoulaRecoverySupport: 'Recovery support',
-        tagDoulaCalmPresence: 'Calm, steady presence',
-        tagDoulaSiblingCare: 'Sibling care',
-        tagDoulaMealPrep: 'Meal prep & household help',
-        tagDoulaMultiples: 'Multiples',
-        tagDoulaCSection: 'C-section recovery',
         // Batch 2: one-tap rebook on the completed care page —
         // same children and details, a fresh date and time.
         bookAgainBefore: 'Book',
@@ -769,21 +761,56 @@ const EN = {
         postpartumDoula: 'Postpartum doula',
         nightNurse: 'Night nurse / overnight newborn care',
     },
-    // Caretaker services step 3 (2026-12-05): the doula paperwork
-    // facts. A caregiver who has raised a hand for doula or
-    // overnight newborn care can say what reimbursement paperwork
-    // she can provide; the checked facts show on her profile so a
-    // family planning around employer benefits or HSA/FSA knows
-    // before they reach out. Information only — Opeari never bills
-    // insurance and never handles a reimbursement; the money and
-    // the paperwork move between the family and the caregiver.
-    doulaPaperwork: {
-        label: 'Doula & Overnight Paperwork',
-        note: "For doulas and overnight newborn caregivers: tell families what paperwork you can provide for their reimbursement. These facts show on your profile. Opeari doesn't bill insurance or handle reimbursements — paperwork and payment stay between you and the family.",
-        providesReceipts: 'Provides receipts for reimbursement',
-        hsaFsaPaperwork: 'HSA/FSA paperwork',
-        employerBenefits: 'Employer benefits (Progyny, Carrot)',
-        mediCalEnrolled: 'Medi-Cal enrolled',
+    // Profile offerings (2026-12-05): the "Care I offer" row on a
+    // caregiver's profile. An offering renders ONLY when a visible
+    // endorsement names it (endorsements.services, migration
+    // 20261205050000; the display list is computed in
+    // get_caregiver_profile_facts) — a caregiver's own interests
+    // never display on their own. The night-nurse value renders
+    // here as "Overnight newborn care": "night nurse" is a
+    // discovery term on interest/referral chips, never a title on
+    // a person's profile.
+    profileOfferings: {
+        heading: 'Care I offer',
+        babysitting: 'Babysitting',
+        nanny: 'Nanny',
+        birthDoula: 'Birth doula',
+        postpartumDoula: 'Postpartum doula',
+        overnightNewborn: 'Overnight newborn care',
+        petCare: 'Pet care',
+        duePrefix: 'Accepting families due',
+        endorseCareLabel: 'What care did they provide your family? (optional)',
+        dueWindowLabel: 'Due dates you are accepting',
+        dueWindowNote: 'For doula and overnight newborn care: the due dates you are accepting now. This shows on your profile with the care a family has endorsed you for.',
+        dueWindowPlaceholder: 'e.g., March–May',
+    },
+    // Caretaker-services build (2026-12-05): the care-need form's
+    // opening question — what KIND of care is this need for — and
+    // the concierge copy for the kinds the Opeari team matches by
+    // hand (everything except babysitting and nannying, which flow
+    // through the usual posting paths). Labels for the six kinds
+    // reuse the referral section's svc* keys, except overnight
+    // newborn care, which stands on its own here (never the paired
+    // chip label, never "night nurse" alone).
+    needKind: {
+        question: 'What kind of care?',
+        overnightNewbornCare: 'Overnight newborn care',
+        babysittingDesc: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
+        nannyDesc: 'Regular, longer-term care on a set schedule.',
+        birthDoulaDesc: 'A trained companion for pregnancy and the birth itself — support for you and your partner on the day.',
+        postpartumDoulaDesc: 'Hands-on help at home in the first weeks after your baby arrives — feeding, rest, and recovery.',
+        overnightDesc: 'A newborn specialist takes the night — feeds, changes, and settling — so you can sleep.',
+        petCareDesc: 'Feeding, walks, and company for your pets while you are away.',
+        childcareDetail: 'What kind of childcare?',
+        conciergeNote: "This kind of care is matched personally by the Opeari team. Tell us when you need it and anything that matters below — we'll be in touch to find your match.",
+        notesLabel: 'Anything we should know? (optional)',
+        notesPlaceholder: 'Timing, experience, what matters most — anything that helps us match you.',
+        planHeading: 'Matched personally by our team',
+        planBody: "We match this kind of care by hand, so it isn't posted to caregivers. Send your need to the Opeari team and we'll be in touch — nothing is shared publicly.",
+        planSend: 'Send to the Opeari team',
+        doneTitle: "We've got it",
+        doneBody: "We're matching this one personally — we'll be in touch.",
+        cardLine: "Matched personally by the Opeari team — this request isn't posted publicly, and it isn't sent to caregivers from here.",
     },
     // Batch 4: the public referral page (/refer-a-caretaker). A parent
     // who agreed to refer her nanny completes this structured
@@ -1258,6 +1285,10 @@ const ES: typeof EN = {
         kindNote: 'Nota',
         kindArrival: 'Llegada',
         kindSummary: 'Resumen',
+        kindFeed: 'Toma',
+        kindSleep: 'Tramo de sueño',
+        kindSettled: 'Se acomodó',
+        kindResting: 'Descanso (para mamá)',
         diaperWet: 'Mojado',
         diaperDry: 'Seco',
         diaperBm: 'Popó',
@@ -1267,6 +1298,11 @@ const ES: typeof EN = {
         moodTough: 'Un poco difícil',
         summaryArrived: 'Llegó a las',
         summaryNeededAttention: 'Necesitó atención',
+        summaryFeeds: 'Tomas',
+        summarySleep: 'Tramos de sueño',
+        summarySettled: 'Se acomodó',
+        summaryResting: 'Descanso',
+        nightAtAGlance: 'La noche de un vistazo',
         summaryMeals: 'Comidas',
         summaryNap: 'Siesta',
         summaryWhatWeDid: 'Lo que hicimos',
@@ -1322,16 +1358,6 @@ const ES: typeof EN = {
         tagHomeOnTime: 'Volvió a tiempo',
         tagPaidPromptly: 'Pagó a tiempo',
         tagEasyToReach: 'Fácil de contactar',
-        tagDoulaNewbornCare: 'Cuidado del recién nacido',
-        tagDoulaFeedingSupport: 'Apoyo con la alimentación',
-        tagDoulaSleepShaping: 'Apoyo con el sueño',
-        tagDoulaOvernightSupport: 'Apoyo nocturno',
-        tagDoulaRecoverySupport: 'Apoyo en la recuperación',
-        tagDoulaCalmPresence: 'Presencia tranquila y constante',
-        tagDoulaSiblingCare: 'Cuidado de hermanos',
-        tagDoulaMealPrep: 'Preparación de comidas y ayuda en el hogar',
-        tagDoulaMultiples: 'Experiencia con múltiples',
-        tagDoulaCSection: 'Apoyo tras la cesárea',
         bookAgainBefore: 'Volver a reservar a',
         bookAgainAfter: '',
         bookAgainSub: 'Los mismos niños y detalles de cuidado que la última vez: solo eliges la nueva fecha y la nueva hora.',
@@ -1464,13 +1490,43 @@ const ES: typeof EN = {
         postpartumDoula: 'Doula posparto',
         nightNurse: 'Enfermera nocturna / cuidado nocturno del recién nacido',
     },
-    doulaPaperwork: {
-        label: 'Documentos de doula y cuidado nocturno',
-        note: 'Para doulas y personas que cuidan recién nacidos durante la noche: cuéntales a las familias qué documentos puedes entregar para su reembolso. Estos datos se muestran en tu perfil. Opeari no factura a seguros ni gestiona reembolsos: los documentos y el pago quedan entre tú y la familia.',
-        providesReceipts: 'Entrega recibos para reembolso',
-        hsaFsaPaperwork: 'Documentos para HSA/FSA',
-        employerBenefits: 'Beneficios del empleador (Progyny, Carrot)',
-        mediCalEnrolled: 'Con inscripción en Medi-Cal',
+    // Profile offerings (2026-12-05): see the EN note above. The
+    // service labels reuse this dictionary's own referral-form ES
+    // renderings (svcBabysitting / svcNanny / svcNightNurse), so
+    // the same kind of care reads the same way everywhere.
+    profileOfferings: {
+        heading: 'Cuidado que ofrezco',
+        babysitting: 'Cuidado ocasional de niños',
+        nanny: 'Cuidado regular de niños',
+        birthDoula: 'Doula de parto',
+        postpartumDoula: 'Doula posparto',
+        overnightNewborn: 'Cuidado nocturno del recién nacido',
+        petCare: 'Cuidado de mascotas',
+        duePrefix: 'Aceptando familias con fecha de parto en',
+        endorseCareLabel: '¿Qué tipo de cuidado le brindó a tu familia? (opcional)',
+        dueWindowLabel: 'Fechas de parto que estás aceptando',
+        dueWindowNote: 'Para doulas y cuidado nocturno del recién nacido: las fechas de parto que estás aceptando ahora. Esto se muestra en tu perfil junto con el cuidado por el que una familia te ha respaldado.',
+        dueWindowPlaceholder: 'p. ej., marzo–mayo',
+    },
+    needKind: {
+        question: '¿Qué tipo de cuidado?',
+        overnightNewbornCare: 'Cuidado nocturno del recién nacido',
+        babysittingDesc: 'Cuidado ocasional por unas horas: una salida en pareja, una cita, una tarde fuera.',
+        nannyDesc: 'Cuidado regular y a largo plazo, con un horario fijo.',
+        birthDoulaDesc: 'Una acompañante capacitada para el embarazo y el parto: apoyo para ti y tu pareja ese día.',
+        postpartumDoulaDesc: 'Ayuda práctica en casa durante las primeras semanas después de la llegada de tu bebé: alimentación, descanso y recuperación.',
+        overnightDesc: 'Una especialista en recién nacidos se encarga de la noche — tomas, cambios y arrullo — para que puedas dormir.',
+        petCareDesc: 'Comida, paseos y compañía para tus mascotas mientras no estás.',
+        childcareDetail: '¿Qué tipo de cuidado de niños?',
+        conciergeNote: 'Este tipo de cuidado lo coordina personalmente el equipo de Opeari. Cuéntanos cuándo lo necesitas y lo que sea importante abajo: nos pondremos en contacto para encontrar a la persona adecuada.',
+        notesLabel: '¿Algo que debamos saber? (opcional)',
+        notesPlaceholder: 'Horarios, experiencia, lo que más te importa: todo lo que nos ayude a encontrarte a la persona adecuada.',
+        planHeading: 'Coordinado personalmente por nuestro equipo',
+        planBody: 'Este tipo de cuidado lo coordinamos a mano, así que no se publica. Envía tu solicitud al equipo de Opeari y nos pondremos en contacto: nada se comparte públicamente.',
+        planSend: 'Enviar al equipo de Opeari',
+        doneTitle: 'Ya lo tenemos',
+        doneBody: 'Estamos coordinando esto personalmente: nos pondremos en contacto.',
+        cardLine: 'Coordinado personalmente por el equipo de Opeari: esta solicitud no se publica ni se envía desde aquí.',
     },
     consentGate: {
         title: 'Actualizamos nuestros términos',
