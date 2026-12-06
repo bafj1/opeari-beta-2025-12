@@ -1,7 +1,7 @@
 // Public-route link previews (SEO shell pass, 2026-12-03).
 //
 // Every SPA route used to serve the identical static index.html, so a
-// pasted /terms, /waitlist, or /refer-a-nanny link unfurled as the
+// pasted /terms, /waitlist, or /refer-a-caretaker link unfurled as the
 // generic homepage card, and crawlers that don't run JS saw one title
 // and description for the whole site. A set of _redirects rules now
 // routes the public pages through this function, which returns the
@@ -11,7 +11,7 @@
 // The titles and descriptions below mirror the pages' own
 // react-helmet-async copy (and ROUTE_TITLES in src/App.tsx) verbatim
 // where a page has one, so the static preview and the rendered page
-// say the same words. /refer-a-nanny has no Helmet of its own; its
+// say the same words. /refer-a-caretaker has no Helmet of its own; its
 // line is written from the page's own headline. Keep this map in step
 // with ROUTE_META in src/App.tsx, which applies the same values in
 // the browser on navigation.
@@ -57,10 +57,10 @@ const ROUTE_META = {
         title: 'Terms of Use | Opeari',
         description: 'Terms of Use for Opeari (Beta). Read our guidelines for building a safe, trusted care network.',
     },
-    '/refer-a-nanny': {
-        title: 'Refer a Nanny | Opeari',
+    '/refer-a-caretaker': {
+        title: 'Refer a Caretaker | Opeari',
         description:
-            'Refer a nanny you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
+            'Refer a caretaker you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
     },
     '/login': {
         title: 'Opeari - Login',

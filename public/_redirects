@@ -23,7 +23,7 @@
 # --- Public-route link previews (SEO shell pass, 2026-12-03) ---
 # The function returns the app shell with per-route title, meta
 # description, Open Graph and canonical tags injected, so a pasted
-# /waitlist or /refer-a-nanny link unfurls as that page — not the
+# /waitlist or /refer-a-caretaker link unfurls as that page — not the
 # generic homepage card. Browsers get the same shell and the SPA
 # behaves exactly as before. Keep this list in step with ROUTE_META
 # in netlify/functions/route-meta.js.
@@ -34,9 +34,18 @@
 /contact /.netlify/functions/route-meta 200
 /privacy /.netlify/functions/route-meta 200
 /terms /.netlify/functions/route-meta 200
-/refer-a-nanny /.netlify/functions/route-meta 200
+/refer-a-caretaker /.netlify/functions/route-meta 200
 /login /.netlify/functions/route-meta 200
 /guia /.netlify/functions/route-meta 200
+
+# --- Refer a caretaker (2026-12-05) ---
+# The referral page moved to /refer-a-caretaker. /refer-a-nanny
+# links are already in the wild (DMs, group posts, printed cards),
+# so the old path answers with a permanent redirect to the
+# canonical one. Netlify passes the query string through a
+# redirect whose target names none, so the ?t= prefill links keep
+# working — verified on the deploy preview before merge.
+/refer-a-nanny /refer-a-caretaker 301!
 
 # --- SPA fallback LAST ---
 /* /index.html 200

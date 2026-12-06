@@ -146,6 +146,36 @@ export const handler = async (event) => {
             console.error('get-waitlist: link-referral match failed (queue unaffected):', linkErr)
         }
 
+        // Refer a caretaker (2026-12-05): the kinds of care an
+        // attached link referral named, so the queue can show WHAT
+        // the caretaker provides next to WHO referred them. Its own
+        // garnish block, separate from the referrer-name match
+        // above: the caretaker_services column rides migration
+        // 20261205030000, and a queue running before it lands must
+        // lose only this line, never the referral lane itself.
+        try {
+            const rows = data || []
+            const ids = rows.map(r => r.id).filter(Boolean)
+            if (ids.length > 0) {
+                const { data: withServices } = await supabase
+                    .from('pending_referrals')
+                    .select('waitlist_id, caretaker_services')
+                    .eq('status', 'attached')
+                    .in('waitlist_id', ids)
+                const byWaitlist = new Map()
+                for (const pr of withServices || []) {
+                    const services = Array.isArray(pr.caretaker_services) ? pr.caretaker_services : []
+                    if (services.length > 0 && !byWaitlist.has(pr.waitlist_id)) byWaitlist.set(pr.waitlist_id, services)
+                }
+                for (const row of rows) {
+                    const services = byWaitlist.get(row.id)
+                    if (services) row.link_referral_services = services
+                }
+            }
+        } catch (svcErr) {
+            console.error('get-waitlist: link-referral services match failed (queue unaffected):', svcErr)
+        }
+
         return {
             statusCode: 200,
             headers,
