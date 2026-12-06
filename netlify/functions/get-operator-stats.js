@@ -165,11 +165,18 @@ export const handler = async (event) => {
         // (everything outside the childcare family), newest first,
         // each flagged with its kind. This is the operator's work
         // list for hand-matching; childcare needs never appear here.
+        // Concierge queue fix (2026-12-06, audit F-1 / SPEC-E): the
+        // queue now also carries the family's note — the one
+        // substantive field the form collects, previously never
+        // selected, so the matcher could not read what the family
+        // actually said — plus the full schedule shape and the
+        // family's email, so a request can be worked from this list
+        // alone.
         let conciergeNeeds = []
         try {
             const { data: cNeeds, error: cErr } = await supabase
                 .from('care_needs')
-                .select('id, service_type, title, name, start_date, created_at, member_id')
+                .select('id, service_type, title, name, start_date, end_date, start_time, end_time, duration_type, cadence, recur_count, days_needed, notes_for_caregiver, created_at, member_id')
                 .in('service_type', ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care'])
                 .eq('status', 'open')
                 .eq('is_active', true)
@@ -181,7 +188,7 @@ export const handler = async (event) => {
             if (famIds.length > 0) {
                 const { data: fams } = await supabase
                     .from('members')
-                    .select('id, first_name, last_name')
+                    .select('id, first_name, last_name, email')
                     .in('id', famIds)
                 for (const f of fams || []) famById.set(f.id, f)
             }
@@ -192,8 +199,17 @@ export const handler = async (event) => {
                     serviceType: n.service_type,
                     title: n.title || n.name || null,
                     startDate: n.start_date || null,
+                    endDate: n.end_date || null,
+                    startTime: n.start_time || null,
+                    endTime: n.end_time || null,
+                    durationType: n.duration_type || null,
+                    cadence: n.cadence || null,
+                    recurCount: n.recur_count ?? null,
+                    daysNeeded: n.days_needed || null,
+                    notes: n.notes_for_caregiver || null,
                     createdAt: n.created_at,
                     familyName: fam ? [fam.first_name, fam.last_name].filter(Boolean).join(' ') : null,
+                    familyEmail: fam?.email || null,
                 }
             })
         } catch { /* pre-taxonomy database: no service_type yet */ }
