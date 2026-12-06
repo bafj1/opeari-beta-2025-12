@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit2, Baby, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Edit2, Baby, Loader2, Check, ChevronDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { LEAVING_HOUSE_OPTIONS, weightLabel } from '../../lib/sitHelpers';
@@ -86,6 +86,16 @@ const WEIGHT_RANGES = [
     { id: 'over-50', label: 'Over 50 lbs' },
 ];
 
+// Must match FamilyStep's EXPECTING_TIMING_OPTIONS verbatim —
+// these strings are stored as-is in members.expecting_timing by
+// both the onboarding write (useOnboarding) and the editor below.
+const EXPECTING_TIMING_OPTIONS = [
+    'Within the next few months',
+    'Later this year',
+    'Early next year',
+    'Just found out!'
+];
+
 const CHILD_ALLERGIES = [
     'Peanuts', 'Tree Nuts', 'Dairy', 'Eggs', 'Wheat/Gluten',
     'Soy', 'Fish', 'Shellfish', 'Sesame', 'Strawberries',
@@ -144,6 +154,72 @@ export default function KidsPanel() {
     useEffect(() => {
         if (viewer?.user?.id) fetchKids();
     }, [viewer?.user?.id]);
+
+    // ── Expecting (2026-12-05 spec, Part 1) ─────────────────────
+    // The walkthrough's children section is where a family views,
+    // corrects, or removes the expecting state onboarding asked
+    // about (members.expecting*, migration 20261205080000).
+    // Guarded read — the walkthrough_state pattern: on an
+    // un-migrated database the section simply doesn't render.
+    // Never an error, never an invented state.
+    const [expectingState, setExpectingState] = useState<{ expecting: boolean; timing: string; updatedAt: string | null } | null>(null);
+    const [expectingSaving, setExpectingSaving] = useState(false);
+
+    useEffect(() => {
+        if (!viewer?.user?.id) return;
+        let active = true;
+        (async () => {
+            try {
+                const { data, error } = await supabase
+                    .from('members')
+                    .select('expecting, expecting_timing, expecting_updated_at')
+                    .eq('id', viewer.user.id)
+                    .maybeSingle();
+                if (!active || error || !data) return;
+                setExpectingState({
+                    expecting: !!(data as any).expecting,
+                    timing: (data as any).expecting_timing || '',
+                    updatedAt: (data as any).expecting_updated_at || null,
+                });
+            } catch { /* un-migrated: section stays hidden */ }
+        })();
+        return () => { active = false; };
+    }, [viewer?.user?.id]);
+
+    // Staleness (the spec's 12-month rule): an expecting statement
+    // older than 12 months reads as stale — the section says so
+    // and asks the family to confirm, and any save re-stamps it.
+    // Nothing ever turns the flag ON for a family, and stale never
+    // silently turns it off either: the family's own words stand
+    // until they change them.
+    const expectingStale = !!expectingState?.expecting && !!expectingState.updatedAt &&
+        (Date.now() - new Date(expectingState.updatedAt).getTime() > 365 * 24 * 60 * 60 * 1000);
+
+    const saveExpecting = async (next: { expecting: boolean; timing: string }) => {
+        if (!viewer?.user?.id) return;
+        const prev = expectingState;
+        setExpectingState({ expecting: next.expecting, timing: next.timing, updatedAt: new Date().toISOString() });
+        setExpectingSaving(true);
+        try {
+            const { error } = await supabase
+                .from('members')
+                .update({
+                    expecting: next.expecting,
+                    expecting_timing: next.expecting ? (next.timing || null) : null,
+                    expecting_updated_at: new Date().toISOString(),
+                })
+                .eq('id', viewer.user.id);
+            if (error) throw error;
+            setMessage({ type: 'success', text: 'Saved.' });
+        } catch (err) {
+            console.error('Error saving expecting state:', err);
+            setExpectingState(prev);
+            setMessage({ type: 'error', text: 'Could not save. Please try again.' });
+        } finally {
+            setExpectingSaving(false);
+            setTimeout(() => setMessage(null), 3000);
+        }
+    };
 
     const fetchKids = async () => {
         try {
@@ -1136,6 +1212,64 @@ export default function KidsPanel() {
                     </button>
                 </div>
             ) : null}
+
+            {/* Expecting — the edit path for the state onboarding
+                asked about (2026-12-05 spec, Part 1). Renders only
+                when the guarded read found the columns. Same words
+                as the onboarding question, so the family recognizes
+                exactly what they're correcting; turning it off here
+                is the removal path, and it sticks. */}
+            {expectingState && (
+                <div style={{ ...cardStyle }}>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', cursor: 'pointer' }}>
+                        <input
+                            type="checkbox"
+                            checked={expectingState.expecting}
+                            disabled={expectingSaving}
+                            onChange={e => saveExpecting({ expecting: e.target.checked, timing: expectingState.timing })}
+                            style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0 }}
+                        />
+                        <span aria-hidden="true" style={{
+                            flexShrink: 0, width: '20px', height: '20px', borderRadius: '6px', marginTop: '1px',
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            backgroundColor: expectingState.expecting ? '#1E6B4E' : 'white',
+                            border: expectingState.expecting ? '2px solid #1E6B4E' : '2px solid rgba(139,215,199,0.6)',
+                        }}>
+                            {expectingState.expecting && <Check size={14} color="#fff" />}
+                        </span>
+                        <span>
+                            <span style={{ display: 'block', fontSize: '15px', fontWeight: 600, color: '#1E6B4E' }}>We&rsquo;re expecting</span>
+                            <span style={{ display: 'block', fontSize: '13px', color: '#546E5C', marginTop: '2px' }}>This helps us match you with families at similar stages</span>
+                            <span style={{ display: 'block', fontSize: '12px', color: '#1E6B4E', marginTop: '2px' }}>We&rsquo;ll include you in future matching once baby arrives</span>
+                        </span>
+                    </label>
+                    {expectingStale && (
+                        <p style={{ fontSize: '12.5px', color: '#9C4A1F', margin: '10px 0 0' }}>
+                            You told us this over a year ago — if it has changed, update it here so we plan with the right timing.
+                        </p>
+                    )}
+                    {expectingState.expecting && (
+                        <div style={{ marginTop: '16px' }}>
+                            <label style={labelStyle} htmlFor="expecting-timing-settings">When is baby arriving?</label>
+                            <p style={{ fontSize: '12px', color: '#546E5C', margin: '0 0 8px' }}>This helps us plan for future nanny shares or playgroups matching your timeline.</p>
+                            <div style={{ position: 'relative' }}>
+                                <select
+                                    id="expecting-timing-settings"
+                                    value={expectingState.timing}
+                                    disabled={expectingSaving}
+                                    onChange={e => saveExpecting({ expecting: true, timing: e.target.value })}
+                                    style={{ ...inputStyle, appearance: 'none', paddingRight: '36px' }}
+                                >
+                                    <option value="" disabled>Select one...</option>
+                                    {EXPECTING_TIMING_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                                </select>
+                                <ChevronDown size={16} color="#546E5C" style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
+
