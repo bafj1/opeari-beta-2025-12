@@ -813,6 +813,7 @@ const EN = {
     // chip label, never "night nurse" alone).
     needKind: {
         question: 'What kind of care?',
+        specialtyLabel: 'Specialty care',
         overnightNewbornCare: 'Overnight newborn care',
         babysittingDesc: 'Occasional care for a few hours — a date night, an appointment, an afternoon out.',
         nannyDesc: 'Regular, longer-term care on a set schedule.',
@@ -821,7 +822,6 @@ const EN = {
         postpartumDoulaDesc: 'Hands-on help at home in the first weeks after your baby arrives — feeding, rest, and recovery.',
         overnightDesc: 'A newborn specialist takes the night — feeds, changes, and settling — so you can sleep.',
         petCareDesc: 'Feeding, walks, and company for your pets while you are away.',
-        childcareDetail: 'What kind of childcare?',
         conciergeNote: "This kind of care is matched personally by the Opeari team. Tell us when you need it and anything that matters below — we'll be in touch to find your match.",
         notesLabel: 'Anything we should know? (optional)',
         notesPlaceholder: 'Timing, experience, what matters most — anything that helps us match you.',
@@ -1558,6 +1558,7 @@ const ES: typeof EN = {
     },
     needKind: {
         question: '¿Qué tipo de cuidado?',
+        specialtyLabel: 'Cuidado especializado',
         overnightNewbornCare: 'Cuidado nocturno del recién nacido',
         babysittingDesc: 'Cuidado ocasional por unas horas: una salida en pareja, una cita, una tarde fuera.',
         nannyDesc: 'Cuidado regular y a largo plazo, con un horario fijo.',
@@ -1566,7 +1567,6 @@ const ES: typeof EN = {
         postpartumDoulaDesc: 'Ayuda práctica en casa durante las primeras semanas después de la llegada de tu bebé: alimentación, descanso y recuperación.',
         overnightDesc: 'Una especialista en recién nacidos se encarga de la noche — tomas, cambios y arrullo — para que puedas dormir.',
         petCareDesc: 'Comida, paseos y compañía para tus mascotas mientras no estás.',
-        childcareDetail: '¿Qué tipo de cuidado de niños?',
         conciergeNote: 'Este tipo de cuidado lo coordina personalmente el equipo de Opeari. Cuéntanos cuándo lo necesitas y lo que sea importante abajo: nos pondremos en contacto para encontrar a la persona adecuada.',
         notesLabel: '¿Algo que debamos saber? (opcional)',
         notesPlaceholder: 'Horarios, experiencia, lo que más te importa: todo lo que nos ayude a encontrarte a la persona adecuada.',

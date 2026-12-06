@@ -957,6 +957,22 @@ export function kindChipStyle(kind: string | null | undefined): { background: st
     return { background: '#e8f5f0', color: '#17573F' };
 }
 
+// Selected-state tones for the ONE unified kind picker in the care-need
+// editor (2026-12-06 dedupe): the everyday kinds keep the legacy
+// sub-picker's tones — babysitting the pale green, nanny the coral,
+// live-in nanny the solid mint the au pair card used (live-in is its
+// successor in the taxonomy) — and the specialty kinds share the warm
+// neutral, so the smaller specialty section reads as one group.
+export function serviceKindChipStyle(kind: string | null | undefined): { background: string; color: string } {
+    const key = (kind || '').toLowerCase();
+    if (key === 'nanny') return { background: '#F8C3B3', color: '#17573F' };
+    if (key === 'live_in_nanny') return { background: '#8BD7C7', color: '#17573F' };
+    if (key === 'birth_doula' || key === 'postpartum_doula' || key === 'night_nurse' || key === 'pet_care') {
+        return { background: '#F9E3D2', color: '#17573F' };
+    }
+    return { background: '#e8f5f0', color: '#17573F' };
+}
+
 // "$100 for the night" — the overnight modifier's flat rate (build
 // #49), or null when no flat rate was suggested.
 export function overnightRateText(rate: number | string | null | undefined): string | null {
