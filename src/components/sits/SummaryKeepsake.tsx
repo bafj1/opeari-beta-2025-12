@@ -65,6 +65,17 @@ export interface SummaryPhoto {
     caption: string | null;
 }
 
+// The overnight lead block (2026-12-05): for doula / overnight
+// sessions, the summary opens with the night itself — sleep
+// stretches and feeds as timed lines under their own headings —
+// before the chronological record. Built by the host page from the
+// session's own updates; absent (null) for childcare, whose card
+// renders exactly as before.
+export interface NightLead {
+    title: string;
+    groups: { heading: string; lines: string[] }[];
+}
+
 export interface CareSummaryData {
     title: string;
     childNames: string;
@@ -73,6 +84,7 @@ export interface CareSummaryData {
     dateLabel: string;
     timeLabel: string;
     mood: string | null;
+    nightLead?: NightLead | null;
     summaryText: string | null;
     mealsText: string | null;
     napText: string | null;
@@ -114,6 +126,10 @@ const CHIP_STYLES: Record<string, CSSProperties> = {
     photo: { background: '#fff', color: '#1E6B4E', border: '1.5px solid #1E6B4E' },
     note: { background: '#EEF3F0', color: '#546E5C' },
     arrival: { background: '#d8f5e5', color: '#1E6B4E' },
+    feed: { background: '#1E6B4E', color: '#fff' },
+    sleep: { background: '#8BD7C7', color: '#17573F' },
+    settled: { background: '#F8C3B3', color: '#17573F' },
+    resting: { background: '#e8f5f0', color: '#17573F' },
 };
 
 const DOT_COLORS: Record<string, string> = {
@@ -124,6 +140,10 @@ const DOT_COLORS: Record<string, string> = {
     photo: '#1E6B4E',
     note: '#8BD7C7',
     arrival: '#1E6B4E',
+    feed: '#1E6B4E',
+    sleep: '#8BD7C7',
+    settled: '#F8C3B3',
+    resting: '#8BD7C7',
 };
 
 const PRINT_CSS = `
@@ -169,6 +189,10 @@ const PRINT_CSS = `
   #summary-keepsake .sk-body { padding: 12px 18px 14px !important; }
   #summary-keepsake .sk-tallies { margin-bottom: 10px !important; gap: 6px !important; }
   #summary-keepsake .sk-tally { font-size: 10.5px !important; padding: 4px 9px !important; }
+  #summary-keepsake .sk-nightlead { margin-bottom: 10px !important; padding: 10px 12px !important; break-inside: avoid; }
+  #summary-keepsake .sk-nightlead-title { font-size: 12.5px !important; margin-bottom: 6px !important; }
+  #summary-keepsake .sk-nightlead-heading { font-size: 9.5px !important; margin-bottom: 3px !important; }
+  #summary-keepsake .sk-nightlead-line { font-size: 11.5px !important; line-height: 1.45 !important; }
   /* Photos: one row across the page, height capped — never the
      full-width screen hero. Every photo is a direct flex child of
      .sk-photos (the screen layout wraps the hero onto its own
@@ -246,6 +270,8 @@ const SHARE_LAYOUT_CSS = `
   #summary-keepsake.sk-share .sk-title { font-size: 29px !important; }
   #summary-keepsake.sk-share .sk-meta { font-size: 15px !important; line-height: 1.55 !important; }
   #summary-keepsake.sk-share .sk-tally { font-size: 13px !important; padding: 7px 13px !important; }
+  #summary-keepsake.sk-share .sk-nightlead-title { font-size: 17px !important; }
+  #summary-keepsake.sk-share .sk-nightlead-line { font-size: 15.5px !important; line-height: 1.6 !important; }
   #summary-keepsake.sk-share .sk-caption { font-size: 13px !important; }
   #summary-keepsake.sk-share .sk-mood-chip { font-size: 14px !important; padding: 8px 15px !important; }
   #summary-keepsake.sk-share .sk-hl-time { font-size: 13.5px !important; }
@@ -320,7 +346,13 @@ export default function SummaryKeepsake({ data, onPhotoClick, shareLayout }: { d
     const napCount = countKind('nap');
     const activityCount = countKind('activity');
     const diaperCount = countKind('diaper');
+    // Overnight kinds tally in the same pattern; childcare days
+    // never carry them, so their tally row is unchanged.
+    const feedCount = countKind('feed');
+    const sleepCount = countKind('sleep');
     const tallies: string[] = [];
+    if (feedCount > 0) tallies.push(feedCount === 1 ? '1 feed' : `${feedCount} feeds`);
+    if (sleepCount > 0) tallies.push(sleepCount === 1 ? '1 sleep stretch' : `${sleepCount} sleep stretches`);
     if (mealCount > 0) tallies.push(mealCount === 1 ? '1 meal' : `${mealCount} meals`);
     else if (data.mealsText) tallies.push('Meals');
     if (napCount > 0) tallies.push(napCount === 1 ? 'Nap' : `${napCount} naps`);
@@ -360,6 +392,31 @@ export default function SummaryKeepsake({ data, onPhotoClick, shareLayout }: { d
             </header>
 
             <div className="sk-body" style={{ padding: '24px 28px 28px', background: '#FFFAF5' }}>
+                {/* ── The night at a glance (2026-12-05) ──────────
+                       Overnight / doula summaries only: sleep
+                       stretches and feeds first, as timed lines —
+                       the five-second answer at 6 AM — ahead of the
+                       tallies, photos and the full record below. */}
+                {data.nightLead && (
+                    <section className="sk-nightlead" style={{ marginBottom: 20, background: '#fff', border: '1px solid #8BD7C7', borderRadius: 16, padding: '16px 18px' }} aria-label={data.nightLead.title}>
+                        <h2 className="sk-nightlead-title" style={{ fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 15, color: '#1E6B4E', margin: '0 0 10px' }}>
+                            {data.nightLead.title}
+                        </h2>
+                        {data.nightLead.groups.map(g => (
+                            <div key={g.heading} style={{ marginBottom: 10 }}>
+                                <p className="sk-nightlead-heading" style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.2, textTransform: 'uppercase', color: '#546E5C', margin: '0 0 5px', fontFamily: 'Comfortaa, sans-serif' }}>
+                                    {g.heading}
+                                </p>
+                                {g.lines.map((line, i) => (
+                                    <p key={i} className="sk-nightlead-line" style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.55, margin: '0 0 3px' }}>
+                                        {line}
+                                    </p>
+                                ))}
+                            </div>
+                        ))}
+                    </section>
+                )}
+
                 {/* ── The day at a glance (build #42) ───────────── */}
                 {tallies.length > 0 && (
                     <div className="sk-tallies" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }} aria-label="The day at a glance">
