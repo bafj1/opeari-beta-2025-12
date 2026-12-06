@@ -17,7 +17,7 @@ const Privacy = () => {
                 <div className="max-w-4xl mx-auto">
                     <h1 className="text-3xl md:text-5xl font-bold text-[#1e6b4e] mb-6">Privacy Policy</h1>
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto mb-6">
-                        Effective Date: December 2, 2026
+                        Effective Date: December 6, 2026
                     </p>
                     <p className="text-lg text-[#4A6163] max-w-2xl mx-auto leading-relaxed">
                         At Opeari, privacy matters. We believe trust starts with transparency, and we’re committed to being clear about how information is used, shared, and protected.
@@ -115,7 +115,7 @@ const Privacy = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Data Retention</h2>
                         <p className="mb-4">
-                            We keep your information while your account is active, so your care history and your children&rsquo;s care details are there when you come back — but children&rsquo;s records do not stay forever.
+                            We keep your own information while your account is active. Your children&rsquo;s records are different — they do not stay for as long as your account does, and they are deleted on the schedule below even if your account is still active.
                         </p>
                         <p className="mb-4">
                             We delete your children&rsquo;s records — their profiles, care details, allergy and care-plan notes, and the records of their care sessions, including any photos shared during a session — 12 months after your family&rsquo;s last care session with us. Photos shared during a care session are deleted with that session&rsquo;s record; we do not keep a separate copy.
