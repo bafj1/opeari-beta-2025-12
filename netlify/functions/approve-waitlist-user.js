@@ -115,6 +115,10 @@ const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
 // and all other kinds are interests — and the childcare-family
 // kinds themselves are union-merged into service_interests too,
 // so "babysitting" vs "nanny" is never lost.
+// One edge: if the profile already carries a different
+// non-childcare kind the caregiver set for herself, the primary
+// is never written over it — it is demoted into service_interests
+// instead, so no referred kind is ever dropped (LE-8).
 // Garnish discipline, like everything in the conversion path: any
 // failure logs and the approval stands.
 async function applyCaretakerServices(supabase, memberId, services) {
@@ -133,14 +137,21 @@ async function applyCaretakerServices(supabase, memberId, services) {
             .eq('user_id', memberId)
             .maybeSingle()
         if (profile) {
-            const update = {
-                service_interests: [...new Set([...(profile.service_interests || []), ...extra])]
-            }
+            const interests = [...(profile.service_interests || []), ...extra]
+            const update = {}
             // Only lift the primary off the childcare default —
             // never overwrite a kind the caregiver set for herself.
             if (primary && (!profile.service_type || profile.service_type === 'childcare')) {
                 update.service_type = primary
+            } else if (primary) {
+                // The profile already carries a different kind the
+                // caregiver set for herself, so the primary cannot
+                // land in service_type. Demote it into
+                // service_interests instead of dropping it — the
+                // referred kind survives on the profile either way.
+                interests.push(primary)
             }
+            update.service_interests = [...new Set(interests)]
             const { error } = await supabase
                 .from('caregiver_profiles')
                 .update(update)
