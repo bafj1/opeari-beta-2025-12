@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { serviceKindLabel } from '../lib/serviceKinds'
+import { describeNeedSchedule } from '../lib/sitHelpers'
 
 const logoImg = '/logo.svg'
 
@@ -29,14 +30,26 @@ interface OperatorStats {
     waitlistPending: number
     waitlistSitterInvited: number
     // Caretaker-services (2026-12-05): open concierge-kind needs
-    // awaiting a hand match, newest first.
+    // awaiting a hand match, newest first. Concierge queue fix
+    // (2026-12-06): the schedule fields, the family's note, and
+    // the family's email ride along so the queue can be worked
+    // from this list alone.
     conciergeNeeds?: {
         id: string
         serviceType: string
         title: string | null
         startDate: string | null
+        endDate: string | null
+        startTime: string | null
+        endTime: string | null
+        durationType: string | null
+        cadence: string | null
+        recurCount: number | null
+        daysNeeded: string[] | null
+        notes: string | null
         createdAt: string
         familyName: string | null
+        familyEmail: string | null
     }[]
     baselineMinutesPerBooking: number
     minutesPerTouch: number
@@ -206,7 +219,18 @@ export default function AdminDashboard() {
                                     </p>
                                 </div>
                                 <div className="flex flex-col">
-                                    {stats.conciergeNeeds!.map((n) => (
+                                    {stats.conciergeNeeds!.map((n) => {
+                                        const schedule = describeNeedSchedule({
+                                            duration_type: n.durationType,
+                                            start_date: n.startDate,
+                                            end_date: n.endDate,
+                                            days_needed: n.daysNeeded,
+                                            start_time: n.startTime,
+                                            end_time: n.endTime,
+                                            cadence: n.cadence,
+                                            recur_count: n.recurCount,
+                                        })
+                                        return (
                                         <div key={n.id} className="flex items-center gap-4 px-6 py-4 border-b border-opeari-border last:border-b-0 max-md:flex-col max-md:items-start">
                                             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0" style={{ backgroundColor: '#E9F6F0', color: '#1E6B4E' }}>
                                                 {serviceKindLabel(n.serviceType) || n.serviceType}
@@ -216,11 +240,17 @@ export default function AdminDashboard() {
                                                     {n.familyName || 'A family'}{n.title ? ` — ${n.title}` : ''}
                                                 </p>
                                                 <p className="text-xs text-opeari-text-secondary m-0 mt-0.5">
-                                                    {n.startDate ? `Starts ${formatWeek(n.startDate)}` : 'No start date set'} · asked {new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                                    {schedule || (n.startDate ? `Starts ${formatWeek(n.startDate)}` : 'No start date set')} · asked {new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}{n.familyEmail ? ` · ${n.familyEmail}` : ''}
                                                 </p>
+                                                {n.notes && (
+                                                    <p className="text-sm text-opeari-text m-0 mt-2" style={{ whiteSpace: 'pre-wrap' }}>
+                                                        <strong>What they wrote:</strong> {n.notes}
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
-                                    ))}
+                                        )
+                                    })}
                                 </div>
                             </div>
                         )}
