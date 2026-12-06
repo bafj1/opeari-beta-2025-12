@@ -3,7 +3,10 @@ import { AlertCircle, ChevronDown } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
 import { EmptyPear } from '../components/Dashboard/homeChrome';
 
-// ── Refer a Nanny (Batch 4; quick door 2026-12-03) ───────────────
+// ── Refer a Caretaker (Batch 4; quick door 2026-12-03;
+//    renamed from Refer a Nanny 2026-12-05 — the page lives at
+//    /refer-a-caretaker now, and /refer-a-nanny 301-redirects to it
+//    so every link already in the wild keeps working) ─────────────
 // The public half of the referral link flow. A parent who agreed
 // to refer her nanny opens the link she was sent (her details
 // prefilled by the token, resolved server-side) and completes a
@@ -42,6 +45,20 @@ const AGE_DEFS = [
     { key: 'school_age', labelKey: 'ageSchool' },
 ] as const;
 
+// The kinds of care the referred caretaker provides (2026-12-05).
+// Keys are the canonical caretaker_services values from migration
+// 20261205030000 — the same vocabulary caregiver_profiles uses
+// (service_type / service_interests), so the selection can carry
+// into the profile on approval without translation.
+const SERVICE_DEFS = [
+    { key: 'babysitting', labelKey: 'svcBabysitting' },
+    { key: 'nanny', labelKey: 'svcNanny' },
+    { key: 'birth_doula', labelKey: 'svcBirthDoula' },
+    { key: 'postpartum_doula', labelKey: 'svcDoula' },
+    { key: 'night_nurse', labelKey: 'svcNightNurse' },
+    { key: 'pet_care', labelKey: 'svcPetCare' },
+] as const;
+
 const DURATIONS = [
     { key: 'lt_6_months', labelKey: 'durLt6' },
     { key: '6_12_months', labelKey: 'dur6_12' },
@@ -78,6 +95,7 @@ export default function ReferNanny() {
         duration: '', note: '',
     });
     const [ages, setAges] = useState<string[]>([]);
+    const [services, setServices] = useState<string[]>([]);
     const [tags, setTags] = useState<string[]>([]);
     const [shareConsent, setShareConsent] = useState(true);
     const [nameConsent, setNameConsent] = useState(false);
@@ -176,6 +194,7 @@ export default function ReferNanny() {
                     nannyEmail,
                     nannyPhone,
                     duration: form.duration,
+                    caretakerServices: services,
                     childrenAges: ages,
                     strengthTags: tags,
                     note: form.note.trim(),
@@ -262,6 +281,24 @@ export default function ReferNanny() {
                         <label className={labelCls} htmlFor="ref-n-email">{S.nannyEmail}</label>
                         <input id="ref-n-email" type="email" className={inputCls} value={form.nannyEmail} onChange={set('nannyEmail')} autoComplete="off" placeholder={S.nannyEmailPlaceholder} />
                     </div>
+
+                    {/* What kind of care (2026-12-05): in the quick
+                        core, not the collapsed detail — knowing WHAT
+                        the caretaker provides is the point of the
+                        referral now that Opeari covers more than
+                        childcare. Optional and multi-select, like
+                        the ages chips; an untouched question stores
+                        nothing and reads as childcare, as before. */}
+                    <fieldset className="mb-4">
+                        <legend className={labelCls}>{S.servicesLabel}</legend>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            {SERVICE_DEFS.map(sv => (
+                                <button key={sv.key} type="button" aria-pressed={services.includes(sv.key)} style={chip(services.includes(sv.key))} onClick={() => toggleIn(services, setServices, sv.key)}>
+                                    {S[sv.labelKey]}
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
 
                     <div className="mb-4">
                         <label className={labelCls} htmlFor="ref-note">{S.noteLabel}</label>

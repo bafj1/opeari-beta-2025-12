@@ -121,7 +121,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/auth\/confirm$/, title: 'Signing You In | Opeari' },
   { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
-  { pattern: /^\/refer-a-nanny$/, title: 'Refer a Nanny | Opeari' },
+  { pattern: /^\/refer-a-caretaker$/, title: 'Refer a Caretaker | Opeari' },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
   { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
@@ -164,7 +164,7 @@ const ROUTE_META: Record<string, string> = {
   '/contact': "Contact Opeari support. We're here to help you build your childcare village.",
   '/privacy': 'Privacy Policy for Opeari (Beta). How we collect, use, and protect your data.',
   '/terms': 'Terms of Use for Opeari (Beta). Read our guidelines for building a safe, trusted care network.',
-  '/refer-a-nanny': 'Refer a nanny you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
+  '/refer-a-caretaker': 'Refer a caretaker you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
   '/login': 'Sign in to Opeari to coordinate care with sitters you already know and trust.',
   '/guia': 'Cómo funciona Opeari y qué aceptas al unirte, explicado en español: la lista de espera, tu tarifa, el día del cuidado, la seguridad y tu privacidad.',
 };
@@ -242,7 +242,7 @@ function App() {
                   sign-in wall. The submission lands as a pending
                   referral, invisible until the nanny joins and is
                   approved; nothing here creates an account. */}
-              <Route path="/refer-a-nanny" element={<ReferNanny />} />
+              <Route path="/refer-a-caretaker" element={<ReferNanny />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
               {/* Public shared care summary (build #39): no login —
                   the parent-created token is the key, and the payload

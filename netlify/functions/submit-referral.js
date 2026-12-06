@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 // Batch 4 (2026-12-02): the public referral link's back end.
 //
 // A parent who has agreed to refer her nanny opens the link Breada
-// sent her, completes the structured referral on /refer-a-nanny,
+// sent her, completes the structured referral on /refer-a-caretaker,
 // and lands here. This function is the form's only door:
 //
 //   GET  ?t=<token>  — resolve a prefilled link (the token is the
@@ -78,6 +78,17 @@ const TAG_LABELS = {
 }
 const DURATION_KEYS = ['lt_6_months', '6_12_months', '1_2_years', '2_5_years', '5_plus_years']
 const AGE_KEYS = ['infant', 'toddler', 'preschool', 'school_age']
+// Refer a caretaker (2026-12-05): the kinds of care the referred
+// caretaker provides — the canonical values of migration
+// 20261205030000, shared with caregiver_profiles.service_type /
+// service_interests so approval can carry the selection over
+// without translation. Anything else in the payload is dropped.
+const SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const SERVICE_LABELS = {
+    babysitting: 'Babysitting', nanny: 'Nanny', birth_doula: 'Birth doula',
+    postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Night nurse / overnight newborn care', pet_care: 'Pet care'
+}
 // English labels for the operator email — the same words the form
 // shows (src/lib/i18n.ts, refer namespace). The operator reads
 // English regardless of the language the nanny is notified in.
@@ -186,9 +197,9 @@ function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl, has
 // The operator copy: everything the form collected, exactly as
 // submitted — including the note in full. Operator-facing only;
 // none of this goes to the nanny or the referrer.
-function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, referrerEmail, referrerPhone, durationLabel, ageLabels, tagLabels, note, joinWaitlist, submittedAt }) {
+function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, referrerEmail, referrerPhone, durationLabel, serviceLabels, ageLabels, tagLabels, note, joinWaitlist, submittedAt }) {
     const lines = [
-        'A new referral just came in through opeari.com/refer-a-nanny.',
+        'A new referral just came in through opeari.com/refer-a-caretaker.',
         '',
         'Nanny referred',
         `Name: ${nannyName}`,
@@ -201,6 +212,7 @@ function operatorEmailText({ nannyName, nannyEmail, nannyPhone, referrerName, re
         `Phone: ${referrerPhone || 'Not provided'}`,
         '',
         `How long they have cared for this family: ${durationLabel || 'Not provided'}`,
+        ...(serviceLabels.length ? [`Kind of care they provide: ${serviceLabels.join(', ')}`] : []),
         `Kids' ages: ${ageLabels.length ? ageLabels.join(', ') : 'Not provided'}`,
         ...(tagLabels.length ? [`Strengths they picked: ${tagLabels.join(', ')}`] : []),
         '',
@@ -227,7 +239,7 @@ function operatorEmailHtml(fields) {
             <h1 style="color: white; font-size: 20px; margin: 0; font-weight: 700;">New referral</h1>
         </div>
         <div style="padding: 32px;">
-            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">A new referral just came in through opeari.com/refer-a-nanny.</p>
+            <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 0;">A new referral just came in through opeari.com/refer-a-caretaker.</p>
             ${heading('Nanny referred')}
             ${row('Name', fields.nannyName)}
             ${row('Email', fields.nannyEmail || 'Not provided')}
@@ -238,6 +250,7 @@ function operatorEmailHtml(fields) {
             ${row('Phone', fields.referrerPhone || 'Not provided')}
             ${heading('The referral')}
             ${row('How long they have cared for this family', fields.durationLabel || 'Not provided')}
+            ${fields.serviceLabels.length ? row('Kind of care they provide', fields.serviceLabels.join(', ')) : ''}
             ${row("Kids' ages", fields.ageLabels.length ? fields.ageLabels.join(', ') : 'Not provided')}
             ${fields.tagLabels.length ? row('Strengths they picked', fields.tagLabels.join(', ')) : ''}
             <p style="color: #333; font-size: 15px; line-height: 1.6; margin: 16px 0 6px;"><strong>What they wrote:</strong></p>
@@ -311,6 +324,8 @@ export const handler = async (event) => {
         ? body.childrenAges.filter(a => AGE_KEYS.includes(a)) : []
     const strengthTags = Array.isArray(body.strengthTags)
         ? [...new Set(body.strengthTags.filter(t => TAG_KEYS.includes(t)))].slice(0, 3) : []
+    const caretakerServices = Array.isArray(body.caretakerServices)
+        ? [...new Set(body.caretakerServices.filter(s => SERVICE_KEYS.includes(s)))] : []
 
     // The referrer's email is optional — the form's "why we ask"
     // line says so — with one exception: the waitlist opt-in makes
@@ -429,6 +444,24 @@ export const handler = async (event) => {
             .single()
         if (insertError) throw insertError
 
+        // Refer a caretaker (2026-12-05): the kinds of care ride
+        // their own update, never the insert — the column lands in
+        // migration 20261205030000, and a deploy that reaches
+        // production before the migration must not strand the
+        // referral itself over a garnish. A failed stamp logs; the
+        // referral stands.
+        if (caretakerServices.length > 0) {
+            try {
+                const { error: svcError } = await supabase
+                    .from('pending_referrals')
+                    .update({ caretaker_services: caretakerServices })
+                    .eq('id', inserted.id)
+                if (svcError) console.error('submit-referral: caretaker_services stamp failed (referral still stored):', svcError)
+            } catch (svcErr) {
+                console.error('submit-referral: caretaker_services stamp threw (referral still stored):', svcErr)
+            }
+        }
+
         // The notification email — first name + last initial and the
         // tags only (guard 2). A mail failure never strands the
         // referral: the row stands, Breada can follow up by hand.
@@ -491,6 +524,7 @@ export const handler = async (event) => {
                     referrerEmail,
                     referrerPhone,
                     durationLabel: duration ? (DURATION_LABELS[duration] || duration) : '',
+                    serviceLabels: caretakerServices.map(s => SERVICE_LABELS[s] || s),
                     ageLabels: childrenAges.map(a => AGE_LABELS[a] || a),
                     tagLabels: strengthTags.map(t => TAG_LABELS.en[t] || t),
                     note,

@@ -14,6 +14,18 @@ const SERVICE_INTEREST_LABELS: Record<string, string> = {
     night_nurse: 'Night nurse / overnight newborn care',
 }
 
+// Refer a caretaker (2026-12-05): the canonical caretaker_services
+// values from the referral form → the operator labels the queue
+// shows for what an attached referral's caretaker provides.
+const CARETAKER_SERVICE_LABELS: Record<string, string> = {
+    babysitting: 'Babysitting',
+    nanny: 'Nanny',
+    birth_doula: 'Birth doula',
+    postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Night nurse / overnight newborn care',
+    pet_care: 'Pet care',
+}
+
 interface WaitlistEntry {
     id: string
     created_at: string
@@ -38,6 +50,10 @@ interface WaitlistEntry {
     // referral submitted through the public link attached to this
     // row — the referrer's display name ("First L.").
     link_referrer_display?: string
+    // Refer a caretaker (2026-12-05): set by the same garnish —
+    // the kinds of care the attached referral named for this
+    // caretaker (canonical caretaker_services values).
+    link_referral_services?: string[]
     // Batch 3: set only by invite_family_as_sitter — this family
     // was invited by a sitter who has cared for them. The row rides
     // the referral lane (the RPC stamps the referral fact too) and
@@ -1179,6 +1195,14 @@ export default function AdminWaitlist() {
                                                                             : referralOf(entry)!.viaEmail
                                                                                 ? ' — matched to their saved email invite'
                                                                                 : ' — attached from their referral link'}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {entry.link_referral_services && entry.link_referral_services.length > 0 && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Care type:</span>
+                                                                    <span className="font-medium">
+                                                                        {entry.link_referral_services.map(v => CARETAKER_SERVICE_LABELS[v] || v).join(', ')}
                                                                     </span>
                                                                 </div>
                                                             )}

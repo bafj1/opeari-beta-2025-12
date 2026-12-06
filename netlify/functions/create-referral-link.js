@@ -72,7 +72,7 @@ export const handler = async (event) => {
             statusCode: 200, headers,
             body: JSON.stringify({
                 ok: true,
-                url: `${siteUrl}/refer-a-nanny?t=${token}`,
+                url: `${siteUrl}/refer-a-caretaker?t=${token}`,
                 linkId: data.id,
                 expiresAt: data.expires_at
             })

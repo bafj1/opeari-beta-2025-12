@@ -91,6 +91,82 @@ async function findAuthUserByEmail(supabase, email) {
     }
 }
 
+// Refer a caretaker (2026-12-05): the canonical kinds of care a
+// referral can name (migration 20261205030000), in the order they
+// take precedence when one becomes the profile's primary type.
+// Taxonomy refined the same day: the form's original combined
+// childcare chip split into 'babysitting' and 'nanny', and
+// 'birth_doula' joined the doula kinds.
+const CARETAKER_SERVICE_KEYS = ['babysitting', 'nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const CARETAKER_SERVICE_ORDER = ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+// The childcare family: kinds that belong to the profile's
+// 'childcare' service_type. They never overwrite service_type;
+// their granularity is preserved in service_interests instead.
+const CARETAKER_CHILDCARE_KEYS = ['babysitting', 'nanny']
+
+// Carry a converted referral's kinds of care into the caregiver's
+// profile, using the fields that already exist
+// (caregiver_profiles.service_type from 20261205020000 and
+// service_interests from 20261205000100 — no new profile fields).
+// The mapping: the first non-childcare kind, in canonical order,
+// becomes service_type when no childcare-family kind was also
+// named; every further kind lands in service_interests. When a
+// childcare-family kind was named, 'childcare' stays the primary
+// and all other kinds are interests — and the childcare-family
+// kinds themselves are union-merged into service_interests too,
+// so "babysitting" vs "nanny" is never lost.
+// Garnish discipline, like everything in the conversion path: any
+// failure logs and the approval stands.
+async function applyCaretakerServices(supabase, memberId, services) {
+    try {
+        const selected = new Set((services || []).filter(s => CARETAKER_SERVICE_KEYS.includes(s)))
+        if (selected.size === 0) return
+        const childcareKinds = CARETAKER_CHILDCARE_KEYS.filter(k => selected.has(k))
+        const nonChildcare = CARETAKER_SERVICE_ORDER.filter(k => selected.has(k))
+        const hasChildcare = childcareKinds.length > 0
+        const primary = hasChildcare ? null : (nonChildcare[0] || null)
+        const extra = [...childcareKinds, ...(hasChildcare ? nonChildcare : nonChildcare.slice(1))]
+
+        const { data: profile } = await supabase
+            .from('caregiver_profiles')
+            .select('id, service_type, service_interests')
+            .eq('user_id', memberId)
+            .maybeSingle()
+        if (profile) {
+            const update = {
+                service_interests: [...new Set([...(profile.service_interests || []), ...extra])]
+            }
+            // Only lift the primary off the childcare default —
+            // never overwrite a kind the caregiver set for herself.
+            if (primary && (!profile.service_type || profile.service_type === 'childcare')) {
+                update.service_type = primary
+            }
+            const { error } = await supabase
+                .from('caregiver_profiles')
+                .update(update)
+                .eq('id', profile.id)
+            if (error) console.error('approve-waitlist-user: caretaker services carry-over failed (non-fatal):', error)
+        } else {
+            // No profile row yet — approval runs before onboarding
+            // creates one. Seed the row with just the service facts;
+            // onboarding's upsert (onConflict user_id) fills in the
+            // rest without touching these two columns.
+            const { error } = await supabase
+                .from('caregiver_profiles')
+                .insert({
+                    user_id: memberId,
+                    service_type: primary || 'childcare',
+                    service_interests: extra
+                })
+            if (error && error.code !== '23505') {
+                console.error('approve-waitlist-user: caretaker services seed failed (non-fatal):', error)
+            }
+        }
+    } catch (err) {
+        console.error('approve-waitlist-user: caretaker services carry-over threw (non-fatal):', err)
+    }
+}
+
 // Batch 4 (2026-12-02): convert attached link referrals for a
 // newly approved caregiver. A referral submitted through the public
 // link sat PENDING (invisible everywhere) until this moment; now
@@ -118,7 +194,13 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
                 .ilike('nanny_email', nannyEmail)
             referrals = byEmail || []
         }
+        const allServices = []
         for (const pr of referrals) {
+            // Refer a caretaker (2026-12-05): collect the kinds of
+            // care across every converted referral — they carry
+            // into the profile once the loop is done. Absent on a
+            // pre-migration row; the guard reads that as none.
+            if (Array.isArray(pr.caretaker_services)) allServices.push(...pr.caretaker_services)
             try {
                 let referrerMemberId = pr.referrer_member_id || null
                 if (!referrerMemberId && pr.referrer_email) {
@@ -169,6 +251,9 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
             } catch (oneErr) {
                 console.error('approve-waitlist-user: one referral conversion failed (non-fatal):', oneErr)
             }
+        }
+        if (allServices.length > 0) {
+            await applyCaretakerServices(supabase, memberId, allServices)
         }
     } catch (convErr) {
         console.error('approve-waitlist-user: referral conversion failed (non-fatal):', convErr)
