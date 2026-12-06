@@ -160,6 +160,44 @@ export const handler = async (event) => {
         await tally('reflection_flags', 'created_at', (w) => { w.touches += 1 })
         await tally('member_approvals', 'created_at', (w) => { w.touches += 1 })
 
+        // Caretaker-services (2026-12-05): the concierge queue —
+        // open needs whose kind the Opeari team matches by hand
+        // (everything outside the childcare family), newest first,
+        // each flagged with its kind. This is the operator's work
+        // list for hand-matching; childcare needs never appear here.
+        let conciergeNeeds = []
+        try {
+            const { data: cNeeds, error: cErr } = await supabase
+                .from('care_needs')
+                .select('id, service_type, title, name, start_date, created_at, member_id')
+                .in('service_type', ['birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care'])
+                .eq('status', 'open')
+                .eq('is_active', true)
+                .order('created_at', { ascending: false })
+                .limit(50)
+            if (cErr) throw cErr
+            const famIds = Array.from(new Set((cNeeds || []).map(n => n.member_id).filter(Boolean)))
+            const famById = new Map()
+            if (famIds.length > 0) {
+                const { data: fams } = await supabase
+                    .from('members')
+                    .select('id, first_name, last_name')
+                    .in('id', famIds)
+                for (const f of fams || []) famById.set(f.id, f)
+            }
+            conciergeNeeds = (cNeeds || []).map(n => {
+                const fam = famById.get(n.member_id)
+                return {
+                    id: n.id,
+                    serviceType: n.service_type,
+                    title: n.title || n.name || null,
+                    startDate: n.start_date || null,
+                    createdAt: n.created_at,
+                    familyName: fam ? [fam.first_name, fam.last_name].filter(Boolean).join(' ') : null,
+                }
+            })
+        } catch { /* pre-taxonomy database: no service_type yet */ }
+
         const trend = weeks.map(w => ({
             weekStart: w.weekStart,
             sessions: w.sessions,
@@ -185,6 +223,7 @@ export const handler = async (event) => {
                 pendingDeletions,
                 waitlistPending,
                 waitlistSitterInvited,
+                conciergeNeeds,
                 baselineMinutesPerBooking: BASELINE_MINUTES_PER_BOOKING,
                 minutesPerTouch: MINUTES_PER_TOUCH,
                 trend,

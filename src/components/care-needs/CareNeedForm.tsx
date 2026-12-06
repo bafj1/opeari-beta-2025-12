@@ -11,6 +11,7 @@ import CareNeedEditor, {
     type EditorKid,
 } from './CareNeedEditor';
 import { memberLabel } from '../../lib/sitHelpers';
+import { isChildcareServiceType } from '../../lib/serviceKinds';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import ThirdAdultPrompt from './ThirdAdultPrompt';
 import { ageInMonths } from '../../lib/playIdeas';
@@ -144,7 +145,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // A care need must name at least one child when the family has
     // children on their profile (build #22) — an empty children field
     // is how "for the kids" requests and bare job headings happened.
-    const complete = draft ? draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0) : false;
+    // Concierge kinds (caretaker-services, 2026-12-05) are exempt: a
+    // pet-care need names no child, and a postpartum need is about
+    // the parent — the children question doesn't render for them.
+    const conciergeDraft = draft ? !isChildcareServiceType(draft.serviceKind) : false;
+    const complete = draft ? draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0 || conciergeDraft) : false;
     const storedMode = (careNeed?.duration_type || 'one-time').toLowerCase();
     const allowRange = storedMode === 'temporary' || storedMode === 'short-term';
 
@@ -153,7 +158,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label={careNeed ? 'Edit care need' : 'Add a childcare need'}
+            aria-label={careNeed ? 'Edit care need' : conciergeDraft ? 'Add a care need' : 'Add a childcare need'}
             tabIndex={-1}
             style={{
                 position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(35, 68, 52, 0.45)',
@@ -172,7 +177,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                     <h2 className="font-display" style={{ color: '#1E6B4E', fontSize: 22, margin: 0 }}>
-                        {careNeed ? 'Edit care need' : 'Add a childcare need'}
+                        {careNeed ? 'Edit care need' : conciergeDraft ? 'Add a care need' : 'Add a childcare need'}
                     </h2>
                     <button
                         type="button"

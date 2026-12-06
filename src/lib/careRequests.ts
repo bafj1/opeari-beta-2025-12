@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { childrenAgesOnly, combinedRateText, describeNeedSchedule, memberLabel, needTitle, rateText } from './sitHelpers';
 import { sendCareEventEmail } from './notifications';
+import { isChildcareServiceType } from './serviceKinds';
 
 // Event-first send flow: a family sends a request for an EXISTING care
 // need to one of their people. This is the ONE place a directed
@@ -44,10 +45,38 @@ export interface CareNeedLite {
     notes_for_caregiver?: string | null;
     children_display?: string | null;
     title?: string | null;
+    service_type?: string | null;
     hourly_rate?: number | string | null;
     overnight?: boolean | null;
     overnight_rate?: number | string | null;
     rate_mode?: string | null;
+}
+
+// Concierge containment (caretaker-services, 2026-12-05): a need
+// whose kind the Opeari team matches by hand (birth doula,
+// postpartum doula, overnight newborn care, pet care) is NEVER
+// sent to a caregiver — not from the plan form, not from the need
+// card, not from a member profile, not from anywhere. This
+// generator is the one choke point every directed send flows
+// through, so the refusal lives here. Callers that pass a lite
+// need without the kind get it read back from the row: every
+// legitimate sender can read their own need, and an unreadable
+// row fails CLOSED rather than sending blind.
+async function conciergeRefusal(need: CareNeedLite): Promise<string | null> {
+    let serviceType = need.service_type;
+    if (serviceType === undefined) {
+        const { data } = await supabase
+            .from('care_needs')
+            .select('service_type')
+            .eq('id', need.id)
+            .maybeSingle();
+        if (!data) return 'That request could not be found.';
+        serviceType = (data as { service_type?: string | null }).service_type ?? null;
+    }
+    if (!isChildcareServiceType(serviceType)) {
+        return 'This kind of care is matched personally by the Opeari team, so it can\u2019t be sent directly.';
+    }
+    return null;
 }
 
 export async function sendCareRequestForNeed(args: {
@@ -57,6 +86,9 @@ export async function sendCareRequestForNeed(args: {
     recipientId: string;
 }): Promise<{ error: string | null }> {
     let need = args.need;
+
+    const refusal = await conciergeRefusal(need);
+    if (refusal) return { error: refusal };
 
     // Readability guard (build #38): the job page reads the need
     // through the connection-gated policy, so a request sent to
@@ -193,6 +225,9 @@ export async function resendCareRequestForNeed(args: {
     need: CareNeedLite;
     recipientId: string;
 }): Promise<{ error: string | null }> {
+    const refusal = await conciergeRefusal(args.need);
+    if (refusal) return { error: refusal };
+
     const { error: ensureError } = await supabase.rpc('ensure_connection_for_care_send', {
         p_need_id: args.need.id,
         p_recipient_id: args.recipientId,
