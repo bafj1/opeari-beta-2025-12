@@ -66,7 +66,7 @@ const UPDATE_KINDS: { value: string; label: string }[] = [
 // the night — feeds, diapers, sleep stretches, settling, and mom's
 // rest — over the same photo + note paths. The stored kind values
 // are admitted by the sit_updates kind CHECK (migration
-// 20261205040000). Wording describes care, never medical status.
+// 20261205060000). Wording describes care, never medical status.
 const OVERNIGHT_UPDATE_KINDS: { value: string; label: string }[] = [
     { value: 'feed', label: 'Feed' },
     { value: 'diaper', label: 'Diaper' },
