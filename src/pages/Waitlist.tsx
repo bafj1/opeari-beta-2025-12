@@ -14,17 +14,18 @@ interface ResolvedReferrer {
 }
 
 // Service interests (2026-12-05): the canonical values stored on
-// the waitlist row. Interest only — the operator counts hands per
-// service; nothing here is offered or bookable. Pet care first
-// (Breada's call, 2026-12-05); birth doula, postpartum doula and
-// night nurse added the same day — the array column leaves room
-// to add more services later without a schema change.
+// the waitlist row. Birth doula, postpartum doula, night nurse and
+// live-in nanny are live kinds (live-in added 2026-12-05); pet care
+// is still interest only — the operator counts hands for it.
+// Display order per Breada (2026-12-06): doula kinds first, pet
+// care last; the array column leaves room to add more services
+// later without a schema change.
 const SERVICE_INTEREST_OPTIONS = [
-  { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
   { value: 'birth_doula', en: 'Birth doula', es: 'Doula de parto' },
   { value: 'postpartum_doula', en: 'Postpartum doula', es: 'Doula posparto' },
   { value: 'night_nurse', en: 'Night nurse / overnight newborn care', es: 'Enfermera nocturna / cuidado nocturno del recién nacido' },
   { value: 'live_in_nanny', en: 'Live-in nanny', es: 'Cuidado de niños viviendo en casa' },
+  { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
 ]
 
 export default function Waitlist() {
@@ -53,9 +54,10 @@ export default function Waitlist() {
   // read in the admin queue as demand by ZIP.
   const [travelInterest, setTravelInterest] = useState(false)
   const [travelZip, setTravelZip] = useState('')
-  // Service interests (2026-12-05): optional hand-raising for
-  // services Opeari does not offer yet — the same gauge pattern as
-  // travel, stored on the row and counted by the operator.
+  // Service interests (2026-12-05): the same gauge pattern as
+  // travel, stored on the row and counted by the operator. Most
+  // kinds listed are live (matched personally in early launch);
+  // pet care is still a hand-raise only.
   const [serviceInterests, setServiceInterests] = useState<string[]>([])
   const toggleServiceInterest = (value: string) =>
     setServiceInterests(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])
@@ -697,13 +699,52 @@ export default function Waitlist() {
                 </div>
               </div>
 
-              {/* Travel interest (fix pass): optional, and asked
-                  bilingually like the language question above it.
-                  We're growing city by city and prioritizing the
-                  places members want to go — the ZIP is the demand
-                  signal Breada reads in her queue. US ZIPs only. */}
+              {/* Service interests (2026-12-05; moved above Travel
+                  and copy corrected 2026-12-06): doula, overnight
+                  newborn and live-in nanny care are live kinds —
+                  matched personally during early launch; pet care
+                  is still a hand-raise. The section header follows
+                  the language picked above (the language question
+                  itself stays bilingual). */}
               <div className="mb-4">
-                <label id="travel-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Viajas? / Travel' : 'Travel / ¿Viajas?'}</label>
+                <label id="services-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Para qué más?' : 'Other Services'}</label>
+                <div className="border border-[#8BD7C7] rounded-xl p-3 bg-white">
+                  <span className="block text-[0.85rem] font-bold text-[#1e6b4e] mb-1">
+                    {preferredLanguage === 'es' ? '¿Para qué más usarías Opeari?' : 'What else would you use Opeari for?'}
+                  </span>
+                  <span className="block text-[0.7rem] text-[#527a6a] mb-3 leading-tight opacity-80">
+                    {preferredLanguage === 'es'
+                      ? 'Opcional. El cuidado de doula, el cuidado nocturno del recién nacido y el cuidado de niños viviendo en casa ya están disponibles; durante nuestro lanzamiento inicial, coordinamos esas solicitudes personalmente. El cuidado de mascotas todavía no se ofrece; marcarlo solo levanta la mano.'
+                      : "Optional. Doula care, overnight newborn care, and live-in nanny care are available now — during our early launch, we match those requests personally. Pet care isn't offered yet; checking it just raises your hand."}
+                  </span>
+                  <div className="space-y-2" role="group" aria-labelledby="services-label">
+                    {SERVICE_INTEREST_OPTIONS.map((option) => (
+                      <label key={option.value} className="flex items-center gap-3 cursor-pointer" style={{ display: 'flex' }}>
+                        <input
+                          type="checkbox"
+                          checked={serviceInterests.includes(option.value)}
+                          onChange={() => toggleServiceInterest(option.value)}
+                          className="w-4 h-4 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? option.es : option.en}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Travel interest (fix pass): optional gauge for
+                  expansion. We're growing city by city and
+                  prioritizing the places members want to go — the
+                  ZIP is the demand signal Breada reads in her
+                  queue. US ZIPs only. The section header follows
+                  the language picked above (2026-12-06); only the
+                  language question itself stays bilingual. */}
+              <div className="mb-4">
+                <label id="travel-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Viajas?' : 'Travel'}</label>
                 {/* Inline layout styles: the legacy global CSS
                     (label{display:block}, input{width:100%}) is
                     unlayered and beats Tailwind's layered utilities
@@ -752,41 +793,6 @@ export default function Waitlist() {
                     )}
                   </div>
                 )}
-              </div>
-
-              {/* Service interests (2026-12-05): optional
-                  hand-raising for services Opeari does not offer
-                  yet, asked bilingually like travel above it.
-                  Interest only — the operator counts hands per
-                  service; nothing checked here is bookable. */}
-              <div className="mb-4">
-                <label id="services-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Para qué más? / Other services' : 'Other Services / ¿Para qué más?'}</label>
-                <div className="border border-[#8BD7C7] rounded-xl p-3 bg-white">
-                  <span className="block text-[0.85rem] font-bold text-[#1e6b4e] mb-1">
-                    {preferredLanguage === 'es' ? '¿Para qué más usarías Opeari?' : 'What else would you use Opeari for?'}
-                  </span>
-                  <span className="block text-[0.7rem] text-[#527a6a] mb-3 leading-tight opacity-80">
-                    {preferredLanguage === 'es'
-                      ? 'Opcional: estamos midiendo el interés en nuevas formas en que Opeari podría ayudar. Ninguno de estos servicios se ofrece todavía; marcar una opción solo levanta la mano.'
-                      : "Optional — we're gauging interest in new ways Opeari could help. None of these are offered yet; checking a box just raises your hand."}
-                  </span>
-                  <div className="space-y-2" role="group" aria-labelledby="services-label">
-                    {SERVICE_INTEREST_OPTIONS.map((option) => (
-                      <label key={option.value} className="flex items-center gap-3 cursor-pointer" style={{ display: 'flex' }}>
-                        <input
-                          type="checkbox"
-                          checked={serviceInterests.includes(option.value)}
-                          onChange={() => toggleServiceInterest(option.value)}
-                          className="w-4 h-4 accent-[#1e6b4e]"
-                          style={{ width: 16, height: 16, flexShrink: 0 }}
-                        />
-                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
-                          {preferredLanguage === 'es' ? option.es : option.en}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               {/* Divider */}
