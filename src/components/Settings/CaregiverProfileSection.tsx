@@ -27,7 +27,31 @@ const certificationOptions = [
     'Water Safety / Lifeguard',
     'Montessori',
     'RIE',
+    // Caretaker services step 3 (2026-12-05): the doula and
+    // nursing credentials, in the same stated-certification list —
+    // same proof rule as every other entry (a proof document on
+    // file, or it never displays). The profile renders the
+    // credential ("Certified Postpartum Doula", "RN"), never a
+    // job title like "night nurse".
+    'Birth Doula Certification',
+    'Postpartum Doula Certification',
+    'Registered Nurse',
+    'Licensed Vocational Nurse',
 ];
+
+// Caretaker services step 3 (2026-12-05): the doula paperwork
+// facts — what reimbursement paperwork the caregiver can provide
+// a family. Canonical values stored on caregiver_profiles.
+// doula_paperwork, validated at the app layer exactly like
+// service_interests. Information only: Opeari never bills
+// insurance and never handles reimbursements.
+const doulaPaperworkValues = ['provides_receipts', 'hsa_fsa_paperwork', 'employer_benefits', 'medi_cal_enrolled'] as const;
+
+// The service kinds that make a caregiver a doula or overnight
+// newborn caregiver — the gate for the paperwork section below.
+// Mirrors the referral taxonomy (pending_referrals.
+// caretaker_services) and this section's own service_interests.
+const doulaServiceValues = ['birth_doula', 'postpartum_doula', 'night_nurse'] as const;
 
 interface CaregiverProfileSectionProps {
     // Settings facelift (round 11) — the double-save fix: this
@@ -72,6 +96,14 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     // profile, counted by the operator. Never rendered on the
     // public profile, never a bookable offering.
     const [serviceInterests, setServiceInterests] = useState<string[]>([]);
+    // The profile's primary service type (set by the referral
+    // approval carry-over; read here, edited nowhere in Settings).
+    const [serviceType, setServiceType] = useState<string>('');
+    // Doula paperwork facts (step 3, 2026-12-05): the checked
+    // items show on her public profile — the section's own note
+    // says so — but only while she has a doula or overnight
+    // offering (see hasDoulaOffering below).
+    const [doulaPaperwork, setDoulaPaperwork] = useState<string[]>([]);
 
     useEffect(() => {
         if (!userId) return;
@@ -95,6 +127,8 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setEducation(data.education || '');
                     setHelpWith(data.help_with || []);
                     setServiceInterests(data.service_interests || []);
+                    setServiceType(data.service_type || '');
+                    setDoulaPaperwork(data.doula_paperwork || []);
                 }
 
                 // Load physical capabilities from members table
@@ -153,6 +187,9 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // the column rides its own migration, and a profile save
         // must never fail because it has not landed yet.
         payload.service_interests = serviceInterests;
+        // Same garnish treatment for doula_paperwork (step 3,
+        // 2026-12-05): its column rides migration 20261205050000.
+        payload.doula_paperwork = doulaPaperwork;
 
         const { error } = await supabase
             .from('caregiver_profiles')
@@ -160,11 +197,11 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
 
         if (error) {
             // If a garnish column doesn't exist yet, retry without it
-            const missing = ['education', 'service_interests'].filter(
+            const missing = ['education', 'service_interests', 'doula_paperwork'].filter(
                 (col) => error.message?.includes(col)
             );
             if (missing.length > 0 || error.code === 'PGRST204') {
-                const drop = missing.length > 0 ? missing : ['education', 'service_interests'];
+                const drop = missing.length > 0 ? missing : ['education', 'service_interests', 'doula_paperwork'];
                 console.warn(`Column(s) not yet available (${drop.join(', ')}), saving without them`);
                 for (const col of drop) delete payload[col];
                 const { error: retryError } = await supabase
@@ -301,6 +338,31 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         postpartum_doula: s.serviceInterests.postpartumDoula,
         night_nurse: s.serviceInterests.nightNurse,
     };
+
+    const doulaPaperworkLabels: Record<string, string> = {
+        provides_receipts: s.doulaPaperwork.providesReceipts,
+        hsa_fsa_paperwork: s.doulaPaperwork.hsaFsaPaperwork,
+        employer_benefits: s.doulaPaperwork.employerBenefits,
+        medi_cal_enrolled: s.doulaPaperwork.mediCalEnrolled,
+    };
+
+    const toggleDoulaPaperwork = (value: string) => {
+        setDoulaPaperwork(prev =>
+            prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]
+        );
+    };
+
+    // The paperwork section (and its profile display) exists only
+    // for a caregiver with a doula or overnight offering: her
+    // primary service type says so (the referral approval
+    // carry-over), or she raised the hand herself in "I Also
+    // Offer" above. A childcare-only sitter never sees these
+    // fields. When step 2's endorsement-per-offering data lands,
+    // this gate tightens to endorsed offerings — one helper, one
+    // place.
+    const hasDoulaOffering =
+        (doulaServiceValues as readonly string[]).includes(serviceType) ||
+        serviceInterests.some(v => (doulaServiceValues as readonly string[]).includes(v));
 
     return (
         <div className="mt-8 pt-8 border-t border-[#8bd7c7]/30">
@@ -504,6 +566,42 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     ))}
                 </div>
             </div>
+
+            {/* Doula paperwork (step 3, 2026-12-05): shown only
+                when this caregiver has a doula or overnight
+                offering (hasDoulaOffering). Unlike the interest
+                chips above, these facts DO show on her profile —
+                the note says so in as many words — because a family
+                planning around Progyny or HSA/FSA money needs them
+                before they reach out. Information only: the note
+                also says Opeari never bills insurance. */}
+            {hasDoulaOffering && (
+                <div className="mb-6">
+                    <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                        {s.doulaPaperwork.label}
+                    </label>
+                    <p className="text-xs text-[#546E5C] mb-3">
+                        {s.doulaPaperwork.note}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {doulaPaperworkValues.map(value => (
+                            <button
+                                key={value}
+                                type="button"
+                                onClick={() => toggleDoulaPaperwork(value)}
+                                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${doulaPaperwork.includes(value)
+                                    ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                    : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                    }`}
+                                aria-pressed={doulaPaperwork.includes(value)}
+                                aria-label={`${s.doulaPaperwork.label}: ${doulaPaperworkLabels[value]}`}
+                            >
+                                {doulaPaperworkLabels[value]}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Certifications */}
             <div className="mb-6">
