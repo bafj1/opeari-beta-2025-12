@@ -51,6 +51,25 @@ interface OperatorStats {
         familyName: string | null
         familyEmail: string | null
     }[]
+    // Referrals view (2026-12-06): every structured referral,
+    // newest first, with its derived status — including the ones
+    // whose caretaker has not applied yet (previously visible
+    // only in the operator email).
+    referrals?: {
+        id: string
+        createdAt: string
+        referrerName: string
+        referrerEmail: string | null
+        referrerPhone: string | null
+        nannyName: string
+        nannyEmail: string | null
+        nannyPhone: string | null
+        note: string | null
+        services: string[]
+        status: 'invited' | 'applied' | 'converted' | 'expired'
+        waitlistStatus: string | null
+        caregiverName: string | null
+    }[]
     baselineMinutesPerBooking: number
     minutesPerTouch: number
     trend: {
@@ -64,6 +83,27 @@ interface OperatorStats {
 function formatWeek(iso: string) {
     const d = new Date(`${iso}T12:00:00Z`)
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+// A referral's age in plain words — the operator reads this
+// list to decide who to nudge, so "12 days ago" beats a date.
+function formatAge(iso: string) {
+    const days = Math.floor((Date.now() - new Date(iso).getTime()) / (24 * 3600 * 1000))
+    if (days <= 0) return 'today'
+    if (days === 1) return 'yesterday'
+    if (days < 7) return `${days} days ago`
+    if (days < 14) return '1 week ago'
+    if (days < 30) return `${Math.floor(days / 7)} weeks ago`
+    if (days < 60) return '1 month ago'
+    if (days < 365) return `${Math.floor(days / 30)} months ago`
+    return 'over a year ago'
+}
+
+const REFERRAL_STATUS_STYLE: Record<string, { label: string; bg: string; color: string }> = {
+    invited: { label: 'Invited', bg: '#FDEEE8', color: '#9C4A1F' },
+    applied: { label: 'Applied', bg: '#E9F6F0', color: '#1E6B4E' },
+    converted: { label: 'Converted', bg: '#1E6B4E', color: '#FFFFFF' },
+    expired: { label: 'Expired', bg: '#FDECEA', color: '#B3261E' },
 }
 
 function formatMinutes(min: number) {
@@ -254,6 +294,68 @@ export default function AdminDashboard() {
                                 </div>
                             </div>
                         )}
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
+                            <div className="p-6 border-b border-opeari-border">
+                                <h2 className="text-lg font-bold text-opeari-heading m-0">Referrals</h2>
+                                <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
+                                    Every caretaker a family has referred, newest first. A referral waits here until the
+                                    caretaker joins the waitlist and is approved — then it becomes part of their profile
+                                    on its own. Approvals happen in the waitlist queue; this list is the record of who
+                                    is still on their way.
+                                </p>
+                            </div>
+                            {(stats.referrals?.length ?? 0) === 0 ? (
+                                <div className="p-6">
+                                    <p className="text-sm text-opeari-text m-0">
+                                        No referrals yet. When a family refers their caretaker, it lands here — the
+                                        caretaker&rsquo;s name, who referred them, and how long they&rsquo;ve been waiting.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col">
+                                    {stats.referrals!.map((r) => {
+                                        const chip = REFERRAL_STATUS_STYLE[r.status] || REFERRAL_STATUS_STYLE.invited
+                                        const serviceLabels = r.services
+                                            .map(s => serviceKindLabel(s) || s)
+                                            .filter(Boolean)
+                                        const nannyContact = [r.nannyEmail, r.nannyPhone].filter(Boolean).join(' · ')
+                                        const referrerContact = [r.referrerEmail, r.referrerPhone].filter(Boolean).join(' · ')
+                                        return (
+                                        <div key={r.id} className="flex items-start gap-4 px-6 py-4 border-b border-opeari-border last:border-b-0 max-md:flex-col">
+                                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0" style={{ backgroundColor: chip.bg, color: chip.color }}>
+                                                {chip.label}
+                                            </span>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-opeari-heading m-0">
+                                                    {r.nannyName}{serviceLabels.length ? ` — ${serviceLabels.join(' · ')}` : ''}
+                                                </p>
+                                                <p className="text-xs text-opeari-text-secondary m-0 mt-0.5">
+                                                    {nannyContact ? `${nannyContact} · ` : ''}referred by {r.referrerName}{referrerContact ? ` (${referrerContact})` : ''} · {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {formatAge(r.createdAt)}
+                                                </p>
+                                                {r.note && (
+                                                    <p className="text-sm text-opeari-text m-0 mt-2" style={{ whiteSpace: 'pre-wrap' }}>
+                                                        <strong>What they wrote:</strong> {r.note}
+                                                    </p>
+                                                )}
+                                                {r.status === 'applied' && (
+                                                    <p className="text-xs text-opeari-text-secondary m-0 mt-2">
+                                                        On the waitlist — {r.waitlistStatus === 'approved' ? 'approved, conversion in progress' : 'waiting for approval'}.{' '}
+                                                        <Link to="/admin-waitlist" className="font-bold text-[#1E6B4E]">Open the waitlist queue</Link>
+                                                    </p>
+                                                )}
+                                                {r.status === 'converted' && r.caregiverName && (
+                                                    <p className="text-xs text-opeari-text-secondary m-0 mt-2">
+                                                        Now a member: {r.caregiverName}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        )
+                                    })}
+                                </div>
+                            )}
+                        </div>
 
                         <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden">
                             <div className="p-6 border-b border-opeari-border">
