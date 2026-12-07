@@ -15,7 +15,7 @@ export default function FeedbackPanel() {
                     We're building Opeari with our community. Your input directly shapes what we build next. Whether it's a bug, a feature idea, or something that frustrated you, we want to hear it.
                 </p>
                 <a
-                    href="mailto:breada@opeari.com?subject=Opeari%20Feedback"
+                    href="mailto:support@opeari.com?subject=Opeari%20Feedback"
                     style={{
                         display: 'inline-flex',
                         alignItems: 'center',
