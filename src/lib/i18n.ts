@@ -942,7 +942,7 @@ const EN = {
         attributionInitials: 'Initials only (e.g. E. C.)',
         attributionAnonymous: 'Anonymous — "a local family"',
         attributionPrivate: 'Keep my referral private — do not show it on their profile',
-        attributionPrivateNote: 'A private referral still counts in full. We see it when we review your caretaker. Your caretaker will know you referred them — other families won't see your name.',
+        attributionPrivateNote: "A private referral still counts in full. We see it when we review your caretaker. Your caretaker will know you referred them — other families won't see your name.",
         successFamilyInviteHeading: 'Looking for care for your own family?',
         successFamilyInviteBody: 'Opeari is growing family by family in the South Bay. Join the waitlist and we will be in touch as spots open.',
         successFamilyInviteCta: 'Join the waitlist',
