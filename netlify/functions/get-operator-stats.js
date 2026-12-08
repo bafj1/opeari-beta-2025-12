@@ -236,11 +236,24 @@ export const handler = async (event) => {
         // nothing is sent from here.
         let referrals = []
         try {
-            const { data: refRows, error: refErr } = await supabase
+            let { data: refRows, error: refErr } = await supabase
                 .from('pending_referrals')
-                .select('id, created_at, referrer_name, referrer_email, referrer_phone, nanny_name, nanny_email, nanny_phone, note, caretaker_services, status, waitlist_id, caregiver_member_id, endorsement_id')
+                .select('id, created_at, referrer_name, referrer_email, referrer_phone, nanny_name, nanny_email, nanny_phone, note, caretaker_services, status, waitlist_id, caregiver_member_id, endorsement_id, attribution_choice')
                 .order('created_at', { ascending: false })
                 .limit(100)
+            if (refErr) {
+                // Garnish fallback (2026-12-07): attribution_choice
+                // lands in migration 20261207030000 — a deploy ahead
+                // of it still lists every referral, choice unknown,
+                // rather than emptying the operator's view.
+                const retry = await supabase
+                    .from('pending_referrals')
+                    .select('id, created_at, referrer_name, referrer_email, referrer_phone, nanny_name, nanny_email, nanny_phone, note, caretaker_services, status, waitlist_id, caregiver_member_id, endorsement_id')
+                    .order('created_at', { ascending: false })
+                    .limit(100)
+                refRows = retry.data
+                refErr = retry.error
+            }
             if (refErr) throw refErr
             const rows = refRows || []
             const wlIds = Array.from(new Set(rows.map(r => r.waitlist_id).filter(Boolean)))
@@ -281,6 +294,10 @@ export const handler = async (event) => {
                         : 'invited',
                     waitlistStatus: wl?.status || null,
                     caregiverName: cg ? [cg.first_name, cg.last_name].filter(Boolean).join(' ') : null,
+                    // The operator sees every referral in full —
+                    // private ones included, counting toward
+                    // approval exactly like the rest (2026-12-07).
+                    attribution: r.attribution_choice || null,
                 }
             })
         } catch { /* pre-Batch-4 database: no pending_referrals yet */ }

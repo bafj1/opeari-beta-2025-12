@@ -69,6 +69,7 @@ interface OperatorStats {
         status: 'invited' | 'applied' | 'converted' | 'expired'
         waitlistStatus: string | null
         caregiverName: string | null
+        attribution: string | null
     }[]
     baselineMinutesPerBooking: number
     minutesPerTouch: number
@@ -97,6 +98,16 @@ function formatAge(iso: string) {
     if (days < 60) return '1 month ago'
     if (days < 365) return `${Math.floor(days / 30)} months ago`
     return 'over a year ago'
+}
+
+// How the referring family chose to be credited (2026-12-07,
+// Referral System Phase 1). Operator-facing only — private
+// referrals appear here in full and count toward approval.
+const REFERRAL_ATTRIBUTION_LABELS: Record<string, string> = {
+    first_name_initial: 'First name + last initial',
+    initials: 'Initials only',
+    anonymous: 'Anonymous — a local family',
+    private: 'Private — not shown on the profile',
 }
 
 const REFERRAL_STATUS_STYLE: Record<string, { label: string; bg: string; color: string }> = {
@@ -336,6 +347,11 @@ export default function AdminDashboard() {
                                                 {r.note && (
                                                     <p className="text-sm text-opeari-text m-0 mt-2" style={{ whiteSpace: 'pre-wrap' }}>
                                                         <strong>What they wrote:</strong> {r.note}
+                                                    </p>
+                                                )}
+                                                {r.attribution && (
+                                                    <p className="text-xs text-opeari-text-secondary m-0 mt-1">
+                                                        Shown as: {REFERRAL_ATTRIBUTION_LABELS[r.attribution] || r.attribution}
                                                     </p>
                                                 )}
                                                 {r.status === 'applied' && (

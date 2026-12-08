@@ -251,7 +251,7 @@ export default function MemberProfile() {
   // (referrer consented AND the viewer is the caregiver or her
   // connection), and the full referrals only for the caregiver
   // herself.
-  const [referredBy, setReferredBy] = useState<{ count: number; name: string | null; own_referrals: OwnReferral[] | null } | null>(null)
+  const [referredBy, setReferredBy] = useState<{ count: number; name: string | null; label: string | null; own_referrals: OwnReferral[] | null } | null>(null)
   const [endorsements, setEndorsements] = useState<any[]>([])
   const [careNeeds, setCareNeeds] = useState<any[]>([])
   const [showEndorseForm, setShowEndorseForm] = useState(false)
@@ -745,6 +745,7 @@ export default function MemberProfile() {
             setReferredBy({
               count: rb.count,
               name: rb.name || null,
+              label: rb.label || null,
               own_referrals: Array.isArray(rb.own_referrals) ? rb.own_referrals : null,
             });
           }
@@ -767,16 +768,38 @@ export default function MemberProfile() {
 
       // Fetch Endorsements with author details
       try {
-        const { data: endorseData } = await supabase
+        // Attribution (2026-12-07): endorser_name + attribution_choice
+        // ride the select so a referral endorsement can render under
+        // the label the family chose. Garnish discipline: the columns
+        // land in migration 20261207030000 — a deploy ahead of it
+        // retries with the legacy select, so endorsements render
+        // exactly as before rather than not at all.
+        let { data: endorseData, error: endorseError } = await supabase
           .from('endorsements')
           .select(`
-            id, rating, text, relationship, created_at,
+            id, rating, text, relationship, created_at, endorser_name, attribution_choice,
             author:members!endorsements_author_id_fkey(first_name, last_name, avatar_url)
           `)
           .eq('recipient_id', id)
           .eq('is_visible', true)
           .order('created_at', { ascending: false })
           .limit(5);
+        if (endorseError) {
+          const retry = await supabase
+            .from('endorsements')
+            .select(`
+              id, rating, text, relationship, created_at,
+              author:members!endorsements_author_id_fkey(first_name, last_name, avatar_url)
+            `)
+            .eq('recipient_id', id)
+            .eq('is_visible', true)
+            .order('created_at', { ascending: false })
+            .limit(5);
+          // The legacy rows simply lack the two garnish
+          // properties (undefined at runtime) — the card render
+          // already tolerates that; the cast tells the compiler.
+          endorseData = retry.data as typeof endorseData;
+        }
         if (endorseData) {
           setEndorsementCount(endorseData.length);
           setEndorsements(endorseData);
@@ -1254,7 +1277,9 @@ export default function MemberProfile() {
                     <p style={{ fontSize: 12.5, color: 'rgba(255, 255, 255, 0.78)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
                       {referredBy.name
                         ? `Referred by ${referredBy.name}`
-                        : `Referred by ${referredBy.count} parent${referredBy.count !== 1 ? 's' : ''}`}
+                        : referredBy.label
+                          ? `Referred by ${referredBy.label}`
+                          : `Referred by ${referredBy.count} ${referredBy.count !== 1 ? 'families' : 'family'}`}
                     </p>
                   )}
                   {/* Batch 2: the viewer's own history with this
@@ -1860,15 +1885,41 @@ export default function MemberProfile() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {endorsements.map((e: any) => {
                   const author = Array.isArray(e.author) ? e.author[0] : e.author;
-                  const authorName = author ? `${author.first_name} ${(author.last_name || '').charAt(0)}.` : 'Member';
+                  // Attribution (2026-12-07, Referral System Phase 1):
+                  // a referral endorsement renders under the label the
+                  // family chose on the form — endorser_name is the
+                  // name the form captured. Initials and the anonymous
+                  // label carry no avatar (an avatar would identify
+                  // her). In-app endorsements carry no attribution and
+                  // render exactly as before; a member referrer's
+                  // first_name_initial card is likewise unchanged.
+                  const rawName = typeof e.endorser_name === 'string' ? e.endorser_name.trim() : '';
+                  const nameParts = rawName.split(/\s+/).filter(Boolean);
+                  const firstInitialForm = nameParts.length
+                    ? `${nameParts[0]}${nameParts.length > 1 ? ` ${nameParts[1].charAt(0)}.` : ''}`
+                    : '';
+                  const initialsForm = nameParts.length
+                    ? nameParts.map((p: string) => `${p.charAt(0).toUpperCase()}.`).join(' ')
+                    : '';
+                  let authorName = author ? `${author.first_name} ${(author.last_name || '').charAt(0)}.` : 'Member';
+                  let authorAvatarUrl: string | null | undefined = author?.avatar_url;
+                  if (e.attribution_choice === 'initials' && initialsForm) {
+                    authorName = initialsForm;
+                    authorAvatarUrl = null;
+                  } else if (e.attribution_choice === 'anonymous') {
+                    authorName = 'A local family';
+                    authorAvatarUrl = null;
+                  } else if (e.attribution_choice === 'first_name_initial' && !author && firstInitialForm) {
+                    authorName = firstInitialForm;
+                  }
                   return (
                     <div key={e.id} style={{ display: 'flex', gap: 12 }}>
                       <div style={{
                         width: 32, height: 32, borderRadius: '50%', background: TALLY_WASH,
                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden',
                       }}>
-                        {author?.avatar_url ? (
-                          <img src={author.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        {authorAvatarUrl ? (
+                          <img src={authorAvatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
                         ) : (
                           <span style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary }}>{authorName.charAt(0)}</span>
                         )}

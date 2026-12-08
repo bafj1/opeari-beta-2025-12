@@ -139,8 +139,7 @@ export default function ReferNanny() {
     const [ages, setAges] = useState<string[]>([]);
     const [services, setServices] = useState<string[]>([]);
     const [tags, setTags] = useState<string[]>([]);
-    const [shareConsent, setShareConsent] = useState(true);
-    const [nameConsent, setNameConsent] = useState(false);
+    const [attribution, setAttribution] = useState<'first_name_initial' | 'initials' | 'anonymous' | 'private'>('first_name_initial');
     const [joinWaitlist, setJoinWaitlist] = useState(false);
     const [showDetail, setShowDetail] = useState(false);
     const [honeypot, setHoneypot] = useState('');
@@ -252,8 +251,9 @@ export default function ReferNanny() {
                     childrenAges: ages,
                     strengthTags: tags,
                     note: form.note.trim(),
-                    shareConsent,
-                    nameDisplayConsent: nameConsent,
+                    shareConsent: attribution !== 'private',
+                    nameDisplayConsent: attribution === 'first_name_initial',
+                    attributionChoice: attribution,
                     joinWaitlist,
                     notifyLanguage: lang,
                     website: honeypot,
@@ -290,6 +290,13 @@ export default function ReferNanny() {
                     <p className="text-[#2F3E34] leading-relaxed">{nannyEmail ? S.successBody : S.successBodyContact}</p>
                     {joinWaitlist && (
                         <p className="text-[#2F3E34] leading-relaxed mt-3">{S.successWaitlistNote}</p>
+                    )}
+                    {!joinWaitlist && (
+                        <div className="mt-5 pt-5 border-t border-[#E5EFE9]">
+                            <h2 className="text-lg font-bold text-opeari-heading mb-2">{S.successFamilyInviteHeading}</h2>
+                            <p className="text-[#2F3E34] leading-relaxed mb-4">{S.successFamilyInviteBody}</p>
+                            <a href="/waitlist" className="inline-block bg-[#1E6B4E] text-white font-semibold rounded-full px-6 py-2.5">{S.successFamilyInviteCta}</a>
+                        </div>
                     )}
                 </div>
             </div>
@@ -430,16 +437,32 @@ export default function ReferNanny() {
                         </div>
                     )}
 
-                    {/* ── Consents (settled stack, unchanged) ────── */}
+                    {/* ── Consent: the ONE attribution choice ──────
+                        (2026-12-07: the legacy "Share my referral…"
+                        checkbox was removed — Breada's call. The radio
+                        group below is the only control for how a referral
+                        is credited; Private is the no-share option. Two
+                        controls never decide one field — C-01.) */}
                     <div className="flex flex-col gap-3 mt-4 mb-5">
-                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
-                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
-                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
-                        </label>
-                        <label htmlFor="ref-name" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
-                            <input id="ref-name" type="checkbox" checked={nameConsent} onChange={e => setNameConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
-                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.nameConsent}</span>
-                        </label>
+                        <div>
+                            <p className="text-sm font-semibold text-[#2F3E34] mb-2">{S.attributionLabel}</p>
+                            <div className="flex flex-col gap-2" role="radiogroup" aria-label={S.attributionLabel}>
+                                {([
+                                    ['first_name_initial', S.attributionFirstName],
+                                    ['initials', S.attributionInitials],
+                                    ['anonymous', S.attributionAnonymous],
+                                    ['private', S.attributionPrivate],
+                                ] as const).map(([value, label]) => (
+                                    <label key={value} htmlFor={`ref-attr-${value}`} className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
+                                        <input id={`ref-attr-${value}`} type="radio" name="ref-attribution" checked={attribution === value} onChange={() => setAttribution(value)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
+                                        <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                            {attribution === 'private' && (
+                                <p className="text-sm text-[#2F3E34] leading-relaxed mt-2">{S.attributionPrivateNote}</p>
+                            )}
+                        </div>
                         <label htmlFor="ref-join" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
                             <input id="ref-join" type="checkbox" checked={joinWaitlist} onChange={e => setJoinWaitlist(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
                             <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.joinWaitlist}</span>
