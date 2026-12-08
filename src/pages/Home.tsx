@@ -228,7 +228,7 @@ export default function Home() {
           <div className="max-w-3xl mx-auto mt-16 bg-white rounded-[24px] border border-[#8BD7C7] shadow-[0_6px_20px_rgba(30,107,78,0.10)] px-7 py-6 text-center">
             <p className="text-[#1E6B4E] text-base sm:text-lg leading-relaxed">
               <span className="font-bold">It&rsquo;s already happening.</span>{' '}
-              On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, a written summary when the day ended, and a 5-star rating.
+              On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, and a written summary when the day ended.
             </p>
           </div>
 
@@ -258,7 +258,7 @@ export default function Home() {
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">For families</h3>
               <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed">
-                Sitters set their own rates, and you see the rate and the total for the time you book before you confirm. You pay your sitter directly — Opeari is free while we start, and takes no cut of care pay.
+                Sitters set their own rates, and you see the rate and the total for the time you book before you confirm. You pay your sitter directly.
               </p>
             </div>
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)]">
