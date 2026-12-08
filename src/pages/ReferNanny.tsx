@@ -139,7 +139,6 @@ export default function ReferNanny() {
     const [ages, setAges] = useState<string[]>([]);
     const [services, setServices] = useState<string[]>([]);
     const [tags, setTags] = useState<string[]>([]);
-    const [shareConsent, setShareConsent] = useState(true);
     const [attribution, setAttribution] = useState<'first_name_initial' | 'initials' | 'anonymous' | 'private'>('first_name_initial');
     const [joinWaitlist, setJoinWaitlist] = useState(false);
     const [showDetail, setShowDetail] = useState(false);
@@ -252,7 +251,7 @@ export default function ReferNanny() {
                     childrenAges: ages,
                     strengthTags: tags,
                     note: form.note.trim(),
-                    shareConsent: shareConsent && attribution !== 'private',
+                    shareConsent: attribution !== 'private',
                     nameDisplayConsent: attribution === 'first_name_initial',
                     attributionChoice: attribution,
                     joinWaitlist,
@@ -438,12 +437,13 @@ export default function ReferNanny() {
                         </div>
                     )}
 
-                    {/* ── Consents (settled stack, unchanged) ────── */}
+                    {/* ── Consent: the ONE attribution choice ──────
+                        (2026-12-07: the legacy "Share my referral…"
+                        checkbox was removed — Breada's call. The radio
+                        group below is the only control for how a referral
+                        is credited; Private is the no-share option. Two
+                        controls never decide one field — C-01.) */}
                     <div className="flex flex-col gap-3 mt-4 mb-5">
-                        <label htmlFor="ref-share" className="flex gap-3 items-start cursor-pointer text-left mb-0 font-normal">
-                            <input id="ref-share" type="checkbox" checked={shareConsent} onChange={e => setShareConsent(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1E6B4E] p-0" />
-                            <span className="flex-1 text-sm text-[#2F3E34] leading-relaxed">{S.shareConsent}</span>
-                        </label>
                         <div>
                             <p className="text-sm font-semibold text-[#2F3E34] mb-2">{S.attributionLabel}</p>
                             <div className="flex flex-col gap-2" role="radiogroup" aria-label={S.attributionLabel}>
