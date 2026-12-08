@@ -112,7 +112,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/privacy$/, title: 'Privacy Policy | Opeari' },
   { pattern: /^\/accessibility$/, title: 'Opeari - Accessibility Statement' },
   { pattern: /^\/contact$/, title: 'Opeari - Contact Us' },
-  { pattern: /^\/waitlist$/, title: 'Opeari - Request an Invite' },
+  { pattern: /^\/waitlist$/, title: 'Opeari - Join the Waitlist' },
   { pattern: /^\/invite$/, title: 'Opeari - Invite Your Village' },
   { pattern: /^\/invite\//, title: 'You are invited | Opeari' },
   { pattern: /^\/login$/, title: 'Opeari - Login' },
@@ -157,7 +157,7 @@ const DEFAULT_DESCRIPTION = "Care with people who already know your family: a lo
 
 const ROUTE_META: Record<string, string> = {
   '/': DEFAULT_DESCRIPTION,
-  '/waitlist': 'Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally.',
+  '/waitlist': 'Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally.',
   '/why-opeari': 'Why Opeari exists: a calmer way to coordinate care with sitters you already know and trust — no agencies, no strangers, no marketplace.',
   '/faq': 'Common questions about Opeari — how it works, trust and safety, and coordinating care with people you already know.',
   '/how-it-works': 'Three steps: get invited by someone who knows you, confirm your care with secure care details, then follow the day with updates and photos — and a summary after.',

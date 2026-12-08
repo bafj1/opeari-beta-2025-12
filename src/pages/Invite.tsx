@@ -30,8 +30,8 @@ export default function Invite() {
   return (
     <div className="min-h-screen bg-[#fffaf5] flex items-center justify-center p-4">
       <Helmet>
-        <title>Opeari - Request an Invite</title>
-        <meta name="description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
+        <title>Opeari - Join the Waitlist</title>
+        <meta name="description" content="Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
       </Helmet>
       <div className="text-center">
         <div className="w-10 h-10 border-3 border-[#1e6b4e] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>

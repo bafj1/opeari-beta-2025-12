@@ -440,19 +440,19 @@ export default function Waitlist() {
   return (
     <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
       <Helmet>
-        <title>Opeari - Request an Invite</title>
-        <meta name="description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
+        <title>Opeari - Join the Waitlist</title>
+        <meta name="description" content="Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
 
         {/* Open Graph */}
-        <meta property="og:title" content="Opeari - Request an Invite" />
-        <meta property="og:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
+        <meta property="og:title" content="Opeari - Join the Waitlist" />
+        <meta property="og:description" content="Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta property="og:image" content="https://opeari.com/opeari-waitlist.png" />
         <meta property="og:url" content="https://opeari.com/waitlist" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Opeari - Request an Invite" />
-        <meta name="twitter:description" content="Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
+        <meta name="twitter:title" content="Opeari - Join the Waitlist" />
+        <meta name="twitter:description" content="Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
         <meta name="twitter:image" content="https://opeari.com/opeari-waitlist.png" />
       </Helmet>
       <style>{`
@@ -477,7 +477,7 @@ export default function Waitlist() {
             Welcome to the neighborhood.
           </h1>
           <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
-            Opeari is invite-only. Request an invite below — we review every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with our review.
+            Opeari is invite-only. Join the waitlist below — we review every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with our review.
           </p>
           {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 

@@ -26,9 +26,9 @@ const ROUTE_META = {
             "Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them.",
     },
     '/waitlist': {
-        title: 'Opeari - Request an Invite',
+        title: 'Opeari - Join the Waitlist',
         description:
-            'Request an invite to Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally.',
+            'Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally.',
     },
     '/why-opeari': {
         title: 'Why Opeari | Every family needs a village',
