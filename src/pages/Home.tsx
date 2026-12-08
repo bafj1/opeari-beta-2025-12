@@ -328,7 +328,7 @@ export default function Home() {
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
           <h2 className="text-4xl sm:text-5xl font-bold text-[#1E6B4E] mb-6">Ready for calmer childcare?</h2>
           <p className="text-lg sm:text-xl text-[#1E6B4E] mb-10">
-            Opeari is invite-only. Request an invite, and we&rsquo;ll reach out personally as spots open.
+            Opeari is invite-only. Join the waitlist, and we&rsquo;ll reach out personally as spots open.
           </p>
           <Link
             to="/waitlist"

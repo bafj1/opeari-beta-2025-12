@@ -64,7 +64,7 @@ const faqCategories = [
         questions: [
             {
                 q: "Who can join Opeari right now?",
-                a: "We are currently in a private beta, opening access to select communities and neighborhoods on a rolling basis. This allows us to ensure a high density of connections and a quality experience for early members. You can request an invite to be notified when your area opens up."
+                a: "We are currently in a private beta, opening access to select communities and neighborhoods on a rolling basis. This allows us to ensure a high density of connections and a quality experience for early members. You can join the waitlist to be notified when your area opens up."
             },
             {
                 q: "What does “beta” mean for features and access?",
@@ -201,7 +201,7 @@ const FAQ = () => {
                 <div className="max-w-2xl mx-auto relative z-10">
                     <h2 className="text-2xl md:text-3xl font-bold text-[#1e6b4e] mb-4">Still have questions?</h2>
                     <p className="text-[#4A6163] mb-8">
-                        We’re here to help. Reach out to our team or request an invite to see exactly how it works.
+                        We’re here to help. Reach out to our team or join the waitlist to see exactly how it works.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
                         <Link
