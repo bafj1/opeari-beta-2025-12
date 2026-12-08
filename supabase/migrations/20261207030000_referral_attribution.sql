@@ -71,6 +71,7 @@
 -- ════════════════════════════════════════════════════════════
 
 -- ── §1 ── The choice on the referral ─────────────────────────
+-- (Additive only: no existing column is altered or dropped.)
 alter table public.pending_referrals
     add column if not exists attribution_choice text;
 
