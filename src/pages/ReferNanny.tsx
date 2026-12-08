@@ -449,7 +449,6 @@ export default function ReferNanny() {
                             <div className="flex flex-col gap-2" role="radiogroup" aria-label={S.attributionLabel}>
                                 {([
                                     ['first_name_initial', S.attributionFirstName],
-                                    ['initials', S.attributionInitials],
                                     ['anonymous', S.attributionAnonymous],
                                     ['private', S.attributionPrivate],
                                 ] as const).map(([value, label]) => (
