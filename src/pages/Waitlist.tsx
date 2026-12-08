@@ -63,6 +63,12 @@ export default function Waitlist() {
     setServiceInterests(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
+  // Social platform (2026-12-07): when the source is social
+  // media, WHICH platform — the operator's attribution signal
+  // (are signups finding Opeari on Facebook, Instagram, TikTok?).
+  // Optional garnish like the rest: it never blocks a signup and
+  // is stored only on the social branch, null otherwise.
+  const [socialPlatform, setSocialPlatform] = useState('')
   const [referralName, setReferralName] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [instagram, setInstagram] = useState('')
@@ -175,6 +181,7 @@ export default function Waitlist() {
         // columns — the row matters, the garnish never blocks it.
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
+        hear_about_us_detail: referralSource === 'social_media' ? (socialPlatform || null) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
         service_interests: serviceInterests,
@@ -849,6 +856,7 @@ export default function Waitlist() {
                     onChange={(e) => {
                       setReferralSource(e.target.value)
                       if (e.target.value !== 'referral_code') setReferralName('')
+                      if (e.target.value !== 'social_media') setSocialPlatform('')
                       // Build #6: choosing a different source than
                       // the link's detaches the link's referral.
                       if (resolvedReferrer && e.target.value !== 'referral_code') setResolvedReferrer(null)
@@ -866,6 +874,29 @@ export default function Waitlist() {
                     <option value="other">Other</option>
                   </select>
                 </div>
+
+                {/* Social platform (2026-12-07): shown only on the
+                    social-media branch. Optional — no validation —
+                    so it can never block a signup; cleared whenever
+                    the source changes away from social media. */}
+                {referralSource === 'social_media' && (
+                  <div className="mb-2 animate-in slide-in-from-top-2 duration-200">
+                    <label htmlFor="socialPlatform" className={labelClass}>{preferredLanguage === 'es' ? '¿Cuál?' : 'Which one?'}</label>
+                    <select
+                      id="socialPlatform"
+                      value={socialPlatform}
+                      onChange={(e) => setSocialPlatform(e.target.value)}
+                      className={`${inputClass} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")] bg-no-repeat bg-[right_14px_center] pr-10`}
+                    >
+                      <option value="">{preferredLanguage === 'es' ? 'Selecciona...' : 'Select...'}</option>
+                      <option value="facebook">Facebook</option>
+                      <option value="instagram">Instagram</option>
+                      <option value="tiktok">TikTok</option>
+                      <option value="nextdoor">Nextdoor</option>
+                      <option value="other">{preferredLanguage === 'es' ? 'Otra' : 'Other'}</option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Referral Code Toggle */}
                 {(referralSource === '' || referralSource === 'referral_code') && (
