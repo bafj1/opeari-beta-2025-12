@@ -182,7 +182,7 @@ const WhyOpeari = () => {
                     <div className="max-w-3xl mx-auto mt-12 bg-white rounded-3xl border border-[#8bd7c7] shadow-sm px-7 py-6 text-center">
                         <p className="text-[#1e6b4e] text-base md:text-lg leading-relaxed">
                             <span className="font-bold">It&rsquo;s already happening.</span>{' '}
-                            On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, a written summary when the day ended, and a 5-star rating.
+                            On November 29, 2026, a local family ran their first care through Opeari end to end — 7 live updates, 2 photos, and a written summary when the day ended.
                         </p>
                     </div>
                 </div>
