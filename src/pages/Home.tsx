@@ -103,7 +103,7 @@ export default function Home() {
                   to="/waitlist"
                   className="inline-flex items-center justify-center h-12 sm:h-14 px-8 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-bold text-lg hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 shadow-sm hover:shadow-md"
                 >
-                  Request an invite
+                  Join the waitlist
                 </Link>
                 <div className="hidden sm:block text-[#1E6B4E] text-sm font-medium">
                   Opeari is invite-only
@@ -334,7 +334,7 @@ export default function Home() {
             to="/waitlist"
             className="inline-flex items-center justify-center h-12 sm:h-14 px-8 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-semibold hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 shadow-sm hover:shadow-md"
           >
-            Request an invite
+            Join the waitlist
           </Link>
         </div>
       </section>
