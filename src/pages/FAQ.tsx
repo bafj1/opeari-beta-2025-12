@@ -55,7 +55,7 @@ const faqCategories = [
             },
             {
                 q: "Can caregivers join Opeari?",
-                a: "Yes. Caregivers can create profiles, connect with families in their network, and manage their own schedules. Opeari treats caregivers as professionals, not commodities — you set your own terms and work directly with families."
+                a: "Yes — caregivers join through a referral from a family they have cared for. Start on the waitlist and name a family who can vouch for you; we review every referral personally. Once you're in, you set your own rate and availability, and families reach you through people who know you."
             }
         ]
     },
@@ -85,7 +85,7 @@ const faqCategories = [
             },
             {
                 q: "What happens if someone cancels?",
-                a: "Life happens — cancel as early as you can, and the other person is told right away. If a family cancels within 24 hours of the start, we recommend they send the caregiver one hour at her rate for the held time, as a courtesy — paid directly, for example by Venmo or Zelle. Cancelling earlier costs nothing. Payments happen directly between you for now, so Opeari can't enforce the courtesy and doesn't collect it — but caregivers remember the families who send it."
+                a: "Life happens — cancel as early as you can, and the other person is told right away. If a family cancels within 24 hours of the start, we recommend they send the caregiver one hour at the caregiver's rate for the held time, as a courtesy — paid directly, for example by Venmo or Zelle. Cancelling earlier costs nothing. Payments happen directly between you for now, so Opeari can't enforce the courtesy and doesn't collect it — but caregivers remember the families who send it."
             }
         ]
     }

@@ -153,7 +153,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
 // step. Descriptions reuse each page's own Helmet copy where a page
 // has one. Routes not listed here fall back to the homepage
 // description, matching the title fallback above.
-const DEFAULT_DESCRIPTION = "Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them.";
+const DEFAULT_DESCRIPTION = "Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary.";
 
 const ROUTE_META: Record<string, string> = {
   '/': DEFAULT_DESCRIPTION,

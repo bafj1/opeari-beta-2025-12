@@ -66,18 +66,18 @@ export default function Home() {
     <main className="bg-[#fffaf5] font-sans min-h-screen">
       <Helmet>
         <title>Opeari - Every family needs a village. Opeari builds yours.</title>
-        <meta name="description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
+        <meta name="description" content="Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary." />
 
         {/* Open Graph */}
         <meta property="og:title" content="Opeari - Every family needs a village. Opeari builds yours." />
-        <meta property="og:description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
+        <meta property="og:description" content="Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary." />
         <meta property="og:image" content="https://opeari.com/og-image.png" />
         <meta property="og:url" content="https://opeari.com/" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Opeari - Every family needs a village. Opeari builds yours." />
-        <meta name="twitter:description" content="Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them." />
+        <meta name="twitter:description" content="Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary." />
         <meta name="twitter:image" content="https://opeari.com/og-image.png" />
       </Helmet>
 
@@ -90,12 +90,15 @@ export default function Home() {
           <div className="flex flex-col md:flex-row items-center gap-12 lg:gap-20">
             {/* Left Content */}
             <div className="flex-1 text-center md:text-left">
+              <p className="text-sm font-bold tracking-[0.2em] text-[#1E6B4E]/70 mb-4">
+                A PRIVATE CHILDCARE NETWORK · SOUTH BAY
+              </p>
               <h1 className="text-4xl sm:text-5xl lg:text-5xl font-bold text-[#1E6B4E] leading-[1.1] mb-6 font-display max-w-[12em] mx-auto md:mx-0">
                 Every family needs a village. Opeari builds yours.
               </h1>
 
               <p className="text-lg sm:text-xl text-[#1E6B4E]/80 mb-10 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
-                Care with people who already know your family: a local babysitter with live updates while you're out, a nanny for the long term. Everyone here joins through someone who knows them.
+                Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
@@ -105,10 +108,17 @@ export default function Home() {
                 >
                   Join the waitlist
                 </Link>
-                <div className="hidden sm:block text-[#1E6B4E] text-sm font-medium">
-                  Opeari is invite-only
-                </div>
+                <Link
+                  to="/refer-a-caretaker"
+                  className="inline-flex items-center justify-center h-12 sm:h-14 px-8 rounded-full bg-white text-[#1E6B4E] font-bold text-lg border border-[#1E6B4E]/30 hover:bg-[#f0f9f6] hover:-translate-y-0.5 transition-all duration-300"
+                >
+                  Refer a caregiver you trust
+                </Link>
               </div>
+
+              <p className="mt-8 text-sm sm:text-base text-[#1E6B4E]/70 font-medium">
+                Private network · Family referrals · Personal introductions — No public directory. No browsing strangers.
+              </p>
             </div>
 
             {/* Right Image */}
@@ -131,37 +141,64 @@ export default function Home() {
 
       {/*
         SECTION 1B: GUIDED ENTRY
-        "What do you need?" — route each visitor to their door:
-        parents into adding a childcare need, caregivers into setup.
+        "What do you need?" — three doors a visitor can actually
+        walk through: the family waitlist, the caregiver waitlist
+        (referral-gated), and the referral form itself.
       */}
       <section className="pb-20 sm:pb-24 -mt-2">
         <div className="max-w-6xl mx-auto px-6">
           <h2 className="text-2xl sm:text-3xl font-bold text-[#1E6B4E] mb-8 text-center font-display">What do you need?</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I need care</h3>
               <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
-                Post a childcare need and send it to the sitters and friends in your village — people who already know your family.
+                Join the waitlist and tell us what you need. While we're small, our team personally helps local families and referred sitters find each other.
               </p>
               <Link
-                to="/care-needs"
+                to="/waitlist"
                 className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-[#1E6B4E] text-white font-semibold hover:bg-[#174f3a] hover:-translate-y-0.5 transition-all duration-300 self-start"
               >
-                Find care
+                Join the waitlist
               </Link>
             </div>
             <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
               <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I offer care</h3>
               <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
-                Set up your caregiver profile, share your availability, and hear about care requests from families in your village — families who know you, or who were referred to you by someone who does.
+                Caregivers join through a referral from a family they've cared for. Start on the waitlist, name a family who can vouch for you, and we review every referral personally.
               </p>
               <Link
-                to="/caregiver-interest"
+                to="/waitlist"
                 className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-semibold hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 self-start"
               >
-                Offer care
+                Start on the waitlist
               </Link>
             </div>
+            <div className="bg-white rounded-[24px] border border-[#8BD7C7] p-7 shadow-[0_6px_20px_rgba(30,107,78,0.10)] flex flex-col">
+              <h3 className="text-[#1E6B4E] font-semibold text-xl mb-3">I know a great caregiver</h3>
+              <p className="text-[#1E6B4E] text-sm sm:text-base leading-relaxed mb-6">
+                Know a babysitter, nanny, or doula your friends would love? Refer them — it takes about 20 seconds, and we review every referral personally.
+              </p>
+              <Link
+                to="/refer-a-caretaker"
+                className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-white text-[#1E6B4E] font-semibold border border-[#1E6B4E]/40 hover:bg-[#f0f9f6] hover:-translate-y-0.5 transition-all duration-300 self-start"
+              >
+                Refer a caregiver
+              </Link>
+            </div>
+          </div>
+
+          {/* Care kinds — the locked tagline over the canonical
+              taxonomy labels, with the availability honesty rider. */}
+          <div className="text-center mt-16">
+            <h3 className="text-2xl sm:text-3xl font-bold text-[#1E6B4E] mb-6 font-display">Built for every stage of care.</h3>
+            <div className="flex flex-wrap justify-center gap-3 max-w-3xl mx-auto">
+              {['Babysitting', 'Nanny', 'Birth doula', 'Postpartum doula', 'Night nurse', 'Pet care', 'Live-in nanny'].map((label) => (
+                <span key={label} className="inline-flex items-center px-4 py-2 rounded-full bg-white border border-[#8BD7C7] text-[#1E6B4E] text-sm font-semibold">
+                  {label}
+                </span>
+              ))}
+            </div>
+            <p className="text-[#1E6B4E]/70 text-sm mt-6">Caregiver availability varies by neighborhood and care needs.</p>
           </div>
         </div>
       </section>

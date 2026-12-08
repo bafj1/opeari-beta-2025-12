@@ -89,7 +89,7 @@ export default function HowItWorks() {
                 <div className="max-w-3xl mx-auto bg-white border border-[#1e6b4e]/10 rounded-3xl p-8 md:p-10 text-center shadow-sm">
                     <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">What it costs</h2>
                     <p className="text-[#4A6163] leading-relaxed">
-                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, we recommend the family send the sitter one hour at her rate as a courtesy, paid directly to her.
+                        Sitters set their own rates. Before you send a request, you see the rate and the total for the time you&rsquo;re booking — and families pay their sitter directly. If plans change, cancelling more than 24 hours ahead costs nothing; within 24 hours of the start, we recommend the family send the sitter one hour at the caregiver's rate as a courtesy, paid directly to them.
                     </p>
                 </div>
             </section>

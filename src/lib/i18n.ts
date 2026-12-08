@@ -971,7 +971,7 @@ const EN = {
     // the canonical ServiceKind key (serviceKinds.ts).
     caregiverInterest: {
         headline: 'Want to provide care through Opeari?',
-        intro: "We're invite-only for caregivers right now, and we review every request personally. Caregivers here set their own rate and availability, work with families who already know them — or know someone who does — and are paid directly by families. If a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy. Share a few details and we'll reach out if there's a fit nearby.",
+        intro: "Your reputation deserves to travel further. Opeari is a private network where caregivers join through referrals from families they've cared for. Tell us a little about yourself and name a family who can vouch for you. We review every referral personally. If a family cancels within 24 hours of a booking, we recommend they send you an hour at your rate as a courtesy.",
         panelLine: "Great caregivers make great villages. Let's connect you with families who need you.",
         firstName: 'First Name',
         lastName: 'Last Name',
@@ -1744,7 +1744,7 @@ const ES: typeof EN = {
     // recién nacido'.
     caregiverInterest: {
         headline: '¿Quieres ofrecer cuidado a través de Opeari?',
-        intro: 'Por ahora, el acceso para personas cuidadoras es solo por invitación y revisamos cada solicitud personalmente. Aquí tú pones tu tarifa y tu disponibilidad, trabajas con familias que ya te conocen — o que conocen a alguien que te conoce — y las familias te pagan directamente. Si una familia cancela dentro de las 24 horas de una reserva, recomendamos que te envíe una hora a tu tarifa como cortesía. Comparte algunos datos y te contactaremos si hay una buena opción cerca de ti.',
+        intro: 'Tu reputación merece llegar más lejos. Opeari es una red privada donde las personas cuidadoras entran por la recomendación de una familia a la que ya cuidaron. Cuéntanos un poco sobre ti e indica qué familia puede responder por ti. Revisamos cada recomendación personalmente. Si una familia cancela dentro de las 24 horas de una reserva, recomendamos que te envíe una hora a tu tarifa como cortesía.',
         panelLine: 'El buen cuidado hace grandes comunidades. Te conectamos con familias que te necesitan.',
         firstName: 'Nombre',
         lastName: 'Apellido',
