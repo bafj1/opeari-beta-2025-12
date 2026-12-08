@@ -256,6 +256,32 @@ async function convertPendingReferrals(supabase, { waitlistId, memberId, nannyEm
                 if (endorseError) {
                     console.error('approve-waitlist-user: referral endorsement failed (non-fatal):', endorseError)
                 }
+                // Attribution stamp (2026-12-07, Referral System
+                // Phase 1): the family's display choice rides into
+                // the endorsement so the profile card renders her
+                // under the label she chose. A separate update,
+                // never the insert — a deploy ahead of migration
+                // 20261207030000 must not lose the endorsement over
+                // a garnish column (the submit function's
+                // caretaker_services pattern). Absent or invalid on
+                // a pre-choice row reads as NULL: the card renders
+                // those as before.
+                if (!endorseError && endorsement) {
+                    try {
+                        const choice = ['first_name_initial', 'initials', 'anonymous', 'private'].includes(pr.attribution_choice)
+                            ? pr.attribution_choice
+                            : null
+                        if (choice) {
+                            const { error: attrError } = await supabase
+                                .from('endorsements')
+                                .update({ attribution_choice: choice })
+                                .eq('id', endorsement.id)
+                            if (attrError) console.error('approve-waitlist-user: attribution stamp failed (non-fatal):', attrError)
+                        }
+                    } catch (attrErr) {
+                        console.error('approve-waitlist-user: attribution stamp threw (non-fatal):', attrErr)
+                    }
+                }
                 if (referrerMemberId) {
                     const { error: refError } = await supabase
                         .from('caregiver_referrals')
