@@ -40,6 +40,12 @@ interface WaitlistEntry {
     position?: number
     hear_about_us?: string  // 'friend', 'social_media', etc
     hear_about_us_detail?: string  // Social platform when hear_about_us = 'social_media' ('facebook' | 'instagram' | 'tiktok' | 'nextdoor' | 'other'); null otherwise
+    // Referral kickoff (2026-12-07): the family a caregiver named
+    // as able to refer her, and the stamp set when the kickoff
+    // email went out (send-caregiver-referral-kickoff).
+    referrer_family_name?: string
+    referrer_family_email?: string
+    referral_kickoff_sent_at?: string
     referred_by?: string    // Contains the Name (e.g. "Breada")
     // Build #6: the referral as a fact — attached at submission
     // from the resolved referral code, or matched by get-waitlist
@@ -1242,6 +1248,18 @@ export default function AdminWaitlist() {
                                                                     <span className="text-opeari-text-secondary inline-block w-20">Also:</span>
                                                                     <span className="font-medium">
                                                                         Interested in {entry.service_interests.map(v => SERVICE_INTEREST_LABELS[v] || v).join(', ')}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {entry.role === 'caregiver' && (
+                                                                <div className="mb-2">
+                                                                    <span className="text-opeari-text-secondary inline-block w-20">Kickoff:</span>
+                                                                    <span className="font-medium">
+                                                                        {entry.referral_kickoff_sent_at
+                                                                            ? <>Referral request emailed to {entry.referrer_family_name ? `${entry.referrer_family_name} ` : ''}{entry.referrer_family_email ? `<${entry.referrer_family_email}> ` : ''}on {new Date(entry.referral_kickoff_sent_at).toLocaleDateString()}</>
+                                                                            : entry.referrer_family_email
+                                                                                ? <>Pending — family email on file ({entry.referrer_family_email})</>
+                                                                                : 'No family email provided'}
                                                                     </span>
                                                                 </div>
                                                             )}

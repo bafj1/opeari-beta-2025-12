@@ -72,6 +72,16 @@ export default function Waitlist() {
   const [referralName, setReferralName] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [instagram, setInstagram] = useState('')
+  // Referral kickoff (2026-12-07): a caregiver can name a family
+  // who can refer her. If she gives their email, Opeari emails
+  // that family a short referral request on her behalf (the
+  // waitlist trigger + send-caregiver-referral-kickoff function);
+  // before this, she had to discover the referral step and find
+  // the form entirely on her own. Optional garnish like the rest:
+  // never validated, never blocks a signup, stored only on the
+  // Give Care path.
+  const [referrerFamilyName, setReferrerFamilyName] = useState('')
+  const [referrerFamilyEmail, setReferrerFamilyEmail] = useState('')
   const [whyJoin, setWhyJoin] = useState('')
   const [honeypot, setHoneypot] = useState('')
   const [touched, setTouched] = useState({ email: false, zip: false, first: false, last: false })
@@ -182,6 +192,8 @@ export default function Waitlist() {
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
         hear_about_us_detail: referralSource === 'social_media' ? (socialPlatform || null) : null,
+        referrer_family_name: isGiver ? (sanitize(referrerFamilyName) || null) : null,
+        referrer_family_email: isGiver ? (referrerFamilyEmail.trim().toLowerCase() || null) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
         service_interests: serviceInterests,
@@ -1008,6 +1020,46 @@ export default function Waitlist() {
                   Optional — helps us learn about your situation.
                 </p>
               </div>
+
+              {/* Referral kickoff (2026-12-07): Give Care path
+                  only. Opeari is referral-based, so a caregiver's
+                  one next step is a family referral — this block
+                  lets her start it right here instead of hunting
+                  for the referral form later. Both fields are
+                  optional; the email is used for this one referral
+                  request and nothing else (the microcopy says so,
+                  per the form-transparency rule). */}
+              {isGiver && (
+                <div className="mb-4">
+                  <label htmlFor="referrerFamilyName" className={labelClass}>
+                    {preferredLanguage === 'es' ? 'Una familia que puede recomendarte' : 'A family who can refer you'} <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional)</span>
+                  </label>
+                  <input
+                    id="referrerFamilyName"
+                    type="text"
+                    value={referrerFamilyName}
+                    onChange={(e) => setReferrerFamilyName(e.target.value)}
+                    placeholder={preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
+                    maxLength={100}
+                    className={`${inputClass} mb-2`}
+                  />
+                  <input
+                    id="referrerFamilyEmail"
+                    type="email"
+                    value={referrerFamilyEmail}
+                    onChange={(e) => setReferrerFamilyEmail(e.target.value)}
+                    placeholder={preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
+                    maxLength={200}
+                    className={inputClass}
+                    aria-label={preferredLanguage === 'es' ? 'Correo electrónico de la familia' : "Referring family's email"}
+                  />
+                  <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
+                    {preferredLanguage === 'es'
+                      ? 'Opeari funciona por recomendaciones. Si una familia a la que has cuidado puede dar fe de tu trabajo, le enviaremos un correo breve pidiéndole tu recomendación en tu nombre. Solo le escribiremos sobre esta recomendación. Es opcional: también puedes pedírselo directamente más adelante.'
+                      : "Opeari is referral-based. If a family you've cared for can vouch for you, we'll email them a short referral request on your behalf. We'll only email them about this referral. Optional — you can also ask them yourself later."}
+                  </p>
+                </div>
+              )}
 
               <p className="text-center mt-5 mb-3 text-[0.8rem] text-[#527a6a]">
                 By joining, you agree to our{' '}
