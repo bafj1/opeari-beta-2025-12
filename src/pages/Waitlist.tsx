@@ -994,7 +994,7 @@ export default function Waitlist() {
                 {loading ? (
                   <span className="inline-block w-5 h-5 border-[3px] border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  'Request an Invite'
+                  preferredLanguage === 'es' ? 'Únete a la lista de espera' : 'Join the waitlist'
                 )}
               </button>
 

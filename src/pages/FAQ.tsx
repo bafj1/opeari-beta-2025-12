@@ -208,7 +208,7 @@ const FAQ = () => {
                             to="/waitlist"
                             className="bg-[#1e6b4e] text-white px-8 py-3 rounded-full font-bold hover:bg-[#165a40] transition-colors shadow-lg shadow-[#1e6b4e]/20"
                         >
-                            Request Invite
+                            Join the waitlist
                         </Link>
                         <a
                             href="mailto:support@opeari.com"
