@@ -72,14 +72,26 @@ export default function Waitlist() {
   const [referralName, setReferralName] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [instagram, setInstagram] = useState('')
+  // Another profile or website (2026-12-08): one flexible URL
+  // alongside LinkedIn and Instagram — a doula's own site, a
+  // profile on another platform, whatever the person actually
+  // uses. Optional garnish like the rest; stored in the new
+  // other_profile_url column through the garnish insert only,
+  // so signups never wait on its migration.
+  const [otherProfile, setOtherProfile] = useState('')
   // Referral kickoff (2026-12-07): a caregiver can name a family
   // who can refer her. If she gives their email, Opeari emails
   // that family a short referral request on her behalf (the
   // waitlist trigger + send-caregiver-referral-kickoff function);
   // before this, she had to discover the referral step and find
   // the form entirely on her own. Optional garnish like the rest:
-  // never validated, never blocks a signup, stored only on the
-  // Give Care path.
+  // never validated, never blocks a signup.
+  // Widened (2026-12-08): family and both signups name someone
+  // who can vouch for them in the same two fields and the same
+  // columns. The kickoff email still fires for caregiver rows
+  // only — the trigger's WHEN clause and the function both gate
+  // on role = 'caregiver' — so a family's named person is stored
+  // for Breada's review and contacted by nobody automatically.
   const [referrerFamilyName, setReferrerFamilyName] = useState('')
   const [referrerFamilyEmail, setReferrerFamilyEmail] = useState('')
   const [whyJoin, setWhyJoin] = useState('')
@@ -192,8 +204,9 @@ export default function Waitlist() {
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
         hear_about_us_detail: referralSource === 'social_media' ? (socialPlatform || null) : null,
-        referrer_family_name: isGiver ? (sanitize(referrerFamilyName) || null) : null,
-        referrer_family_email: isGiver ? (referrerFamilyEmail.trim().toLowerCase() || null) : null,
+        referrer_family_name: sanitize(referrerFamilyName) || null,
+        referrer_family_email: referrerFamilyEmail.trim().toLowerCase() || null,
+        other_profile_url: otherProfile ? sanitize(otherProfile) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
         service_interests: serviceInterests,
@@ -656,9 +669,9 @@ export default function Waitlist() {
                 <label id="role-label" className={labelClass}>What brings you here? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
                 <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-3 mb-4 max-sm:gap-2">
                   {[
-                    { value: 'family', label: 'Find Care', sub: 'Need childcare help', icon: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></> },
-                    { value: 'caregiver', label: 'Give Care', sub: 'Looking to provide care', icon: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /> },
-                    { value: 'both', label: 'Both', sub: 'Need care & want to give', icon: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></> }
+                    { value: 'family', label: 'Find Care', sub: 'Need childcare help', selectedClass: 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]', icon: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></> },
+                    { value: 'caregiver', label: 'Give Care', sub: 'Looking to provide care', selectedClass: 'border-[#8BD7C7] border-2 bg-[#8BD7C7]/20 shadow-[0_2px_8px_rgba(139,215,199,0.45)]', icon: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /> },
+                    { value: 'both', label: 'Both', sub: 'Need care & want to give', selectedClass: 'border-[#F8C3B3] border-2 bg-[#F8C3B3]/25 shadow-[0_2px_8px_rgba(248,195,179,0.55)]', icon: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></> }
                   ].map((role) => (
                     <label key={role.value} className="cursor-pointer relative">
                       <input
@@ -672,7 +685,7 @@ export default function Waitlist() {
                       <div className={`border rounded-xl p-3 px-1 text-center transition-all h-full flex flex-col items-center justify-center min-h-[110px]
                         peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
                         ${userType === role.value
-                          ? 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
+                          ? role.selectedClass
                           : 'border-[#8BD7C7] bg-white'}`}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true" className={`w-[24px] h-[24px] mb-1.5 stroke-[1.5] fill-none ${userType === role.value ? 'stroke-[#1e6b4e]' : 'stroke-[#527a6a]'}`} strokeLinecap="round" strokeLinejoin="round">
@@ -910,44 +923,6 @@ export default function Waitlist() {
                   </div>
                 )}
 
-                {/* Referral Code Toggle */}
-                {(referralSource === '' || referralSource === 'referral_code') && (
-                  <div className="mb-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (referralSource === 'referral_code' && resolvedReferrer) setResolvedReferrer(null)
-                        setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')
-                      }}
-                      className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
-                      aria-expanded={referralSource === 'referral_code'}
-                    >
-                      <span className={`transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-90' : ''}`} aria-hidden="true"></span>
-                      Have a referral code?
-                    </button>
-
-                    {referralSource === 'referral_code' && (
-                      <div className="mt-2 animate-in slide-in-from-top-2 duration-200">
-                        <label htmlFor="referralName" className={labelClass}>Referral Code</label>
-                        <input
-                          id="referralName"
-                          type="text"
-                          value={referralName}
-                          onChange={(e) => {
-                            setReferralName(e.target.value)
-                            // Build #6: editing the code away from
-                            // the link's detaches the link's referral.
-                            if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null)
-                          }}
-                          placeholder="Enter referral code"
-                          className={inputClass}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                )}
-
                 {(showReferralName && referralSource !== 'referral_code') && (
                   <div className="mb-4">
                     <label htmlFor="referralName" className={labelClass}>
@@ -1007,6 +982,25 @@ export default function Waitlist() {
                 )}
               </div>
 
+              {/* Another profile or website (2026-12-08): one
+                  flexible URL for whatever the person actually
+                  uses — their own site, a profile on another
+                  platform. LinkedIn and Instagram above stay
+                  as they are; this catches everything else. */}
+              <div className="mb-4">
+                <label htmlFor="otherProfile" className={labelClass}>
+                  {preferredLanguage === 'es' ? 'Otro perfil o sitio web' : 'Another profile or website'} <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional)</span>
+                </label>
+                <input
+                  id="otherProfile"
+                  type="url"
+                  value={otherProfile}
+                  onChange={(e) => setOtherProfile(e.target.value)}
+                  placeholder={preferredLanguage === 'es' ? 'tusitio.com' : 'yoursite.com'}
+                  className={inputClass}
+                />
+              </div>
+
               <div className="mb-4">
                 <label htmlFor="whyJoin" className={labelClass}>Why join?</label>
                 <textarea
@@ -1021,18 +1015,35 @@ export default function Waitlist() {
                 </p>
               </div>
 
-              {/* Referral kickoff (2026-12-07): Give Care path
-                  only. Opeari is referral-based, so a caregiver's
-                  one next step is a family referral — this block
-                  lets her start it right here instead of hunting
-                  for the referral form later. Both fields are
-                  optional; the email is used for this one referral
-                  request and nothing else (the microcopy says so,
-                  per the form-transparency rule). */}
-              {isGiver && (
-                <div className="mb-4">
+              {/* Referral block (2026-12-07 kickoff; restyled +
+                  widened 2026-12-08): Opeari is referral-based, so
+                  this block sits in a warm tinted panel of its
+                  own — a referral is part of how members get
+                  accepted, the warm door, not a hurdle — and
+                  every role gets a version of it. The caregiver
+                  names a family who can refer her and the
+                  original kickoff applies (the waitlist trigger
+                  + send-caregiver-referral-kickoff email her a
+                  short referral request; the microcopy says so,
+                  per the form-transparency rule). A family or
+                  both signup names someone who can vouch for
+                  them; that is stored for Breada's review and
+                  nobody is emailed — the trigger and the
+                  function both gate on role = 'caregiver' — and
+                  the family microcopy promises only that. Both
+                  fields are optional on every path; the email
+                  is used for this referral and nothing else. */}
+              {userType !== '' && (
+                <div className="mb-4 rounded-2xl border border-[#8BD7C7] bg-[#f2faf7] p-4">
+                  <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-2 leading-snug">
+                    {preferredLanguage === 'es'
+                      ? 'Una recomendación es la forma más rápida de entrar: cuenta por completo cuando revisamos tu solicitud.'
+                      : 'A referral is the fastest way in — it counts in full when we review your request.'}
+                  </p>
                   <label htmlFor="referrerFamilyName" className={labelClass}>
-                    {preferredLanguage === 'es' ? 'Una familia que puede recomendarte' : 'A family who can refer you'} <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional)</span>
+                    {isGiver
+                      ? (preferredLanguage === 'es' ? 'Una familia que puede recomendarte' : 'A family who can refer you')
+                      : (preferredLanguage === 'es' ? 'Alguien que puede recomendarte' : 'Someone who can vouch for you')} <span className="text-[#8faaaa] font-normal normal-case tracking-normal">(Optional)</span>
                   </label>
                   <input
                     id="referrerFamilyName"
@@ -1051,14 +1062,68 @@ export default function Waitlist() {
                     placeholder={preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
                     maxLength={200}
                     className={inputClass}
-                    aria-label={preferredLanguage === 'es' ? 'Correo electrónico de la familia' : "Referring family's email"}
+                    aria-label={isGiver
+                      ? (preferredLanguage === 'es' ? 'Correo electrónico de la familia' : "Referring family's email")
+                      : (preferredLanguage === 'es' ? 'Correo electrónico de la persona que puede recomendarte' : 'Email of the person who can vouch for you')}
                   />
                   <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
-                    {preferredLanguage === 'es'
-                      ? 'Opeari funciona por recomendaciones. Si una familia a la que has cuidado puede dar fe de tu trabajo, le enviaremos un correo breve pidiéndole tu recomendación en tu nombre. Solo le escribiremos sobre esta recomendación. Es opcional: también puedes pedírselo directamente más adelante.'
-                      : "Opeari is referral-based. If a family you've cared for can vouch for you, we'll email them a short referral request on your behalf. We'll only email them about this referral. Optional — you can also ask them yourself later."}
+                    {isGiver
+                      ? (preferredLanguage === 'es'
+                        ? 'Opeari funciona por recomendaciones. Si una familia a la que has cuidado puede dar fe de tu trabajo, le enviaremos un correo breve pidiéndole tu recomendación en tu nombre. Solo le escribiremos sobre esta recomendación. Es opcional: también puedes pedírselo directamente más adelante.'
+                        : "Opeari is referral-based. If a family you've cared for can vouch for you, we'll email them a short referral request on your behalf. We'll only email them about this referral. Optional — you can also ask them yourself later.")
+                      : (preferredLanguage === 'es'
+                        ? 'Opeari funciona por recomendaciones. Si una familia o una persona cuidadora que te conoce puede recomendarte, escribe su nombre aquí: una recomendación cuenta por completo cuando revisamos tu solicitud, y podríamos contactar a esa persona para saber más. Es opcional: también puedes pedírselo directamente más adelante.'
+                        : 'Opeari is referral-based. If a family or a caregiver who knows you can vouch for you, name them here — a referral counts in full when we review your request, and we may reach out to them to hear more. Optional — you can also ask them yourself later.')}
                   </p>
                 </div>
+              )}
+
+              {/* Referral Code Toggle (moved to the end of the
+                  form 2026-12-08: a code is something a member
+                  shares with you later, not a signup gate, so it
+                  sits after the referral block, just before
+                  consent. Same state, same validation, same
+                  storage as when it lived by the source select —
+                  only its position and the one light line below
+                  are new.) */}
+              {(referralSource === '' || referralSource === 'referral_code') && (
+                <div className="mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (referralSource === 'referral_code' && resolvedReferrer) setResolvedReferrer(null)
+                      setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')
+                    }}
+                    className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
+                    aria-expanded={referralSource === 'referral_code'}
+                  >
+                    <span className={`transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-90' : ''}`} aria-hidden="true"></span>
+                    Have a referral code?
+                  </button>
+                  <p className="text-[0.7rem] text-[#527a6a] ml-1 opacity-80 leading-tight">
+                    {preferredLanguage === 'es' ? 'Opcional: solo si un miembro compartió su código contigo.' : 'Optional — only if a member shared their code with you.'}
+                  </p>
+
+                  {referralSource === 'referral_code' && (
+                    <div className="mt-2 animate-in slide-in-from-top-2 duration-200">
+                      <label htmlFor="referralName" className={labelClass}>Referral Code</label>
+                      <input
+                        id="referralName"
+                        type="text"
+                        value={referralName}
+                        onChange={(e) => {
+                          setReferralName(e.target.value)
+                          // Build #6: editing the code away from
+                          // the link's detaches the link's referral.
+                          if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null)
+                        }}
+                        placeholder="Enter referral code"
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
+                </div>
+
               )}
 
               <p className="text-center mt-5 mb-3 text-[0.8rem] text-[#527a6a]">
