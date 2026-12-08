@@ -39,6 +39,7 @@ interface WaitlistEntry {
     status?: 'approved' | 'rejected' | 'pending' | 'converted'
     position?: number
     hear_about_us?: string  // 'friend', 'social_media', etc
+    hear_about_us_detail?: string  // Social platform when hear_about_us = 'social_media' ('facebook' | 'instagram' | 'tiktok' | 'nextdoor' | 'other'); null otherwise
     // Referral kickoff (2026-12-07): the family a caregiver named
     // as able to refer her, and the stamp set when the kickoff
     // email went out (send-caregiver-referral-kickoff).
@@ -572,7 +573,7 @@ export default function AdminWaitlist() {
     }
 
     // Helper to format Referral
-    const formatReferral = (source?: string, name?: string) => {
+    const formatReferral = (source?: string, name?: string, detail?: string) => {
         if (!source && !name) {
             return (
                 <span className="text-[#546E5C] bg-[#EAF3EE] px-2 py-1 rounded text-xs font-medium">
@@ -596,9 +597,23 @@ export default function AdminWaitlist() {
         if (label === 'referral code') label = 'Code' // if source was 'referral_code'
         if (label === 'search') label = 'Google'
 
+        // Social platform (2026-12-07): which platform, when the
+        // signup named one — the operator's attribution line.
+        const SOCIAL_PLATFORM_LABELS: Record<string, string> = {
+            facebook: 'Facebook',
+            instagram: 'Instagram',
+            tiktok: 'TikTok',
+            nextdoor: 'Nextdoor',
+            other: 'Other',
+        }
+        const platformLabel = source === 'social_media' && detail
+            ? (SOCIAL_PLATFORM_LABELS[detail] || detail)
+            : ''
+
         return (
             <div className="flex flex-col text-xs">
                 <span className="font-semibold text-opeari-text-secondary capitalize">{label}</span>
+                {platformLabel && <span className="text-opeari-heading italic">via {platformLabel}</span>}
                 {name && <span className="text-opeari-heading italic">Referred by: {name}</span>}
             </div>
         )
@@ -1134,7 +1149,7 @@ export default function AdminWaitlist() {
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    formatReferral(entry.hear_about_us, entry.referred_by)
+                                                    formatReferral(entry.hear_about_us, entry.referred_by, entry.hear_about_us_detail)
                                                 )}
                                             </td>
                                             <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
