@@ -795,7 +795,10 @@ export default function MemberProfile() {
             .eq('is_visible', true)
             .order('created_at', { ascending: false })
             .limit(5);
-          endorseData = retry.data;
+          // The legacy rows simply lack the two garnish
+          // properties (undefined at runtime) — the card render
+          // already tolerates that; the cast tells the compiler.
+          endorseData = retry.data as typeof endorseData;
         }
         if (endorseData) {
           setEndorsementCount(endorseData.length);
