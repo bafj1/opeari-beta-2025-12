@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 // The Matches tab shows the introductions the operator makes
 // personally — there is no browsing and no self-matching in
 // Layer 1. All member-facing data comes from the
-// get_my_introductions() RPC (migration 20261208040000), which
+// get_my_introductions() RPC (migration 20261208050000), which
 // returns curated cards only: names stay first name + last
 // initial until a pair is connected, and distance arrives as a
 // BAND key, never a number. Raw miles and precise coordinates

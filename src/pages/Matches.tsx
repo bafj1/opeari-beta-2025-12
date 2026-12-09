@@ -22,7 +22,7 @@ import {
 // browsing here and no self-matching in Layer 1 — a card exists
 // only because the operator introduced the pair from the match
 // console. Data comes from get_my_introductions() (migration
-// 20261208040000): names are first name + last initial until a
+// 20261208050000): names are first name + last initial until a
 // pair is connected, and distance is a band, never a number.
 // Behind the member_matches feature flag; with the flag off the
 // tab is a parked card and no data is read.

@@ -23,24 +23,22 @@ import { createClient } from '@supabase/supabase-js'
 // candidate carries its reasons in words — the operator makes
 // the introduction; the ranking only advises.
 //
-// Distances are computed here from the private location layer
-// (member_locations_private) when both sides have one, else ZIP
-// centroids — mirroring member_distance_miles() in migration
-// 20261208040000. Coordinates never leave this function: the
-// response carries miles for the OPERATOR's console only (she
-// is the one person who already holds both sides' details) and
-// the member surfaces continue to receive bands only.
+// Distances are resolved IN THE DATABASE by
+// member_distance_miles() (migration 20261208050000): precise
+// coordinates from the private location layer
+// (member_locations_private) when both sides have them, else
+// ZIP centroids. This function never loads the zip_centroids
+// table itself — a plain PostgREST select caps at 1,000 of the
+// table's 41,488 rows, so most ZIPs silently came back null and
+// the travel-range hard filter below passed pairs it should
+// have failed (red-team finding, 2026-12-08). Coordinates never
+// leave this function: the response carries miles for the
+// OPERATOR's console only (she is the one person who already
+// holds both sides' details) and the member surfaces continue
+// to receive bands only.
 
 const supabaseUrl = process.env.SUPABASE_URL
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-function haversineMiles(a, b) {
-    if (!a || !b) return null
-    const rad = d => (d * Math.PI) / 180
-    const h = Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng) - rad(a.lng))
-        + Math.sin(rad(a.lat)) * Math.sin(rad(b.lat))
-    return 3958.8 * Math.acos(Math.min(1, Math.max(-1, h)))
-}
 
 function ageGroupOf(birthday) {
     if (!birthday) return null
@@ -107,12 +105,12 @@ export const handler = async (event) => {
             kidGroupsByFamily.get(k.user_id).add(g)
         }
 
-        const { data: centroids } = await supabase.from('zip_centroids').select('zip, lat, lng')
-        const centroidByZip = new Map((centroids || []).map(c => [c.zip, { lat: c.lat, lng: c.lng }]))
-
         // The private layer: read here (service role, operator
-        // function) and never echoed — only distances derived
-        // from it leave this function.
+        // function) and never echoed. Only WHICH members have a
+        // precise location is used in JS (for the "precise"
+        // label); the coordinates themselves are consumed inside
+        // the database by member_distance_miles and never need
+        // to be in this process at all.
         let privateByMember = new Map()
         try {
             const { data: priv } = await supabase
@@ -122,30 +120,34 @@ export const handler = async (event) => {
                 .map(r => [r.member_id, { lat: r.lat, lng: r.lng }]))
         } catch { /* pre-migration: ZIP centroids carry the load */ }
 
-        const coordsFor = (memberId) => {
-            if (privateByMember.has(memberId)) return { point: privateByMember.get(memberId), precise: true }
-            const m = memberById.get(memberId)
-            const prof = profileByUser.get(memberId)
-            const zip = (prof?.zip_code || m?.zip_code || '').trim().slice(0, 5)
-            const c = centroidByZip.get(zip)
-            return c ? { point: c, precise: false } : { point: null, precise: false }
-        }
-
-        const distanceBetween = (aId, bId) => {
-            const a = coordsFor(aId)
-            const b = coordsFor(bId)
-            if (!a.point || !b.point) return { miles: null, precise: false }
-            return { miles: haversineMiles(a.point, b.point), precise: a.precise && b.precise }
+        // Distance resolution lives in the database
+        // (member_distance_miles: precise coordinates when BOTH
+        // members have them, else zip_distance_miles over each
+        // member's ZIP — the same function the member side uses,
+        // so console and member surfaces can never disagree).
+        // Memoized per unordered pair for the life of the request.
+        const distanceCache = new Map()
+        const distanceBetween = async (aId, bId) => {
+            const key = [aId, bId].sort().join(':')
+            if (distanceCache.has(key)) return distanceCache.get(key)
+            const precise = privateByMember.has(aId) && privateByMember.has(bId)
+            let miles = null
+            const { data, error } = await supabase
+                .rpc('member_distance_miles', { p_a: aId, p_b: bId })
+            if (!error && data !== null && data !== undefined) miles = Number(data)
+            const result = { miles, precise }
+            distanceCache.set(key, result)
+            return result
         }
 
         const displayName = (m) => m ? `${m.first_name || ''} ${(m.last_name || '').trim()}`.trim() : 'Unknown'
 
         // ── Candidate ranking ────────────────────────────────
-        const rankCandidates = (caregiverId, familyId) => {
+        const rankCandidates = async (caregiverId, familyId) => {
             const caregiver = memberById.get(caregiverId)
             const family = memberById.get(familyId)
             const prof = profileByUser.get(caregiverId) || {}
-            const { miles, precise } = distanceBetween(caregiverId, familyId)
+            const { miles, precise } = await distanceBetween(caregiverId, familyId)
             const reasons = []
             const hardFails = []
 
@@ -225,11 +227,11 @@ export const handler = async (event) => {
         if (params.caregiver_id || params.family_id) {
             let pairs = []
             if (params.caregiver_id) {
-                pairs = (members || []).filter(isFamilySide)
-                    .map(f => rankCandidates(params.caregiver_id, f.id))
+                pairs = await Promise.all((members || []).filter(isFamilySide)
+                    .map(f => rankCandidates(params.caregiver_id, f.id)))
             } else {
-                pairs = (members || []).filter(isCaregiverSide)
-                    .map(c => rankCandidates(c.id, params.family_id))
+                pairs = await Promise.all((members || []).filter(isCaregiverSide)
+                    .map(c => rankCandidates(c.id, params.family_id)))
             }
             pairs.sort((a, b) => (Number(b.hardPass) - Number(a.hardPass)) || (b.score - a.score))
             return { statusCode: 200, headers, body: JSON.stringify({ candidates: pairs }) }
