@@ -75,7 +75,7 @@ export default function ReferFamilyCard({ lang = 'en' }: { lang?: Lang }) {
             } else if (result.reason === 'cap') {
                 setOutcome('cap');
             } else if (result.reason === 'no_standing') {
-                // Her standing changed under the card — show the
+                // Their standing changed under the card — show the
                 // face that explains it.
                 setHasStanding(false);
             } else {
