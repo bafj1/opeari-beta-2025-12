@@ -94,6 +94,24 @@ export default function Waitlist() {
   // for Breada's review and contacted by nobody automatically.
   const [referrerFamilyName, setReferrerFamilyName] = useState('')
   const [referrerFamilyEmail, setReferrerFamilyEmail] = useState('')
+  // Connection step (2026-12-08): "Who's your person?" — the
+  // signup's stated connection, asked once, mid-form, and always
+  // optional. Three paths, three different stores (migration
+  // 20261208040000): 'referring_caretaker' ALSO creates a real
+  // pending_referrals record through the submit-referral door at
+  // submit time; 'known_by_member' stores the name in
+  // connection_person_name (a stated connection — nobody is
+  // contacted); 'no_connection_yet' sets needs_personal_review,
+  // a routing flag for Breada, not a penalty. '' = skipped,
+  // which is a supported answer. The caretaker fields below are
+  // path (a)'s payload only; the attribution choice mirrors the
+  // referral form's single control and vocabulary.
+  const [connectionType, setConnectionType] = useState('')
+  const [connectionPersonName, setConnectionPersonName] = useState('')
+  const [caretakerName, setCaretakerName] = useState('')
+  const [caretakerEmail, setCaretakerEmail] = useState('')
+  const [caretakerPhone, setCaretakerPhone] = useState('')
+  const [caretakerAttribution, setCaretakerAttribution] = useState<'first_name_initial' | 'anonymous' | 'private'>('first_name_initial')
   const [whyJoin, setWhyJoin] = useState('')
   const [honeypot, setHoneypot] = useState('')
   const [touched, setTouched] = useState({ email: false, zip: false, first: false, last: false })
@@ -206,6 +224,14 @@ export default function Waitlist() {
         hear_about_us_detail: referralSource === 'social_media' ? (socialPlatform || null) : null,
         referrer_family_name: sanitize(referrerFamilyName) || null,
         referrer_family_email: referrerFamilyEmail.trim().toLowerCase() || null,
+        // Connection step (2026-12-08): same garnish tier — the
+        // row matters, these never block it, and a database
+        // without migration 20261208040000 just retries without
+        // them. needs_personal_review is set exactly when the
+        // signup chose "I don't know anyone yet".
+        connection_type: connectionType || null,
+        connection_person_name: connectionType === 'known_by_member' ? (sanitize(connectionPersonName) || null) : null,
+        needs_personal_review: connectionType === 'no_connection_yet',
         other_profile_url: otherProfile ? sanitize(otherProfile) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
@@ -252,6 +278,50 @@ export default function Waitlist() {
       setQueuePosition(realPosition)
       setSuccess(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+
+      // Connection step, path (a) (2026-12-08): a caretaker
+      // named at signup is referred through the SAME door as
+      // the referral form — submit-referral stores the
+      // pending_referrals record under its caps, emails the
+      // caretaker her invitation, and sends the operator copy.
+      // No parallel system, no second attach rule: the existing
+      // triggers link her when she joins. Garnish like the
+      // confirmation email below: a failure here changes
+      // nothing about the signup. Sent only when the referral
+      // can actually be stored — her name plus one reachable
+      // contact, the function's own quick-door rule; anything
+      // less and the signup simply carries the stated intent
+      // (connection_type) for Breada's review.
+      if (connectionType === 'referring_caretaker') {
+        const cleanCaretakerName = sanitize(caretakerName)
+        const cleanCaretakerEmail = caretakerEmail.trim().toLowerCase()
+        const cleanCaretakerPhone = caretakerPhone.replace(/\D/g, '')
+        const caretakerContactOk =
+          (cleanCaretakerEmail !== '' && isValidEmail(cleanCaretakerEmail)) ||
+          cleanCaretakerPhone.length >= 7
+        if (cleanCaretakerName.length >= 2 && caretakerContactOk) {
+          try {
+            await fetch('/.netlify/functions/submit-referral', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                referrerName: `${cleanFirstName} ${cleanLastName}`,
+                referrerEmail: cleanEmail,
+                referrerPhone: cleanPhone,
+                nannyName: cleanCaretakerName,
+                nannyEmail: cleanCaretakerEmail,
+                nannyPhone: cleanCaretakerPhone,
+                attributionChoice: caretakerAttribution,
+                shareConsent: caretakerAttribution !== 'private',
+                nameDisplayConsent: caretakerAttribution === 'first_name_initial',
+                notifyLanguage: preferredLanguage,
+              })
+            })
+          } catch (referralErr) {
+            console.warn('Caretaker referral submission failed (signup unaffected):', referralErr)
+          }
+        }
+      }
 
       /**
        * PROCESS NOTE:
@@ -739,6 +809,213 @@ export default function Waitlist() {
                 </div>
               </div>
 
+              {/* Connection step (2026-12-08): "Who's your
+                  person?" — asked once, right after the basics,
+                  because Opeari is a village: everyone arrives
+                  some way. One question, three honest answers,
+                  all optional — leaving every option unselected
+                  skips it, and skipping is never an error. The
+                  paths are deliberately different under the hood
+                  (migration 20261208040000): (a) creates a real
+                  caretaker referral through submit-referral at
+                  submit time, with the referral form's own
+                  attribution choice; (b) stores a stated
+                  connection only — the "why we ask" line says
+                  nobody is contacted; (c) flags the row for
+                  personal review, and says so warmly, because
+                  that flag is a routing lane, not a penalty.
+                  The vouch block further down the form is a
+                  separate mechanism (a person Opeari may
+                  contact; the caregiver kickoff) — two fields,
+                  two meanings, one control each. */}
+              {userType !== '' && (
+                <div className="mb-4 rounded-2xl border border-[#8BD7C7] bg-[#f2faf7] p-4">
+                  <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-1 leading-snug">
+                    {preferredLanguage === 'es' ? '¿Quién es tu persona?' : "Who's your person?"}
+                  </p>
+                  <p className="text-[0.7rem] text-[#527a6a] mb-3 ml-1 opacity-80 leading-tight">
+                    {preferredLanguage === 'es'
+                      ? 'Opeari crece a través de personas que se conocen. Saber quién te conecta nos ayuda a revisar tu solicitud y a empezar a crear tu comunidad. Es opcional: también puedes saltarte este paso y contarnos más adelante.'
+                      : 'Opeari grows through people who know each other. Telling us who connects you helps us review your request — and start building your village. Optional: you can skip this step and tell us later.'}
+                  </p>
+                  <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Quién es tu persona?' : "Who's your person?"} className="flex flex-col gap-2">
+                    {/* Path (a): refer a caretaker */}
+                    <div>
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="connectionType"
+                          value="referring_caretaker"
+                          checked={connectionType === 'referring_caretaker'}
+                          onChange={() => setConnectionType('referring_caretaker')}
+                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? 'Quiero recomendar a una persona cuidadora' : 'I want to refer a caretaker'}
+                        </span>
+                      </label>
+                      {connectionType === 'referring_caretaker' && (
+                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
+                          <label htmlFor="caretakerName" className={labelClass}>
+                            {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
+                          </label>
+                          <input
+                            id="caretakerName"
+                            type="text"
+                            value={caretakerName}
+                            onChange={(e) => setCaretakerName(e.target.value)}
+                            placeholder={preferredLanguage === 'es' ? 'Su nombre completo' : 'Their full name'}
+                            maxLength={100}
+                            className={`${inputClass} mb-2`}
+                          />
+                          <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+                            <div>
+                              <label htmlFor="caretakerEmail" className={labelClass}>
+                                {preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
+                              </label>
+                              <input
+                                id="caretakerEmail"
+                                type="email"
+                                value={caretakerEmail}
+                                onChange={(e) => setCaretakerEmail(e.target.value)}
+                                placeholder="them@email.com"
+                                maxLength={200}
+                                className={inputClass}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="caretakerPhone" className={labelClass}>
+                                {preferredLanguage === 'es' ? 'Su teléfono' : 'Their phone'}
+                              </label>
+                              <input
+                                id="caretakerPhone"
+                                type="tel"
+                                value={caretakerPhone}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 10)
+                                  let formatted = raw
+                                  if (raw.length > 0) {
+                                    if (raw.length <= 3) formatted = `(${raw}`
+                                    else if (raw.length <= 6) formatted = `(${raw.slice(0, 3)}) ${raw.slice(3)}`
+                                    else formatted = `(${raw.slice(0, 3)}) ${raw.slice(3, 6)}-${raw.slice(6)}`
+                                  }
+                                  setCaretakerPhone(formatted)
+                                }}
+                                placeholder="(555) 555-5555"
+                                className={inputClass}
+                              />
+                            </div>
+                          </div>
+                          <p className="text-[0.7rem] text-[#527a6a] mt-2 ml-1 opacity-80 leading-tight">
+                            {preferredLanguage === 'es'
+                              ? 'Le enviaremos una invitación para unirse a la lista de espera y solo le escribiremos sobre esta recomendación. Con su correo o su teléfono basta.'
+                              : "We'll invite them to join the waitlist, and we'll only contact them about this referral. Their email or their phone is enough."}
+                          </p>
+                          {caretakerName.trim().length >= 2 &&
+                            !(isValidEmail(caretakerEmail.trim()) || caretakerPhone.replace(/\D/g, '').length >= 7) && (
+                            <p className="text-[0.7rem] text-[#B3261E] mt-1.5 ml-1 leading-tight">
+                              {preferredLanguage === 'es'
+                                ? 'Añade su correo o su teléfono para que podamos invitarle, o déjalo así y pregúntale tú directamente más adelante.'
+                                : 'Add their email or phone so we can invite them — or leave it as is and ask them yourself later.'}
+                            </p>
+                          )}
+                          <p className="text-[0.8rem] font-bold text-[#1e6b4e] mt-3 mb-2">
+                            {preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'}
+                          </p>
+                          <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'} className="flex flex-col gap-2">
+                            {([
+                              { value: 'first_name_initial', en: 'First name + last initial (e.g. Erin C.)', es: 'Nombre + inicial del apellido (p. ej., Erin C.)' },
+                              { value: 'anonymous', en: 'Anonymous — "someone nearby"', es: 'Anónimo: «alguien de la zona»' },
+                              { value: 'private', en: 'Keep my referral private — do not show it on their profile', es: 'Mantener mi recomendación en privado: no mostrarla en su perfil' },
+                            ] as const).map((option) => (
+                              <label key={option.value} className="flex items-start gap-3 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name="caretakerAttribution"
+                                  value={option.value}
+                                  checked={caretakerAttribution === option.value}
+                                  onChange={() => setCaretakerAttribution(option.value)}
+                                  className="mt-0.5 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                                  style={{ width: 16, height: 16, flexShrink: 0 }}
+                                />
+                                <span className="text-[0.8rem] text-[#1e6b4e]">
+                                  {preferredLanguage === 'es' ? option.es : option.en}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Path (b): someone in Opeari knows me */}
+                    <div>
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="connectionType"
+                          value="known_by_member"
+                          checked={connectionType === 'known_by_member'}
+                          onChange={() => setConnectionType('known_by_member')}
+                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? 'Alguien en Opeari me conoce' : 'Someone in Opeari knows me'}
+                        </span>
+                      </label>
+                      {connectionType === 'known_by_member' && (
+                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
+                          <label htmlFor="connectionPersonName" className={labelClass}>
+                            {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
+                          </label>
+                          <input
+                            id="connectionPersonName"
+                            type="text"
+                            value={connectionPersonName}
+                            onChange={(e) => setConnectionPersonName(e.target.value)}
+                            placeholder={preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
+                            maxLength={100}
+                            className={inputClass}
+                          />
+                          <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
+                            {preferredLanguage === 'es'
+                              ? 'Una integrante, una familia o una persona cuidadora que diría que sí, que te conoce. No contactaremos a esa persona: esto solo nos ayuda a ubicar tu solicitud.'
+                              : "A member, a family, or a caretaker who would say yes, they know me. We won't contact them — this just helps us place your request."}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Path (c): I don't know anyone yet */}
+                    <div>
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="connectionType"
+                          value="no_connection_yet"
+                          checked={connectionType === 'no_connection_yet'}
+                          onChange={() => setConnectionType('no_connection_yet')}
+                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? 'Todavía no conozco a nadie' : "I don't know anyone yet"}
+                        </span>
+                      </label>
+                      {connectionType === 'no_connection_yet' && (
+                        <p className="mt-1.5 ml-7 text-[0.7rem] text-[#527a6a] opacity-80 leading-tight animate-in slide-in-from-top-2 duration-200">
+                          {preferredLanguage === 'es'
+                            ? 'No pasa nada: muchas vecinas y vecinos empiezan justo así. Revisamos estas solicitudes personalmente, una por una.'
+                            : "That's all right — plenty of neighbors start exactly here. We review these requests personally, one by one."}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Service interests (2026-12-05; moved above Travel
                   and copy corrected 2026-12-06): doula, overnight
                   newborn and live-in nanny care are live kinds —
@@ -1097,7 +1374,6 @@ export default function Waitlist() {
                     className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
                     aria-expanded={referralSource === 'referral_code'}
                   >
-                    Have a referral code?
                     <svg
                       className={`flex-shrink-0 transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-180' : ''}`}
                       width="16"
@@ -1113,6 +1389,7 @@ export default function Waitlist() {
                     >
                       <path d="M6 9l6 6 6-6" />
                     </svg>
+                    Have a referral code?
                   </button>
                   <p className="text-[0.7rem] text-[#527a6a] ml-1 opacity-80 leading-tight">
                     {preferredLanguage === 'es' ? 'Opcional: solo si un miembro compartió su código contigo.' : 'Optional — only if a member shared their code with you.'}
