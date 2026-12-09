@@ -54,6 +54,10 @@ export const handler = async (event) => {
     const es = language === 'es';
 
     const referralSource = clean(data.referralSource);
+    // Source detail (2026-12-08): the Facebook group name or the
+    // Other free text, when the signup gave one — the admin copy
+    // is where Breada reads attribution, so it rides along here.
+    const referralDetail = clean(data.referralDetail);
     const referralName = clean(data.referralName);
     const childcareChallenge = clean(data.childcareChallenge);
 
@@ -236,7 +240,7 @@ export const handler = async (event) => {
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Type:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${userType || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Position:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">#${position}</td></tr>
                    <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Intent/Challenge:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${childcareChallenge || 'Not provided'}</td></tr>
-                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''}</td></tr>
+                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''} ${referralDetail ? `— ${referralDetail}` : ''}</td></tr>
                   ${travelInterest ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Travel:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">Would use Opeari while traveling — ZIP ${travelZip || 'not given'}</td></tr>` : ''}
                 </table>
                 <p style="margin-top: 20px;">
