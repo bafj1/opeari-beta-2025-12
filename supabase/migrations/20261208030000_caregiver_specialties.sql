@@ -21,9 +21,17 @@
 --     No backfill; pre-existing rows read NULL.
 --   * get_caregiver_profile_facts returns the stored array
 --     (deduped, first-stated order) under 'specialties'. The
---     body below is the function's CURRENT production body
---     (migration 20261205090000) with only the specialties
---     lines added — no logic changes. Display rule (Breada,
+--     body below is PR #115's post-20261208020000 body (the
+--     current production body once #115 lands) with only the
+--     specialties delta applied — the v_specialties
+--     declaration, 'specialties' appended to the profile
+--     SELECT, the dedupe block, and the 'specialties' entry
+--     in the returned object. All eight preference keys from
+--     #115 (preferred_cities, preferred_cities_custom,
+--     max_travel_miles, max_travel_unit, arrangement_types,
+--     hourly_rate_2_children, hourly_rate_3plus_children,
+--     ideal_family) are kept, and prefer_not_to_take_on stays
+--     excluded. No other logic changes. Display rule (Breada,
 --     2026-12-08): specialties display AS STATED — no proof
 --     gate, no endorsement gate — so, unlike certifications,
 --     the RPC filters nothing; the client maps keys to labels
@@ -37,8 +45,15 @@
 --
 -- PR #115 note: PR #115 (caregiver preference intake) carries
 -- migration 20261208020000; this is 20261208030000 and sorts
--- after it. The two migrations touch different columns and
--- neither rewrites the other's functions.
+-- after it. Both migrations DO replace
+-- get_caregiver_profile_facts. An earlier draft of this
+-- migration was generated from the pre-#115 (20261205090000)
+-- body and would have silently erased #115's eight preference
+-- keys from the RPC output had it landed second; the body
+-- below is therefore regenerated from #115's
+-- post-20261208020000 body with only the specialties delta
+-- applied, so the two compose. MERGE ORDER: #115 first, then
+-- this PR — this function body references #115's columns.
 
 alter table public.caregiver_profiles
     add column if not exists specialties text[];
@@ -105,7 +120,11 @@ BEGIN
     SELECT hourly_rate, rate_basis_children, transportation,
            years_experience, age_groups, education, certifications,
            languages, service_type, service_interests, doula_paperwork,
-           due_window, specialties
+           due_window,
+           preferred_cities, preferred_cities_custom,
+           max_travel_miles, max_travel_unit, arrangement_types,
+           hourly_rate_2_children, hourly_rate_3plus_children,
+           ideal_family, specialties
       INTO v_prof
       FROM public.caregiver_profiles
      WHERE user_id = p_member_id;
@@ -226,6 +245,23 @@ BEGIN
         'doula_paperwork', COALESCE(to_jsonb(v_paperwork), '[]'::jsonb),
         'offerings', to_jsonb(v_offerings),
         'due_window', v_prof.due_window,
+        -- Caregiver preference intake (2026-12-08): the stated
+        -- preferences behind concierge matching, returned raw —
+        -- the client maps canonical values to words. The
+        -- prefer_not_to_take_on text is deliberately NOT here:
+        -- it is matching-team data, read from her own row in
+        -- Settings, never served to other members.
+        'preferred_cities', COALESCE(to_jsonb(v_prof.preferred_cities), '[]'::jsonb),
+        'preferred_cities_custom', COALESCE(to_jsonb(v_prof.preferred_cities_custom), '[]'::jsonb),
+        'max_travel_miles', CASE WHEN v_prof.max_travel_miles IS NULL THEN NULL ELSE to_jsonb(v_prof.max_travel_miles::numeric) END,
+        'max_travel_unit', v_prof.max_travel_unit,
+        'arrangement_types', COALESCE(to_jsonb(v_prof.arrangement_types), '[]'::jsonb),
+        'hourly_rate_2_children', CASE WHEN v_prof.hourly_rate_2_children IS NULL THEN NULL ELSE to_jsonb(v_prof.hourly_rate_2_children::numeric) END,
+        'hourly_rate_3plus_children', CASE WHEN v_prof.hourly_rate_3plus_children IS NULL THEN NULL ELSE to_jsonb(v_prof.hourly_rate_3plus_children::numeric) END,
+        'ideal_family', v_prof.ideal_family,
+        -- Specialties (2026-12-08): stated experience, deduped
+        -- above in first-stated order; displayed as stated —
+        -- no proof or endorsement gate.
         'specialties', COALESCE(to_jsonb(v_specialties), '[]'::jsonb)
     );
 END;
