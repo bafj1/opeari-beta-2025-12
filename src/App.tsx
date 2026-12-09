@@ -148,7 +148,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/village$/, title: 'Home | Opeari' },
   { pattern: /^\/matches$/, title: 'Discover | Opeari' },
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
-  { pattern: /^\/opportunities$/, title: 'Opportunities | Opeari' },
+  { pattern: /^\/opportunities$/, title: 'Care Openings | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
   { pattern: /^\/household-invite$/, title: 'Household Invitation | Opeari' },
