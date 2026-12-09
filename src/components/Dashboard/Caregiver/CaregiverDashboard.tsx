@@ -11,6 +11,7 @@ import CommunityRequests from './CommunityRequests';
 import InviteFamilyCard from './InviteFamilyCard';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 import { SearchOptInCard } from '../../profile/SearchOptIn';
+import CaregiverInfoWalkthrough from './CaregiverInfoWalkthrough';
 import { strings, useLang } from '../../../lib/i18n';
 
 // Caregiver home. Build #22: the header, search, bell and messages
@@ -75,6 +76,17 @@ export default function CaregiverDashboard() {
                     question is open (unanswered, flag off) and
                     never comes back once answered or dismissed. */}
                 <SearchOptInCard memberId={effectiveUserId} lang={lang} />
+
+                {/* ── COMPLETE YOUR CAREGIVER PROFILE (preference
+                    intake, 2026-12-08): the guided walk through
+                    the preference record — where she'll work,
+                    kinds of care, ages, rates, ideal family —
+                    section by section, add-or-skip, resumable.
+                    The caregiver mirror of the family's walk
+                    card; it renders only once the real state is
+                    known and collapses to one quiet line when
+                    every section is settled. */}
+                {effectiveUserId && <CaregiverInfoWalkthrough memberId={effectiveUserId} />}
 
                 {/* ── UPCOMING JOBS (direct requests + confirmed sits) ── */}
                 {/* Navigation pilot: the tab bar's Jobs tab lands on
