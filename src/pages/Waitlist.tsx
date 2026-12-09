@@ -28,9 +28,19 @@ const SERVICE_INTEREST_OPTIONS = [
   { value: 'pet_care', en: 'Pet care', es: 'Cuidado de mascotas' },
 ]
 
+interface FamilyReferralResolution {
+  memberId: string | null
+  display: string | null
+  snapshot: string | null
+  choice: string | null
+}
+
 export default function Waitlist() {
   const [searchParams] = useSearchParams()
   const referredByCode = searchParams.get('ref')
+  // Two-way referrals (2026-12-09): a caregiver's family-referral
+  // link lands here as ?ft=<token> from the /join-family landing.
+  const familyToken = searchParams.get('ft')
 
   // Build #6: a referral link is a fact, not a claim. The code is
   // resolved server-side (resolve_referral_code) to the member or
@@ -39,6 +49,12 @@ export default function Waitlist() {
   // row Breada reviews. If the visitor edits the referral fields
   // away from the link's values, the attachment clears with them.
   const [resolvedReferrer, setResolvedReferrer] = useState<ResolvedReferrer | null>(null)
+  // Two-way referrals (2026-12-09): the family-referral token's
+  // resolution — the caregiver's id, the display her attribution
+  // choice permits, the operator snapshot, and the choice itself.
+  // Like the code resolution, it is a server-side fact, never
+  // anything typed into the form.
+  const [familyReferral, setFamilyReferral] = useState<FamilyReferralResolution | null>(null)
 
 
   // Form state
@@ -191,7 +207,7 @@ export default function Waitlist() {
         // Mapping 'why_join' column explicitly
         why_join: whyJoin ? sanitize(whyJoin) : null,
         hear_about_us: referralSource,
-        referred_by: resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
+        referred_by: familyReferral ? familyReferral.snapshot : resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
         linkedin_url: linkedin ? sanitize(linkedin) : null,
         instagram_handle: instagram ? sanitize(instagram) : null, // New field
         referral_code: refCode,
@@ -215,6 +231,20 @@ export default function Waitlist() {
               referrer_member_id: resolvedReferrer.memberId,
               referrer_waitlist_id: resolvedReferrer.waitlistId,
               referrer_display: resolvedReferrer.display,
+            }
+          : {}),
+        // Two-way referrals (2026-12-09): the family-referral
+        // token's fact rides the same garnish — the caregiver's
+        // id, the operator snapshot, and her attribution choice.
+        // It spreads after the code resolution so a token arrival
+        // (the stronger credential) wins if both somehow resolve.
+        // The retry without garnish drops all of it together, and
+        // baseRow.referred_by keeps the snapshot as plain text.
+        ...(familyReferral
+          ? {
+              referrer_member_id: familyReferral.memberId,
+              referrer_display: familyReferral.snapshot,
+              referrer_attribution_choice: familyReferral.choice,
             }
           : {}),
       }
@@ -272,7 +302,7 @@ export default function Waitlist() {
             zipCode: cleanZip,
             userType,
             referralSource,
-            referralName: resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
+            referralName: familyReferral ? familyReferral.snapshot : resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin,
@@ -445,6 +475,29 @@ export default function Waitlist() {
     return () => { active = false }
   }, [referredByCode])
 
+  // Two-way referrals (2026-12-09): resolve the family-referral
+  // token once, on arrival. A live token attaches the caregiver's
+  // vouch to the row this form submits — her member id, the
+  // operator snapshot, and her attribution choice, which governs
+  // how the vouch may display. A dead token attaches nothing and
+  // the signup proceeds exactly as an unreferred one.
+  useEffect(() => {
+    if (!familyToken) return
+    let active = true
+    ;(async () => {
+      const { data } = await supabase.rpc('resolve_family_referral_link', { p_token: familyToken })
+      const r = (data || {}) as { valid?: boolean; member_id?: string | null; display?: string | null; snapshot?: string | null; attribution_choice?: string | null }
+      if (!active || !r.valid) return
+      setFamilyReferral({
+        memberId: r.member_id ?? null,
+        display: r.display ?? null,
+        snapshot: r.snapshot ?? null,
+        choice: r.attribution_choice ?? null,
+      })
+    })()
+    return () => { active = false }
+  }, [familyToken])
+
 
   // Shared input styles
   const inputClass = "w-full px-3.5 py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
@@ -536,6 +589,21 @@ export default function Waitlist() {
               </svg>
               {resolvedReferrer
                 ? `Referred by ${resolvedReferrer.display} — referred requests sit at the top of the review list`
+                : 'Invited by a neighbor'}
+            </div>
+          )}
+
+          {familyToken && !success && (
+            <div className="inline-flex items-center gap-2 bg-[#F8C3B3]/30 border border-[#F8C3B3] rounded-full px-4 py-2 text-[0.85rem] text-[#1e6b4e] mb-6 font-bold">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-current fill-none" strokeWidth="2">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </svg>
+              {familyReferral
+                ? familyReferral.display
+                  ? `Referred by ${familyReferral.display} — referred requests sit at the top of the review list`
+                  : familyReferral.choice === 'anonymous'
+                    ? 'Referred by a local caregiver — referred requests sit at the top of the review list'
+                    : 'Referred by someone who knows your family — referred requests sit at the top of the review list'
                 : 'Invited by a neighbor'}
             </div>
           )}
@@ -1202,6 +1270,13 @@ export default function Waitlist() {
                 {resolvedReferrer && (
                   <p className="mt-3 text-[0.9rem] text-[#527a6a]">
                     {resolvedReferrer.display} is attached as your referrer — referred requests sit at the top of the review list.
+                  </p>
+                )}
+                {familyReferral && (
+                  <p className="mt-3 text-[0.9rem] text-[#527a6a]">
+                    {familyReferral.display
+                      ? `${familyReferral.display} is attached as your referrer — referred requests sit at the top of the review list.`
+                      : 'Your referral is attached to your request — referred requests sit at the top of the review list.'}
                   </p>
                 )}
               </div>

@@ -51,6 +51,7 @@ const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const CaregiverInterest = lazy(() => import('./pages/CaregiverInterest'));
 const ReferNanny = lazy(() => import('./pages/ReferNanny'));
+const FamilyReferralLanding = lazy(() => import('./pages/FamilyReferralLanding'));
 const VerificationGate = lazy(() => import('./pages/VerificationGate'));
 
 // V1 Feed Pivot -> Village Home
@@ -140,6 +141,7 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
   { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
   { pattern: /^\/refer-a-caretaker$/, title: 'Refer a Caretaker | Opeari' },
+  { pattern: /^\/join-family$/, title: "You've Been Referred | Opeari" },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
   { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
@@ -183,6 +185,7 @@ const ROUTE_META: Record<string, string> = {
   '/privacy': 'Privacy Policy for Opeari (Beta). How we collect, use, and protect your data.',
   '/terms': 'Terms of Use for Opeari (Beta). Read our guidelines for building a safe, trusted care network.',
   '/refer-a-caretaker': 'Refer a caretaker you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
+  '/join-family': 'A caregiver who knows your family referred you to Opeari — a private network where local families and caregivers are introduced through people who know them.',
   '/login': 'Sign in to Opeari to coordinate care with sitters you already know and trust.',
   '/guia': 'Cómo funciona Opeari y qué aceptas al unirte, explicado en español: la lista de espera, tu tarifa, el día del cuidado, la seguridad y tu privacidad.',
 };
@@ -261,6 +264,14 @@ function App() {
                   referral, invisible until the nanny joins and is
                   approved; nothing here creates an account. */}
               <Route path="/refer-a-caretaker" element={<ReferNanny />} />
+              {/* Two-way referrals (2026-12-09): the family-referral
+                  link's landing page — public for the same reason:
+                  the family arriving has no account and must not
+                  meet a sign-in wall. The token resolves to the
+                  attribution the referring caregiver chose, and
+                  the CTA carries it to the waitlist; nothing here
+                  creates an account. */}
+              <Route path="/join-family" element={<FamilyReferralLanding />} />
               <Route path="/auth/confirm" element={<AuthCallback />} />
               {/* Public shared care summary (build #39): no login —
                   the parent-created token is the key, and the payload

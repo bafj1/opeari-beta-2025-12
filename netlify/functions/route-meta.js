@@ -62,6 +62,11 @@ const ROUTE_META = {
         description:
             'Refer a caretaker you trust to Opeari. It takes about 20 seconds: share their name and one way to reach them, and they decide whether to join.',
     },
+    '/join-family': {
+        title: "You've Been Referred | Opeari",
+        description:
+            'A caregiver who knows your family referred you to Opeari — a private network where local families and caregivers are introduced through people who know them.',
+    },
     '/login': {
         title: 'Opeari - Login',
         description: 'Sign in to Opeari to coordinate care with sitters you already know and trust.',
