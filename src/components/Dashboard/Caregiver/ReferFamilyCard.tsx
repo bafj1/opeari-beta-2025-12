@@ -8,15 +8,15 @@ import type { Lang } from '../../../lib/sitHelpers';
 // ── Refer a family you've cared for (Two-way referrals,
 //    2026-12-09) ────────────────────────────────────────────────
 // The supply-side LINK door, beside Batch 3's email invitation:
-// a caregiver WITH standing mints her personal family-referral
+// a caregiver WITH standing mints their personal family-referral
 // link (create_family_referral_link — the gates live in the
 // RPC: caregiver + standing_tier 'member', 90-day expiry, a cap
-// on live links, her attribution choice stamped on the link).
+// on live links, their attribution choice stamped on the link).
 // The link lands the family on /join-family, and their waitlist
-// signup carries her vouch — the family's path-(1) standing
+// signup carries their vouch — the family's path-(1) standing
 // evidence. A caregiver without standing sees the explanation
 // instead of the form: a vouch counts because the voucher has
-// standing herself, so this door opens at standing. The email
+// standing of their own, so this door opens at standing. The email
 // invitation above is unchanged and works for everyone.
 
 const primaryButton: React.CSSProperties = {

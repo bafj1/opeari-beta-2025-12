@@ -10,10 +10,10 @@ import { EmptyPear } from '../components/Dashboard/homeChrome';
 // resolve_family_referral_link, which returns exactly what the
 // caregiver's attribution choice permits — a name in first +
 // initial form, initials, or no name at all — and nothing else
-// about her: no photo, no bio, no contact, no profile link. Her
+// about them: no photo, no bio, no contact, no profile link. Their
 // profile privacy is honored by construction, because the page
 // never receives profile data. The CTA carries the token to
-// the waitlist, where the signup stamps her vouch onto the
+// the waitlist, where the signup stamps their vouch onto the
 // family's row (their path-(1) standing evidence). A dead,
 // expired, or revoked link gets the warm expired state, never
 // an error wall — the family can still join the waitlist.

@@ -48,10 +48,10 @@ export default function Waitlist() {
   // away from the link's values, the attachment clears with them.
   const [resolvedReferrer, setResolvedReferrer] = useState<ResolvedReferrer | null>(null)
   // Two-way referrals (2026-12-09): the family-referral token's
-  // resolution — ONLY the display her attribution choice permits
+  // resolution — ONLY the display their attribution choice permits
   // and the choice itself. The resolve never hands this client
   // the caregiver's member id or the operator snapshot (verifier
-  // defect D1: a private or anonymous vouch would leak her name
+  // defect D1: a private or anonymous vouch would leak their name
   // to anyone holding the link). The vouch itself is attached to
   // the submitted row server-side, by
   // stamp_family_referral_attribution, after the insert.
@@ -277,7 +277,7 @@ export default function Waitlist() {
       // Two-way referrals (2026-12-09): the row is in — now the
       // vouch is attached, server-side. The stamp RPC resolves
       // the arrival token inside the database and writes the
-      // referrer's member id, the operator snapshot, and her
+      // referrer's member id, the operator snapshot, and their
       // attribution choice onto the fresh row; this client never
       // holds any of those facts (D1). Best-effort like every
       // garnish: a failed stamp never fails the signup. It runs
@@ -497,9 +497,9 @@ export default function Waitlist() {
   // Two-way referrals (2026-12-09): resolve the family-referral
   // token once, on arrival. A live token means this signup
   // carries a caregiver's vouch: after the row inserts, the
-  // stamp RPC attaches the vouch server-side (her member id,
-  // the operator snapshot, her attribution choice). All this
-  // client ever learns is the display her choice permits. A
+  // stamp RPC attaches the vouch server-side (their member id,
+  // the operator snapshot, their attribution choice). All this
+  // client ever learns is the display their choice permits. A
   // dead token attaches nothing and the signup proceeds exactly
   // as an unreferred one.
   useEffect(() => {
