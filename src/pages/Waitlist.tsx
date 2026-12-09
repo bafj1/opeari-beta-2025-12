@@ -129,6 +129,15 @@ export default function Waitlist() {
 
   const showReferralName = ['friend', 'neighbor', 'parent_group', 'other'].includes(referralSource)
 
+  // Referral arrivals (human-lens fix, 2026-12-09): when the
+  // arrival link resolved — a Build #6 code (?ref=) or a two-way
+  // family-referral token (?ft=) — the vouch is already a fact
+  // held server-side, so the form must not demand the referrer's
+  // name or a typed code as the price of submitting. This flag
+  // only ever suppresses those two requirements; every other
+  // validation, and every non-referral arrival, is untouched.
+  const hasReferralArrival = Boolean(resolvedReferrer) || Boolean(familyReferral)
+
   // Give Care path (2026-12-06): a visitor who is here to PROVIDE
   // care gets giver-voiced versions of the three family-framed
   // spots — the services card question and helper, the timeline
@@ -177,7 +186,7 @@ export default function Waitlist() {
     else if (!urgency) validationError = 'Please select your timeline.'
     else if (!userType) validationError = 'Please select what brings you here.'
     else if (!referralSource) validationError = 'Please tell us how you heard about Opeari.'
-    else if ((showReferralName || referralSource === 'referral_code') && !referralName) {
+    else if (!hasReferralArrival && (showReferralName || referralSource === 'referral_code') && !referralName) {
       validationError = referralSource === 'referral_code' ? 'Please enter your referral code.' : 'Please tell us who referred you.'
     }
 
@@ -504,6 +513,14 @@ export default function Waitlist() {
         display: r.display ?? null,
         choice: r.attribution_choice ?? null,
       })
+      // Human-lens fix (2026-12-09): the token IS this arrival's
+      // referral source. Preset the hear-about select to the
+      // referral lane so the form never asks this visitor for a
+      // referrer's name or a typed code — the vouch already
+      // travels server-side with the token (the stamp below),
+      // and a private or anonymous referrer cannot be named by
+      // the visitor anyway.
+      setReferralSource('referral_code')
     })()
     return () => { active = false }
   }, [familyToken])
@@ -1001,7 +1018,7 @@ export default function Waitlist() {
                   </div>
                 )}
 
-                {(showReferralName && referralSource !== 'referral_code') && (
+                {(showReferralName && referralSource !== 'referral_code' && !hasReferralArrival) && (
                   <div className="mb-4">
                     <label htmlFor="referralName" className={labelClass}>
                       {referralSource === 'other' ? 'How did you find us?' : 'Who referred you?'} <span className="text-[#B3261E]" aria-hidden="true">*</span>
@@ -1164,7 +1181,7 @@ export default function Waitlist() {
                   storage as when it lived by the source select —
                   only its position and the one light line below
                   are new.) */}
-              {(referralSource === '' || referralSource === 'referral_code') && (
+              {((referralSource === '' || referralSource === 'referral_code') && !familyReferral) && (
                 <div className="mb-4">
                   <button
                     type="button"

@@ -711,7 +711,7 @@ const EN = {
         cardTitle: "Refer a family you've cared for",
         intro: "Families join Opeari through people who know them. Share your personal referral link with a family you've cared for — your vouch travels with their request, counts in full when we review it, and stays attached to their membership as their first step of standing.",
         attributionLabel: 'How should we credit your vouch?',
-        attributionFirstName: 'First name + last initial (e.g. Khamarie S.)',
+        attributionFirstName: 'First name + last initial (e.g. Jane D.)',
         attributionAnonymous: 'Anonymous — "a local caregiver"',
         attributionPrivate: 'Keep my vouch private — do not show it on their profile',
         attributionPrivateNote: "A private vouch still counts in full. We see it when we review the family. The family will know you referred them — other members won't see your name.",
@@ -724,7 +724,7 @@ const EN = {
         againButton: 'Create another link',
         capNote: 'You already have several active links. They keep working until they expire — share one of those, or create a new one when an older link expires.',
         failed: 'That could not be created. Please try again.',
-        lockedBody: "Referral links open once you have standing — earned through a family's referral, a completed care session, or our review. A vouch carries weight because the person giving it has standing herself. Until then, the email invitation above works just as it always has.",
+        lockedBody: "Referral links open once you have standing — earned through a family's referral, a completed care session, or our review. A vouch carries weight because the person giving it has standing. Until then, the email invitation above works just as it always has.",
     },
     // Two-way referrals (2026-12-09): the landing a referred
     // family arrives on. It says who referred them — as much as
@@ -1582,7 +1582,7 @@ const ES: typeof EN = {
         cardTitle: 'Recomienda a una familia a la que hayas cuidado',
         intro: 'Las familias llegan a Opeari a través de personas que las conocen. Comparte tu enlace personal de recomendación con una familia a la que hayas cuidado: tu respaldo viaja con su solicitud, cuenta por completo cuando la revisamos y queda unido a su membresía como su primer paso dentro de la comunidad.',
         attributionLabel: '¿Cómo debemos acreditar tu respaldo?',
-        attributionFirstName: 'Nombre + inicial del apellido (p. ej., Khamarie S.)',
+        attributionFirstName: 'Nombre + inicial del apellido (p. ej., Jane D.)',
         attributionAnonymous: 'Anónimo: «una cuidadora local»',
         attributionPrivate: 'Mantener mi respaldo en privado: no mostrarlo en su perfil',
         attributionPrivateNote: 'Un respaldo privado sigue contando por completo. Lo vemos cuando revisamos a la familia. La familia sabrá que la recomendación vino de ti; otros miembros no verán tu nombre.',
