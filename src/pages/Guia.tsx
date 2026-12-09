@@ -51,7 +51,7 @@ const Guia = () => {
                             No es una agencia y no es un mercado abierto: nadie entra sin aprobación.
                         </p>
                         <p>
-                            Revisamos y aprobamos a cada miembro en persona. La confianza viene
+                            Revisamos y aprobamos a cada miembro personalmente. La confianza viene
                             de las recomendaciones de la propia comunidad.
                         </p>
                     </section>
@@ -59,9 +59,13 @@ const Guia = () => {
                     <section>
                         <h2 className="text-2xl font-bold text-[#1e6b4e] mb-4">Cómo entras</h2>
                         <p className="mb-4">
-                            Primero te anotas en la lista de espera. Cuando aprobamos tu cuenta, recibes un
-                            correo de bienvenida con una contraseña temporal para entrar. Puedes cambiar esa
-                            contraseña en Ajustes cuando quieras.
+                            Las cuidadoras entran a Opeari por la recomendación de una familia a la que ya
+                            cuidaron. Al anotarte en la lista de espera, puedes indicar qué familia puede
+                            responder por ti; revisamos cada recomendación personalmente.
+                        </p>
+                        <p className="mb-4">
+                            Cuando aprobamos tu cuenta, recibes un correo de bienvenida con una contraseña
+                            temporal para entrar. Puedes cambiar esa contraseña en Ajustes cuando quieras.
                         </p>
                         <p>
                             En Ajustes también puedes elegir Español como tu idioma: las pantallas de cuidadora,

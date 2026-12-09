@@ -59,18 +59,18 @@ export default function NannyShare() {
         <div className="container">
             <Helmet>
                 <title>Opeari - Nanny Shares Made Simple</title>
-                <meta name="description" content="Cut childcare costs by up to 40% without sacrificing quality. Find the perfect family to share a nanny with today." />
+                <meta name="description" content="Opeari is a private, referral-based childcare network where families and caregivers coordinate care — with care plans, live updates, and an end-of-care summary for every session." />
 
                 {/* Open Graph */}
                 <meta property="og:title" content="Opeari - Nanny Shares Made Simple" />
-                <meta property="og:description" content="Cut childcare costs by up to 40% without sacrificing quality. Find the perfect family to share a nanny with today." />
+                <meta property="og:description" content="Opeari is a private, referral-based childcare network where families and caregivers coordinate care — with care plans, live updates, and an end-of-care summary for every session." />
                 <meta property="og:image" content="https://opeari.com/opeari-village-hero.png" />
                 <meta property="og:url" content="https://opeari.com/nanny-share" />
 
                 {/* Twitter */}
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:title" content="Opeari - Nanny Shares Made Simple" />
-                <meta name="twitter:description" content="Cut childcare costs by up to 40% without sacrificing quality. Find the perfect family to share a nanny with today." />
+                <meta name="twitter:description" content="Opeari is a private, referral-based childcare network where families and caregivers coordinate care — with care plans, live updates, and an end-of-care summary for every session." />
                 <meta name="twitter:image" content="https://opeari.com/opeari-village-hero.png" />
             </Helmet>
             <div style={{ maxWidth: '600px', margin: '2rem auto' }}>

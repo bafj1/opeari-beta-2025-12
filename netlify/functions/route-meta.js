@@ -23,7 +23,7 @@ const ROUTE_META = {
     '/': {
         title: 'Opeari - Every family needs a village. Opeari builds yours.',
         description:
-            "Care with people who already know your family: a local babysitter with live updates while you are out, a nanny for the long term. Everyone here joins through someone who knows them.",
+            "Caregivers join through referrals from families they've cared for. Local families and caregivers are introduced through people who know them — and every session includes live Care Updates and an end-of-care summary.",
     },
     '/waitlist': {
         title: 'Opeari - Join the Waitlist',
