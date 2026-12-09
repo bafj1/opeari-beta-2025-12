@@ -1097,8 +1097,22 @@ export default function Waitlist() {
                     className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
                     aria-expanded={referralSource === 'referral_code'}
                   >
-                    <span className={`transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-90' : ''}`} aria-hidden="true"></span>
                     Have a referral code?
+                    <svg
+                      className={`flex-shrink-0 transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-180' : ''}`}
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#1e6b4e"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
                   </button>
                   <p className="text-[0.7rem] text-[#527a6a] ml-1 opacity-80 leading-tight">
                     {preferredLanguage === 'es' ? 'Opcional: solo si un miembro compartió su código contigo.' : 'Optional — only if a member shared their code with you.'}
