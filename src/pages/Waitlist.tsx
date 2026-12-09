@@ -94,7 +94,7 @@ export default function Waitlist() {
   // for Breada's review and contacted by nobody automatically.
   const [referrerFamilyName, setReferrerFamilyName] = useState('')
   const [referrerFamilyEmail, setReferrerFamilyEmail] = useState('')
-  // Connection step (2026-12-08): "Who's your person?" — the
+  // Connection step (2026-12-08): "Who's in your village?" — the
   // signup's stated connection, asked once, mid-form, and always
   // optional. Three paths, three different stores (migration
   // 20261208040000): 'referring_caretaker' ALSO creates a real
@@ -809,8 +809,8 @@ export default function Waitlist() {
                 </div>
               </div>
 
-              {/* Connection step (2026-12-08): "Who's your
-                  person?" — asked once, right after the basics,
+              {/* Connection step (2026-12-08): "Who's in your
+                  village?" — asked once, right after the basics,
                   because Opeari is a village: everyone arrives
                   some way. One question, three honest answers,
                   all optional — leaving every option unselected
@@ -831,14 +831,14 @@ export default function Waitlist() {
               {userType !== '' && (
                 <div className="mb-4 rounded-2xl border border-[#8BD7C7] bg-[#f2faf7] p-4">
                   <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-1 leading-snug">
-                    {preferredLanguage === 'es' ? '¿Quién es tu persona?' : "Who's your person?"}
+                    {preferredLanguage === 'es' ? '¿Quién está en tu comunidad?' : "Who's in your village?"}
                   </p>
                   <p className="text-[0.7rem] text-[#527a6a] mb-3 ml-1 opacity-80 leading-tight">
                     {preferredLanguage === 'es'
                       ? 'Opeari crece a través de personas que se conocen. Saber quién te conecta nos ayuda a revisar tu solicitud y a empezar a crear tu comunidad. Es opcional: también puedes saltarte este paso y contarnos más adelante.'
                       : 'Opeari grows through people who know each other. Telling us who connects you helps us review your request — and start building your village. Optional: you can skip this step and tell us later.'}
                   </p>
-                  <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Quién es tu persona?' : "Who's your person?"} className="flex flex-col gap-2">
+                  <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Quién está en tu comunidad?' : "Who's in your village?"} className="flex flex-col gap-2">
                     {/* Path (a): refer a caretaker */}
                     <div>
                       <label className="flex items-start gap-3 cursor-pointer">
