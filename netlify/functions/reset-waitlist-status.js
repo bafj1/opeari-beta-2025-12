@@ -1,5 +1,6 @@
 
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 const supabaseUrl = process.env.SUPABASE_URL
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -8,7 +9,7 @@ export const handler = async (event) => {
     // 1. Headers & Method Check
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -22,14 +23,12 @@ export const handler = async (event) => {
     }
 
     // 2. Security Check (Admin Secret)
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    // Fix pass (Round 5 B-F1): fail CLOSED. The old check passed
-    // when the env var was unset and no header was sent
-    // (undefined !== undefined is false) — approve-waitlist-user's
-    // guard, copied here: no configured secret, no data, ever.
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-09): the caller's
+    // Supabase JWT must belong to a member with
+    // is_admin = true. The old shared x-admin-secret
+    // grants nothing — see _lib/require-admin.js.
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     // 3. Env Check
     if (!supabaseUrl || !supabaseServiceKey) {

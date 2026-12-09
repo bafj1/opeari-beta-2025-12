@@ -8,6 +8,7 @@ import Footer from './components/common/Footer';
 import MarketingLayout from './layouts/MarketingLayout';
 import AppLayout from './layouts/AppLayout';
 import RequireAuth from './components/auth/RequireAuth';
+import AdminGate from './components/auth/AdminGate';
 import RequireOnboardingComplete from './components/auth/RequireOnboardingComplete';
 import ConsentGate from './components/auth/ConsentGate';
 import DevDebugPanel from './components/dev/DevDebugPanel';
@@ -290,8 +291,15 @@ function App() {
 
               {/* APP ROUTES (Authenticated) */}
               <Route element={<RequireAuth />}>
-                <Route path="/admin-waitlist" element={<AdminWaitlist />} />
-                <Route path="/admin-dashboard" element={<AdminDashboard />} />
+                {/* Role-based admin (2026-12-09): inside the
+                    signed-in wall, the admin pages additionally
+                    sit behind AdminGate — only a member whose row
+                    carries is_admin renders them; everyone else
+                    is redirected home. */}
+                <Route element={<AdminGate />}>
+                  <Route path="/admin-waitlist" element={<AdminWaitlist />} />
+                  <Route path="/admin-dashboard" element={<AdminDashboard />} />
+                </Route>
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { adminAuthHeaders } from '../lib/adminAuth'
+import { supabase } from '../lib/supabase'
 import { serviceKindLabel } from '../lib/serviceKinds'
 import { describeNeedSchedule } from '../lib/sitHelpers'
 
@@ -127,68 +129,52 @@ function formatMinutes(min: number) {
 }
 
 export default function AdminDashboard() {
-    const [secret, setSecret] = useState('')
-    const [isAuthenticated, setIsAuthenticated] = useState(false)
-    const [authError, setAuthError] = useState('')
+    const navigate = useNavigate()
+    const [denied, setDenied] = useState(false)
     const [stats, setStats] = useState<OperatorStats | null>(null)
     const [loadError, setLoadError] = useState('')
 
-    const fetchStats = async (adminSecret: string) => {
+    // Role-based admin (2026-12-09): no password form. The route
+    // gate (AdminGate) only renders this page for a signed-in
+    // member with is_admin = true, and every call carries that
+    // member's own session token — the function re-verifies it
+    // server-side. A 401/403 here means the flag or the session
+    // went away mid-visit; the page steps aside.
+    const fetchStats = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-operator-stats', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
-            if (response.status === 401) {
-                sessionStorage.removeItem('admin_secret')
-                setIsAuthenticated(false)
-                setAuthError('That secret was not accepted.')
+            if (response.status === 401 || response.status === 403) {
+                setDenied(true)
                 return
             }
             if (!response.ok) throw new Error(`Stats request failed (${response.status})`)
             const data = await response.json()
             setStats(data)
-            setIsAuthenticated(true)
-            setAuthError('')
             setLoadError('')
-            sessionStorage.setItem('admin_secret', adminSecret)
         } catch (err: any) {
             setLoadError(err?.message || 'Could not load the dashboard numbers.')
         }
     }
 
     useEffect(() => {
-        const storedSecret = sessionStorage.getItem('admin_secret')
-        if (storedSecret) {
-            setSecret(storedSecret)
-            fetchStats(storedSecret)
-        }
+        fetchStats()
     }, [])
 
-    const handleLogin = (e: React.FormEvent) => {
-        e.preventDefault()
-        fetchStats(secret)
-    }
-
-    if (!isAuthenticated) {
+    if (denied) {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
-                <form onSubmit={handleLogin} className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border">
+                <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border text-center">
                     <div className="flex justify-center mb-6">
                         <img src={logoImg} alt="Opeari" className="h-12" />
                     </div>
-                    <h2 className="text-2xl font-bold text-opeari-heading mb-6 text-center">Admin Access</h2>
-                    {authError && <div className="bg-red-100 text-red-700 p-3 rounded mb-4 text-sm text-center">{authError}</div>}
-                    <input
-                        type="password"
-                        value={secret}
-                        onChange={(e) => setSecret(e.target.value)}
-                        placeholder="Admin secret"
-                        className="w-full border border-opeari-border rounded-lg px-4 py-3 mb-4 text-sm"
-                    />
-                    <button type="submit" className="w-full px-4 py-3 bg-[#1E6B4E] text-white rounded-lg text-sm font-bold">
-                        Open the dashboard
-                    </button>
-                </form>
+                    <h2 className="text-2xl font-bold text-opeari-heading mb-3">Admin Access</h2>
+                    <p className="text-sm text-opeari-text-secondary mb-6">This page is only available to Opeari admins.</p>
+                    <Link to="/" className="inline-block px-4 py-3 bg-[#1E6B4E] text-white rounded-lg text-sm font-bold">
+                        Go to Opeari home
+                    </Link>
+                </div>
             </div>
         )
     }
@@ -211,11 +197,9 @@ export default function AdminDashboard() {
                             Waitlist Admin
                         </Link>
                         <button
-                            onClick={() => {
-                                sessionStorage.removeItem('admin_secret')
-                                setIsAuthenticated(false)
-                                setSecret('')
-                                setStats(null)
+                            onClick={async () => {
+                                await supabase.auth.signOut()
+                                navigate('/')
                             }}
                             className="ml-2 px-4 py-2 text-sm text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg"
                         >

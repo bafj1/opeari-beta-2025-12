@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import { randomInt } from 'node:crypto'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Build #1 (2026-12-01): the approval-flow rebuild. Approving a
 // waitlist row now CREATES the account, server-side — the Khamarie
@@ -40,15 +41,17 @@ import { randomInt } from 'node:crypto'
 //                                         the reset flow if lost).
 //                                         state 'welcomed_existing_account'.
 //
-// Gating follows the admin page's existing convention: the page
-// sends x-admin-secret, checked against NETLIFY_ADMIN_SECRET, and
-// every data write runs on the service role. Config problems fail
-// loud (500) before anything is written, like the other functions.
+// Gating is role-based (2026-12-09): the caller's Supabase JWT
+// must belong to a member with is_admin = true (see
+// _lib/require-admin.js); the approval row is stamped with that
+// admin's member id. Every data write runs on the service role.
+// Config problems fail loud (500) before anything is written,
+// like the other functions.
 
 const headers = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS'
 }
 
@@ -496,10 +499,12 @@ export const handler = async (event) => {
     }
 
     // Security check (the admin page's existing convention).
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-09): the caller's
+    // Supabase JWT must belong to a member with
+    // is_admin = true. The old shared x-admin-secret
+    // grants nothing — see _lib/require-admin.js.
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     const supabaseUrl = process.env.SUPABASE_URL
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -643,13 +648,17 @@ export const handler = async (event) => {
         }
 
         // ── The approval record (the gate's half of this release). ──
+        // approved_by (2026-12-09): the PERSON who approved — the
+        // verified admin member from the role gate above — beside
+        // created_by, which names the mechanism.
         const { error: approvalError } = await supabase
             .from('member_approvals')
             .insert({
                 email,
                 source: 'waitlist_approval',
                 source_ref: row.id,
-                created_by: 'approve-waitlist-user'
+                created_by: 'approve-waitlist-user',
+                approved_by: gate.admin.id
             })
         if (approvalError && approvalError.code !== '23505') {
             // 23505 = an approval already exists for this email

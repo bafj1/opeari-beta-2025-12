@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Phone } from 'lucide-react'
+import { adminAuthHeaders } from '../lib/adminAuth'
+import { supabase } from '../lib/supabase'
 
 
 const logoImg = '/logo.svg'
@@ -139,8 +141,12 @@ export default function AdminWaitlist() {
     const [entries, setEntries] = useState<WaitlistEntry[]>([])
     const [loading, setLoading] = useState(false)
     const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'converted'>('pending')
-    const [secret, setSecret] = useState('')
-    const [isAuthenticated, setIsAuthenticated] = useState(false)
+    const navigate = useNavigate()
+    // Role-based admin (2026-12-09): no shared-secret state. The
+    // route gate (AdminGate) renders this page only for a member
+    // with is_admin = true; `denied` is the page's own step-aside
+    // if a function refuses the token mid-visit.
+    const [denied, setDenied] = useState(false)
     const [authError, setAuthError] = useState('')
     const [expandedId, setExpandedId] = useState<string | null>(null)
     // Reliability build: Breada's review queue — members whose
@@ -149,7 +155,7 @@ export default function AdminWaitlist() {
     // never appears.
     const [reliabilityFlags, setReliabilityFlags] = useState<any[]>([])
     // Fix pass: caregiver-interest submissions (the public sitter
-    // door), fetched through the same secret-gated function.
+    // door), fetched through the same admin-gated function.
     // Fail-soft like the reliability queue: no rows, no section.
     const [caregiverInterest, setCaregiverInterest] = useState<any[]>([])
     const [reliabilityBusy, setReliabilityBusy] = useState<string | null>(null)
@@ -157,7 +163,7 @@ export default function AdminWaitlist() {
     // Round 6: sitter reports — the private notes sitters send
     // Opeari about a family or a session. Families never see these,
     // not even that they exist; the section renders only for the
-    // operator, through the secret-gated function, fail-soft.
+    // operator, through the admin-gated function, fail-soft.
     const [sitterReports, setSitterReports] = useState<any[]>([])
     const [sitterReportBusy, setSitterReportBusy] = useState<string | null>(null)
     const [sitterReportMsg, setSitterReportMsg] = useState('')
@@ -176,34 +182,22 @@ export default function AdminWaitlist() {
     const [reflectionFlagBusy, setReflectionFlagBusy] = useState<string | null>(null)
     const [reflectionFlagMsg, setReflectionFlagMsg] = useState('')
 
-    // Check session on mount
+    // Load everything on mount — the signed-in admin's own
+    // session token rides each call (adminAuthHeaders) and the
+    // functions verify the role server-side.
     useEffect(() => {
-        const storedSecret = sessionStorage.getItem('admin_secret')
-        if (storedSecret) {
-            setSecret(storedSecret)
-            fetchEntries(storedSecret)
-            fetchReliability(storedSecret)
-            fetchCaregiverInterest(storedSecret)
-            fetchSitterReports(storedSecret)
-            fetchReflectionFlags(storedSecret)
-            fetchContentReports(storedSecret)
-        }
+        fetchEntries()
+        fetchReliability()
+        fetchCaregiverInterest()
+        fetchSitterReports()
+        fetchReflectionFlags()
+        fetchContentReports()
     }, [])
 
-    const handleLogin = (e: React.FormEvent) => {
-        e.preventDefault()
-        fetchEntries(secret)
-        fetchReliability(secret)
-        fetchCaregiverInterest(secret)
-        fetchSitterReports(secret)
-        fetchReflectionFlags(secret)
-        fetchContentReports(secret)
-    }
-
-    const fetchCaregiverInterest = async (adminSecret: string) => {
+    const fetchCaregiverInterest = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-waitlist?kind=caregiver-interest', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
             if (response.ok) {
                 const data = await response.json()
@@ -212,22 +206,18 @@ export default function AdminWaitlist() {
         } catch { /* fail-soft — the section stays hidden */ }
     }
 
-    const fetchEntries = async (adminSecret: string) => {
+    const fetchEntries = async () => {
         setLoading(true)
         setAuthError('')
         try {
             const response = await fetch('/.netlify/functions/get-waitlist', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
 
-            if (response.status === 401) {
-                setAuthError('Invalid Secret')
-                setIsAuthenticated(false)
-                sessionStorage.removeItem('admin_secret')
+            if (response.status === 401 || response.status === 403) {
+                setDenied(true)
             } else if (response.ok) {
                 const data = await response.json()
-                setIsAuthenticated(true)
-                sessionStorage.setItem('admin_secret', adminSecret)
 
                 // Sort: Oldest first (to determine queue position)
                 // Then reverse for display (newest first)
@@ -260,10 +250,10 @@ export default function AdminWaitlist() {
     // Reliability build: the review queue fetch + Breada's taps.
     // Both go through the fail-closed admin functions; a failure
     // here never disturbs the waitlist itself.
-    const fetchReliability = async (adminSecret: string) => {
+    const fetchReliability = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-reliability', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
             if (response.ok) {
                 const data = await response.json()
@@ -280,7 +270,7 @@ export default function AdminWaitlist() {
         try {
             const response = await fetch('/.netlify/functions/resolve-reliability', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ flagId: flag.id, action })
             })
             const data = await response.json().catch(() => ({}))
@@ -290,7 +280,7 @@ export default function AdminWaitlist() {
                 : action === 'reinstate'
                     ? `${flag.member_label} is reinstated.`
                     : `${flag.member_label} marked reviewed.`)
-            fetchReliability(secret)
+            fetchReliability()
         } catch (err: any) {
             setReliabilityMsg(err?.message || 'Could not update the flag.')
         } finally {
@@ -300,10 +290,10 @@ export default function AdminWaitlist() {
 
     // Round 6: the sitter-report queue — same fail-soft shape as
     // the reliability queue; the only state change is "reviewed."
-    const fetchSitterReports = async (adminSecret: string) => {
+    const fetchSitterReports = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-sitter-reports', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
             if (response.ok) {
                 const data = await response.json()
@@ -321,13 +311,13 @@ export default function AdminWaitlist() {
         try {
             const response = await fetch('/.netlify/functions/resolve-sitter-report', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ reportId: report.id, action: 'reviewed', kind: 'family' })
             })
             const data = await response.json().catch(() => ({}))
             if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
             setFamilyReportMsg(`Marked reviewed — ${report.reporter_label}'s report about ${report.caregiver_label}.`)
-            fetchSitterReports(secret)
+            fetchSitterReports()
         } catch (err) {
             setFamilyReportMsg(err instanceof Error ? err.message : 'Could not update the report.')
         } finally {
@@ -337,10 +327,10 @@ export default function AdminWaitlist() {
 
     // Round 7: the content-reports queue — Village posts and
     // comments members flagged. Readable and actioned here at last.
-    const fetchContentReports = async (adminSecret: string) => {
+    const fetchContentReports = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-content-reports', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
             if (response.ok) {
                 const data = await response.json()
@@ -355,7 +345,7 @@ export default function AdminWaitlist() {
         try {
             const response = await fetch('/.netlify/functions/resolve-content-report', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ reportId: report.id, action })
             })
             const data = await response.json().catch(() => ({}))
@@ -363,7 +353,7 @@ export default function AdminWaitlist() {
             setContentReportMsg(action === 'removed'
                 ? `Removed the reported ${report.item_type} and closed ${report.reporter_label}'s report.`
                 : `Marked reviewed — ${report.reporter_label}'s report stays on record, the content stays up.`)
-            fetchContentReports(secret)
+            fetchContentReports()
         } catch (err) {
             setContentReportMsg(err instanceof Error ? err.message : 'Could not update the report.')
         } finally {
@@ -377,13 +367,13 @@ export default function AdminWaitlist() {
         try {
             const response = await fetch('/.netlify/functions/resolve-sitter-report', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ reportId: report.id, action: 'reviewed' })
             })
             const data = await response.json().catch(() => ({}))
             if (!response.ok) throw new Error(data?.error || 'Could not update the report.')
             setSitterReportMsg(`Marked reviewed — ${report.reporter_label}'s report about ${report.family_label}.`)
-            fetchSitterReports(secret)
+            fetchSitterReports()
         } catch (err: any) {
             setSitterReportMsg(err?.message || 'Could not update the report.')
         } finally {
@@ -393,10 +383,10 @@ export default function AdminWaitlist() {
 
     // Batch 2: the "No" flag queue — same fail-soft shape, same
     // single state change ("reviewed").
-    const fetchReflectionFlags = async (adminSecret: string) => {
+    const fetchReflectionFlags = async () => {
         try {
             const response = await fetch('/.netlify/functions/get-reflection-flags', {
-                headers: { 'x-admin-secret': adminSecret }
+                headers: { ...(await adminAuthHeaders()) }
             })
             if (response.ok) {
                 const data = await response.json()
@@ -411,13 +401,13 @@ export default function AdminWaitlist() {
         try {
             const response = await fetch('/.netlify/functions/resolve-reflection-flag', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ flagId: flag.id, action: 'reviewed' })
             })
             const data = await response.json().catch(() => ({}))
             if (!response.ok) throw new Error(data?.error || 'Could not update the flag.')
             setReflectionFlagMsg(`Marked reviewed — ${flag.answered_by_label} wouldn't book ${flag.about_label} again.`)
-            fetchReflectionFlags(secret)
+            fetchReflectionFlags()
         } catch (err: any) {
             setReflectionFlagMsg(err?.message || 'Could not update the flag.')
         } finally {
@@ -469,7 +459,7 @@ export default function AdminWaitlist() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-admin-secret': secret
+                    ...(await adminAuthHeaders())
                 },
                 body: JSON.stringify({ id: entry.id })
             })
@@ -477,7 +467,7 @@ export default function AdminWaitlist() {
             if (res.ok) {
                 const data = await res.json();
                 alert(approvalMessage(entry, data))
-                fetchEntries(secret) // Refresh
+                fetchEntries() // Refresh
             } else {
                 alert('Approval failed')
             }
@@ -495,13 +485,13 @@ export default function AdminWaitlist() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-admin-secret': secret
+                    ...(await adminAuthHeaders())
                 },
                 body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
-                fetchEntries(secret)
+                fetchEntries()
             }
         } catch (err) {
             console.error(err)
@@ -516,13 +506,13 @@ export default function AdminWaitlist() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-admin-secret': secret
+                    ...(await adminAuthHeaders())
                 },
                 body: JSON.stringify({ id: entry.id })
             })
 
             if (res.ok) {
-                fetchEntries(secret)
+                fetchEntries()
             } else {
                 alert('Reset failed')
             }
@@ -544,7 +534,7 @@ export default function AdminWaitlist() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-admin-secret': secret
+                    ...(await adminAuthHeaders())
                 },
                 body: JSON.stringify({ id: entry.id })
             })
@@ -552,7 +542,7 @@ export default function AdminWaitlist() {
             if (res.ok) {
                 const data = await res.json();
                 alert(approvalMessage(entry, data))
-                fetchEntries(secret)
+                fetchEntries()
             } else {
                 alert('Resend failed')
             }
@@ -671,27 +661,19 @@ export default function AdminWaitlist() {
     }))
     const serviceInterestTotal = serviceInterestCounts.reduce((sum, c) => sum + c.count, 0)
 
-    if (!isAuthenticated) {
+    if (denied) {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
-                <form onSubmit={handleLogin} className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border">
+                <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border text-center">
                     <div className="flex justify-center mb-6">
                         <img src={logoImg} alt="Opeari" className="h-12" />
                     </div>
-                    <h2 className="text-2xl font-bold text-opeari-heading mb-6 text-center">Admin Access</h2>
-                    {authError && <div className="bg-red-100 text-red-700 p-3 rounded mb-4 text-sm text-center">{authError}</div>}
-                    <input
-                        type="password"
-                        value={secret}
-                        onChange={(e) => setSecret(e.target.value)}
-                        placeholder="Enter Admin Secret"
-                        className="w-full p-3 border border-opeari-border rounded-lg mb-4 focus:ring-2 focus:ring-opeari-green focus:outline-none"
-                        autoFocus
-                    />
-                    <button type="submit" disabled={loading} className="w-full bg-opeari-green text-white py-3 rounded-lg font-bold hover:bg-opeari-green-dark transition-colors">
-                        {loading ? 'Verifying...' : 'Login'}
-                    </button>
-                </form>
+                    <h2 className="text-2xl font-bold text-opeari-heading mb-3">Admin Access</h2>
+                    <p className="text-sm text-opeari-text-secondary mb-6">This page is only available to Opeari admins.</p>
+                    <Link to="/" className="inline-block px-4 py-3 bg-[#1E6B4E] text-white rounded-lg text-sm font-bold">
+                        Go to Opeari home
+                    </Link>
+                </div>
             </div>
         )
     }
@@ -721,10 +703,9 @@ export default function AdminWaitlist() {
                             </button>
                         ))}
                         <button
-                            onClick={() => {
-                                sessionStorage.removeItem('admin_secret')
-                                setIsAuthenticated(false)
-                                setSecret('')
+                            onClick={async () => {
+                                await supabase.auth.signOut()
+                                navigate('/')
                             }}
                             className="ml-4 px-4 py-2 text-sm text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg"
                         >
@@ -733,11 +714,19 @@ export default function AdminWaitlist() {
                     </div>
                 </div>
 
+                {authError && (
+                    <div className="bg-red-100 text-red-700 p-4 rounded-2xl mb-8 text-sm font-semibold">{authError}</div>
+                )}
+
+                {loading && entries.length === 0 && (
+                    <p className="text-opeari-text-secondary text-sm mb-8">Loading the queue…</p>
+                )}
+
                 {/* Service interests (2026-12-05): hands up per
                     service, from the waitlist form's "What else
                     would you use Opeari for?" — demand side only;
                     caregiver profiles carry the supply side. */}
-                {isAuthenticated && serviceInterestTotal > 0 && (
+                {serviceInterestTotal > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border p-6 mb-8">
                         <h2 className="text-lg font-bold text-opeari-heading m-0">Service interest — hands up</h2>
                         <p className="text-sm text-opeari-text-secondary mt-1 mb-0">
@@ -751,7 +740,7 @@ export default function AdminWaitlist() {
                     prompt for Breada's judgment, never an automatic
                     punishment — the buttons below are the only way a
                     flag changes state. */}
-                {isAuthenticated && reliabilityFlags.length > 0 && (
+                {reliabilityFlags.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-6 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Reliability review</h2>
@@ -829,7 +818,7 @@ export default function AdminWaitlist() {
                     never sees a report, its note, or that it exists;
                     "reviewed" is the only state change, and nothing
                     notifies anyone. */}
-                {isAuthenticated && sitterReports.length > 0 && (
+                {sitterReports.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-6 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Sitter reports</h2>
@@ -888,7 +877,7 @@ export default function AdminWaitlist() {
                     families tell Opeari privately about a booking;
                     the sitter never sees a report, its note, or
                     that it exists. Same single state change. */}
-                {isAuthenticated && familyReports.length > 0 && (
+                {familyReports.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-6 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Family reports</h2>
@@ -947,7 +936,7 @@ export default function AdminWaitlist() {
                     comments members flagged. Until now these rows
                     were written and never read; here they can be
                     judged in place and the content removed. */}
-                {isAuthenticated && contentReports.length > 0 && (
+                {contentReports.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-6 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Content reports</h2>
@@ -1014,7 +1003,7 @@ export default function AdminWaitlist() {
                     grants at all); neither party sees the flag, its
                     note, or that it exists. "Reviewed" is the only
                     state change, and nothing notifies anyone. */}
-                {isAuthenticated && reflectionFlags.length > 0 && (
+                {reflectionFlags.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-6 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Wouldn&rsquo;t book again</h2>
@@ -1077,7 +1066,7 @@ export default function AdminWaitlist() {
                     public /caregiver-interest page (the Facebook-group
                     sitter door), beside the waitlist they feed into.
                     Read-only here: the follow-up is Breada's, by email. */}
-                {isAuthenticated && caregiverInterest.length > 0 && (
+                {caregiverInterest.length > 0 && (
                     <div className="bg-white rounded-2xl shadow-sm border border-opeari-border overflow-hidden mb-8">
                         <div className="p-5 border-b border-opeari-border">
                             <h2 className="text-lg font-bold text-opeari-heading m-0">Caregiver interest</h2>

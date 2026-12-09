@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Round 7 (2026-12-02): actioning a content report. Two outcomes,
 // in the table's own long-standing vocabulary (status check:
@@ -16,7 +17,7 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 export const handler = async (event) => {
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -28,10 +29,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-09): the caller's
+    // Supabase JWT must belong to a member with
+    // is_admin = true. The old shared x-admin-secret
+    // grants nothing — see _lib/require-admin.js.
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     let payload
     try {
