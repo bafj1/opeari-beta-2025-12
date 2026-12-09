@@ -4,7 +4,8 @@ import { supabase } from './supabase';
 // The Matches tab shows the introductions the operator makes
 // personally — there is no browsing and no self-matching in
 // Layer 1. All member-facing data comes from the
-// get_my_introductions() RPC (migration 20261208050000), which
+// get_my_introductions() RPC (migrations 20261208050000 +
+// 20261208060000, which added the connection path), which
 // returns curated cards only: names stay first name + last
 // initial until a pair is connected, and distance arrives as a
 // BAND key, never a number. Raw miles and precise coordinates
@@ -15,6 +16,13 @@ import { supabase } from './supabase';
 // un-migrated database (RPC missing) the tab simply reads as
 // "no introductions yet" instead of erroring.
 
+export type ConnectorKind =
+    | 'mutual'
+    | 'referrer'
+    | 'referred_other'
+    | 'referred_by_other'
+    | 'opeari';
+
 export interface IntroductionCard {
     id: string;
     status: 'pending' | 'connected';
@@ -22,6 +30,13 @@ export interface IntroductionCard {
     created_at: string;
     connected_at: string | null;
     my_role: 'caregiver' | 'family';
+    /** Who connects the pair — the middle of the Village Card
+     *  path (migration 20261208060000). Absent on an un-migrated
+     *  database; cardConnector() normalizes that to Opeari. */
+    connector?: {
+        kind: ConnectorKind;
+        display_name: string | null;
+    } | null;
     other: {
         member_id: string;
         display_name: string;
@@ -32,6 +47,20 @@ export interface IntroductionCard {
         age_groups: string[];
         arrangement_types: string[];
     };
+}
+
+export interface CardConnector {
+    kind: ConnectorKind;
+    displayName: string | null;
+}
+
+/** The connector for a card, normalized: anything missing or
+ *  unrecognized reads as the Opeari path (You → Opeari → them),
+ *  which is always honest — Opeari made every introduction. */
+export function cardConnector(intro: IntroductionCard): CardConnector {
+    const c = intro.connector;
+    if (!c || !c.kind) return { kind: 'opeari', displayName: null };
+    return { kind: c.kind, displayName: c.display_name ?? null };
 }
 
 export async function fetchMyIntroductions(): Promise<IntroductionCard[]> {
