@@ -1,12 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import { createHash, randomBytes } from 'node:crypto'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Batch 4 (2026-12-02): mint a prefilled referral link.
 //
 // Breada's flow: the comment is the front door; when a mom agrees,
 // the follow-up is a link with her details already filled in. This
-// function is that mint — admin-gated on the standing
-// x-admin-secret convention, like the approval function. The token
+// function is that mint — admin-gated on the caller's member
+// role (is_admin), like the approval function. The token
 // is 256-bit random (the audit's floor was 128); only its SHA-256
 // is stored, so the table alone can never reconstruct a live link.
 // Links expire in 90 days and can be revoked by flipping the row.
@@ -14,7 +15,7 @@ import { createHash, randomBytes } from 'node:crypto'
 const headers = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS'
 }
 
@@ -26,10 +27,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: 'Method not allowed' }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-09): the caller's
+    // Supabase JWT must belong to a member with
+    // is_admin = true. The old shared x-admin-secret
+    // grants nothing — see _lib/require-admin.js.
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     const supabaseUrl = process.env.SUPABASE_URL
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
