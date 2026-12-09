@@ -12,6 +12,7 @@ import { availabilityDaysOf, availabilityDetailOf, careTypeLabel, careTypePhrase
 import { documentedCertificationLabels, certificationProofWording } from '../lib/certifications'
 import { sendCareRequestForNeed } from '../lib/careRequests'
 import { isChildcareServiceType } from '../lib/serviceKinds'
+import { specialtyDisplayLabel } from '../lib/specialties'
 import PhotoLightbox from '../components/common/PhotoLightbox'
 import { EmptyPear, HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
@@ -140,6 +141,12 @@ interface MemberData {
   cg_rate_2_children?: number | null
   cg_rate_3plus_children?: number | null
   cg_ideal_family?: string | null
+  // Specialties (2026-12-08): the caregiver's stated experience
+  // (canonical keys from src/lib/specialties.ts, plus free-text
+  // "Other" entries in her own words), from the same RPC.
+  // Displayed AS STATED — no proof gate, no endorsement gate;
+  // that is what separates a specialty from a certification.
+  cg_specialties?: string[]
 
   // Aliases from Prod Schema
   situation: string
@@ -744,6 +751,10 @@ export default function MemberProfile() {
             fullMember.cg_rate_2_children = f.hourly_rate_2_children != null && !Number.isNaN(Number(f.hourly_rate_2_children)) ? Number(f.hourly_rate_2_children) : null;
             fullMember.cg_rate_3plus_children = f.hourly_rate_3plus_children != null && !Number.isNaN(Number(f.hourly_rate_3plus_children)) ? Number(f.hourly_rate_3plus_children) : null;
             fullMember.cg_ideal_family = f.ideal_family || null;
+            // Specialties (2026-12-08): stated experience rides
+            // the same door. Absent on an un-migrated database —
+            // the list stays unset and nothing new renders.
+            fullMember.cg_specialties = Array.isArray(f.specialties) ? f.specialties : [];
           }
         } catch { /* caregiver facts are additive only */ }
       }
@@ -1110,6 +1121,11 @@ export default function MemberProfile() {
   ];
   const hasCgPrefs = isCaregiver && (cgCities.length > 0 || member.cg_max_travel_miles != null
     || cgArrangements.length > 0 || cgTierRates.length > 1 || !!member.cg_ideal_family);
+  // Specialties (2026-12-08): her stated experience, rendered
+  // as stated inside the Services Offered card, under the
+  // endorsed "Care I offer" kinds — kinds say what she offers,
+  // specialties say what she is especially good at.
+  const cgSpecialties: string[] = Array.isArray(member.cg_specialties) ? member.cg_specialties : [];
   const hasDoulaOffering = cgOfferings.some(o => o === 'birth_doula' || o === 'postpartum_doula' || o === 'night_nurse');
   const dueLine = hasDoulaOffering && member.cg_due_window
     ? `${s.profileOfferings.duePrefix} ${member.cg_due_window}`
@@ -1630,7 +1646,7 @@ export default function MemberProfile() {
               the "Care I offer" row, so its render condition
               extends to a caregiver whose endorsed offerings exist
               even when she listed no care_types. */}
-          {((member.care_types && member.care_types.length > 0) || (isCaregiver && cgOfferings.length > 0) || hasCgPrefs) && (
+          {((member.care_types && member.care_types.length > 0) || (isCaregiver && cgOfferings.length > 0) || hasCgPrefs || (isCaregiver && cgSpecialties.length > 0)) && (
             <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>
                 {isCaregiver ? 'Services Offered' : 'Looking For'}
@@ -1731,6 +1747,32 @@ export default function MemberProfile() {
                       </p>
                     </div>
                   )}
+                </div>
+              )}
+              {/* Specialties (2026-12-08): her stated experience.
+                  Unlike the endorsed kinds above and the
+                  proof-gated certifications below, these chips
+                  are experience claims shown exactly as she
+                  states them — canonical picks under their list
+                  labels, "Other" entries in her own words
+                  (specialtyDisplayLabel resolves both). No rate
+                  rides on these chips either. */}
+              {isCaregiver && cgSpecialties.length > 0 && (
+                <div style={{ marginTop: (member.care_types && member.care_types.length > 0) || cgOfferings.length > 0 ? 18 : 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                    Specialties
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {cgSpecialties.map((value: string) => (
+                      <span key={value} style={{
+                        ...TALLY_CHIP,
+                        background: '#FFF3EC',
+                        border: '1px solid #F8C3B3',
+                      }}>
+                        {specialtyDisplayLabel(value)}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
