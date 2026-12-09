@@ -34,16 +34,31 @@
 --       once, at mint; only its SHA-256 is stored.
 --   §4  resolve_family_referral_link — the landing's one door.
 --       Anon-callable like resolve_referral_code: the token is
---       the credential. It returns the attribution choice and
---       the display THAT CHOICE permits — a name in first +
---       initial or initials form, or no name at all — plus the
---       operator snapshot the waitlist insert stamps on the
---       row. Unknown, revoked, expired, and wrong-purpose
---       tokens all answer the same {valid: false}: no oracle.
---       Profile privacy is honored structurally: the landing
---       receives no photo, no bio, no contact, no profile link
---       — nothing about the caregiver beyond the label her own
---       choice allows.
+--       the credential. It returns ONLY the attribution choice
+--       and the display THAT CHOICE permits — a name in first +
+--       initial or initials form, or no name at all. The
+--       operator snapshot and the referrer's member id NEVER
+--       cross this door (verifier defect D1, 2026-12-09: the
+--       first cut returned them beside the display, so a
+--       private or anonymous vouch leaked the caregiver's name
+--       to anyone holding the link — the display surfaces were
+--       clean and the payload was not). Unknown, revoked,
+--       expired, and wrong-purpose tokens all answer the same
+--       {valid: false}: no oracle. Profile privacy is honored
+--       structurally: the landing receives no photo, no bio,
+--       no contact, no profile link — nothing about the
+--       caregiver beyond the label her own choice allows.
+--   §6  stamp_family_referral_attribution — the vouch is
+--       attached SERVER-SIDE. The waitlist form, having
+--       inserted its row, calls this with the token it arrived
+--       on and the email it just registered; the function —
+--       never the client — writes referrer_member_id,
+--       referrer_display (the operator snapshot), the choice,
+--       and the referred_by text onto the fresh row. It
+--       answers {ok} and nothing else, stamps only a row
+--       created within the last hour whose referral fields are
+--       still empty, and is idempotent. The token remains the
+--       credential; the name travels only inside the database.
 --   §5  get_family_standing_display — what a caregiver reads
 --       on a family: the vouch label and the completed-session
 --       count. The label follows the recorded choice with
@@ -214,16 +229,12 @@ comment on function public.create_family_referral_link(text) is
 
 -- ── §4 ── Resolve a family-referral token for the landing ────
 -- Returns jsonb: {valid: false} or {valid: true,
--- attribution_choice, display, snapshot, member_id}.
+-- attribution_choice, display}.
 --   display  — the name form the choice permits on public
 --              surfaces (null for anonymous / private).
---   snapshot — the operator label ("First L.") the waitlist
---              insert stamps as referrer_display, whatever the
---              choice: the operator sees every vouch in full,
---              because display is presentation and the vouch is
---              vetting (the 20261207030000 rule).
---   member_id — the fact the waitlist insert attaches, exactly
---              as resolve_referral_code hands it out.
+-- NOTHING else crosses: no snapshot, no member id (D1). The
+-- waitlist row learns the vouch from
+-- stamp_family_referral_attribution (§6), server-side.
 create or replace function public.resolve_family_referral_link(p_token text)
 returns jsonb
 language plpgsql
@@ -276,9 +287,7 @@ begin
     return jsonb_build_object(
         'valid', true,
         'attribution_choice', v_link.attribution_choice,
-        'display', v_display,
-        'snapshot', v_snapshot,
-        'member_id', v_link.referrer_member_id
+        'display', v_display
     );
 end;
 $$;
@@ -287,7 +296,7 @@ revoke all on function public.resolve_family_referral_link(text) from public;
 grant execute on function public.resolve_family_referral_link(text) to anon, authenticated, service_role;
 
 comment on function public.resolve_family_referral_link(text) is
-    'Two-way referrals (2026-12-09): the family-referral landing''s one door. Token in, the choice-permitted display out; no photo, bio, contact, or profile data about the referring caregiver ever leaves through here. Dead, revoked, expired, and caretaker-purpose tokens all answer {valid: false}.';
+    'Two-way referrals (2026-12-09): the family-referral landing''s one door. Token in, the choice-permitted display out — and nothing else: no snapshot, no member id, no photo, bio, contact, or profile data about the referring caregiver (verifier defect D1: the first cut returned the snapshot + member id beside the display, leaking a private/anonymous referrer''s name to anyone holding the link). The vouch is attached to the waitlist row server-side by stamp_family_referral_attribution. Dead, revoked, expired, and caretaker-purpose tokens all answer {valid: false}.';
 
 -- ── §5 ── The standing display a caregiver reads ─────────────
 -- Returns jsonb: {has_vouch, label, completed_sessions}.
@@ -399,3 +408,77 @@ grant execute on function public.get_family_standing_display(uuid) to authentica
 
 comment on function public.get_family_standing_display(uuid) is
     'Two-way referrals (2026-12-09): the standing signal a caregiver reads on a family — the vouch label per the referrer''s attribution choice (private displays nothing) plus the family''s completed-session count. Test accounts are invisible across the test/real line, matching members_preview.';
+
+-- ── §6 ── Attach the vouch to the waitlist row, server-side ──
+-- The D1 fix's other half. The waitlist form inserts its row
+-- WITHOUT any referrer fact (the client no longer holds one),
+-- then calls this with the token it arrived on and the email
+-- it just registered. The function resolves the token inside
+-- the database and writes the vouch — referrer_member_id,
+-- referrer_display (the operator snapshot: "First L.",
+-- whatever the choice, because display is presentation and
+-- the vouch is vetting — the 20261207030000 rule),
+-- referrer_attribution_choice, and the referred_by queue
+-- text — onto the row. Guards: the token must be a live
+-- family_referral link; the row must be fresh (created within
+-- the last hour — the call follows the insert by seconds) and
+-- still unstamped. Returns {ok: true|false} and nothing else:
+-- no name, no id, no display ever leaves through here either.
+create or replace function public.stamp_family_referral_attribution(
+    p_token text,
+    p_email text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_link public.referral_links%rowtype;
+    v_referrer public.members%rowtype;
+    v_snapshot text;
+    v_updated int;
+begin
+    if p_token is null or btrim(p_token) = '' or p_email is null or btrim(p_email) = '' then
+        return jsonb_build_object('ok', false);
+    end if;
+
+    select * into v_link
+      from public.referral_links
+     where token_hash = encode(sha256(convert_to(btrim(p_token), 'UTF8')), 'hex')
+       and purpose = 'family_referral'
+       and not revoked
+       and expires_at > now();
+    if not found or v_link.referrer_member_id is null then
+        return jsonb_build_object('ok', false);
+    end if;
+
+    select * into v_referrer from public.members where id = v_link.referrer_member_id;
+    if not found then
+        return jsonb_build_object('ok', false);
+    end if;
+
+    v_snapshot := coalesce(nullif(btrim(v_referrer.first_name), ''), 'A member')
+        || case when coalesce(btrim(v_referrer.last_name), '') <> ''
+                then ' ' || left(btrim(v_referrer.last_name), 1) || '.'
+                else '' end;
+
+    update public.waitlist w
+       set referrer_member_id = v_link.referrer_member_id,
+           referrer_display = v_snapshot,
+           referrer_attribution_choice = v_link.attribution_choice,
+           referred_by = v_snapshot
+     where lower(w.email) = lower(btrim(p_email))
+       and w.referrer_member_id is null
+       and w.created_at > now() - interval '1 hour';
+    get diagnostics v_updated = row_count;
+
+    return jsonb_build_object('ok', v_updated = 1);
+end;
+$$;
+
+revoke all on function public.stamp_family_referral_attribution(text, text) from public;
+grant execute on function public.stamp_family_referral_attribution(text, text) to anon, authenticated, service_role;
+
+comment on function public.stamp_family_referral_attribution(text, text) is
+    'Two-way referrals (2026-12-09, the D1 fix): attaches a caregiver''s family-referral vouch to the waitlist row that just signed up with her token — server-side, so the referrer''s member id and operator snapshot never cross to an anonymous client. Stamps only a fresh (<1h), unstamped row matched by email; answers {ok} and nothing else.';

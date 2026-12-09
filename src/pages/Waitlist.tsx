@@ -29,9 +29,7 @@ const SERVICE_INTEREST_OPTIONS = [
 ]
 
 interface FamilyReferralResolution {
-  memberId: string | null
   display: string | null
-  snapshot: string | null
   choice: string | null
 }
 
@@ -50,10 +48,13 @@ export default function Waitlist() {
   // away from the link's values, the attachment clears with them.
   const [resolvedReferrer, setResolvedReferrer] = useState<ResolvedReferrer | null>(null)
   // Two-way referrals (2026-12-09): the family-referral token's
-  // resolution — the caregiver's id, the display her attribution
-  // choice permits, the operator snapshot, and the choice itself.
-  // Like the code resolution, it is a server-side fact, never
-  // anything typed into the form.
+  // resolution — ONLY the display her attribution choice permits
+  // and the choice itself. The resolve never hands this client
+  // the caregiver's member id or the operator snapshot (verifier
+  // defect D1: a private or anonymous vouch would leak her name
+  // to anyone holding the link). The vouch itself is attached to
+  // the submitted row server-side, by
+  // stamp_family_referral_attribution, after the insert.
   const [familyReferral, setFamilyReferral] = useState<FamilyReferralResolution | null>(null)
 
 
@@ -207,7 +208,7 @@ export default function Waitlist() {
         // Mapping 'why_join' column explicitly
         why_join: whyJoin ? sanitize(whyJoin) : null,
         hear_about_us: referralSource,
-        referred_by: familyReferral ? familyReferral.snapshot : resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
+        referred_by: familyReferral ? familyReferral.display : resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
         linkedin_url: linkedin ? sanitize(linkedin) : null,
         instagram_handle: instagram ? sanitize(instagram) : null, // New field
         referral_code: refCode,
@@ -226,27 +227,19 @@ export default function Waitlist() {
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
         service_interests: serviceInterests,
-        ...(resolvedReferrer
+        ...(resolvedReferrer && !familyReferral
           ? {
               referrer_member_id: resolvedReferrer.memberId,
               referrer_waitlist_id: resolvedReferrer.waitlistId,
               referrer_display: resolvedReferrer.display,
             }
           : {}),
-        // Two-way referrals (2026-12-09): the family-referral
-        // token's fact rides the same garnish — the caregiver's
-        // id, the operator snapshot, and her attribution choice.
-        // It spreads after the code resolution so a token arrival
-        // (the stronger credential) wins if both somehow resolve.
-        // The retry without garnish drops all of it together, and
-        // baseRow.referred_by keeps the snapshot as plain text.
-        ...(familyReferral
-          ? {
-              referrer_member_id: familyReferral.memberId,
-              referrer_display: familyReferral.snapshot,
-              referrer_attribution_choice: familyReferral.choice,
-            }
-          : {}),
+        // Two-way referrals (2026-12-09): NO client-side garnish
+        // for a token arrival — this client holds no referrer
+        // fact to spread (D1). The vouch is stamped onto the row
+        // server-side right after the insert (see below), so the
+        // operator snapshot and the caregiver's id never pass
+        // through the browser at all.
       }
 
       // Direct Supabase Insert. If the Build #6/#9/fix-pass columns
@@ -270,6 +263,23 @@ export default function Waitlist() {
           return
         }
         throw dbError
+      }
+
+      // Two-way referrals (2026-12-09): the row is in — now the
+      // vouch is attached, server-side. The stamp RPC resolves
+      // the arrival token inside the database and writes the
+      // referrer's member id, the operator snapshot, and her
+      // attribution choice onto the fresh row; this client never
+      // holds any of those facts (D1). Best-effort like every
+      // garnish: a failed stamp never fails the signup. It runs
+      // BEFORE the confirmation email below, whose operator copy
+      // reads the claimed row.
+      if (familyToken && familyReferral) {
+        try {
+          await supabase.rpc('stamp_family_referral_attribution', { p_token: familyToken, p_email: cleanEmail })
+        } catch {
+          // The row stands; the vouch stamp is garnish.
+        }
       }
 
       /* Fetch real waitlist count for "Queue Position" */
@@ -302,7 +312,7 @@ export default function Waitlist() {
             zipCode: cleanZip,
             userType,
             referralSource,
-            referralName: familyReferral ? familyReferral.snapshot : resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
+            referralName: familyReferral ? (familyReferral.display ?? '') : resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin,
@@ -476,22 +486,22 @@ export default function Waitlist() {
   }, [referredByCode])
 
   // Two-way referrals (2026-12-09): resolve the family-referral
-  // token once, on arrival. A live token attaches the caregiver's
-  // vouch to the row this form submits — her member id, the
-  // operator snapshot, and her attribution choice, which governs
-  // how the vouch may display. A dead token attaches nothing and
-  // the signup proceeds exactly as an unreferred one.
+  // token once, on arrival. A live token means this signup
+  // carries a caregiver's vouch: after the row inserts, the
+  // stamp RPC attaches the vouch server-side (her member id,
+  // the operator snapshot, her attribution choice). All this
+  // client ever learns is the display her choice permits. A
+  // dead token attaches nothing and the signup proceeds exactly
+  // as an unreferred one.
   useEffect(() => {
     if (!familyToken) return
     let active = true
     ;(async () => {
       const { data } = await supabase.rpc('resolve_family_referral_link', { p_token: familyToken })
-      const r = (data || {}) as { valid?: boolean; member_id?: string | null; display?: string | null; snapshot?: string | null; attribution_choice?: string | null }
+      const r = (data || {}) as { valid?: boolean; display?: string | null; attribution_choice?: string | null }
       if (!active || !r.valid) return
       setFamilyReferral({
-        memberId: r.member_id ?? null,
         display: r.display ?? null,
-        snapshot: r.snapshot ?? null,
         choice: r.attribution_choice ?? null,
       })
     })()
