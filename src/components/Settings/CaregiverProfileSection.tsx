@@ -2,6 +2,14 @@ import { useState, useEffect, type MutableRefObject } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { certificationKeyOf } from '../../lib/certifications';
+import {
+    canonicalKeyForText,
+    isCanonicalSpecialty,
+    nonCanonicalSpecialties,
+    specialtyGroupsForKinds,
+    suggestSpecialty,
+    type SpecialtyDef,
+} from '../../lib/specialties';
 import { strings, useLang } from '../../lib/i18n';
 
 // Service interests (2026-12-05): canonical values for the
@@ -111,6 +119,19 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     // says so — but only while she has a doula or overnight
     // offering (see hasDoulaOffering below).
     const [doulaPaperwork, setDoulaPaperwork] = useState<string[]>([]);
+    // Specialties (2026-12-08): the specific experience she
+    // brings, from the canonical grouped list in
+    // src/lib/specialties.ts. Canonical picks store as keys;
+    // a free-text "Other" entry stores exactly as she typed
+    // it. Displayed on her profile as stated — no proof or
+    // endorsement gate (that is what separates a specialty
+    // from a certification).
+    const [specialties, setSpecialties] = useState<string[]>([]);
+    const [otherSpecialty, setOtherSpecialty] = useState('');
+    // A close canonical match for the "Other" text she just
+    // typed, awaiting her yes/no ("Did you mean …?"). Her own
+    // words are kept whenever she says no.
+    const [otherSuggestion, setOtherSuggestion] = useState<{ text: string; suggestion: SpecialtyDef } | null>(null);
 
     useEffect(() => {
         if (!userId) return;
@@ -137,6 +158,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setDueWindow(data.due_window || '');
                     setServiceType(data.service_type || '');
                     setDoulaPaperwork(data.doula_paperwork || []);
+                    setSpecialties(Array.isArray(data.specialties) ? data.specialties : []);
                 }
 
                 // Load physical capabilities from members table
@@ -201,6 +223,18 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // Same garnish treatment for doula_paperwork (step 3,
         // 2026-12-05): its column rides migration 20261205070000.
         payload.doula_paperwork = doulaPaperwork;
+        // Same again for specialties (2026-12-08): its column
+        // rides migration 20261208030000.
+        payload.specialties = specialties;
+        // The non-canonical "Other" entries are the long tail
+        // the operator reviews — a genuinely new entry today is
+        // a candidate canonical label tomorrow. They are stored
+        // on the profile itself; this log line is the running
+        // list of what is out there in her own words.
+        const otherEntries = nonCanonicalSpecialties(specialties);
+        if (otherEntries.length > 0) {
+            console.info('[specialties] non-canonical "Other" entries saved:', otherEntries);
+        }
 
         const { error } = await supabase
             .from('caregiver_profiles')
@@ -208,11 +242,11 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
 
         if (error) {
             // If a garnish column doesn't exist yet, retry without it
-            const missing = ['education', 'service_interests', 'due_window', 'doula_paperwork'].filter(
+            const missing = ['education', 'service_interests', 'due_window', 'doula_paperwork', 'specialties'].filter(
                 (col) => error.message?.includes(col)
             );
             if (missing.length > 0 || error.code === 'PGRST204') {
-                const drop = missing.length > 0 ? missing : ['education', 'service_interests', 'due_window', 'doula_paperwork'];
+                const drop = missing.length > 0 ? missing : ['education', 'service_interests', 'due_window', 'doula_paperwork', 'specialties'];
                 console.warn(`Column(s) not yet available (${drop.join(', ')}), saving without them`);
                 for (const col of drop) delete payload[col];
                 const { error: retryError } = await supabase
@@ -267,6 +301,73 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                 ? prev.filter(c => c !== value)
                 : [...prev, value]
         );
+    };
+
+    const toggleSpecialty = (key: string) => {
+        setSpecialties(prev =>
+            prev.includes(key)
+                ? prev.filter(c => c !== key)
+                : [...prev, key]
+        );
+    };
+
+    const removeSpecialty = (value: string) => {
+        setSpecialties(prev => prev.filter(c => c !== value));
+    };
+
+    // "Other" entry flow (2026-12-08): her words are matched
+    // against the canonical list before they are stored. An
+    // exact label match becomes the canonical pick; a close
+    // match asks "Did you mean …?" and waits for her answer;
+    // anything else is stored exactly as typed — genuinely new
+    // entries are the point of the field.
+    const addOtherSpecialty = () => {
+        const text = otherSpecialty.trim();
+        if (!text) return;
+        if (specialties.includes(text)) {
+            setOtherSpecialty('');
+            return;
+        }
+        const exactKey = canonicalKeyForText(text);
+        if (exactKey) {
+            if (!specialties.includes(exactKey)) setSpecialties(prev => [...prev, exactKey]);
+            setOtherSpecialty('');
+            setOtherSuggestion(null);
+            return;
+        }
+        const suggestion = suggestSpecialty(text);
+        if (suggestion) {
+            if (specialties.includes(suggestion.key)) {
+                // She already carries the canonical pick — her
+                // variant of its name adds nothing.
+                setOtherSpecialty('');
+                return;
+            }
+            setOtherSuggestion({ text, suggestion });
+            return;
+        }
+        setSpecialties(prev => [...prev, text]);
+        console.info('[specialties] non-canonical "Other" entry added:', text);
+        setOtherSpecialty('');
+    };
+
+    const acceptOtherSuggestion = () => {
+        if (!otherSuggestion) return;
+        const key = otherSuggestion.suggestion.key;
+        if (!specialties.includes(key)) setSpecialties(prev => [...prev, key]);
+        setOtherSuggestion(null);
+        setOtherSpecialty('');
+    };
+
+    const keepOtherAsTyped = () => {
+        if (!otherSuggestion) return;
+        const text = otherSuggestion.text;
+        if (!specialties.includes(text)) {
+            setSpecialties(prev => [...prev, text]);
+            console.info('[specialties] non-canonical "Other" entry added:', text);
+        }
+        setOtherSuggestion(null);
+        setOtherSpecialty('');
     };
 
     // Proof upload: the file goes to the private
@@ -577,6 +678,116 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                         </button>
                     ))}
                 </div>
+            </div>
+
+            {/* Specialties (2026-12-08): the specific experience
+                she brings, picked from the canonical grouped
+                list (src/lib/specialties.ts) — the groups shown
+                follow the kinds of care on her profile, the same
+                gating pattern as the doula paperwork below. A
+                specialty is an experience claim, not a
+                credential: unlike certifications, these show on
+                her profile as she states them, with no proof
+                gate. The "Other" line catches the long tail —
+                her words are matched against the list first
+                ("Did you mean …?"), and genuinely new entries
+                are stored as typed. */}
+            <div className="mb-6">
+                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                    Specialties
+                </label>
+                <p className="text-xs text-[#546E5C] mb-3">
+                    The specific experience behind the care you offer — what you are especially good at.
+                    Families see these on your profile just as you state them, and we use them to match
+                    you with families looking for exactly that experience.
+                </p>
+                {specialtyGroupsForKinds([serviceType, ...serviceInterests].filter(Boolean)).map(group => (
+                    <div key={group.key} className="mb-4">
+                        <p className="text-xs font-bold text-[#1e6b4e] mb-2">{group.label}</p>
+                        <div className="flex flex-wrap gap-2">
+                            {group.specialties.map(spec => (
+                                <button
+                                    key={spec.key}
+                                    type="button"
+                                    onClick={() => toggleSpecialty(spec.key)}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${specialties.includes(spec.key)
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                        }`}
+                                    aria-pressed={specialties.includes(spec.key)}
+                                    aria-label={`Specialty: ${spec.label}`}
+                                >
+                                    {spec.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ))}
+
+                {/* Her own "Other" entries, stored as typed —
+                    removable like any other pick. */}
+                {specialties.some(v => !isCanonicalSpecialty(v)) && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                        {specialties.filter(v => !isCanonicalSpecialty(v)).map(value => (
+                            <span
+                                key={value}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#1e6b4e] text-white border border-[#1e6b4e]"
+                            >
+                                {value}
+                                <button
+                                    type="button"
+                                    onClick={() => removeSpecialty(value)}
+                                    aria-label={`Remove specialty: ${value}`}
+                                    className="font-bold leading-none"
+                                >
+                                    ×
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                )}
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        value={otherSpecialty}
+                        onChange={(e) => { setOtherSpecialty(e.target.value); setOtherSuggestion(null); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOtherSpecialty(); } }}
+                        placeholder="Another specialty? Add it in your own words"
+                        maxLength={80}
+                        className="flex-1 px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                        aria-label="Add another specialty in your own words"
+                    />
+                    <button
+                        type="button"
+                        onClick={addOtherSpecialty}
+                        className="shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border border-[#1e6b4e] text-[#1e6b4e] hover:bg-[#d8f5e5]/50"
+                    >
+                        Add
+                    </button>
+                </div>
+                {otherSuggestion && (
+                    <div className="mt-3 px-3.5 py-2.5 rounded-xl border border-[#8bd7c7]/30 bg-white">
+                        <p className="text-sm text-[#1e6b4e]">
+                            Did you mean <strong>{otherSuggestion.suggestion.label}</strong>? It is already on the list above.
+                        </p>
+                        <div className="flex gap-3 mt-2">
+                            <button
+                                type="button"
+                                onClick={acceptOtherSuggestion}
+                                className="text-xs font-semibold text-[#1e6b4e] underline"
+                            >
+                                Yes, use that
+                            </button>
+                            <button
+                                type="button"
+                                onClick={keepOtherAsTyped}
+                                className="text-xs font-medium text-[#546E5C] underline"
+                            >
+                                No, keep mine: “{otherSuggestion.text}”
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Due dates (2026-12-05): shown once she has raised a
