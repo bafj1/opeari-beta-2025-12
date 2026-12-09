@@ -38,8 +38,8 @@ interface WaitlistEntry {
     role: string            // 'family' | 'caregiver' | 'both'
     status?: 'approved' | 'rejected' | 'pending' | 'converted'
     position?: number
-    hear_about_us?: string  // 'friend', 'social_media', etc
-    hear_about_us_detail?: string  // Social platform when hear_about_us = 'social_media' ('facebook' | 'instagram' | 'tiktok' | 'nextdoor' | 'other'); null otherwise
+    hear_about_us?: string  // 'friend', 'tiktok', 'instagram', 'facebook', 'other', etc ('social_media' on pre-2026-12-08 rows)
+    hear_about_us_detail?: string  // Facebook group name when hear_about_us = 'facebook'; free text when 'other'; the platform value on legacy 'social_media' rows; null otherwise
     // Referral kickoff (2026-12-07): the family a caregiver named
     // as able to refer her, and the stamp set when the kickoff
     // email went out (send-caregiver-referral-kickoff).
@@ -604,9 +604,17 @@ export default function AdminWaitlist() {
         if (label === 'parent group') label = 'Parent Grp'
         if (label === 'referral code') label = 'Code' // if source was 'referral_code'
         if (label === 'search') label = 'Google'
+        // Specific channels (2026-12-08): the platforms are the
+        // answer now, not a sub-field — proper casing, since the
+        // capitalize class would render 'Tiktok'.
+        if (label === 'tiktok') label = 'TikTok'
+        if (label === 'instagram') label = 'Instagram'
+        if (label === 'facebook') label = 'Facebook'
 
-        // Social platform (2026-12-07): which platform, when the
-        // signup named one — the operator's attribution line.
+        // Source detail (2026-12-08): legacy 'social_media' rows
+        // carry the platform here ('facebook' | 'instagram' |
+        // 'tiktok' | 'nextdoor' | 'other'); new rows carry the
+        // Facebook group name or the Other free text.
         const SOCIAL_PLATFORM_LABELS: Record<string, string> = {
             facebook: 'Facebook',
             instagram: 'Instagram',
@@ -614,14 +622,20 @@ export default function AdminWaitlist() {
             nextdoor: 'Nextdoor',
             other: 'Other',
         }
-        const platformLabel = source === 'social_media' && detail
-            ? (SOCIAL_PLATFORM_LABELS[detail] || detail)
-            : ''
+        const detailLine = !detail
+            ? ''
+            : source === 'social_media'
+                ? `via ${SOCIAL_PLATFORM_LABELS[detail] || detail}`
+                : source === 'facebook'
+                    ? `Group: ${detail}`
+                    : source === 'other'
+                        ? detail
+                        : ''
 
         return (
             <div className="flex flex-col text-xs">
                 <span className="font-semibold text-opeari-text-secondary capitalize">{label}</span>
-                {platformLabel && <span className="text-opeari-heading italic">via {platformLabel}</span>}
+                {detailLine && <span className="text-opeari-heading italic">{detailLine}</span>}
                 {name && <span className="text-opeari-heading italic">Referred by: {name}</span>}
             </div>
         )
