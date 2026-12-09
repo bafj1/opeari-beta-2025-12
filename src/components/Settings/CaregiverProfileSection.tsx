@@ -3,6 +3,12 @@ import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { certificationKeyOf } from '../../lib/certifications';
 import { strings, useLang } from '../../lib/i18n';
+import { AGE_GROUPS } from '../../lib/constants/careConstants';
+import {
+    SOUTH_BAY_CITIES, ARRANGEMENT_TYPES, TRAVEL_MILE_CHIPS,
+    preferencesFromRow, preferencesPayload, PREFERENCE_COLUMNS,
+    type CaregiverPreferences,
+} from '../../lib/caregiverPreferences';
 
 // Service interests (2026-12-05): canonical values for the
 // "I also offer" hand-raising, shared with the waitlist form's
@@ -111,6 +117,16 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
     // says so — but only while she has a doula or overnight
     // offering (see hasDoulaOffering below).
     const [doulaPaperwork, setDoulaPaperwork] = useState<string[]>([]);
+    // Preference intake (2026-12-08): the standardized matching
+    // preferences — cities + travel range, arrangement types,
+    // rates by family size, ideal family, prefer-not — stored on
+    // caregiver_profiles by migration 20261208020000 and edited
+    // ONLY here (the dashboard walkthrough card guides her to
+    // this block; it holds no second copy). Ages ride the
+    // existing age_groups column, edited in the same block.
+    const [prefs, setPrefs] = useState<CaregiverPreferences | null>(null);
+    const [ageGroups, setAgeGroups] = useState<string[]>([]);
+    const [customCity, setCustomCity] = useState('');
 
     useEffect(() => {
         if (!userId) return;
@@ -137,6 +153,8 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setDueWindow(data.due_window || '');
                     setServiceType(data.service_type || '');
                     setDoulaPaperwork(data.doula_paperwork || []);
+                    setAgeGroups(Array.isArray(data.age_groups) ? data.age_groups : []);
+                    setPrefs(preferencesFromRow(data));
                 }
 
                 // Load physical capabilities from members table
@@ -201,6 +219,13 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // Same garnish treatment for doula_paperwork (step 3,
         // 2026-12-05): its column rides migration 20261205070000.
         payload.doula_paperwork = doulaPaperwork;
+        // Preference intake (2026-12-08): ages join the payload
+        // (age_groups is a baseline column), and the preference
+        // columns ride as garnish on migration 20261208020000 —
+        // a profile save must never fail because it has not
+        // landed yet, so they join the retry-without list below.
+        payload.age_groups = ageGroups;
+        if (prefs) Object.assign(payload, preferencesPayload(prefs));
 
         const { error } = await supabase
             .from('caregiver_profiles')
@@ -208,11 +233,12 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
 
         if (error) {
             // If a garnish column doesn't exist yet, retry without it
-            const missing = ['education', 'service_interests', 'due_window', 'doula_paperwork'].filter(
+            const garnish = ['education', 'service_interests', 'due_window', 'doula_paperwork', ...PREFERENCE_COLUMNS];
+            const missing = garnish.filter(
                 (col) => error.message?.includes(col)
             );
             if (missing.length > 0 || error.code === 'PGRST204') {
-                const drop = missing.length > 0 ? missing : ['education', 'service_interests', 'due_window', 'doula_paperwork'];
+                const drop = missing.length > 0 ? missing : garnish;
                 console.warn(`Column(s) not yet available (${drop.join(', ')}), saving without them`);
                 for (const col of drop) delete payload[col];
                 const { error: retryError } = await supabase
@@ -362,6 +388,23 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         setDoulaPaperwork(prev =>
             prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]
         );
+    };
+
+    // Preference intake helpers (2026-12-08)
+    const updatePrefs = (patch: Partial<CaregiverPreferences>) => {
+        setPrefs(prev => (prev ? { ...prev, ...patch } : prev));
+    };
+    const toggleListValue = (list: string[], value: string) =>
+        list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+    const addCustomCity = () => {
+        if (!prefs) return;
+        const name = customCity.trim().replace(/\s+/g, ' ');
+        if (!name) return;
+        const all = [...prefs.preferredCities, ...prefs.preferredCitiesCustom];
+        if (!all.some(c => c.toLowerCase() === name.toLowerCase())) {
+            updatePrefs({ preferredCitiesCustom: [...prefs.preferredCitiesCustom, name] });
+        }
+        setCustomCity('');
     };
 
     // The paperwork section (and its profile display) exists only
@@ -734,6 +777,261 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     aria-label="Education background"
                 />
             </div>
+
+            {/* ── Your Preferences (preference intake, 2026-12-08) ──
+                The standardized matching intake, in her own profile:
+                the questions Breada used to ask by email, stored as
+                structured data the concierge match reads. Every
+                field is optional and skippable — an unanswered
+                field simply means the walkthrough card keeps
+                offering the section. Saved by the same shared
+                "Save Profile" action as everything above. */}
+            {prefs && (
+                <div className="mb-6 mt-10 pt-8 border-t border-[#8bd7c7]/30">
+                    <h3 className="text-lg font-bold text-[#1e6b4e] mb-1">Your Preferences</h3>
+                    <p className="text-sm text-[#546E5C] mb-6">
+                        Tell us what a good fit looks like for you. We use this to introduce you to families who match — and you always choose which opportunities to pursue.
+                    </p>
+
+                    {/* Where you'll work — cities */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Cities You Cover
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            Pick every city you are happy to work in. Families see these on your profile.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {SOUTH_BAY_CITIES.map(city => (
+                                <button
+                                    key={city}
+                                    type="button"
+                                    onClick={() => updatePrefs({ preferredCities: toggleListValue(prefs.preferredCities, city) })}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.preferredCities.includes(city)
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                        }`}
+                                    aria-pressed={prefs.preferredCities.includes(city)}
+                                    aria-label={`Cities you cover: ${city}`}
+                                >
+                                    {city}
+                                </button>
+                            ))}
+                            {prefs.preferredCitiesCustom.map(city => (
+                                <button
+                                    key={city}
+                                    type="button"
+                                    onClick={() => updatePrefs({ preferredCitiesCustom: prefs.preferredCitiesCustom.filter(c => c !== city) })}
+                                    className="px-3 py-1.5 rounded-full text-xs font-medium border bg-[#1e6b4e] text-white border-[#1e6b4e]"
+                                    aria-pressed={true}
+                                    aria-label={`Remove your added city: ${city}`}
+                                    title="Tap to remove"
+                                >
+                                    {city} ×
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex gap-2 mt-3">
+                            <input
+                                type="text"
+                                value={customCity}
+                                onChange={(e) => setCustomCity(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomCity(); } }}
+                                placeholder="Add another city"
+                                maxLength={60}
+                                className="flex-1 px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                                aria-label="Add another city you cover"
+                            />
+                            <button
+                                type="button"
+                                onClick={addCustomCity}
+                                className="px-4 py-2.5 rounded-xl border border-[#1e6b4e] text-[#1e6b4e] text-sm font-semibold hover:bg-[#d8f5e5]/50"
+                            >
+                                Add
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* How far you'll travel — the hard filter */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            How Far You&rsquo;ll Travel
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            You&rsquo;ll only be introduced to families within this distance of your home ZIP code.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {TRAVEL_MILE_CHIPS.map(miles => (
+                                <button
+                                    key={miles}
+                                    type="button"
+                                    onClick={() => updatePrefs({ maxTravelMiles: prefs.maxTravelMiles === miles ? null : miles })}
+                                    className={`px-3.5 py-2 rounded-full text-sm font-medium border transition-all ${prefs.maxTravelMiles === miles
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/40 hover:border-[#8bd7c7]'
+                                        }`}
+                                    aria-pressed={prefs.maxTravelMiles === miles}
+                                >
+                                    {miles} miles
+                                </button>
+                            ))}
+                            <span className="flex items-center gap-2 ml-1">
+                                <input
+                                    type="number"
+                                    value={prefs.maxTravelMiles != null && !(TRAVEL_MILE_CHIPS as readonly number[]).includes(prefs.maxTravelMiles) ? prefs.maxTravelMiles : ''}
+                                    onChange={(e) => {
+                                        const n = e.target.value === '' ? null : Number(e.target.value);
+                                        updatePrefs({ maxTravelMiles: n != null && !Number.isNaN(n) ? n : null });
+                                    }}
+                                    placeholder="Other"
+                                    min="1"
+                                    max="200"
+                                    className="w-24 px-3 py-2 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                                    aria-label="A different travel distance, in miles"
+                                />
+                                <span className="text-sm text-[#546E5C]">miles</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Kinds of care you want */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Kinds of Care You Want
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            The arrangements you are open to. This helps us send you the right opportunities first.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {ARRANGEMENT_TYPES.map(t => (
+                                <button
+                                    key={t.value}
+                                    type="button"
+                                    onClick={() => updatePrefs({ arrangementTypes: toggleListValue(prefs.arrangementTypes, t.value) })}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.arrangementTypes.includes(t.value)
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                        }`}
+                                    aria-pressed={prefs.arrangementTypes.includes(t.value)}
+                                    aria-label={`Kinds of care you want: ${t.label}`}
+                                >
+                                    {t.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Ages you love — the existing age_groups column
+                        and AGE_GROUPS vocabulary, edited here for the
+                        first time outside onboarding. */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Ages You Love
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            The ages you most enjoy caring for. Families see these on your profile.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {AGE_GROUPS.map(g => (
+                                <button
+                                    key={g.value}
+                                    type="button"
+                                    onClick={() => setAgeGroups(prev => toggleListValue(prev, g.value))}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${ageGroups.includes(g.value)
+                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
+                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
+                                        }`}
+                                    aria-pressed={ageGroups.includes(g.value)}
+                                    aria-label={`Ages you love: ${g.label}`}
+                                >
+                                    {g.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Rates by family size — the 1-child rate is the
+                        hourly rate above (one column, one truth);
+                        these two extend it. */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Your Rates by Family Size
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            Your rates are always yours to set. Your rate for one child is the hourly rate you set above
+                            {hourlyRate ? <> — currently <strong>${hourlyRate}/hr</strong></> : <> — add it under Hourly Rate above</>}.
+                            Add the others here so families with more children know what to expect.
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {([
+                                { label: '2 children', value: prefs.hourlyRate2Children, set: (n: number | null) => updatePrefs({ hourlyRate2Children: n }) },
+                                { label: '3 or more children', value: prefs.hourlyRate3PlusChildren, set: (n: number | null) => updatePrefs({ hourlyRate3PlusChildren: n }) },
+                            ] as const).map(field => (
+                                <div key={field.label}>
+                                    <span className="block text-xs font-bold text-[#546E5C] uppercase tracking-wide mb-2">{field.label}</span>
+                                    <div className="relative w-full">
+                                        <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm font-semibold pointer-events-none">$</span>
+                                        <input
+                                            type="number"
+                                            value={field.value ?? ''}
+                                            onChange={(e) => field.set(e.target.value === '' ? null : Number(e.target.value))}
+                                            placeholder="30"
+                                            className="w-full border border-[#546E5C] rounded-xl text-sm text-[#1e6b4e] focus:border-[#1e6b4e] focus:ring-1 focus:ring-[#1e6b4e]/20 focus:outline-none"
+                                            style={{ paddingLeft: 34, paddingRight: 52, paddingTop: 10, paddingBottom: 10 }}
+                                            aria-label={`Your hourly rate for ${field.label}`}
+                                            min="0"
+                                            max="300"
+                                        />
+                                        <span aria-hidden="true" className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#546E5C] text-sm pointer-events-none">/ hr</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Ideal family — her words, shown on her profile */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Your Ideal Family <span className="normal-case font-medium text-[#546E5C]">(optional)</span>
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            Anything that makes a family a great fit for you. Families can see this on your profile.
+                        </p>
+                        <textarea
+                            value={prefs.idealFamily}
+                            onChange={(e) => updatePrefs({ idealFamily: e.target.value.slice(0, 500) })}
+                            rows={3}
+                            maxLength={500}
+                            placeholder="e.g. A family in Torrance with one toddler, weekdays while the parents work from home."
+                            className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                            aria-label="Your ideal family"
+                        />
+                    </div>
+
+                    {/* Prefer not to take on — matching-team only */}
+                    <div className="mb-6">
+                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
+                            Anything You&rsquo;d Rather Not Take On <span className="normal-case font-medium text-[#546E5C]">(optional)</span>
+                        </label>
+                        <p className="text-xs text-[#546E5C] mb-3">
+                            Only our matching team sees this — it never appears on your profile. It helps us avoid introducing you to a family that is not right for you.
+                        </p>
+                        <textarea
+                            value={prefs.preferNotToTakeOn}
+                            onChange={(e) => updatePrefs({ preferNotToTakeOn: e.target.value.slice(0, 500) })}
+                            rows={3}
+                            maxLength={500}
+                            placeholder="e.g. No overnight care, and no homes with large dogs."
+                            className="w-full px-4 py-2.5 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
+                            aria-label="Anything you'd rather not take on"
+                        />
+                    </div>
+
+                    <p className="text-xs text-[#546E5C]">
+                        Your certifications live just above, under Certifications &amp; Training — they appear on your profile once their proof is on file. Your weekly availability lives in the Availability tab.
+                    </p>
+                </div>
+            )}
 
             {/* No save button here anymore (round 11): the Profile
                 form's one "Save Profile" action persists these
