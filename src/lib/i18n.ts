@@ -220,7 +220,7 @@ const EN = {
         addToCalendar: 'Add to calendar',
         confirmed: 'Confirmed',
         emptyJobs: 'When a family confirms care with you, it lives here — the brief, the updates, the summary.',
-        seeAllOpportunities: 'See all opportunities near you',
+        seeAllOpportunities: 'See all care openings near you',
         acceptOverlap: "You already have care booked then — {when} — so we can't confirm this one too. We never want two families counting on you at once.",
         acceptFilled: 'This family has just confirmed care with another sitter, so this request is now filled. Thank you for answering so quickly.',
     },
@@ -272,10 +272,10 @@ const EN = {
     // the sitter Opportunities tab and the family Explore
     // surface. Care events are "care" — never the banned word.
     opportunities: {
-        parkedTitle: 'Opportunities',
-        parkedBody: 'Opportunities are coming soon — Opeari is starting with the families in your village. When families near you post childcare needs that fit your schedule, they will live here.',
+        parkedTitle: 'Care Openings',
+        parkedBody: 'Care Openings are coming soon — Opeari is starting with the families in your village. When families near you post childcare needs that fit your schedule, they will live here.',
         backHome: 'Back to home',
-        title: 'Opportunities near you',
+        title: 'Care openings near you',
         subtitle: 'Childcare needs posted to the community by families within your travel distance, best schedule fit first.',
         matchesYour: 'Matches your',
         yourConnection: 'Your connection',
@@ -286,7 +286,7 @@ const EN = {
         emptyBody: 'When a family near you posts a childcare need to the community, it will appear here — best fit for your schedule first.',
         noAvailability: 'Add your availability in Settings and we can put the best-fitting needs first.',
         addAvailability: 'Add availability',
-        loadError: 'Opportunities could not load just now. Please try again in a moment.',
+        loadError: 'Care Openings could not load just now. Please try again in a moment.',
     },
     explore: {
         title: 'Explore',
@@ -1100,7 +1100,7 @@ const ES: typeof EN = {
         addToCalendar: 'Agregar al calendario',
         confirmed: 'Confirmado',
         emptyJobs: 'Cuando una familia confirme un cuidado contigo, aparecerá aquí: la información, las novedades y el resumen.',
-        seeAllOpportunities: 'Ver todas las oportunidades cerca de ti',
+        seeAllOpportunities: 'Ver todos los trabajos de cuidado cerca de ti',
         acceptOverlap: 'Ya tienes cuidado confirmado en ese horario — {when} — así que no podemos confirmar este también. Nunca queremos que dos familias cuenten contigo a la vez.',
         acceptFilled: 'Esta familia acaba de confirmar el cuidado con otra cuidadora, así que esta solicitud ya se cubrió. Gracias por responder tan rápido.',
     },
@@ -1153,10 +1153,10 @@ const ES: typeof EN = {
     // para familias. El cuidado nunca se nombra con la palabra
     // prohibida en inglés; aquí es "cuidado".
     opportunities: {
-        parkedTitle: 'Oportunidades',
-        parkedBody: 'Las oportunidades llegan pronto — Opeari está empezando con las familias de tu village. Cuando familias cerca de ti publiquen necesidades de cuidado que encajen con tu horario, vivirán aquí.',
+        parkedTitle: 'Trabajos de cuidado',
+        parkedBody: 'Los trabajos de cuidado llegan pronto — Opeari está empezando con las familias de tu village. Cuando familias cerca de ti publiquen necesidades de cuidado que encajen con tu horario, vivirán aquí.',
         backHome: 'Volver al inicio',
-        title: 'Oportunidades cerca de ti',
+        title: 'Trabajos de cuidado cerca de ti',
         subtitle: 'Necesidades de cuidado publicadas a la comunidad por familias dentro de tu distancia de viaje, primero las que mejor encajan con tu horario.',
         matchesYour: 'Encaja con tu',
         yourConnection: 'Tu conexión',
@@ -1167,7 +1167,7 @@ const ES: typeof EN = {
         emptyBody: 'Cuando una familia cerca de ti publique una necesidad de cuidado a la comunidad, aparecerá aquí — primero la que mejor encaje con tu horario.',
         noAvailability: 'Agrega tu disponibilidad en Ajustes y podremos poner primero las necesidades que mejor encajen.',
         addAvailability: 'Agregar disponibilidad',
-        loadError: 'Las oportunidades no pudieron cargar ahora. Inténtalo de nuevo en un momento.',
+        loadError: 'Los trabajos de cuidado no pudieron cargar ahora. Inténtalo de nuevo en un momento.',
     },
     explore: {
         title: 'Explorar',

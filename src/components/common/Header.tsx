@@ -261,7 +261,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                         : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
                         }`}
                     >
-                      Opportunities
+                      Care Openings
                     </Link>
                   )}
                   <Link
@@ -489,7 +489,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                             : 'text-opeari-text hover:bg-opeari-mint/50'
                             }`}
                         >
-                          Opportunities
+                          Care Openings
                         </Link>
                       )}
                       <Link

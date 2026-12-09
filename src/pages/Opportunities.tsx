@@ -224,7 +224,7 @@ export default function Opportunities() {
     if (flag !== true) {
         return (
             <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
-                <Helmet><title>Opportunities | Opeari</title></Helmet>
+                <Helmet><title>Care Openings | Opeari</title></Helmet>
                 <div className="max-w-xl mx-auto px-4" style={{ paddingTop: '120px' }}>
                     <div className="bg-white rounded-[24px] p-8 text-center" style={{ border: '1px solid #8BD7C7', boxShadow: '0 10px 32px rgba(30, 107, 78, 0.14)' }}>
                         <h1 className="text-xl font-bold text-[#1e6b4e] mb-2">{S.parkedTitle}</h1>
@@ -242,7 +242,7 @@ export default function Opportunities() {
 
     return (
         <div className="min-h-screen" style={{ fontFamily: 'Comfortaa, sans-serif', background: HOME_PAGE_BACKGROUND }}>
-            <Helmet><title>Opportunities | Opeari</title></Helmet>
+            <Helmet><title>Care Openings | Opeari</title></Helmet>
             <main style={{ maxWidth: 960, margin: '0 auto', padding: '28px 20px 60px', display: 'flex', flexDirection: 'column', gap: 24 }}>
                 <div>
                     <h1 style={{ fontWeight: 700, fontSize: 24, color: '#1E6B4E', margin: '0 0 6px' }}>{S.title}</h1>
