@@ -15,6 +15,7 @@ import { isChildcareServiceType } from '../lib/serviceKinds'
 import PhotoLightbox from '../components/common/PhotoLightbox'
 import { EmptyPear, HOME_PAGE_BACKGROUND, PearDisc, TALLY_CHIP } from '../components/Dashboard/homeChrome'
 import { AGE_GROUPS } from '../lib/constants/careConstants'
+import { arrangementLabel } from '../lib/caregiverPreferences'
 
 
 type Schedule = Record<string, string[]>
@@ -126,6 +127,19 @@ interface MemberData {
   // only when the gate is true and at least one fact is checked.
   cg_doula_paperwork?: string[]
   cg_has_doula_offering?: boolean
+  // Preference intake (2026-12-08): her stated matching
+  // preferences, from get_caregiver_profile_facts (migration
+  // 20261208020000). They render inside the Services Offered
+  // card, with services + rate — the Dec 3 order is untouched.
+  // prefer_not_to_take_on is NOT among them: the RPC never
+  // serves it to other members.
+  cg_preferred_cities?: string[]
+  cg_preferred_cities_custom?: string[]
+  cg_max_travel_miles?: number | null
+  cg_arrangement_types?: string[]
+  cg_rate_2_children?: number | null
+  cg_rate_3plus_children?: number | null
+  cg_ideal_family?: string | null
 
   // Aliases from Prod Schema
   situation: string
@@ -720,6 +734,16 @@ export default function MemberProfile() {
             // this page only maps keys to words.
             fullMember.cg_doula_paperwork = Array.isArray(f.doula_paperwork) ? f.doula_paperwork : [];
             fullMember.cg_has_doula_offering = f.has_doula_offering === true;
+            // Preference intake (2026-12-08): absent on an
+            // un-migrated database — the fields stay unset and
+            // nothing new renders.
+            fullMember.cg_preferred_cities = Array.isArray(f.preferred_cities) ? f.preferred_cities : [];
+            fullMember.cg_preferred_cities_custom = Array.isArray(f.preferred_cities_custom) ? f.preferred_cities_custom : [];
+            fullMember.cg_max_travel_miles = f.max_travel_miles != null && !Number.isNaN(Number(f.max_travel_miles)) ? Number(f.max_travel_miles) : null;
+            fullMember.cg_arrangement_types = Array.isArray(f.arrangement_types) ? f.arrangement_types : [];
+            fullMember.cg_rate_2_children = f.hourly_rate_2_children != null && !Number.isNaN(Number(f.hourly_rate_2_children)) ? Number(f.hourly_rate_2_children) : null;
+            fullMember.cg_rate_3plus_children = f.hourly_rate_3plus_children != null && !Number.isNaN(Number(f.hourly_rate_3plus_children)) ? Number(f.hourly_rate_3plus_children) : null;
+            fullMember.cg_ideal_family = f.ideal_family || null;
           }
         } catch { /* caregiver facts are additive only */ }
       }
@@ -1071,6 +1095,21 @@ export default function MemberProfile() {
   // section's only content, so it joins the section's render
   // condition below.
   const cgOfferings: string[] = Array.isArray(member.cg_offerings) ? member.cg_offerings : [];
+  // Preference intake (2026-12-08): her stated preferences, for
+  // the block inside the Services Offered card. Cities combine
+  // the canonical picks and her own additions, in her order.
+  const cgCities: string[] = [
+    ...(Array.isArray(member.cg_preferred_cities) ? member.cg_preferred_cities : []),
+    ...(Array.isArray(member.cg_preferred_cities_custom) ? member.cg_preferred_cities_custom : []),
+  ];
+  const cgArrangements: string[] = Array.isArray(member.cg_arrangement_types) ? member.cg_arrangement_types : [];
+  const cgTierRates: { label: string; rate: number }[] = [
+    ...(member.cg_rate != null ? [{ label: '1 child', rate: member.cg_rate }] : []),
+    ...(member.cg_rate_2_children != null ? [{ label: '2 children', rate: member.cg_rate_2_children }] : []),
+    ...(member.cg_rate_3plus_children != null ? [{ label: '3+ children', rate: member.cg_rate_3plus_children }] : []),
+  ];
+  const hasCgPrefs = isCaregiver && (cgCities.length > 0 || member.cg_max_travel_miles != null
+    || cgArrangements.length > 0 || cgTierRates.length > 1 || !!member.cg_ideal_family);
   const hasDoulaOffering = cgOfferings.some(o => o === 'birth_doula' || o === 'postpartum_doula' || o === 'night_nurse');
   const dueLine = hasDoulaOffering && member.cg_due_window
     ? `${s.profileOfferings.duePrefix} ${member.cg_due_window}`
@@ -1591,7 +1630,7 @@ export default function MemberProfile() {
               the "Care I offer" row, so its render condition
               extends to a caregiver whose endorsed offerings exist
               even when she listed no care_types. */}
-          {((member.care_types && member.care_types.length > 0) || (isCaregiver && cgOfferings.length > 0)) && (
+          {((member.care_types && member.care_types.length > 0) || (isCaregiver && cgOfferings.length > 0) || hasCgPrefs) && (
             <div style={{ ...PROFILE_CARD, padding: 24, marginTop: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: COLORS.primary, marginBottom: 12 }}>
                 {isCaregiver ? 'Services Offered' : 'Looking For'}
@@ -1634,6 +1673,64 @@ export default function MemberProfile() {
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+              {/* Preference intake (2026-12-08): her stated
+                  preferences live in this same card, with services
+                  + rate — the Dec 3 display order (availability,
+                  bio, services + rate, endorsements,
+                  certifications, connections) is unchanged; no
+                  new card joins it. Every line renders only what
+                  she actually set. Her prefer-not-to-take-on text
+                  never reaches this page (the RPC does not serve
+                  it). */}
+              {hasCgPrefs && (
+                <div style={{ marginTop: 18, borderTop: '1px solid #EEF3F0', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {cgArrangements.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                        Open to
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {cgArrangements.map((a: string) => (
+                          <span key={a} style={{
+                            ...TALLY_CHIP,
+                            background: TALLY_WASH,
+                            border: '1px solid rgba(139, 215, 199, 0.55)',
+                          }}>
+                            {arrangementLabel(a)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(cgCities.length > 0 || member.cg_max_travel_miles != null) && (
+                    <div style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.55, fontFamily: 'Inter, sans-serif' }}>
+                      {cgCities.length > 0 && (
+                        <span><strong style={{ color: COLORS.primary }}>Works in:</strong> {cgCities.join(', ')}</span>
+                      )}
+                      {cgCities.length > 0 && member.cg_max_travel_miles != null && <span> · </span>}
+                      {member.cg_max_travel_miles != null && (
+                        <span><strong style={{ color: COLORS.primary }}>Travels up to:</strong> {member.cg_max_travel_miles} miles from home</span>
+                      )}
+                    </div>
+                  )}
+                  {cgTierRates.length > 1 && (
+                    <div style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.55, fontFamily: 'Inter, sans-serif' }}>
+                      <strong style={{ color: COLORS.primary }}>Rates:</strong>{' '}
+                      {cgTierRates.map(r => `$${r.rate}/hr · ${r.label}`).join('  ·  ')}
+                    </div>
+                  )}
+                  {member.cg_ideal_family && (
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 }}>
+                        My ideal family
+                      </div>
+                      <p style={{ fontSize: 14, color: '#2F3E34', lineHeight: 1.6, fontFamily: 'Inter, sans-serif', margin: 0 }}>
+                        {member.cg_ideal_family}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
