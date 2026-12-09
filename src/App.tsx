@@ -62,6 +62,7 @@ const DiscoverComingSoon = lazy(() => import('./pages/DiscoverComingSoon')); // 
 const Explore = lazy(() => import('./pages/Explore'));
 const Opportunities = lazy(() => import('./pages/Opportunities'));
 import { useFeatureFlag } from './lib/featureFlags';
+import { useViewer } from './hooks/useViewer';
 
 // Discovery pair gate (2026-12-03): /discover and /matches
 // render the real Explore surface only while the family_explore
@@ -70,6 +71,23 @@ import { useFeatureFlag } from './lib/featureFlags';
 function DiscoverGate() {
   const flag = useFeatureFlag('family_explore');
   return flag === true ? <Explore /> : <DiscoverComingSoon />;
+}
+
+// Caregiver veto (2026-12-08): /care-needs is a parent surface.
+// A caregiver-only member (members.role === 'caregiver', the
+// app's existing role pattern) who lands here — a typed URL, a
+// stale link — is redirected to her own surface, /opportunities,
+// instead of the parent page. Parents, dual-role members, and
+// every other role render Care Needs exactly as before. While
+// the viewer is still loading, render the loading state rather
+// than flashing the parent page at a caregiver.
+function CareNeedsGate() {
+  const { viewer, loading } = useViewer();
+  if (loading) return <Loading />;
+  if (viewer?.member?.role === 'caregiver') {
+    return <Navigate to="/opportunities" replace />;
+  }
+  return <CareNeeds />;
 }
 const Profile = lazy(() => import('./pages/Profile'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -291,7 +309,7 @@ function App() {
                     <Route path="/discover" element={<DiscoverGate />} />
                     <Route path="/opportunities" element={<Opportunities />} /> {/* Sitter Opportunities tab — the page itself parks while the sitter_opportunities flag is off */}
                     <Route path="/connections" element={<Connections />} />
-                    <Route path="/care-needs" element={<CareNeeds />} />
+                    <Route path="/care-needs" element={<CareNeedsGate />} /> {/* Caregiver veto: caregiver-only members redirect to /opportunities */}
                     <Route path="/household-invite" element={<HouseholdInvite />} />
                     <Route path="/plan" element={<PlanSit />} />
                     <Route path="/jobs/:needId" element={<JobDetail />} />

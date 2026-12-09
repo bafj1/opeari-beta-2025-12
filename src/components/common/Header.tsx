@@ -92,12 +92,24 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
   // its whole subtree — Messages stays lit inside a conversation,
   // Care Needs covers the plan form and job pages, Home covers the
   // care pages. (The old exact-match test is why the wrong item lit.)
+  // Role-aware nav (2026-12-08): Care Needs is a parent surface
+  // and caregivers are vetoed from it. The member role follows the
+  // app's existing pattern (members.role: 'family' | 'caregiver'
+  // | 'both'): a caregiver-only member gets Opportunities in place
+  // of Care Needs; a dual-role member sees both; everyone else
+  // keeps the parent nav exactly as before.
+  const memberRole = viewer?.member?.role
+  const isCaregiver = memberRole === 'caregiver' || memberRole === 'both'
+  const isParentSide = memberRole === 'family' || memberRole === 'both'
+  const showCareNeeds = !(isCaregiver && !isParentSide)
+
   const isActive = (path: string) => {
     const p = location.pathname
     switch (path) {
       case '/village': return p === '/village' || p.startsWith('/sits/')
       case '/connections': return p === '/connections' || p.startsWith('/member/')
       case '/care-needs': return p === '/care-needs' || p === '/plan' || p.startsWith('/jobs/')
+      case '/opportunities': return p === '/opportunities'
       case '/calendar': return p === '/calendar'
       case '/messages': return p === '/messages' || p.startsWith('/messages/')
       case '/settings': return p === '/settings'
@@ -230,15 +242,28 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                   >
                     My Village
                   </Link>
-                  <Link
-                    to="/care-needs"
-                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/care-needs')
-                      ? 'text-opeari-heading font-bold bg-opeari-mint/20'
-                      : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
-                      }`}
-                  >
-                    Care Needs
-                  </Link>
+                  {showCareNeeds && (
+                    <Link
+                      to="/care-needs"
+                      className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/care-needs')
+                        ? 'text-opeari-heading font-bold bg-opeari-mint/20'
+                        : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
+                        }`}
+                    >
+                      Care Needs
+                    </Link>
+                  )}
+                  {isCaregiver && (
+                    <Link
+                      to="/opportunities"
+                      className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/opportunities')
+                        ? 'text-opeari-heading font-bold bg-opeari-mint/20'
+                        : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
+                        }`}
+                    >
+                      Opportunities
+                    </Link>
+                  )}
                   <Link
                     to="/calendar"
                     className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/calendar')
@@ -443,16 +468,30 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                       >
                         My Village
                       </Link>
-                      <Link
-                        to="/care-needs"
-                        onClick={() => setMenuOpen(false)}
-                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/care-needs')
-                          ? 'bg-opeari-mint text-opeari-heading font-bold'
-                          : 'text-opeari-text hover:bg-opeari-mint/50'
-                          }`}
-                      >
-                        Care Needs
-                      </Link>
+                      {showCareNeeds && (
+                        <Link
+                          to="/care-needs"
+                          onClick={() => setMenuOpen(false)}
+                          className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/care-needs')
+                            ? 'bg-opeari-mint text-opeari-heading font-bold'
+                            : 'text-opeari-text hover:bg-opeari-mint/50'
+                            }`}
+                        >
+                          Care Needs
+                        </Link>
+                      )}
+                      {isCaregiver && (
+                        <Link
+                          to="/opportunities"
+                          onClick={() => setMenuOpen(false)}
+                          className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/opportunities')
+                            ? 'bg-opeari-mint text-opeari-heading font-bold'
+                            : 'text-opeari-text hover:bg-opeari-mint/50'
+                            }`}
+                        >
+                          Opportunities
+                        </Link>
+                      )}
                       <Link
                         to="/calendar"
                         onClick={() => setMenuOpen(false)}
