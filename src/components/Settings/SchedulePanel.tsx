@@ -494,7 +494,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                 </div>
                 <button
                     type="button"
-                    onClick={onSave}
+                    onClick={() => onSave()}
                     disabled={saving}
                     style={{
                         padding: '10px 24px',
