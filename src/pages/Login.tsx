@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { Eye, EyeOff } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 import { strings, useLangHint } from '../lib/i18n'
+import LogoLink from '../components/common/LogoLink'
 
 // Port (2026-12-01, Breada's call): password is the DEFAULT sign-in
 // this page offers. The emailed sign-in link was removed in Wave 1
@@ -235,8 +236,15 @@ export default function Login() {
       <div className="flex-1 flex flex-col items-center justify-center relative bg-[#fffaf5]">
         {/* Simplified Nav inside Right Panel */}
         <nav className="absolute top-0 right-0 w-full flex justify-end items-center gap-8 p-6 pr-8 overflow-visible z-10">
-          <Link to="/why-opeari" className="text-sm text-[#1e6b4e] hover:underline">Why Opeari</Link>
-          <Link to="/faq" className="text-sm text-[#1e6b4e] hover:underline">FAQ</Link>
+          {/* Logo home link — the branding panel that carries it is
+              desktop-only, so on phone this nav is the way home.
+              Hidden on lg, where the left panel already shows it. */}
+          <LogoLink className="lg:hidden mr-auto" />
+          {/* hidden on phone, exactly as in the shared Header's guest
+              nav — with the logo restored there is no room for all
+              three links at phone width */}
+          <Link to="/why-opeari" className="hidden md:block text-sm text-[#1e6b4e] hover:underline">Why Opeari</Link>
+          <Link to="/faq" className="hidden md:block text-sm text-[#1e6b4e] hover:underline">FAQ</Link>
           <Link
             to="/waitlist"
             className="px-5 py-2 bg-[#F8C3B3] text-[#1e6b4e] rounded-full text-sm font-semibold hover:bg-[#f5b2a1] transition-colors whitespace-nowrap"
