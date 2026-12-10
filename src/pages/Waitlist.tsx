@@ -137,8 +137,9 @@ export default function Waitlist() {
   // which is a supported answer. The caretaker fields below are
   // path (a)'s payload only; the attribution choice mirrors the
   // referral form's single control and vocabulary.
-  const [connectionType, setConnectionType] = useState('')
-  const [connectionPersonName, setConnectionPersonName] = useState('')
+  const [recommendCaregiver, setRecommendCaregiver] = useState(false)
+  const [newHere, setNewHere] = useState(false)
+  const [step, setStep] = useState(1)
   const [caretakerName, setCaretakerName] = useState('')
   const [caretakerEmail, setCaretakerEmail] = useState('')
   const [caretakerPhone, setCaretakerPhone] = useState('')
@@ -157,6 +158,7 @@ export default function Waitlist() {
   const [emailStatus, setEmailStatus] = useState<{ sent: boolean; message?: string } | null>(null)
 
   const errorRef = useRef<HTMLDivElement>(null)
+  const stepRef = useRef<HTMLHeadingElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   // 'other' left this list 2026-12-08: its free text is the
@@ -200,7 +202,29 @@ export default function Waitlist() {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
   }
 
-  const handleSubmit = async () => {
+
+  useEffect(() => { if (step > 1) stepRef.current?.focus() }, [step])
+  const nextStep = () => {
+    let e = ''
+    if (step === 1) {
+      if (!sanitize(firstName)) e = 'Please enter your first name.'
+      else if (!sanitize(lastName)) e = 'Please enter your last name.'
+      else if (!isValidEmail(email.trim())) e = 'Please enter a valid email address.'
+      else if (zipCode.trim().length !== 5) e = 'Please enter a valid 5-digit ZIP code.'
+      else if (!userType) e = 'Please select what brings you here.'
+    } else if (step === 2) {
+      if (travelInterest && !/^\d{5}$/.test(travelZip.trim())) e = 'Please enter the 5-digit US ZIP code of where you would travel — or uncheck the travel box.'
+      else if (!urgency) e = 'Please select your timeline.'
+    } else if (step === 3) {
+      if (!referralSource) e = 'Please tell us how you heard about Opeari.'
+      else if (!hasReferralArrival && showReferralName && !referralName) e = 'Please tell us who referred you.'
+      else if (referralSource === 'other' && !sourceDetail.trim()) e = 'Please tell us how you found us.'
+    }
+    if (e) { setError(e); return }
+    setError(''); setStep(step + 1)
+  }
+
+  const handleSubmit = async (skipReferral = false) => {
     setError('')
 
     if (honeypot) return
@@ -266,16 +290,16 @@ export default function Waitlist() {
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
         hear_about_us_detail: ['facebook', 'other'].includes(referralSource) ? (sanitize(sourceDetail) || null) : null,
-        referrer_family_name: sanitize(referrerFamilyName) || null,
-        referrer_family_email: referrerFamilyEmail.trim().toLowerCase() || null,
+        referrer_family_name: skipReferral ? null : sanitize(referrerFamilyName) || null,
+        referrer_family_email: skipReferral ? null : referrerFamilyEmail.trim().toLowerCase() || null,
         // Connection step (2026-12-08): same garnish tier — the
         // row matters, these never block it, and a database
         // without migration 20261208040000 just retries without
         // them. needs_personal_review is set exactly when the
         // signup chose "I don't know anyone yet".
-        connection_type: connectionType || null,
-        connection_person_name: connectionType === 'known_by_member' ? (sanitize(connectionPersonName) || null) : null,
-        needs_personal_review: connectionType === 'no_connection_yet',
+        connection_type: skipReferral ? null : recommendCaregiver ? 'referring_caretaker' : sanitize(referrerFamilyName) ? 'known_by_member' : newHere ? 'no_connection_yet' : null,
+        connection_person_name: skipReferral ? null : sanitize(referrerFamilyName) || null,
+        needs_personal_review: !skipReferral && newHere && !recommendCaregiver && !sanitize(referrerFamilyName),
         other_profile_url: otherProfile ? sanitize(otherProfile) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
@@ -359,7 +383,7 @@ export default function Waitlist() {
       // contact, the function's own quick-door rule; anything
       // less and the signup simply carries the stated intent
       // (connection_type) for Breada's review.
-      if (connectionType === 'referring_caretaker') {
+      if (!skipReferral && recommendCaregiver) {
         const cleanCaretakerName = sanitize(caretakerName)
         const cleanCaretakerEmail = caretakerEmail.trim().toLowerCase()
         const cleanCaretakerPhone = caretakerPhone.replace(/\D/g, '')
@@ -736,6 +760,13 @@ export default function Waitlist() {
                 autoComplete="off"
               />
 
+
+              <div className="mb-6">
+                <div className="flex justify-between text-[0.75rem] font-bold text-[#527a6a] mb-2"><span>{preferredLanguage === 'es' ? `Paso ${step} de 4` : `Step ${step} of 4`}</span><span>{[preferredLanguage === 'es' ? 'Lo básico' : 'The basics', preferredLanguage === 'es' ? 'Cuidado' : 'Care', preferredLanguage === 'es' ? 'Un poco más' : 'A little more', preferredLanguage === 'es' ? 'Tu comunidad' : 'Your village'][step - 1]}</span></div>
+                <div className="h-2 rounded-full bg-[#e8f5f0]" role="progressbar" aria-valuenow={step} aria-valuemin={1} aria-valuemax={4} aria-label={preferredLanguage === 'es' ? 'Progreso' : 'Progress'}><div className="h-2 rounded-full bg-[#1e6b4e] transition-all" style={{ width: `${step * 25}%` }} /></div>
+                <h2 ref={stepRef} tabIndex={-1} className="sr-only">{preferredLanguage === 'es' ? `Paso ${step} de 4` : `Step ${step} of 4`}</h2>
+              </div>
+              {step === 1 && <>
               {/* Name Row */}
               <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
                 <div className="mb-4">
@@ -923,213 +954,8 @@ export default function Waitlist() {
                 </div>
               </div>
 
-              {/* Connection step (2026-12-08): "Who's in your
-                  village?" — asked once, right after the basics,
-                  because Opeari is a village: everyone arrives
-                  some way. One question, three honest answers,
-                  all optional — leaving every option unselected
-                  skips it, and skipping is never an error. The
-                  paths are deliberately different under the hood
-                  (migration 20261208040000): (a) creates a real
-                  caretaker referral through submit-referral at
-                  submit time, with the referral form's own
-                  attribution choice; (b) stores a stated
-                  connection only — the "why we ask" line says
-                  nobody is contacted; (c) flags the row for
-                  personal review, and says so warmly, because
-                  that flag is a routing lane, not a penalty.
-                  The vouch block further down the form is a
-                  separate mechanism (a person Opeari may
-                  contact; the caregiver kickoff) — two fields,
-                  two meanings, one control each. */}
-              {userType !== '' && (
-                <div className="mb-4 rounded-2xl border border-[#8BD7C7] bg-[#f2faf7] p-4">
-                  <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-1 leading-snug">
-                    {preferredLanguage === 'es' ? '¿Quién está en tu comunidad?' : "Who's in your village?"}
-                  </p>
-                  <p className="text-[0.7rem] text-[#527a6a] mb-3 ml-1 opacity-80 leading-tight">
-                    {preferredLanguage === 'es'
-                      ? 'Opeari crece a través de personas que se conocen. Saber quién te conecta nos ayuda a revisar tu solicitud y a empezar a crear tu comunidad. Es opcional: también puedes saltarte este paso y contarnos más adelante.'
-                      : 'Opeari grows through people who know each other. Telling us who connects you helps us review your request — and start building your village. Optional: you can skip this step and tell us later.'}
-                  </p>
-                  <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Quién está en tu comunidad?' : "Who's in your village?"} className="flex flex-col gap-2">
-                    {/* Path (a): refer a caretaker */}
-                    <div>
-                      <label className="flex items-start gap-3 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="connectionType"
-                          value="referring_caretaker"
-                          checked={connectionType === 'referring_caretaker'}
-                          onChange={() => setConnectionType('referring_caretaker')}
-                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
-                          style={{ width: 16, height: 16, flexShrink: 0 }}
-                        />
-                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
-                          {preferredLanguage === 'es' ? 'Quiero recomendar a una persona cuidadora' : 'I want to refer a caretaker'}
-                        </span>
-                      </label>
-                      {connectionType === 'referring_caretaker' && (
-                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
-                          <label htmlFor="caretakerName" className={labelClass}>
-                            {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
-                          </label>
-                          <input
-                            id="caretakerName"
-                            type="text"
-                            value={caretakerName}
-                            onChange={(e) => setCaretakerName(e.target.value)}
-                            placeholder={preferredLanguage === 'es' ? 'Su nombre completo' : 'Their full name'}
-                            maxLength={100}
-                            className={`${inputClass} mb-2`}
-                          />
-                          <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-                            <div>
-                              <label htmlFor="caretakerEmail" className={labelClass}>
-                                {preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
-                              </label>
-                              <input
-                                id="caretakerEmail"
-                                type="email"
-                                value={caretakerEmail}
-                                onChange={(e) => setCaretakerEmail(e.target.value)}
-                                placeholder="them@email.com"
-                                maxLength={200}
-                                className={inputClass}
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor="caretakerPhone" className={labelClass}>
-                                {preferredLanguage === 'es' ? 'Su teléfono' : 'Their phone'}
-                              </label>
-                              <input
-                                id="caretakerPhone"
-                                type="tel"
-                                value={caretakerPhone}
-                                onChange={(e) => {
-                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 10)
-                                  let formatted = raw
-                                  if (raw.length > 0) {
-                                    if (raw.length <= 3) formatted = `(${raw}`
-                                    else if (raw.length <= 6) formatted = `(${raw.slice(0, 3)}) ${raw.slice(3)}`
-                                    else formatted = `(${raw.slice(0, 3)}) ${raw.slice(3, 6)}-${raw.slice(6)}`
-                                  }
-                                  setCaretakerPhone(formatted)
-                                }}
-                                placeholder="(555) 555-5555"
-                                className={inputClass}
-                              />
-                            </div>
-                          </div>
-                          <p className="text-[0.7rem] text-[#527a6a] mt-2 ml-1 opacity-80 leading-tight">
-                            {preferredLanguage === 'es'
-                              ? 'Le enviaremos una invitación para unirse a la lista de espera y solo le escribiremos sobre esta recomendación. Con su correo o su teléfono basta.'
-                              : "We'll invite them to join the waitlist, and we'll only contact them about this referral. Their email or their phone is enough."}
-                          </p>
-                          {caretakerName.trim().length >= 2 &&
-                            !(isValidEmail(caretakerEmail.trim()) || caretakerPhone.replace(/\D/g, '').length >= 7) && (
-                            <p className="text-[0.7rem] text-[#B3261E] mt-1.5 ml-1 leading-tight">
-                              {preferredLanguage === 'es'
-                                ? 'Añade su correo o su teléfono para que podamos invitarle, o déjalo así y pregúntale tú directamente más adelante.'
-                                : 'Add their email or phone so we can invite them — or leave it as is and ask them yourself later.'}
-                            </p>
-                          )}
-                          <p className="text-[0.8rem] font-bold text-[#1e6b4e] mt-3 mb-2">
-                            {preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'}
-                          </p>
-                          <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'} className="flex flex-col gap-2">
-                            {([
-                              { value: 'first_name_initial', en: 'First name + last initial (e.g. Erin C.)', es: 'Nombre + inicial del apellido (p. ej., Erin C.)' },
-                              { value: 'anonymous', en: 'Anonymous — "someone nearby"', es: 'Anónimo: «alguien de la zona»' },
-                              { value: 'private', en: 'Keep my referral private — do not show it on their profile', es: 'Mantener mi recomendación en privado: no mostrarla en su perfil' },
-                            ] as const).map((option) => (
-                              <label key={option.value} className="flex items-start gap-3 cursor-pointer">
-                                <input
-                                  type="radio"
-                                  name="caretakerAttribution"
-                                  value={option.value}
-                                  checked={caretakerAttribution === option.value}
-                                  onChange={() => setCaretakerAttribution(option.value)}
-                                  className="mt-0.5 w-4 h-4 shrink-0 accent-[#1e6b4e]"
-                                  style={{ width: 16, height: 16, flexShrink: 0 }}
-                                />
-                                <span className="text-[0.8rem] text-[#1e6b4e]">
-                                  {preferredLanguage === 'es' ? option.es : option.en}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Path (b): someone in Opeari knows me */}
-                    <div>
-                      <label className="flex items-start gap-3 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="connectionType"
-                          value="known_by_member"
-                          checked={connectionType === 'known_by_member'}
-                          onChange={() => setConnectionType('known_by_member')}
-                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
-                          style={{ width: 16, height: 16, flexShrink: 0 }}
-                        />
-                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
-                          {preferredLanguage === 'es' ? 'Alguien en Opeari me conoce' : 'Someone in Opeari knows me'}
-                        </span>
-                      </label>
-                      {connectionType === 'known_by_member' && (
-                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
-                          <label htmlFor="connectionPersonName" className={labelClass}>
-                            {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
-                          </label>
-                          <input
-                            id="connectionPersonName"
-                            type="text"
-                            value={connectionPersonName}
-                            onChange={(e) => setConnectionPersonName(e.target.value)}
-                            placeholder={preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
-                            maxLength={100}
-                            className={inputClass}
-                          />
-                          <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
-                            {preferredLanguage === 'es'
-                              ? 'Una integrante, una familia o una persona cuidadora que diría que sí, que te conoce. No contactaremos a esa persona: esto solo nos ayuda a ubicar tu solicitud.'
-                              : "A member, a family, or a caretaker who would say yes, they know me. We won't contact them — this just helps us place your request."}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Path (c): I don't know anyone yet */}
-                    <div>
-                      <label className="flex items-start gap-3 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="connectionType"
-                          value="no_connection_yet"
-                          checked={connectionType === 'no_connection_yet'}
-                          onChange={() => setConnectionType('no_connection_yet')}
-                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
-                          style={{ width: 16, height: 16, flexShrink: 0 }}
-                        />
-                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
-                          {preferredLanguage === 'es' ? 'Todavía no conozco a nadie' : "I don't know anyone yet"}
-                        </span>
-                      </label>
-                      {connectionType === 'no_connection_yet' && (
-                        <p className="mt-1.5 ml-7 text-[0.7rem] text-[#527a6a] opacity-80 leading-tight animate-in slide-in-from-top-2 duration-200">
-                          {preferredLanguage === 'es'
-                            ? 'No pasa nada: muchas vecinas y vecinos empiezan justo así. Revisamos estas solicitudes personalmente, una por una.'
-                            : "That's all right — plenty of neighbors start exactly here. We review these requests personally, one by one."}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
+              </>}
+              {step === 2 && <>
               {/* Service interests (2026-12-05; moved above Travel
                   and copy corrected 2026-12-06): doula, overnight
                   newborn and live-in nanny care are live kinds —
@@ -1232,13 +1058,6 @@ export default function Waitlist() {
                 )}
               </div>
 
-              {/* Divider */}
-              <div className="flex items-center my-7 mb-5 text-[#527a6a] text-[0.8rem]" aria-hidden="true">
-                <div className="flex-1 h-px bg-[#c8e6d9]" />
-                <span className="px-4 bg-white">A few more details</span>
-                <div className="flex-1 h-px bg-[#c8e6d9]" />
-              </div>
-
               {/* Timeline & Referral Source - STACKED */}
               <div className="flex flex-col gap-4">
                 <div className="mb-2">
@@ -1263,6 +1082,11 @@ export default function Waitlist() {
                   </p>
                 </div>
 
+              </div>
+
+              </>}
+              {step === 3 && <>
+              <div className="flex flex-col gap-4">
                 {/* Source */}
                 <div className="mb-2">
                   <label htmlFor="referralSource" className={labelClass}>How did you hear? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
@@ -1437,6 +1261,173 @@ export default function Waitlist() {
                 </p>
               </div>
 
+              </>}
+              {step === 4 && <>
+              <div className="rounded-3xl border-2 border-[#F8C3B3] bg-[#F8C3B3]/35 p-4 mb-4">
+              {/* Connection step (2026-12-08): "Who's in your
+                  village?" — asked once, right after the basics,
+                  because Opeari is a village: everyone arrives
+                  some way. One question, three honest answers,
+                  all optional — leaving every option unselected
+                  skips it, and skipping is never an error. The
+                  paths are deliberately different under the hood
+                  (migration 20261208040000): (a) creates a real
+                  caretaker referral through submit-referral at
+                  submit time, with the referral form's own
+                  attribution choice; (b) stores a stated
+                  connection only — the "why we ask" line says
+                  nobody is contacted; (c) flags the row for
+                  personal review, and says so warmly, because
+                  that flag is a routing lane, not a penalty.
+                  The vouch block further down the form is a
+                  separate mechanism (a person Opeari may
+                  contact; the caregiver kickoff) — two fields,
+                  two meanings, one control each. */}
+              {true && (
+                <div className="mb-4">
+                  <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-1 leading-snug">
+                    {preferredLanguage === 'es' ? 'Empecemos a crear tu comunidad.' : "Let's start building your village."}
+                  </p>
+                  <p className="text-[0.7rem] text-[#527a6a] mb-3 ml-1 opacity-80 leading-tight">
+                    {preferredLanguage === 'es'
+                      ? 'Las buenas peras conocen a buenas peras. Todo esto es opcional y puedes responder a más de una cosa, o saltártelo por ahora.'
+                      : 'Good pears know good pears. This is all optional, and you can answer more than one — or skip it for now.'}
+                  </p>
+                  <div role="group" aria-label={preferredLanguage === 'es' ? 'Empecemos a crear tu comunidad.' : "Let's start building your village."} className="flex flex-col gap-2">
+                    {/* Path (a): refer a caretaker */}
+                    <div>
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={recommendCaregiver}
+                          onChange={(e) => setRecommendCaregiver(e.target.checked)}
+                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? 'Tengo una persona cuidadora que me encantaría recomendar' : "I have a caregiver I'd love to recommend"}
+                        </span>
+                      </label>
+                      {recommendCaregiver && (
+                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
+                          <label htmlFor="caretakerName" className={labelClass}>
+                            {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
+                          </label>
+                          <input
+                            id="caretakerName"
+                            type="text"
+                            value={caretakerName}
+                            onChange={(e) => setCaretakerName(e.target.value)}
+                            placeholder={preferredLanguage === 'es' ? 'Su nombre completo' : 'Their full name'}
+                            maxLength={100}
+                            className={`${inputClass} mb-2`}
+                          />
+                          <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+                            <div>
+                              <label htmlFor="caretakerEmail" className={labelClass}>
+                                {preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
+                              </label>
+                              <input
+                                id="caretakerEmail"
+                                type="email"
+                                value={caretakerEmail}
+                                onChange={(e) => setCaretakerEmail(e.target.value)}
+                                placeholder="them@email.com"
+                                maxLength={200}
+                                className={inputClass}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="caretakerPhone" className={labelClass}>
+                                {preferredLanguage === 'es' ? 'Su teléfono' : 'Their phone'}
+                              </label>
+                              <input
+                                id="caretakerPhone"
+                                type="tel"
+                                value={caretakerPhone}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 10)
+                                  let formatted = raw
+                                  if (raw.length > 0) {
+                                    if (raw.length <= 3) formatted = `(${raw}`
+                                    else if (raw.length <= 6) formatted = `(${raw.slice(0, 3)}) ${raw.slice(3)}`
+                                    else formatted = `(${raw.slice(0, 3)}) ${raw.slice(3, 6)}-${raw.slice(6)}`
+                                  }
+                                  setCaretakerPhone(formatted)
+                                }}
+                                placeholder="(555) 555-5555"
+                                className={inputClass}
+                              />
+                            </div>
+                          </div>
+                          <p className="text-[0.7rem] text-[#527a6a] mt-2 ml-1 opacity-80 leading-tight">
+                            {preferredLanguage === 'es'
+                              ? 'Le enviaremos una invitación para unirse a la lista de espera y solo le escribiremos sobre esta recomendación. Con su correo o su teléfono basta.'
+                              : "We'll invite them to join the waitlist, and we'll only contact them about this referral. Their email or their phone is enough."}
+                          </p>
+                          {caretakerName.trim().length >= 2 &&
+                            !(isValidEmail(caretakerEmail.trim()) || caretakerPhone.replace(/\D/g, '').length >= 7) && (
+                            <p className="text-[0.7rem] text-[#B3261E] mt-1.5 ml-1 leading-tight">
+                              {preferredLanguage === 'es'
+                                ? 'Añade su correo o su teléfono para que podamos invitarle, o déjalo así y pregúntale tú directamente más adelante.'
+                                : 'Add their email or phone so we can invite them — or leave it as is and ask them yourself later.'}
+                            </p>
+                          )}
+                          <p className="text-[0.8rem] font-bold text-[#1e6b4e] mt-3 mb-2">
+                            {preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'}
+                          </p>
+                          <div role="radiogroup" aria-label={preferredLanguage === 'es' ? '¿Cómo debemos acreditar tu recomendación?' : 'How should we credit your referral?'} className="flex flex-col gap-2">
+                            {([
+                              { value: 'first_name_initial', en: 'First name + last initial (e.g. Erin C.)', es: 'Nombre + inicial del apellido (p. ej., Erin C.)' },
+                              { value: 'anonymous', en: 'Anonymous — "someone nearby"', es: 'Anónimo: «alguien de la zona»' },
+                              { value: 'private', en: 'Keep my referral private — do not show it on their profile', es: 'Mantener mi recomendación en privado: no mostrarla en su perfil' },
+                            ] as const).map((option) => (
+                              <label key={option.value} className="flex items-start gap-3 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name="caretakerAttribution"
+                                  value={option.value}
+                                  checked={caretakerAttribution === option.value}
+                                  onChange={() => setCaretakerAttribution(option.value)}
+                                  className="mt-0.5 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                                  style={{ width: 16, height: 16, flexShrink: 0 }}
+                                />
+                                <span className="text-[0.8rem] text-[#1e6b4e]">
+                                  {preferredLanguage === 'es' ? option.es : option.en}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Path (c): I don't know anyone yet */}
+                    <div>
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={newHere}
+                          onChange={(e) => setNewHere(e.target.checked)}
+                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
+                          style={{ width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
+                          {preferredLanguage === 'es' ? 'Soy nueva o nuevo aquí y quiero crear mi comunidad' : "I'm new here and looking to build my village"}
+                        </span>
+                      </label>
+                      {newHere && (
+                        <p className="mt-1.5 ml-7 text-[0.7rem] text-[#527a6a] opacity-80 leading-tight animate-in slide-in-from-top-2 duration-200">
+                          {preferredLanguage === 'es'
+                            ? 'No pasa nada: muchas vecinas y vecinos empiezan justo así. Revisamos estas solicitudes personalmente, una por una.'
+                            : "That's all right — plenty of neighbors start exactly here. We review these requests personally, one by one."}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Referral block (2026-12-07 kickoff; restyled +
                   widened 2026-12-08): Opeari is referral-based, so
                   this block sits in a warm tinted panel of its
@@ -1455,12 +1446,13 @@ export default function Waitlist() {
                   the family microcopy promises only that. Both
                   fields are optional on every path; the email
                   is used for this referral and nothing else. */}
-              {userType !== '' && (
-                <div className="mb-4 rounded-2xl border border-[#8BD7C7] bg-[#f2faf7] p-4">
+              {true && (
+                <div className="mb-4 rounded-2xl border border-[#e8a58f] bg-white/70 p-4">
+                  {isGiver && <p className="text-[0.8rem] text-[#1e6b4e] mb-3 leading-snug">{preferredLanguage === 'es' ? 'Puedes unirte a la lista de espera hoy. Para que te consideremos para nuestra comunidad fundadora, necesitarás la recomendación de una familia.' : 'You can join the waitlist today. To be considered for our founding community, you will need a referral from a family you have cared for.'}</p>}
                   <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-2 leading-snug">
                     {preferredLanguage === 'es'
-                      ? 'Una recomendación es la forma más rápida de entrar: cuenta por completo cuando revisamos tu solicitud.'
-                      : 'A referral is the fastest way in — it counts in full when we review your request.'}
+                      ? '¿Alguien te presentó Opeari o puede recomendarte?'
+                      : 'Did someone introduce you, or can someone vouch for you?'}
                   </p>
                   <label htmlFor="referrerFamilyName" className={labelClass}>
                     {isGiver
@@ -1500,68 +1492,20 @@ export default function Waitlist() {
                 </div>
               )}
 
-              {/* Referral Code Toggle (moved to the end of the
-                  form 2026-12-08: a code is something a member
-                  shares with you later, not a signup gate, so it
-                  sits after the referral block, just before
-                  consent. Same state, same validation, same
-                  storage as when it lived by the source select —
-                  only its position and the one light line below
-                  are new.) */}
-              {((referralSource === '' || referralSource === 'referral_code') && !familyReferral) && (
+              {/* Referral code: only when step 3 chose it (or a
+                  resolved link preset it). No collapse toggle —
+                  collapsing must never clear the source or detach
+                  a resolved referral. Editing the code itself
+                  away from the link still detaches (Build #6). */}
+              {(referralSource === 'referral_code' && !familyReferral) && (
                 <div className="mb-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (referralSource === 'referral_code' && resolvedReferrer) setResolvedReferrer(null)
-                      setReferralSource(prev => prev === 'referral_code' ? '' : 'referral_code')
-                    }}
-                    className="text-sm font-semibold text-[#1e6b4e] flex items-center gap-2 hover:opacity-80 mb-2"
-                    aria-expanded={referralSource === 'referral_code'}
-                  >
-                    <svg
-                      className={`flex-shrink-0 transition-transform duration-200 ${referralSource === 'referral_code' ? 'rotate-180' : ''}`}
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#1e6b4e"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <path d="M6 9l6 6 6-6" />
-                    </svg>
-                    Have a referral code?
-                  </button>
-                  <p className="text-[0.7rem] text-[#527a6a] ml-1 opacity-80 leading-tight">
-                    {preferredLanguage === 'es' ? 'Opcional: solo si un miembro compartió su código contigo.' : 'Optional — only if a member shared their code with you.'}
-                  </p>
-
-                  {referralSource === 'referral_code' && (
-                    <div className="mt-2 animate-in slide-in-from-top-2 duration-200">
-                      <label htmlFor="referralName" className={labelClass}>Referral Code</label>
-                      <input
-                        id="referralName"
-                        type="text"
-                        value={referralName}
-                        onChange={(e) => {
-                          setReferralName(e.target.value)
-                          // Build #6: editing the code away from
-                          // the link's detaches the link's referral.
-                          if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null)
-                        }}
-                        placeholder="Enter referral code"
-                        className={inputClass}
-                      />
-                    </div>
-                  )}
+                  <label htmlFor="referralName" className={labelClass}>{preferredLanguage === 'es' ? 'Código de recomendación' : 'Referral Code'}</label>
+                  <input id="referralName" type="text" value={referralName} onChange={(e) => { setReferralName(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder="Enter referral code" className={inputClass} />
+                  {!hasReferralArrival && <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 leading-tight">{preferredLanguage === 'es' ? 'Elegiste que tienes un código, así que lo necesitamos aquí. Puedes volver atrás para cambiar tu respuesta.' : 'You said you have a code, so we need it here. You can go back to change that answer.'}</p>}
                 </div>
-
               )}
 
+              </div>
               <p className="text-center mt-5 mb-3 text-[0.8rem] text-[#527a6a]">
                 By joining, you agree to our{' '}
                 <a href="/terms" className="font-bold text-[#1e6b4e] underline">Terms</a>
@@ -1569,9 +1513,14 @@ export default function Waitlist() {
                 <a href="/privacy" className="font-bold text-[#1e6b4e] underline">Privacy Policy</a>.
               </p>
 
+              {!(referralSource === 'referral_code' && !hasReferralArrival) && !recommendCaregiver && !newHere && !referrerFamilyName && !referrerFamilyEmail && (
+                <button type="button" onClick={() => handleSubmit(true)} disabled={loading} className="w-full py-3.5 mb-3 bg-white border-2 border-[#1e6b4e] text-[#1e6b4e] rounded-full font-bold text-base disabled:opacity-70">
+                  {preferredLanguage === 'es' ? 'Saltar por ahora y unirme' : 'Skip for now and join'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleSubmit}
+                onClick={() => handleSubmit()}
                 disabled={loading}
                 className="w-full py-4 bg-[#1e6b4e] text-white rounded-full font-bold text-lg transition-all shadow-[0_4px_12px_rgba(30,107,78,0.2)] hover:bg-[#154a36] hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(30,107,78,0.3)] disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none relative"
               >
@@ -1594,6 +1543,12 @@ export default function Waitlist() {
               <p className="text-center mt-4 text-[0.8rem] text-[#527a6a] opacity-80">
                 We respect your privacy. No spam, just updates.
               </p>
+              </>}
+
+              <div className="flex gap-3 mt-6">
+                {step > 1 && <button type="button" onClick={() => { setError(''); setStep(step - 1) }} className="px-6 py-3.5 rounded-full border-2 border-[#1e6b4e] font-bold text-[#1e6b4e] bg-white">{preferredLanguage === 'es' ? 'Atrás' : 'Back'}</button>}
+                {step < 4 && <button type="button" onClick={nextStep} className="flex-1 py-3.5 rounded-full bg-[#1e6b4e] text-white font-bold text-lg shadow-[0_4px_12px_rgba(30,107,78,0.2)]">{preferredLanguage === 'es' ? 'Siguiente' : 'Next'}</button>}
+              </div>
             </div>
           ) : (
             /* Success State */
