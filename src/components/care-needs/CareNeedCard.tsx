@@ -495,9 +495,18 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                 }
             }
             const me = viewer?.member;
+            // 'village_update', never 'care_need' (Dec 10 golden
+            // path): a care_need notification with a /jobs/ link IS
+            // the directed request itself — one per (recipient,
+            // need) by unique index, and what the incoming-request
+            // cards render. Writing the rate answer as one collided
+            // with the original request and was lost. This is the
+            // same convention sitActions uses for accept/decline
+            // notices; the request's duplicate protection is
+            // untouched.
             const { error: notifError } = await supabase.from('notifications').insert({
                 user_id: caregiverId,
-                type: 'care_need',
+                type: 'village_update',
                 title: confirm ? 'Your rate was confirmed' : 'Your proposed rate was not confirmed',
                 body: confirm
                     ? `${me ? memberLabel(me) : 'The family'} confirmed your rate of $${Number.isInteger(rate) ? rate : rate.toFixed(2)}/hr — you can accept the request now.`
