@@ -418,14 +418,28 @@ export function useOnboarding() {
                         // JSONB Structures
                         certifications: data.certifications?.map(c => ({ name: c, verified: false })) || [],
 
+                        // Availability answers (golden-path rehearsal,
+                        // 2026-12-09): the wizard's Availability step
+                        // collects availabilityType + scheduleNotes and
+                        // this save used to drop both — and stamped
+                        // availability_days/blocks to [] on top, so a
+                        // caregiver who later set real days in Settings
+                        // and re-ran onboarding would lose them. The
+                        // answers now persist to caregiver_profiles, the
+                        // store the matching fit check reads first
+                        // (Opportunities + the previews RPC). Days and
+                        // blocks are NOT written here at all: the
+                        // wizard collects none, and omitting them lets
+                        // the upsert keep whatever Settings saved.
+                        availability_type: data.availabilityType || null,
+                        schedule_notes: data.scheduleNotes || null,
+
                         // Existing Fields from V4/Settings
                         age_groups: data.ageGroups || [],
                         languages: [],
 
                         // Derived/Mapped Fields
                         transportation: transportation,
-                        availability_days: [],
-                        availability_blocks: [],
 
                         // Status Flags - REMOVED
                     };
@@ -563,6 +577,58 @@ export function useOnboarding() {
                         }
                     } catch (expectingErr) {
                         console.error('Expecting write failed (non-blocking):', expectingErr);
+                    }
+
+                    // Children (golden-path rehearsal, 2026-12-09):
+                    // the wizard's Family step collects each child
+                    // (first name, birth year) and this save used to
+                    // keep only the derived age-group labels on the
+                    // member row — the child herself never became a
+                    // kids row, so she existed nowhere a list, a care
+                    // need, or the walkthrough could see. Persist one
+                    // kids row per named child, in the shape the
+                    // Settings KidsPanel writes. Same garnish posture
+                    // as the expecting write above: a failed insert
+                    // logs and never blocks onboarding — the member
+                    // row is already saved, and the child can be
+                    // added in Settings. Re-runs are guarded by a
+                    // read of the existing rows (same first name +
+                    // birth year is the same child).
+                    try {
+                        const namedKids = (data.kids || []).filter(k => k.firstName && k.firstName.trim());
+                        if (namedKids.length > 0) {
+                            const { data: existingKids } = await supabase
+                                .from('kids')
+                                .select('first_name, birth_year')
+                                .eq('user_id', authUser.id);
+                            const seen = new Set(
+                                (existingKids || []).map(k => `${(k.first_name || '').trim().toLowerCase()}|${k.birth_year ?? ''}`)
+                            );
+                            const rows = namedKids
+                                .map(k => {
+                                    const firstName = k.firstName.trim();
+                                    const birthYear = k.birthYear ? parseInt(k.birthYear, 10) : null;
+                                    const birthMonth = k.month ? parseInt(k.month, 10) : null;
+                                    return {
+                                        user_id: authUser.id,
+                                        first_name: firstName,
+                                        name: firstName,
+                                        birth_year: Number.isNaN(birthYear as number) ? null : birthYear,
+                                        birth_month: Number.isNaN(birthMonth as number) ? null : birthMonth,
+                                        key: `${firstName.toLowerCase()}|${birthYear ?? ''}`,
+                                    };
+                                })
+                                .filter(r => !seen.has(r.key))
+                                .map(({ key: _key, ...row }) => row);
+                            if (rows.length > 0) {
+                                const { error: kidsError } = await supabase.from('kids').insert(rows);
+                                if (kidsError) {
+                                    console.error('Wizard kids write failed (non-blocking):', kidsError);
+                                }
+                            }
+                        }
+                    } catch (kidsErr) {
+                        console.error('Wizard kids write failed (non-blocking):', kidsErr);
                     }
                 }
             };
