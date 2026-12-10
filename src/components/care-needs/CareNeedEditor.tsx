@@ -117,7 +117,11 @@ export interface EditorConnection {
 
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABELS: Record<string, string> = {
-    mon: 'M', tue: 'T', wed: 'W', thu: 'T', fri: 'F', sat: 'S', sun: 'S',
+    // Two letters, never one: single letters repeat (T for Tuesday
+    // AND Thursday, S for Saturday AND Sunday) and the rehearsal
+    // mis-tap stored Thursday+Friday for Friday+Saturday
+    // (golden-path rehearsal, 2026-12-09).
+    mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa', sun: 'Su',
 };
 const DAY_FULL: Record<string, string> = {
     mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays',
@@ -909,15 +913,21 @@ const CareNeedEditor: React.FC<CareNeedEditorProps> = ({
                                             aria-label={DAY_FULL[code]}
                                             onClick={() => toggleRecurDay(code)}
                                             style={{
-                                                width: 36,
-                                                height: 36,
+                                                // 44px minimum tap target (the
+                                                // bubbles were 36px with 6px gaps
+                                                // and adjacent days were easy to
+                                                // hit by mistake).
+                                                width: 44,
+                                                height: 44,
+                                                minWidth: 44,
                                                 borderRadius: '50%',
-                                                border: active ? '1.5px solid #1E6B4E' : '1px solid #8BD7C7',
+                                                border: active ? '2px solid #1E6B4E' : '1px solid #8BD7C7',
                                                 background: active ? '#1E6B4E' : '#fff',
                                                 color: active ? '#FFFAF5' : '#5b6f63',
                                                 fontSize: 13,
                                                 fontWeight: 700,
                                                 cursor: 'pointer',
+                                                boxShadow: active ? '0 0 0 2px #FFFAF5, 0 0 0 4px #1E6B4E' : 'none',
                                             }}
                                         >
                                             {DAY_LABELS[code]}
