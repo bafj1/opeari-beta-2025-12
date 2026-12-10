@@ -8,13 +8,24 @@ import { Resend } from 'resend'
 // pending_referrals until it attached or expired, and the system
 // treated referral and signup as the same event.
 //
-// This is a Netlify SCHEDULED function (daily; the schedule is
-// declared in the config export below — there was no scheduler
-// anywhere in the codebase before this). Scheduled functions are
-// not reachable at their public URL, so there is no secret gate;
-// the handler below also runs the full eligibility re-check on
-// every invocation, so even a stray call can only ever send a
-// nudge that was already due.
+// This is a Netlify SCHEDULED function (daily) — there was no
+// scheduler anywhere in the codebase before this. The schedule
+// is declared in netlify.toml
+// ([functions."send-referral-nudge"] schedule = "@daily"),
+// the mechanism Netlify Support confirms for handler-style
+// functions. An in-code config export was tried first and did
+// NOT register on this site — proven by a post-deploy probe:
+// a registered scheduled function cannot be invoked at its
+// public URL (Netlify returns 404), while the config-export
+// deploy answered a direct request with the handler's own
+// JSON. A second in-code option, the @netlify/functions
+// schedule() helper, was rejected before shipping by an
+// independent verifier: in v2.8.2 the helper is a runtime
+// no-op ((cron, handler) => handler) with no build marker
+// that could be confirmed from the package. The handler below
+// runs the full eligibility re-check on every invocation, so
+// even a stray call can only ever send a nudge that was
+// already due.
 //
 // The rule (audit 2026-12-09, approved copy in
 // referral-caregiver-nudge-DRAFT-2026-12-09.html):
@@ -51,8 +62,6 @@ import { Resend } from 'resend'
 //     A failed send is loud in these logs and the stamp stands
 //     (claim-by-update), so a bad day can never turn into a
 //     repeat nudge tomorrow.
-
-export const config = { schedule: '@daily' }
 
 const NUDGE_DELAY_MS = 5 * 24 * 3600 * 1000
 const SCAN_LIMIT = 200

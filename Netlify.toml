@@ -35,3 +35,8 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Caregiver referral nudge — daily scheduled function (see
+# netlify/functions/send-referral-nudge.js).
+[functions."send-referral-nudge"]
+  schedule = "@daily"
