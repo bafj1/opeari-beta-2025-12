@@ -1,78 +1,55 @@
-export default function FeedbackPanel() {
-    return (
-        <div style={{ maxWidth: '640px' }}>
-            <div style={{
-                backgroundColor: 'white',
-                borderRadius: '16px',
-                border: '1px solid rgba(139,215,199,0.3)',
-                padding: '24px',
-                marginBottom: '20px',
-            }}>
-                <h3 style={{ color: '#1e6b4e', fontSize: '18px', fontWeight: 700, marginBottom: '4px' }}>
-                    Share Feedback
-                </h3>
-                <p style={{ color: '#5f7c6b', fontSize: '13px', marginBottom: '20px', lineHeight: '1.5' }}>
-                    We're building Opeari with our community. Your input directly shapes what we build next. Whether it's a bug, a feature idea, or something that frustrated you, we want to hear it.
-                </p>
-                <a
-                    href="mailto:support@opeari.com?subject=Opeari%20Feedback"
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '10px 24px',
-                        borderRadius: '24px',
-                        backgroundColor: '#1e6b4e',
-                        color: 'white',
-                        fontWeight: 600,
-                        fontSize: '14px',
-                        textDecoration: 'none',
-                    }}
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                        <polyline points="22,6 12,13 2,6" />
-                    </svg>
-                    Email Us
-                </a>
-            </div>
+import { useState } from 'react';
+import { strings, useLang } from '../../lib/i18n';
+import FeedbackForm from '../beta/FeedbackForm';
+import { emptyFeedbackDraft } from '../beta/feedbackDraft';
+import type { FeedbackDraft } from '../beta/feedbackDraft';
 
-            {/* What to share */}
-            <div style={{
-                backgroundColor: 'white',
-                borderRadius: '16px',
-                border: '1px solid rgba(139,215,199,0.3)',
-                padding: '24px',
-            }}>
-                <h3 style={{ color: '#1e6b4e', fontSize: '16px', fontWeight: 700, marginBottom: '16px' }}>
-                    What we'd love to hear about
+// Settings → Feedback (2026-12-10). This panel used to be a mailto
+// button and a decorative list; it now carries the same form as the
+// Feedback button inside the app, in the member's language, so a
+// note started here is stored and read exactly like one started
+// anywhere else. The support address stays underneath as the
+// fallback — for a member who prefers email, and for the day the
+// form itself is the thing that wobbles.
+//
+// The draft lives in the panel: it survives a refused or failed
+// send. Leaving Settings altogether does not keep it — the
+// app-wide Feedback button is the surface that carries a draft
+// around.
+//
+// INTENTIONAL EXCEPTION (decided 2026-12-10): this panel renders
+// unconditionally — no beta-agreement or onboarding gate, unlike
+// the app-wide pill — and submit_beta_feedback likewise requires
+// only a members row (plus its rate limit). Onboarding problems
+// are exactly what beta feedback should capture, so this door
+// stays open before that sequence. Not a sequencing bug.
+
+export default function FeedbackPanel() {
+    const lang = useLang();
+    const S = strings(lang).betaFeedback;
+    const [draft, setDraft] = useState<FeedbackDraft>(emptyFeedbackDraft);
+
+    return (
+        <div className="max-w-[640px]">
+            <div className="rounded-card border border-opeari-mint/30 bg-white p-6">
+                <h3 className="font-display text-lg font-bold text-opeari-heading">
+                    {S.settingsTitle}
                 </h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {[
-                        { color: '#E07A5F', text: 'Bugs or things that feel broken' },
-                        { color: '#1e6b4e', text: 'Feature ideas or improvements' },
-                        { color: '#8bd7c7', text: "What's working well for you" },
-                        { color: '#F8C3B3', text: 'Anything confusing or frustrating' },
-                    ].map((item, idx) => (
-                        <div key={idx} style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            padding: '10px 14px',
-                            borderRadius: '12px',
-                            backgroundColor: '#fafafa',
-                        }}>
-                            <div style={{
-                                width: '8px',
-                                height: '8px',
-                                borderRadius: '50%',
-                                backgroundColor: item.color,
-                                flexShrink: 0,
-                            }} />
-                            <p style={{ fontSize: '13px', color: '#374151' }}>{item.text}</p>
-                        </div>
-                    ))}
-                </div>
+                <p className="mb-5 mt-1 text-[13px] leading-relaxed text-opeari-text-secondary">
+                    {S.settingsBody}
+                </p>
+
+                <FeedbackForm draft={draft} onDraftChange={setDraft} />
+
+                <p className="mt-5 flex flex-wrap items-center gap-x-1.5 border-t border-opeari-mint/30 pt-3 text-[13px] text-opeari-text-secondary">
+                    <span>{S.supportFallback}</span>
+                    <a
+                        href="mailto:support@opeari.com?subject=Opeari%20Feedback"
+                        className="inline-flex min-h-[44px] items-center font-bold text-opeari-green underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-opeari-green"
+                    >
+                        support@opeari.com
+                    </a>
+                </p>
             </div>
         </div>
     );

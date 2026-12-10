@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useParams, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -10,6 +10,7 @@ import AppLayout from './layouts/AppLayout';
 import RequireAuth from './components/auth/RequireAuth';
 import RequireOnboardingComplete from './components/auth/RequireOnboardingComplete';
 import ConsentGate from './components/auth/ConsentGate';
+import type { ConsentGateStatus } from './components/auth/ConsentGate';
 import DevDebugPanel from './components/dev/DevDebugPanel';
 
 // ... (imports)
@@ -223,11 +224,18 @@ function RouteTitle() {
 // ... (existing imports)
 
 function App() {
+  // Beta feedback (2026-12-10): the ConsentGate's status is lifted
+  // here and handed to AppLayout, so the beta agreement renders
+  // only once the ConsentGate reports current — never stacked with
+  // the re-consent gate, never guessed while it is still checking.
+  // (Reports, not proves: the gate's deliberate posture is
+  // fail-open, reporting current on a read error or no member row.)
+  const [consentStatus, setConsentStatus] = useState<ConsentGateStatus>('checking');
   return (
     <AuthProvider>
       <Router>
         <RouteTitle />
-        <ConsentGate />
+        <ConsentGate onStatusChange={setConsentStatus} />
         <Suspense fallback={<Loading />}>
           <RouteErrorBoundary>
             <Routes>
@@ -308,7 +316,7 @@ function App() {
                 <Route path="/admin-waitlist" element={<AdminWaitlist />} />
                 <Route path="/admin-dashboard" element={<AdminDashboard />} />
                 <Route path="/admin-matches" element={<AdminMatches />} />
-                <Route element={<AppLayout />}>
+                <Route element={<AppLayout consentStatus={consentStatus} />}>
 
                   {/* 1. Accessible Restricted Routes */}
                   <Route path="/settings" element={<Settings />} />

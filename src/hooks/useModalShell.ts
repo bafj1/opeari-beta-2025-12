@@ -88,6 +88,17 @@ export function useModalShell<T extends HTMLElement>(
             if (!dialog.contains(document.activeElement)) {
                 e.preventDefault();
                 firstEl.focus({ preventScroll: true });
+            } else if (document.activeElement === dialog) {
+                // Initial focus can be the container itself
+                // ('container' mode). contains() is true for it and
+                // it is neither first nor last focusable, so without
+                // this branch a first Shift+Tab would leak to the
+                // page behind the modal. Treat the container as
+                // sitting just before the first focusable:
+                // Shift+Tab wraps to the last, Tab goes to the first
+                // (which native order would also do, made explicit).
+                e.preventDefault();
+                (e.shiftKey ? lastEl : firstEl).focus({ preventScroll: true });
             } else if (e.shiftKey && document.activeElement === firstEl) {
                 e.preventDefault();
                 lastEl.focus({ preventScroll: true });
