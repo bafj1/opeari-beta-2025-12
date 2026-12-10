@@ -56,7 +56,7 @@ interface KidFacts {
 const SECTION_DEFS: { key: WalkthroughSectionKey; title: string; hint: string; settingsTab: string }[] = [
     { key: 'children', title: 'Your children', hint: "Each child's name and age.", settingsTab: 'children' },
     { key: 'plans', title: 'Allergies & care plans', hint: 'Allergies, and your own plan for each one — in your words.', settingsTab: 'children' },
-    { key: 'home', title: 'Home details', hint: 'Your address, getting in, and what a sitter should know about the house.', settingsTab: 'home' },
+    { key: 'home', title: 'Home details', hint: 'Stairs, pets, a pool — anything your caregiver should know about your home.', settingsTab: 'home' },
     { key: 'contacts', title: 'Emergency contacts', hint: "Who we call if we can't reach you — plus one more reachable adult.", settingsTab: 'profile' },
     { key: 'pediatrician', title: 'Pediatrician & medications', hint: "Your pediatrician, and any medications and where they're kept.", settingsTab: 'children' },
     { key: 'preferences', title: 'Care preferences', hint: 'Naps, feeding, routines — the standing details for every session.', settingsTab: 'children' },
