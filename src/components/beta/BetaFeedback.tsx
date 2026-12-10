@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { MessageSquare, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -40,6 +41,60 @@ const BACKDROP_CLASS =
     'fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(21,90,62,0.48)] p-3 sm:p-6';
 const CARD_CLASS =
     'max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto rounded-modal border border-opeari-mint bg-white p-6 shadow-[0_12px_40px_rgba(21,90,62,0.28)] focus:outline-none sm:p-7';
+
+// Breada, 2026-12-10: let a few words stand out so members actually
+// read them. Three phrases only — the beta idea itself, the ask, and
+// the promise that a human reads it. The copy in i18n.ts is untouched:
+// these are exact substrings of it, and a phrase that no longer matches
+// simply renders as plain text rather than changing a word.
+//
+// The coral is a marker BEHIND the words, never the words themselves:
+// #F8C3B3 as text on the white card is far too light to read. Bold
+// deep green (#155a3e) on that coral is 5.25:1, and on the white card
+// 8.19:1 — both clear WCAG AA for this text size.
+type Emphasis = { phrase: string; marker?: boolean };
+
+const AGREEMENT_EMPHASIS: Record<'en' | 'es', Emphasis[]> = {
+    en: [
+        { phrase: 'still ripening', marker: true },
+        { phrase: 'tell us' },
+        { phrase: 'every note is read by an actual human' },
+    ],
+    es: [
+        { phrase: 'todavía estamos madurando', marker: true },
+        { phrase: 'cuéntanos' },
+        { phrase: 'una persona de verdad lee cada nota' },
+    ],
+};
+
+function renderEmphasized(text: string, emphases: Emphasis[]) {
+    const hits = emphases
+        .map((e) => ({ ...e, at: text.indexOf(e.phrase) }))
+        .filter((e) => e.at >= 0)
+        .sort((a, b) => a.at - b.at);
+    if (hits.length === 0) return text;
+    const parts: ReactNode[] = [];
+    let cursor = 0;
+    for (const hit of hits) {
+        if (hit.at < cursor) continue;
+        if (hit.at > cursor) parts.push(text.slice(cursor, hit.at));
+        parts.push(
+            <strong
+                key={hit.at}
+                className={
+                    hit.marker
+                        ? 'rounded-[4px] bg-opeari-coral px-[3px] -mx-[2px] py-px font-bold text-opeari-green-dark'
+                        : 'font-bold text-opeari-green-dark'
+                }
+            >
+                {hit.phrase}
+            </strong>,
+        );
+        cursor = hit.at + hit.phrase.length;
+    }
+    if (cursor < text.length) parts.push(text.slice(cursor));
+    return parts;
+}
 
 export default function BetaFeedback({
     consentStatus,
@@ -158,10 +213,10 @@ export default function BetaFeedback({
                         {S.agreementTitle}
                     </h1>
                     <p className="mt-4 text-sm leading-relaxed text-opeari-text-secondary">
-                        {S.agreementBody1}
+                        {renderEmphasized(S.agreementBody1, AGREEMENT_EMPHASIS[lang])}
                     </p>
                     <p className="mt-3 text-sm leading-relaxed text-opeari-text-secondary">
-                        {S.agreementBody2}
+                        {renderEmphasized(S.agreementBody2, AGREEMENT_EMPHASIS[lang])}
                     </p>
 
                     {agreementError && (
