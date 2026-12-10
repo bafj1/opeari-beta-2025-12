@@ -271,7 +271,7 @@ export default function KidsPanel() {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!viewer?.user?.id || !firstName.trim() || !birthMonth || !birthYear) return;
+        if (!viewer?.user?.id || !firstName.trim() || !birthYear) return;
 
         setSaving(true);
         try {
@@ -301,7 +301,7 @@ export default function KidsPanel() {
                 first_name: firstName.trim(),
                 last_name: lastName.trim(),
                 name: fullName,
-                birth_month: parseInt(birthMonth),
+                birth_month: birthMonth ? parseInt(birthMonth) : null,
                 birth_year: parseInt(birthYear),
                 gender: gender || null,
                 weight_range: weightRange || null,
@@ -383,15 +383,21 @@ export default function KidsPanel() {
             setFirstName(parts[0] || '');
             setLastName(parts.slice(1).join(' ') || '');
         }
-        if (kid.birth_month && kid.birth_year) {
+        // Month and year hydrate independently: a wizard-created kid
+        // carries a birth year with no month, and each field falls
+        // back to the birthday only for the piece it is missing.
+        if (kid.birth_month) {
             setBirthMonth(String(kid.birth_month).padStart(2, '0'));
-            setBirthYear(String(kid.birth_year));
         } else if (kid.birthday) {
-            const date = new Date(kid.birthday);
-            setBirthMonth(String(date.getMonth() + 1).padStart(2, '0'));
-            setBirthYear(String(date.getFullYear()));
+            setBirthMonth(String(new Date(kid.birthday).getMonth() + 1).padStart(2, '0'));
         } else {
             setBirthMonth('');
+        }
+        if (kid.birth_year) {
+            setBirthYear(String(kid.birth_year));
+        } else if (kid.birthday) {
+            setBirthYear(String(new Date(kid.birthday).getFullYear()));
+        } else {
             setBirthYear('');
         }
         setGender(kid.gender || '');
@@ -601,7 +607,7 @@ export default function KidsPanel() {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
                             <div>
                                 <label style={labelStyle}>Birth Month</label>
-                                <select required value={birthMonth} onChange={e => setBirthMonth(e.target.value)} style={inputStyle}>
+                                <select value={birthMonth} onChange={e => setBirthMonth(e.target.value)} style={inputStyle}>
                                     <option value="">Month</option>
                                     {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
                                         .map((m, i) => (
@@ -1074,14 +1080,14 @@ export default function KidsPanel() {
                             </button>
                             <button
                                 type="submit"
-                                disabled={saving || !firstName.trim() || !birthMonth || !birthYear}
+                                disabled={saving || !firstName.trim() || !birthYear}
                                 style={{
                                     display: 'flex', alignItems: 'center', gap: '8px',
                                     padding: '10px 24px', backgroundColor: '#1E6B4E', color: 'white',
                                     border: 'none', borderRadius: '50px', fontWeight: 600,
                                     fontSize: '14px', fontFamily: 'Comfortaa, sans-serif',
                                     cursor: saving ? 'not-allowed' : 'pointer',
-                                    opacity: (saving || !firstName.trim() || !birthMonth || !birthYear) ? 0.5 : 1,
+                                    opacity: (saving || !firstName.trim() || !birthYear) ? 0.5 : 1,
                                 }}
                             >
                                 {saving && <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />}
