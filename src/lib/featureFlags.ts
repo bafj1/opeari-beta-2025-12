@@ -12,7 +12,7 @@ import { supabase } from './supabase';
 // operator flips the row in SQL (see the note column on each
 // flag row for the exact activation statement).
 
-export type FeatureFlagKey = 'sitter_opportunities' | 'family_explore';
+export type FeatureFlagKey = 'sitter_opportunities' | 'family_explore' | 'member_matches';
 
 const cache = new Map<FeatureFlagKey, boolean>();
 const inflight = new Map<FeatureFlagKey, Promise<boolean>>();

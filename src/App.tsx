@@ -42,6 +42,8 @@ const Invite = lazy(() => import('./pages/Invite'));
 const EventInvite = lazy(() => import('./pages/EventInvite'));
 const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminMatches = lazy(() => import('./pages/AdminMatches'));
+const Matches = lazy(() => import('./pages/Matches'));
 
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const UpdatePassword = lazy(() => import('./pages/UpdatePassword'));
@@ -145,12 +147,14 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
   { pattern: /^\/admin-waitlist$/, title: 'Waitlist Admin | Opeari' },
   { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
+  { pattern: /^\/admin-matches$/, title: 'Match Console | Opeari' },
+  { pattern: /^\/my-matches$/, title: 'Matches | Opeari' },
   { pattern: /^\/settings$/, title: 'Settings | Opeari' },
   { pattern: /^\/profile$/, title: 'Profile | Opeari' },
   { pattern: /^\/village$/, title: 'Home | Opeari' },
   { pattern: /^\/matches$/, title: 'Discover | Opeari' },
   { pattern: /^\/discover$/, title: 'Discover | Opeari' },
-  { pattern: /^\/opportunities$/, title: 'Opportunities | Opeari' },
+  { pattern: /^\/opportunities$/, title: 'Care Openings | Opeari' },
   { pattern: /^\/connections$/, title: 'My Village | Opeari' },
   { pattern: /^\/care-needs$/, title: 'Care Needs | Opeari' },
   { pattern: /^\/household-invite$/, title: 'Household Invitation | Opeari' },
@@ -303,6 +307,7 @@ function App() {
               <Route element={<RequireAuth />}>
                 <Route path="/admin-waitlist" element={<AdminWaitlist />} />
                 <Route path="/admin-dashboard" element={<AdminDashboard />} />
+                <Route path="/admin-matches" element={<AdminMatches />} />
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}
@@ -317,6 +322,7 @@ function App() {
 
                     {/* Core V1 Features */}
                     <Route path="/matches" element={<DiscoverGate />} /> {/* Discover pair (2026-12-03): Explore behind the family_explore flag; parked page while off */}
+                    <Route path="/my-matches" element={<Matches />} /> {/* Matches Layer 1 (2026-12-08): the operator's introductions, behind the member_matches flag; its own route so the parked Discover pair above is untouched */}
                     <Route path="/discover" element={<DiscoverGate />} />
                     <Route path="/opportunities" element={<Opportunities />} /> {/* Sitter Opportunities tab — the page itself parks while the sitter_opportunities flag is off */}
                     <Route path="/connections" element={<Connections />} />

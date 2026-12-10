@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
 import { EmptyPear } from '../components/Dashboard/homeChrome';
+import LogoLink from '../components/common/LogoLink';
 
 // ── Refer a Caretaker (Batch 4; quick door 2026-12-03;
 //    renamed from Refer a Nanny 2026-12-05 — the page lives at
@@ -213,15 +214,12 @@ export default function ReferNanny() {
     const nannyEmail = nannyEmailTrim.toLowerCase();
     const nannyPhone = nannyPhoneTrim;
 
-    // The referrer's email is optional — its label in the About-you
-    // band says so — with one exception: checking the waitlist
-    // opt-in makes it required (it is the waitlist's key), and a
-    // filled-in email must always be a real one. The function
-    // enforces the same pairing.
+    // The referrer's email is required (2026-12-09 — it was
+    // optional, and a referrer who skipped it heard nothing back:
+    // the thank-you can only go to an address). A filled-in email
+    // must always be a real one. The function enforces the same.
     const referrerEmailTrim = form.referrerEmail.trim();
-    const referrerEmailOk = referrerEmailTrim === ''
-        ? !joinWaitlist
-        : EMAIL_RE.test(referrerEmailTrim);
+    const referrerEmailOk = referrerEmailTrim !== '' && EMAIL_RE.test(referrerEmailTrim);
 
     const valid =
         form.nannyFirst.trim().length >= 1 && form.nannyLast.trim().length >= 1 &&
@@ -277,7 +275,8 @@ export default function ReferNanny() {
 
     if (status === 'success') {
         return (
-            <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
+            <div className="min-h-screen bg-opeari-bg flex flex-col items-center justify-center gap-4 p-4">
+                <LogoLink />
                 <div className="bg-white rounded-3xl shadow-card p-8 max-w-md w-full text-center animate-fade-in">
                     <div className="mb-5 flex justify-center">
                         <EmptyPear src="/opeari-proud.webp" width={88} />
@@ -305,6 +304,9 @@ export default function ReferNanny() {
 
     return (
         <div className="min-h-screen bg-opeari-bg py-3 px-4">
+            <div className="max-w-2xl mx-auto mb-3">
+                <LogoLink />
+            </div>
             <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-5 sm:p-8 animate-fade-in">
                 <div className="flex items-start gap-3">
                     <EmptyPear src="/opeari-happy.webp" width={52} />
@@ -379,7 +381,7 @@ export default function ReferNanny() {
                             </div>
                         </div>
                         <div className="mt-3">
-                            <label className={labelCls} htmlFor="ref-rf-email">{S.yourEmailOptional}</label>
+                            <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
                             <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" />
                         </div>
                     </section>

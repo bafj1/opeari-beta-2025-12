@@ -1,7 +1,7 @@
 import { useState, useEffect, type MutableRefObject } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
-import { certificationKeyOf } from '../../lib/certifications';
+import { certificationKeyOf, certificationNameOf, certificationLabelOf } from '../../lib/certifications';
 import {
     canonicalKeyForText,
     isCanonicalSpecialty,
@@ -167,7 +167,18 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     setYearsExperience(data.years_experience?.toString() || '');
                     setHourlyRate(data.hourly_rate?.toString() || '');
                     setRateBasis(data.rate_basis_children != null ? Number(data.rate_basis_children) : null);
-                    setCertifications(data.certifications || []);
+                    // The stored list mixes shapes: the wizard and
+                    // the Settings save write { name, verified }
+                    // objects, older rows hold plain strings.
+                    // Normalize to name strings here — rendering an
+                    // object entry as a React child crashed this
+                    // section for every wizard-certified caregiver
+                    // (golden-path rehearsal, 2026-12-09).
+                    setCertifications(
+                        (Array.isArray(data.certifications) ? data.certifications : [])
+                            .map((c: any) => certificationNameOf(c))
+                            .filter((n: string | null): n is string => !!n)
+                    );
                     setEducation(data.education || '');
                     setHelpWith(data.help_with || []);
                     setServiceInterests(data.service_interests || []);
@@ -933,7 +944,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             const busy = !!key && proofBusyKey === key;
                             return (
                                 <div key={cert} className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[#8bd7c7]/30 bg-white">
-                                    <span className="text-sm text-[#1e6b4e] font-medium">{cert}</span>
+                                    <span className="text-sm text-[#1e6b4e] font-medium">{certificationLabelOf(cert) || cert}</span>
                                     {doc ? (
                                         <span className="flex items-center gap-3 shrink-0">
                                             <span className="text-xs font-semibold text-[#1e6b4e]">Proof on file</span>

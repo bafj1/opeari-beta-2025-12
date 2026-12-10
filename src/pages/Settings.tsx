@@ -22,6 +22,7 @@ import PrivacyPanel from '../components/Settings/PrivacyPanel';
 import FeedbackPanel from '../components/Settings/FeedbackPanel';
 import ReviewsPanel from '../components/Settings/ReviewsPanel';
 import { GroupBandHeading } from '../components/Dashboard/homeChrome';
+import { certificationNameOf } from '../lib/certifications';
 
 export default function Settings() {
   const { viewer, refresh } = useViewer();
@@ -198,7 +199,11 @@ export default function Settings() {
           cg_rate_basis_children: viewer.caregiverProfile.rate_basis_children ?? null,
           cg_logistics: viewer.caregiverProfile.logistics || [],
           // Certs handled as array
-          cg_certifications: viewer.caregiverProfile.certifications ? viewer.caregiverProfile.certifications.map((c: any) => c.name) : [],
+          // Stored entries mix { name } objects and plain
+          // strings — normalize through the one canonical reader
+          // (a plain-string entry's .name is undefined, which the
+          // save below would write back as a nameless entry).
+          cg_certifications: viewer.caregiverProfile.certifications ? viewer.caregiverProfile.certifications.map((c: any) => certificationNameOf(c)).filter((n: string | null): n is string => !!n) : [],
 
           cg_availability_days: viewer.caregiverProfile.availability_days || [],
           cg_availability_blocks: viewer.caregiverProfile.availability_blocks || [],

@@ -14,6 +14,50 @@ const headers = {
 // Helper: Clean strings
 const clean = (str) => (str ? str.trim() : '');
 
+// Admin-copy labels (2026-12-09): the stored waitlist values behind
+// the two new rows in the operator notification — when the signup
+// needs care, and (for social signups) which platform. Plain words
+// the operator can read at a glance; the stored row stays the truth.
+const LOOKING_FOR_LABELS = {
+  asap: 'ASAP',
+  '1-3months': 'In 1–3 months',
+  '3-6months': 'In 3–6 months',
+  exploring: 'Just exploring'
+};
+const lookingForLabel = (value) => {
+  const v = clean(value);
+  if (!v) return 'Not specified';
+  return LOOKING_FOR_LABELS[v] || v;
+};
+
+// The Platform row exists only for social signups. Two storage
+// shapes are read: rows today store 'social_media' in hear_about_us
+// with the platform in hear_about_us_detail; the in-flight source
+// split stores the platform in hear_about_us itself. Read both —
+// a null result means: omit the row.
+const SOURCE_PLATFORM_LABELS = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  facebook: 'Facebook'
+};
+const DETAIL_PLATFORM_LABELS = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  nextdoor: 'Nextdoor',
+  other: 'Other'
+};
+const platformLabelFor = (source, detail) => {
+  const s = clean(source);
+  if (SOURCE_PLATFORM_LABELS[s]) return SOURCE_PLATFORM_LABELS[s];
+  if (s === 'social_media') {
+    const d = clean(detail);
+    if (!d) return 'Not specified';
+    return DETAIL_PLATFORM_LABELS[d] || d;
+  }
+  return null;
+};
+
 export const handler = async (event) => {
   // 1. Handle OPTIONS
   if (event.httpMethod === 'OPTIONS') {
@@ -54,6 +98,10 @@ export const handler = async (event) => {
     const es = language === 'es';
 
     const referralSource = clean(data.referralSource);
+    // Source detail (2026-12-08): the Facebook group name or the
+    // Other free text, when the signup gave one — the admin copy
+    // is where Breada reads attribution, so it rides along here.
+    const referralDetail = clean(data.referralDetail);
     const referralName = clean(data.referralName);
     const childcareChallenge = clean(data.childcareChallenge);
 
@@ -107,6 +155,30 @@ export const handler = async (event) => {
         body: JSON.stringify({ ok: false, emailSent: false, error: 'No recent waitlist signup for that email' })
       };
     }
+
+    // Admin-copy detail (2026-12-09): when this signup needs care,
+    // and which platform brought them, read from the claimed row
+    // itself — the row is truth, not the caller's payload.
+    // Best-effort and display-only: any failure leaves the defaults
+    // below and both emails still send; the claim gate is untouched.
+    let needsCareLabel = 'Not specified';
+    let signupSource = referralSource;
+    let signupDetail = '';
+    try {
+      const { data: signupRow, error: signupRowError } = await supabase
+        .from('waitlist')
+        .select('looking_for, hear_about_us, hear_about_us_detail')
+        .eq('id', claimed[0].id)
+        .single();
+      if (!signupRowError && signupRow) {
+        needsCareLabel = lookingForLabel(signupRow.looking_for);
+        signupSource = clean(signupRow.hear_about_us) || referralSource;
+        signupDetail = clean(signupRow.hear_about_us_detail);
+      }
+    } catch (e) {
+      console.error('send-waitlist-confirmation: signup detail read failed (admin copy only):', e);
+    }
+    const platformLabel = platformLabelFor(signupSource, signupDetail);
 
     const SENDER_EMAIL = 'Opeari Support <support@opeari.com>';
     const ADMIN_EMAIL = 'breada@opeari.com';
@@ -235,8 +307,10 @@ export const handler = async (event) => {
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Zip Code:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${zipCode || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Type:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${userType || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Position:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">#${position}</td></tr>
+                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Needs care:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${needsCareLabel}</td></tr>
+                  ${platformLabel ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Platform:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${platformLabel}</td></tr>` : ''}
                    <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Intent/Challenge:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${childcareChallenge || 'Not provided'}</td></tr>
-                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''}</td></tr>
+                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''} ${referralDetail ? `— ${referralDetail}` : ''}</td></tr>
                   ${travelInterest ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Travel:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">Would use Opeari while traveling — ZIP ${travelZip || 'not given'}</td></tr>` : ''}
                 </table>
                 <p style="margin-top: 20px;">

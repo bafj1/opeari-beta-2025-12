@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { CheckCircle, AlertCircle } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
 import { SERVICE_KINDS, type ServiceKind } from '../lib/serviceKinds';
+import LogoLink from '../components/common/LogoLink';
 
 export default function CaregiverInterest() {
     const lang = useLang();
@@ -87,6 +88,9 @@ export default function CaregiverInterest() {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
                 <div className="bg-white rounded-3xl shadow-card p-8 max-w-md w-full text-center animate-fade-in relative overflow-hidden">
+                    <div className="mb-6 flex justify-center">
+                        <LogoLink />
+                    </div>
                     <div className="text-[#1e6b4e] mb-6 flex justify-center">
                         <CheckCircle size={64} />
                     </div>
@@ -123,6 +127,8 @@ export default function CaregiverInterest() {
                 <div className="w-full md:w-[60%] flex flex-col h-full bg-white relative overflow-y-auto">
                     <div className="flex-1 p-6 md:p-12">
                         <div className="max-w-xl mx-auto space-y-6">
+
+                            <LogoLink />
 
                             <div>
                                 <h1 className="text-3xl font-bold text-opeari-heading mb-2">{ci.headline}</h1>

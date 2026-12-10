@@ -107,6 +107,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     const p = location.pathname
     switch (path) {
       case '/village': return p === '/village' || p.startsWith('/sits/')
+      case '/my-matches': return p === '/my-matches'
       case '/connections': return p === '/connections' || p.startsWith('/member/')
       case '/care-needs': return p === '/care-needs' || p === '/plan' || p.startsWith('/jobs/')
       case '/opportunities': return p === '/opportunities'
@@ -234,6 +235,15 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                     Home
                   </Link>
                   <Link
+                    to="/my-matches"
+                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/my-matches')
+                      ? 'text-opeari-heading font-bold bg-opeari-mint/20'
+                      : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
+                      }`}
+                  >
+                    Matches
+                  </Link>
+                  <Link
                     to="/connections"
                     className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/connections')
                       ? 'text-opeari-heading font-bold bg-opeari-mint/20'
@@ -261,7 +271,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                         : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
                         }`}
                     >
-                      Opportunities
+                      Care Openings
                     </Link>
                   )}
                   <Link
@@ -459,6 +469,16 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                         Home
                       </Link>
                       <Link
+                        to="/my-matches"
+                        onClick={() => setMenuOpen(false)}
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/my-matches')
+                          ? 'bg-opeari-mint text-opeari-heading font-bold'
+                          : 'text-opeari-text hover:bg-opeari-mint/50'
+                          }`}
+                      >
+                        Matches
+                      </Link>
+                      <Link
                         to="/connections"
                         onClick={() => setMenuOpen(false)}
                         className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/connections')
@@ -489,7 +509,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                             : 'text-opeari-text hover:bg-opeari-mint/50'
                             }`}
                         >
-                          Opportunities
+                          Care Openings
                         </Link>
                       )}
                       <Link
