@@ -702,6 +702,50 @@ const EN = {
         invalid: 'Please check the name and email, and try again.',
         failed: 'That could not be sent. Please try again.',
     },
+    // Two-way referrals (2026-12-09): the standing caregiver's
+    // family-referral link door — the mirror of the family →
+    // caretaker link flow. Her vouch counts because she has
+    // standing herself; the attribution choice she makes here
+    // travels with the link and governs how the vouch displays.
+    referFamily: {
+        cardTitle: "Refer a family you've cared for",
+        intro: "Families join Opeari through people who know them. Share your personal referral link with a family you've cared for — your vouch travels with their request, counts in full when we review it, and stays attached to their membership as their first step of standing.",
+        attributionLabel: 'How should we credit your vouch?',
+        attributionFirstName: 'First name + last initial (e.g. Jane D.)',
+        attributionAnonymous: 'Anonymous — "a local caregiver"',
+        attributionPrivate: 'Keep my vouch private — do not show it on their profile',
+        attributionPrivateNote: "A private vouch still counts in full. We see it when we review the family. The family will know you referred them — other members won't see your name.",
+        createButton: 'Create my referral link',
+        creating: 'Creating…',
+        linkLabel: 'Your family referral link',
+        copy: 'Copy link',
+        copied: 'Copied',
+        linkNote: 'This link works for 90 days. Anyone who joins through it arrives with your referral attached — share it with families you know and have cared for.',
+        againButton: 'Create another link',
+        capNote: 'You already have several active links. They keep working until they expire — share one of those, or create a new one when an older link expires.',
+        failed: 'That could not be created. Please try again.',
+        lockedBody: "Referral links open once you have standing — earned through a family's referral, a completed care session, or our review. A vouch carries weight because the person giving it has standing. Until then, the email invitation above works just as it always has.",
+    },
+    // Two-way referrals (2026-12-09): the landing a referred
+    // family arrives on. It says who referred them — as much as
+    // the caregiver's attribution choice allows, and never more:
+    // no name at all for anonymous or private, and never any
+    // profile detail about the caregiver.
+    familyLanding: {
+        loading: 'Checking your referral link…',
+        title: "You've been referred to Opeari",
+        referredByNamed: '{name}, a caregiver who has cared for your family, referred you.',
+        referredByAnonymous: 'A local caregiver referred you. They chose not to put their name on this page.',
+        referredByPrivate: 'Someone who knows your family referred you.',
+        body: "Opeari is a private network where local families and caregivers are introduced through people who know them. There is no public marketplace and no browsing strangers — everyone here arrives through someone. A referral is the fastest way in: it counts in full when we review your request.",
+        standingLine: "When you're approved, your referrer's vouch stays attached to your membership as your first step of standing — the same way caregivers here are vouched for by the families they've cared for.",
+        cta: 'Join the waitlist',
+        reviewNote: 'Every request is reviewed personally. Joining takes about a minute.',
+        expiredTitle: 'This referral link has expired',
+        expiredBody: 'Referral links work for 90 days. You can still join the waitlist — and if the caregiver who referred you sends a fresh link, it will attach to your request.',
+        noTokenTitle: 'Opeari grows through referrals',
+        noTokenBody: 'Families usually arrive through a caregiver or a family who knows them. If someone meant to refer you, ask them for their referral link — it counts in full when we review your request. You are also welcome to join the waitlist now and tell us who sent you.',
+    },
     // Batch 3: the one-time endorsement prompt on the family home,
     // shown only to a family who arrived through a sitter's
     // invitation and has not endorsed her yet.
@@ -1528,6 +1572,45 @@ const ES: typeof EN = {
         alreadyWaitlisted: 'Ya está en la lista — pasará por la misma revisión.',
         invalid: 'Revisa el nombre y el correo, e inténtalo de nuevo.',
         failed: 'No se pudo enviar. Inténtalo de nuevo.',
+    },
+    // Two-way referrals (2026-12-09): la puerta del enlace de
+    // recomendación familiar de la cuidadora con posición — el
+    // espejo del flujo de familias que recomiendan cuidadoras.
+    // Traducción de uso diario; pendiente del lote de revisión
+    // con hablante nativo, como el resto de la interfaz.
+    referFamily: {
+        cardTitle: 'Recomienda a una familia a la que hayas cuidado',
+        intro: 'Las familias llegan a Opeari a través de personas que las conocen. Comparte tu enlace personal de recomendación con una familia a la que hayas cuidado: tu respaldo viaja con su solicitud, cuenta por completo cuando la revisamos y queda unido a su membresía como su primer paso dentro de la comunidad.',
+        attributionLabel: '¿Cómo debemos acreditar tu respaldo?',
+        attributionFirstName: 'Nombre + inicial del apellido (p. ej., Jane D.)',
+        attributionAnonymous: 'Anónimo: «una persona cuidadora local»',
+        attributionPrivate: 'Mantener mi respaldo en privado: no mostrarlo en su perfil',
+        attributionPrivateNote: 'Un respaldo privado sigue contando por completo. Lo vemos cuando revisamos a la familia. La familia sabrá que la recomendación vino de ti; otros miembros no verán tu nombre.',
+        createButton: 'Crear mi enlace de recomendación',
+        creating: 'Creando…',
+        linkLabel: 'Tu enlace de recomendación familiar',
+        copy: 'Copiar enlace',
+        copied: 'Copiado',
+        linkNote: 'Este enlace funciona durante 90 días. Quien se una a través de él llega con tu recomendación adjunta — compártelo con familias que conoces y has cuidado.',
+        againButton: 'Crear otro enlace',
+        capNote: 'Ya tienes varios enlaces activos. Siguen funcionando hasta que caducan — comparte uno de esos, o crea uno nuevo cuando caduque uno anterior.',
+        failed: 'No se pudo crear. Inténtalo de nuevo.',
+        lockedBody: 'Los enlaces de recomendación se abren cuando ya tienes un lugar establecido en Opeari — ganado con la recomendación de una familia, una sesión de cuidado completada o nuestra revisión. Un respaldo tiene peso porque quien lo da ya tiene ese lugar. Mientras tanto, la invitación por correo de arriba funciona como siempre.',
+    },
+    familyLanding: {
+        loading: 'Comprobando tu enlace de recomendación…',
+        title: 'Te han recomendado a Opeari',
+        referredByNamed: '{name}, que ha cuidado a tu familia, te recomendó.',
+        referredByAnonymous: 'Una persona cuidadora local te recomendó. Eligió no poner su nombre en esta página.',
+        referredByPrivate: 'Alguien que conoce a tu familia te recomendó.',
+        body: 'Opeari es una red privada donde las familias y las personas cuidadoras locales se presentan a través de personas que ya se conocen. No hay un mercado público ni personas desconocidas navegando: todo el mundo llega a través de alguien. Una recomendación es la forma más rápida de entrar: cuenta por completo cuando revisamos tu solicitud.',
+        standingLine: 'Cuando te aprueben, el respaldo de quien te recomendó quedará unido a tu membresía como tu primer paso dentro de la comunidad — igual que aquí las familias respaldan a las personas cuidadoras que han cuidado a sus hijos.',
+        cta: 'Unirme a la lista de espera',
+        reviewNote: 'Revisamos cada solicitud personalmente. Unirse toma aproximadamente un minuto.',
+        expiredTitle: 'Este enlace de recomendación caducó',
+        expiredBody: 'Los enlaces de recomendación funcionan durante 90 días. Aun así puedes unirte a la lista de espera — y si la persona que te recomendó te envía un enlace nuevo, se adjuntará a tu solicitud.',
+        noTokenTitle: 'Opeari crece con recomendaciones',
+        noTokenBody: 'Las familias suelen llegar a través de una persona cuidadora o una familia que las conoce. Si alguien quería recomendarte, pídele su enlace de recomendación: cuenta por completo cuando revisamos tu solicitud. También puedes unirte a la lista ahora y contarnos quién te envió.',
     },
     endorsePrompt: {
         title: 'Dale las gracias a {name}',

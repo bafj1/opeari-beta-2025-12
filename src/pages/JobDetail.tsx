@@ -80,6 +80,13 @@ export default function JobDetail() {
     const [need, setNeed] = useState<any | null>(null);
     const [preview, setPreview] = useState<any | null>(null);
     const [family, setFamily] = useState<any | null>(null);
+    // Two-way referrals (2026-12-09): the family's standing as
+    // this caregiver may read it — the vouch label in the words
+    // the referrer's attribution choice permits (a private vouch
+    // returns no label) plus the completed-session count, from
+    // get_family_standing_display. Null when the RPC hands out
+    // nothing worth a row.
+    const [familyStanding, setFamilyStanding] = useState<{ label: string | null; sessions: number } | null>(null);
     const [interest, setInterest] = useState<string | null>(null);
     const [hasDirectRequest, setHasDirectRequest] = useState(false);
     const [sitId, setSitId] = useState<string | null>(null);
@@ -156,6 +163,18 @@ export default function JobDetail() {
             .eq('id', ownerId)
             .single();
         if (fam) setFamily(fam);
+
+        // The family's standing, read the same careful way as
+        // everything else on this page: the RPC decides what may
+        // display (attribution choice, test rule, viewer rule)
+        // and this page only renders what it hands out.
+        if (ownerId !== myId) {
+            const { data: standing } = await supabase.rpc('get_family_standing_display', { p_family_id: ownerId });
+            const st = standing as { label?: string | null; completed_sessions?: number } | null;
+            if (st && (st.label || (typeof st.completed_sessions === 'number' && st.completed_sessions > 0))) {
+                setFamilyStanding({ label: st.label || null, sessions: st.completed_sessions || 0 });
+            }
+        }
 
         const [{ data: ints }, { data: notifs }, { data: sitRow }] = await Promise.all([
             supabase.from('interest_requests').select('status').eq('request_id', needId).eq('caregiver_id', myId),
@@ -429,6 +448,23 @@ export default function JobDetail() {
     const rows: { label: string; value: string }[] = [
         { label: S.family, value: family ? memberLabel(family) : S.aFamily },
     ];
+    // Two-way referrals (2026-12-09): the standing row — who
+    // vouched for this family (in the referrer's chosen words)
+    // and how many care sessions they have completed here. It
+    // sits directly under the family row, where a caregiver
+    // deciding on this request looks for exactly this.
+    if (familyStanding) {
+        const parts: string[] = [];
+        if (familyStanding.label) parts.push(familyStanding.label);
+        if (familyStanding.sessions > 0) {
+            parts.push(lang === 'es'
+                ? `${familyStanding.sessions} ${familyStanding.sessions === 1 ? 'sesión de cuidado completada' : 'sesiones de cuidado completadas'}`
+                : `${familyStanding.sessions} care session${familyStanding.sessions === 1 ? '' : 's'} completed`);
+        }
+        if (parts.length > 0) {
+            rows.push({ label: lang === 'es' ? 'Respaldo' : 'Standing', value: parts.join(' · ') });
+        }
+    }
     if (children) rows.push({ label: S.children, value: children });
     if (datePart) rows.push({ label: S.date, value: datePart });
     if (timePart) rows.push({ label: S.time, value: timePart });

@@ -9,6 +9,7 @@ import IncomingRequestCard from '../../sits/IncomingRequestCard';
 import ConnectionRequests from './ConnectionRequests';
 import CommunityRequests from './CommunityRequests';
 import InviteFamilyCard from './InviteFamilyCard';
+import ReferFamilyCard from './ReferFamilyCard';
 import { HOME_PAGE_BACKGROUND, HomeHeroSlim, heroDateLine } from '../homeChrome';
 import { SearchOptInCard } from '../../profile/SearchOptIn';
 import CaregiverInfoWalkthrough from './CaregiverInfoWalkthrough';
@@ -126,6 +127,14 @@ export default function CaregiverDashboard() {
                     queue with her name attached; on approval the
                     family is asked to endorse her) ── */}
                 <InviteFamilyCard lang={lang} />
+
+                {/* ── REFER A FAMILY (Two-way referrals, 2026-12-09:
+                    the LINK door beside the email invitation — a
+                    caregiver with standing mints her personal
+                    family-referral link, and the family's signup
+                    carries her vouch as their standing evidence.
+                    Without standing she sees why, not a dead form) ── */}
+                <ReferFamilyCard lang={lang} />
 
                 {/* ── PAST SITS (her record — appears once a sit is completed or cancelled) ── */}
                 <PastSits role="caregiver" hideWhenEmpty />

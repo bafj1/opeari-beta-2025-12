@@ -547,6 +547,25 @@ export const handler = async (event) => {
             referrerWaitlistId = refRow?.referrer_waitlist_id ?? null
         } catch { /* pre-Build-#6 database: no referral columns yet */ }
 
+        // Two-way referrals (2026-12-09): the caregiver-vouch
+        // marker, read the same tolerated way. Only a signup that
+        // arrived through a caregiver's family-referral link
+        // carries referrer_attribution_choice — the column exists
+        // solely for that flow, whose mint already gated the
+        // referrer to a caregiver WITH standing. When it is set,
+        // approval stamps the new family's standing source below.
+        let referrerAttributionChoice = null
+        try {
+            const { data: vouchRow } = await supabase
+                .from('waitlist')
+                .select('referrer_attribution_choice')
+                .eq('id', waitlistId)
+                .maybeSingle()
+            if (['first_name_initial', 'initials', 'anonymous', 'private'].includes(vouchRow?.referrer_attribution_choice)) {
+                referrerAttributionChoice = vouchRow.referrer_attribution_choice
+            }
+        } catch { /* pre-two-way-referral database: no vouch column yet */ }
+
         // Batch 3: the sitter-invitation marker, read the same
         // tolerated way. When set, approval stamps it onto the new
         // member row (their home then prompts them to endorse the
@@ -784,6 +803,29 @@ export const handler = async (event) => {
                 }
             } catch (inviteErr) {
                 console.error('approve-waitlist-user: sitter-invite stamp failed (non-fatal):', inviteErr)
+            }
+        }
+
+        // Two-way referrals (2026-12-09): a family who arrived
+        // through a caregiver's referral link — mark their
+        // standing SOURCE. The vouch is their path-(1) evidence
+        // (family-standing model, 2026-12-05): this stamps
+        // standing_door = 'vouched' and deliberately does NOT
+        // touch standing_tier — the source is recorded, full
+        // standing is still earned and granted per the model,
+        // never auto-granted by an arrival. Best-effort, as its
+        // own update, in the tolerated pattern: on a database
+        // without the standing columns, approval is unchanged.
+        if (memberRole === 'family' && referrerAttributionChoice) {
+            try {
+                const { error: standingError } = await supabase
+                    .from('members')
+                    .update({ standing_door: 'vouched', standing_at: new Date().toISOString() })
+                    .eq('id', authUser.id)
+                    .is('standing_door', null)
+                if (standingError) console.error('approve-waitlist-user: standing source stamp failed (non-fatal):', standingError)
+            } catch (standingErr) {
+                console.error('approve-waitlist-user: standing source stamp threw (non-fatal):', standingErr)
             }
         }
 

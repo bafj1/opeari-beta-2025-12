@@ -273,6 +273,14 @@ export default function MemberProfile() {
   // connection), and the full referrals only for the caregiver
   // herself.
   const [referredBy, setReferredBy] = useState<{ count: number; name: string | null; label: string | null; own_referrals: OwnReferral[] | null } | null>(null)
+  // Two-way referrals (2026-12-09): the family-side mirror — the
+  // vouch label from get_family_standing_display, for a FAMILY's
+  // profile. The RPC applies the referrer's attribution choice
+  // (a private vouch returns no label at all) and the viewer
+  // rule for real names; this state simply holds what it hands
+  // out. The completed-session count rides the trust line's
+  // existing chip, so only the label is fetched here.
+  const [familyStandingLabel, setFamilyStandingLabel] = useState<string | null>(null)
   const [endorsements, setEndorsements] = useState<any[]>([])
   const [careNeeds, setCareNeeds] = useState<any[]>([])
   const [showEndorseForm, setShowEndorseForm] = useState(false)
@@ -784,6 +792,18 @@ export default function MemberProfile() {
               own_referrals: Array.isArray(rb.own_referrals) ? rb.own_referrals : null,
             });
           }
+        } catch { /* additive only */ }
+      }
+
+      // Two-way referrals (2026-12-09): a family's standing
+      // signal — who vouched for them, in the exact words the
+      // referrer's attribution choice permits. Best-effort like
+      // the caregiver line above: no label, no line.
+      if (dataToUse.role === 'family' || dataToUse.role === 'parent' || dataToUse.role === 'both') {
+        try {
+          const { data: fs } = await supabase.rpc('get_family_standing_display', { p_family_id: dataToUse.id });
+          const label = (fs as { label?: unknown } | null)?.label;
+          if (typeof label === 'string' && label) setFamilyStandingLabel(label);
         } catch { /* additive only */ }
       }
 
@@ -1335,6 +1355,15 @@ export default function MemberProfile() {
                         : referredBy.label
                           ? `Referred by ${referredBy.label}`
                           : `Referred by ${referredBy.count} ${referredBy.count !== 1 ? 'families' : 'family'}`}
+                    </p>
+                  )}
+                  {/* Two-way referrals (2026-12-09): the family's
+                      own vouch, in the words the RPC hands out —
+                      the referrer's choice already applied, so a
+                      private vouch renders nothing here. */}
+                  {familyStandingLabel && (
+                    <p style={{ fontSize: 12.5, color: 'rgba(255, 255, 255, 0.78)', margin: '6px 0 0', fontFamily: 'Inter, sans-serif' }}>
+                      {familyStandingLabel}
                     </p>
                   )}
                   {/* Batch 2: the viewer's own history with this
