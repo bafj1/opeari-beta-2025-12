@@ -117,6 +117,33 @@ function preferencesDone(kids: KidFacts[]): boolean {
     return kids.some(kid => PREFERENCE_FIELDS.some(f => nonEmpty(kid[f])));
 }
 
+/** (c) Home details — done when the family has recorded any of
+ *  the home facts the product actually collects. The rule used to
+ *  require a street address, but no screen anywhere collects one
+ *  (the address arrives later, through staged sharing at booking),
+ *  so the section could never complete (golden-path rehearsal,
+ *  2026-12-09). What the Home Details editor does collect is the
+ *  sitter-awareness record: home type, the stairs / hill / balcony
+ *  / pool / yard / parking / pets checklist, pet and allergy
+ *  notes, and approved outing places. An address on file still
+ *  counts, as before. */
+function homeDone(member: any, household: any, extras: any): boolean {
+    if (nonEmpty(member?.address) || nonEmpty(household?.address)) return true;
+    if (!member) return false;
+    const textFacts = [member.home_type, member.home_notes, member.home_terrain, member.pet_notes, member.home_allergy_notes];
+    if (textFacts.some(nonEmpty)) return true;
+    const listFacts = [member.pet_types, member.home_allergies];
+    if (listFacts.some(v => Array.isArray(v) && v.length > 0)) return true;
+    const flags = [
+        member.has_parking, member.has_stairs, member.has_yard, member.has_pool, member.has_pets,
+        extras?.has_steep_hill, extras?.has_balcony_deck,
+    ];
+    if (flags.some(v => v === true)) return true;
+    const outings = extras?.approved_outings;
+    if (Array.isArray(outings) && outings.some((o: any) => o && nonEmpty(o.name))) return true;
+    return false;
+}
+
 export interface WalkthroughResult {
     sections: WalkthroughSection[];
     doneCount: number;
@@ -152,9 +179,11 @@ export async function loadWalkthrough(memberId: string): Promise<WalkthroughResu
         const kids = [...kidById.values()];
 
         // The member's own home/contact facts (baseline columns).
+        // The home columns ride the same read: they are what the
+        // Home Details editor (HomeDetailsPanel) actually collects.
         const { data: member } = await supabase
             .from('members')
-            .select('address, emergency_contact_name, emergency_contact_phone')
+            .select('address, emergency_contact_name, emergency_contact_phone, home_type, home_notes, home_terrain, pet_notes, home_allergy_notes, pet_types, home_allergies, has_parking, has_stairs, has_yard, has_pool, has_pets')
             .eq('id', memberId)
             .maybeSingle();
 
@@ -163,26 +192,27 @@ export async function loadWalkthrough(memberId: string): Promise<WalkthroughResu
         // an un-migrated database simply reads as "not skipped yet"
         // and one contact deep — exactly as before.
         let skipped: Record<string, string> = {};
+        let homeExtras: any = null;
         try {
             const { data: extra, error: extraError } = await supabase
                 .from('members')
-                .select('walkthrough_state')
+                .select('walkthrough_state, has_steep_hill, has_balcony_deck, approved_outings')
                 .eq('id', memberId)
                 .maybeSingle();
             if (!extraError && extra && typeof (extra as any).walkthrough_state === 'object') {
                 const sk = (extra as any).walkthrough_state?.skipped;
                 if (sk && typeof sk === 'object') skipped = sk;
             }
+            if (!extraError && extra) homeExtras = extra;
         } catch { /* un-migrated: no skip record yet */ }
 
-        const address = (member as any)?.address || household?.address || null;
         const contactName = (member as any)?.emergency_contact_name || household?.emergency_contact_name || null;
         const contactPhone = (member as any)?.emergency_contact_phone || household?.emergency_contact_phone || null;
 
         const done: Record<WalkthroughSectionKey, boolean> = {
             children: kids.length > 0,
             plans: plansDone(kids),
-            home: nonEmpty(address),
+            home: homeDone(member, household, homeExtras),
             contacts: nonEmpty(contactName) && nonEmpty(contactPhone),
             pediatrician: kids.length > 0 && kids.every(k => nonEmpty(k.pediatrician_name)),
             preferences: preferencesDone(kids),
