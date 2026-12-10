@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
+import { schedule } from '@netlify/functions'
 
 // Caregiver referral nudge (2026-12-09): the follow-up that never
 // existed. A referred caregiver got exactly one invite email at
@@ -9,23 +10,27 @@ import { Resend } from 'resend'
 // treated referral and signup as the same event.
 //
 // This is a Netlify SCHEDULED function (daily) — there was no
-// scheduler anywhere in the codebase before this. The schedule
-// is declared in netlify.toml
-// ([functions."send-referral-nudge"] schedule = "@daily"),
-// the mechanism Netlify Support confirms for handler-style
-// functions. An in-code config export was tried first and did
-// NOT register on this site — proven by a post-deploy probe:
-// a registered scheduled function cannot be invoked at its
-// public URL (Netlify returns 404), while the config-export
-// deploy answered a direct request with the handler's own
-// JSON. A second in-code option, the @netlify/functions
-// schedule() helper, was rejected before shipping by an
-// independent verifier: in v2.8.2 the helper is a runtime
-// no-op ((cron, handler) => handler) with no build marker
-// that could be confirmed from the package. The handler below
-// runs the full eligibility re-check on every invocation, so
-// even a stray call can only ever send a nudge that was
-// already due.
+// scheduler anywhere in the codebase before this. Registration
+// history, all of it verified rather than assumed (a registered
+// scheduled function cannot be invoked at its public URL —
+// Netlify returns 404 — so a direct request answering with the
+// handler's own JSON proves non-registration):
+//   1. An in-code config export (the original ship) did NOT
+//      register — proven by a post-deploy probe.
+//   2. A netlify.toml declaration
+//      ([functions."send-referral-nudge"] schedule = "@daily",
+//      still in Netlify.toml) did NOT register either — proven
+//      by the same probe after its deploy.
+//   3. This version additionally wraps the handler in the
+//      @netlify/functions schedule() helper below, whose
+//      registration works by build-time detection of the call.
+//      An independent verifier noted the helper is a runtime
+//      no-op in v2.8.2 ((cron, handler) => handler), so whether
+//      the build detects it can only be settled by the same
+//      post-deploy probe; the deploy that ships this comment
+//      is that test. The handler runs the full eligibility
+//      re-check on every invocation, so even a stray call can
+//      only ever send a nudge that was already due.
 //
 // The rule (audit 2026-12-09, approved copy in
 // referral-caregiver-nudge-DRAFT-2026-12-09.html):
@@ -184,7 +189,7 @@ function nudgeText(copy, siteUrl) {
     ].join('\n\n')
 }
 
-export const handler = async (event) => {
+const nudgeHandler = async (event) => {
     const resendApiKey = process.env.RESEND_API_KEY
     const supabaseUrl = process.env.SUPABASE_URL
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -352,3 +357,6 @@ export const handler = async (event) => {
         return { statusCode: 500, body: JSON.stringify({ ...result, ok: false, error: err.message }) }
     }
 }
+
+// Daily schedule registration (see the header comment).
+export const handler = schedule('@daily', nudgeHandler)
