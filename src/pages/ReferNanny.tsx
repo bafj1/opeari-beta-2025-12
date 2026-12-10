@@ -214,15 +214,12 @@ export default function ReferNanny() {
     const nannyEmail = nannyEmailTrim.toLowerCase();
     const nannyPhone = nannyPhoneTrim;
 
-    // The referrer's email is optional — its label in the About-you
-    // band says so — with one exception: checking the waitlist
-    // opt-in makes it required (it is the waitlist's key), and a
-    // filled-in email must always be a real one. The function
-    // enforces the same pairing.
+    // The referrer's email is required (2026-12-09 — it was
+    // optional, and a referrer who skipped it heard nothing back:
+    // the thank-you can only go to an address). A filled-in email
+    // must always be a real one. The function enforces the same.
     const referrerEmailTrim = form.referrerEmail.trim();
-    const referrerEmailOk = referrerEmailTrim === ''
-        ? !joinWaitlist
-        : EMAIL_RE.test(referrerEmailTrim);
+    const referrerEmailOk = referrerEmailTrim !== '' && EMAIL_RE.test(referrerEmailTrim);
 
     const valid =
         form.nannyFirst.trim().length >= 1 && form.nannyLast.trim().length >= 1 &&
@@ -384,7 +381,7 @@ export default function ReferNanny() {
                             </div>
                         </div>
                         <div className="mt-3">
-                            <label className={labelCls} htmlFor="ref-rf-email">{S.yourEmailOptional}</label>
+                            <label className={labelCls} htmlFor="ref-rf-email">{S.email}</label>
                             <input id="ref-rf-email" type="email" className={inputCls} value={form.referrerEmail} onChange={set('referrerEmail')} autoComplete="email" />
                         </div>
                     </section>
