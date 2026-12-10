@@ -41,6 +41,11 @@ as $$
 $$;
 
 revoke all on function public.sit_has_summary(uuid) from public;
+-- Supabase default privileges also attach an explicit EXECUTE grant to
+-- the anon role on new functions; revoke it explicitly so the helper is
+-- callable only by signed-in members (through the policy) and the
+-- service role. (Verifier catch, Dec 9.)
+revoke execute on function public.sit_has_summary(uuid) from anon;
 grant execute on function public.sit_has_summary(uuid) to authenticated;
 grant execute on function public.sit_has_summary(uuid) to service_role;
 
