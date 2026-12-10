@@ -54,6 +54,35 @@ import { createHash } from 'node:crypto'
 //     no notification email can be sent, so the operator copy —
 //     which carries the phone — is how she gets reached, and the
 //     attach trigger still matches her by phone when she applies.
+//
+//   * (2026-12-09, referral email flow fixes — audit of the same
+//     date) Five repairs around the sends:
+//       - The referrer's email is now REQUIRED (form + here). The
+//         thank-you could only ever reach referrers who left one;
+//         a referrer who skipped the field heard nothing, ever,
+//         and one already had (Karen Mullen). The opt-in pairing
+//         rule is unchanged — a filled email must be a real one.
+//       - The thank-you carries the v2 copy (the referral is part
+//         of how the caregiver gets approved) and is STAMPED
+//         (referrer_emailed_at, migration 20261209020000), so a
+//         send is provable from data, not just logs.
+//       - The caregiver invite honors attribution_choice: named
+//         only for first_name_initial, initials for initials, and
+//         no name in any form for anonymous / private (a private
+//         referrer is "a family you've cared for", never named).
+//       - Invite variants: a caregiver already on the waitlist
+//         gets the attached-to-your-application variant (never
+//         "join the waitlist" — failure class D2); a second live
+//         referral gets the "another family referred you" variant
+//         instead of a duplicate invite (D1); a caregiver who is
+//         already a MEMBER gets no invite at all (D5, logged).
+//       - A repeat submission of the same referrer-email +
+//         caregiver-email pair with a live referral is a duplicate
+//         (D4): quiet success, nothing written, nothing sent.
+//       - The waitlist opt-in now also fires the standard waitlist
+//         confirmation for the row it creates (D6) — before, the
+//         thank-you's joined-waitlist line silently substituted
+//         for a confirmation that could never be claimed.
 
 const headers = {
     'Content-Type': 'application/json',
@@ -137,39 +166,110 @@ function displayName(full) {
     return `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
 }
 
-function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
+function initialsOf(full) {
+    const parts = String(full || '').trim().split(/\s+/).filter(Boolean)
+    if (parts.length === 0) return ''
+    return parts.map(p => `${p.charAt(0).toUpperCase()}.`).join(' ')
+}
+
+// How the referrer is named TO THE CAREGIVER (2026-12-09): the
+// attribution choice governs caregiver-facing mail, not only the
+// public profile. first_name_initial names her ("Erin C."),
+// initials renders initials ("E. C."), and anonymous / private
+// return null — the email then says only "a family you've cared
+// for", with no name or identity in any form.
+function caregiverReferrerLabel(referrerName, choice) {
+    if (choice === 'first_name_initial') return displayName(referrerName)
+    if (choice === 'initials') return initialsOf(referrerName)
+    return null
+}
+
+// The invite's opening sentence, per variant. The standard and
+// waitlisted variants share it; the second-referral variant
+// acknowledges the earlier invite instead of repeating it.
+function inviteIntro({ referrerLabel, lang, variant }) {
+    const es = lang === 'es'
+    if (variant === 'second') {
+        if (es) return referrerLabel
+            ? `${referrerLabel}, una familia para la que has trabajado, también te recomendó en Opeari.`
+            : 'Otra familia para la que has trabajado también te recomendó en Opeari.'
+        return referrerLabel
+            ? `${referrerLabel}, a family you've cared for, has also referred you to Opeari.`
+            : "Another family you've cared for has also referred you to Opeari."
+    }
+    if (es) return referrerLabel
+        ? `${referrerLabel}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.`
+        : 'Una familia para la que has trabajado te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.'
+    return referrerLabel
+        ? `${referrerLabel}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust.`
+        : "A family you've cared for referred you to Opeari — where families run care with sitters they already know and trust."
+}
+
+function inviteSubject(lang, variant) {
+    const es = lang === 'es'
+    if (variant === 'second') return es ? 'Otra familia te recomendó en Opeari' : 'Another family referred you to Opeari'
+    if (variant === 'waitlisted') return es ? 'Se añadió una recomendación a tu solicitud de Opeari' : 'A referral was added to your Opeari application'
+    return es ? 'Te han recomendado en Opeari' : "You've been referred to Opeari"
+}
+
+// The middle paragraph(s) per variant (2026-12-09): the standard
+// invite asks her to join; the second-referral variant explains
+// why she is hearing from us again; the waitlisted variant never
+// tells someone already on the list to join it (failure class D2).
+function inviteMiddle({ lang, variant }) {
+    const es = lang === 'es'
+    if (variant === 'second') {
+        return [es
+            ? 'Te escribimos cuando llegó la primera recomendación. Te escribimos de nuevo porque las palabras de cada familia forman parte de cómo revisamos las solicitudes, y no queríamos que esta recomendación pasara sin que supieras que está aquí.'
+            : "We wrote to you when the first referral arrived. We are writing again because each family's words are part of how we review applications, and we did not want this referral to pass without you knowing it is here."]
+    }
+    if (variant === 'waitlisted') {
+        return [es
+            ? 'Ya estás en la lista de espera de Opeari, así que no hay nada nuevo a lo que unirte: hemos vinculado esta recomendación a tu solicitud y formará parte de cómo la revisamos. Te contactaremos cuando se abra tu lugar.'
+            : "You're already on the Opeari waitlist, so there is nothing new to join — we have attached this referral to your application, and it will be part of how we review it. We will be in touch when your spot opens."]
+    }
+    return []
+}
+
+function inviteJoinParagraph(lang) {
+    return lang === 'es'
+        ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
+        : "You haven't been added automatically — joining is your choice. If you'd like, join the waitlist and we'll review your application personally, as we do every new member."
+}
+
+function notifyEmailHtml({ nannyFirst, referrerLabel, tags, lang, siteUrl, hasNote, variant }) {
     const es = lang === 'es'
     const hasTags = tags.length > 0
     const tagChips = tags.map(t =>
         `<span style="display: inline-block; background: #F0FAF4; border: 1px solid #8BD7C7; color: #1E6B4E; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; margin: 0 6px 8px 0;">${escapeHtml(t)}</span>`
     ).join('')
+    const intro = inviteIntro({ referrerLabel, lang, variant })
+    const middle = inviteMiddle({ lang, variant })
     return `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
     <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
         <div style="background: #1E6B4E; padding: 32px; text-align: center;">
-            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${es ? 'Te han recomendado en Opeari' : "You've been referred to Opeari"}</h1>
+            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${escapeHtml(inviteSubject(lang, variant))}</h1>
         </div>
         <div style="padding: 32px;">
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${es ? (nannyFirst ? `Hola, ${escapeHtml(nannyFirst)}:` : 'Hola:') : (nannyFirst ? `Hi ${escapeHtml(nannyFirst)},` : 'Hi,')}</p>
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${es
-                    ? `${escapeHtml(referrerDisplay)}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.${hasTags ? ' Esto es lo que destacó de ti:' : ''}`
-                    : `${escapeHtml(referrerDisplay)}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust.${hasTags ? " Here's what they picked out about you:" : ''}`}
+                ${escapeHtml(intro)}${hasTags ? (es ? ' Esto es lo que destacó de ti:' : " Here's what they picked out about you:") : ''}
             </p>
             ${hasTags ? `<div style="margin: 0 0 16px;">${tagChips}</div>` : ''}
+            ${middle.map(par => `<p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${escapeHtml(par)}</p>`).join('')}
             ${hasNote ? `<p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
                 ${es
                     ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
                     : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join."}
             </p>` : ''}
+            ${variant !== 'waitlisted' ? `
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 24px;">
-                ${es
-                    ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
-                    : "You haven't been added automatically — joining is your choice. If you'd like, join the waitlist and we'll review your application personally, as we do every new member."}
+                ${escapeHtml(inviteJoinParagraph(lang))}
             </p>
             <div style="text-align: center; margin: 0 0 24px;">
                 <a href="${siteUrl}/waitlist" style="display: inline-block; background: #1E6B4E; color: white; font-weight: 700; font-size: 16px; padding: 14px 28px; border-radius: 12px; text-decoration: none;">${es ? 'Unirme a la lista de espera' : 'Join the waitlist'}</a>
-            </div>
+            </div>` : ''}
             <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">${es ? '— El equipo de Opeari' : '— The Opeari Team'}</p>
         </div>
         <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
@@ -181,28 +281,29 @@ function notifyEmailHtml({ nannyFirst, referrerDisplay, tags, lang, siteUrl, has
     `
 }
 
-function notifyEmailText({ nannyFirst, referrerDisplay, tags, lang, siteUrl, hasNote }) {
+function notifyEmailText({ nannyFirst, referrerLabel, tags, lang, siteUrl, hasNote, variant }) {
     const es = lang === 'es'
     const hasTags = tags.length > 0
+    const intro = inviteIntro({ referrerLabel, lang, variant })
+    const middle = inviteMiddle({ lang, variant })
     const lines = [
         es ? (nannyFirst ? `Hola, ${nannyFirst}:` : 'Hola:') : (nannyFirst ? `Hi ${nannyFirst},` : 'Hi,'),
         '',
-        es
-            ? `${referrerDisplay}, una familia para la que has trabajado, te recomendó en Opeari — el lugar donde las familias organizan el cuidado con niñeras que ya conocen y en las que confían.${hasTags ? ' Esto es lo que destacó de ti:' : ''}`
-            : `${referrerDisplay}, a family you've cared for, referred you to Opeari — where families run care with sitters they already know and trust.${hasTags ? " Here's what they picked out about you:" : ''}`,
+        `${intro}${hasTags ? (es ? ' Esto es lo que destacó de ti:' : " Here's what they picked out about you:") : ''}`,
         ...(hasTags ? ['', ...tags.map(t => `• ${t}`)] : []),
+        ...(middle.length ? ['', ...middle] : []),
         ...(hasNote ? [
             '',
             es
                 ? 'También escribió unas palabras sobre su experiencia contigo. Podrás leer la recomendación completa dentro de Opeari si decides unirte.'
                 : "They also wrote a few words about their experience with you. You'll be able to read the full referral inside Opeari if you choose to join.",
         ] : []),
-        '',
-        es
-            ? 'Nadie te ha añadido automáticamente: unirte es tu decisión. Si quieres, entra en la lista de espera y revisaremos tu solicitud en persona, como hacemos con cada miembro nuevo.'
-            : "You haven't been added automatically — joining is your choice. If you'd like, join the waitlist and we'll review your application personally, as we do every new member.",
-        '',
-        `${siteUrl}/waitlist`,
+        ...(variant !== 'waitlisted' ? [
+            '',
+            inviteJoinParagraph(lang),
+            '',
+            `${siteUrl}/waitlist`,
+        ] : []),
         '',
         es ? '— El equipo de Opeari' : '— The Opeari Team',
     ]
@@ -292,75 +393,132 @@ function operatorEmailHtml(fields) {
 // section's emailReferrer* and successFamilyInvite* keys); the
 // strings here must match it. The joined-waitlist line reuses
 // the form's existing successWaitlistNote wording verbatim.
+//
+// v2 (2026-12-09, from the approved draft
+// referral-referrer-thankyou-DRAFT-2026-12-09.html): the copy now
+// says plainly that her words help the caregiver get approved —
+// the referral travels with the application and is part of how
+// we decide — and renders in the canonical branded shell. One
+// factual clause adapts to what actually happened to the invite
+// (sent / already waitlisted / already a member / phone-only),
+// so the email never claims a send that did not happen — the
+// kickoff build's discipline. A successful send is stamped
+// (referrer_emailed_at) at the call site.
 function referrerEmailSubject(nannyName, lang) {
     return lang === 'es'
         ? `Gracias por recomendar a ${nannyName}`
         : `Thank you for referring ${nannyName}`
 }
 
-function referrerEmailHtml({ nannyName, lang, siteUrl, joinedWaitlist }) {
+function referrerOutcomeSentence({ nannyFirst, lang, inviteOutcome }) {
     const es = lang === 'es'
+    if (es) {
+        switch (inviteOutcome) {
+            case 'attached': return `${nannyFirst} ya está en nuestra lista de espera, así que tu recomendación quedó vinculada a su solicitud: cuando llegue a revisión, lo que compartiste estará junto a ella.`
+            case 'member': return `${nannyFirst} ya forma parte de Opeari, y tu recomendación quedó guardada con nuestro equipo: cuenta por completo.`
+            case 'none': return `Contactaremos a ${nannyFirst} con la invitación, y cuando su solicitud llegue a revisión, lo que compartiste estará junto a ella.`
+            default: return `Enviamos a ${nannyFirst} una invitación para unirse a la lista de espera, y cuando su solicitud llegue a revisión, lo que compartiste estará junto a ella.`
+        }
+    }
+    switch (inviteOutcome) {
+        case 'attached': return `${nannyFirst} is already on our waitlist, so your referral is now attached to their application — when it comes up for review, what you shared will be right there with it.`
+        case 'member': return `${nannyFirst} is already part of Opeari, and your referral is on file with our team — it counts in full.`
+        case 'none': return `We will reach out to ${nannyFirst} with the invitation, and when their application comes up for review, what you shared will be right there with it.`
+        default: return `We have sent ${nannyFirst} an invitation to join the waitlist, and when their application comes up for review, what you shared will be right there with it.`
+    }
+}
+
+function referrerEmailHtml({ referrerFirst, nannyName, nannyFirst, lang, siteUrl, joinedWaitlist, inviteOutcome }) {
+    const es = lang === 'es'
+    const outcome = referrerOutcomeSentence({ nannyFirst, lang, inviteOutcome })
+    const paras = es ? [
+        `Hola, ${escapeHtml(referrerFirst)}:`,
+        `Gracias por recomendar a ${escapeHtml(nannyName)} a Opeari. Una recomendación de una familia que conoce su trabajo significa mucho aquí: es exactamente así como crece nuestra comunidad.`,
+        `<strong>Tus palabras ayudan en la aprobación de ${escapeHtml(nannyFirst)}.</strong> Revisamos cada solicitud de cuidadores a mano, y tu recomendación viaja con la suya: es parte de cómo decidimos. ${escapeHtml(outcome)}`,
+        'Cómo aparece tu nombre junto a tu recomendación es exactamente lo que elegiste en el formulario, ni más ni menos.',
+    ] : [
+        `Hi ${escapeHtml(referrerFirst)},`,
+        `Thank you for referring ${escapeHtml(nannyName)} to Opeari. A referral from a family who knows their work means a great deal here — it is exactly how our village grows.`,
+        `<strong>Your words help ${escapeHtml(nannyFirst)} get approved.</strong> We review every caregiver application by hand, and your referral travels with theirs: it is part of how we decide. ${escapeHtml(outcome)}`,
+        'How your name appears alongside your referral is exactly what you chose on the form — nothing more, nothing less.',
+    ]
+    const joinedLine = es
+        ? 'También estás en la lista de espera: revisamos personalmente a cada miembro nuevo y te escribiremos cuando se abra tu lugar.'
+        : "You're on the waitlist too — we review every new member personally, and we'll email you when your spot opens."
+    const invitePara = es
+        ? 'Y si tu propia familia alguna vez necesita una mano — una noche de salida, un día de respaldo, un par de manos extra — nos encantaría devolverte el favor. Opeari crece familia a familia en el South Bay, y la misma red de confianza también funciona para ti:'
+        : 'And if your own family ever needs a hand — a date night, a backup day, an extra set of hands — we would love to return the favor. Opeari is growing family by family in the South Bay, and the same trusted network works for you:'
+    const closing = es
+        ? 'Gracias por ayudar a una excelente persona cuidadora a encontrar su comunidad, y por formar parte de la nuestra.'
+        : 'Thank you for helping a great caregiver find their village — and for being part of ours.'
     return `
-<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
-    <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-        <div style="background: #1E6B4E; padding: 32px; text-align: center;">
-            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${es ? 'Gracias por tu recomendación' : 'Thank you for the referral'}</h1>
-        </div>
-        <div style="padding: 32px;">
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${es
-                    ? `Recomendaste a ${escapeHtml(nannyName)} a Opeari. Le invitamos a unirse a la lista de espera y revisamos personalmente cada recomendación antes de aprobar a alguien. Cómo aparece tu nombre en su perfil es exactamente lo que elegiste en el formulario.`
-                    : `You referred ${escapeHtml(nannyName)} to Opeari. We have invited them to join the waitlist, and we personally review every referral before anyone is approved. How your name appears on their profile is exactly what you chose on the form.`}
-            </p>
-            ${joinedWaitlist ? `
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 24px;">
-                ${es
-                    ? 'También estás en la lista de espera: revisamos personalmente a cada miembro nuevo y te escribiremos cuando se abra tu lugar.'
-                    : "You're on the waitlist too — we review every new member personally, and we'll email you when your spot opens."}
-            </p>` : `
-            <h2 style="color: #1E6B4E; font-size: 18px; margin: 24px 0 8px;">${es ? '¿Buscas cuidado para tu propia familia?' : 'Looking for care for your own family?'}</h2>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 24px;">
-                ${es
-                    ? 'Opeari crece familia a familia en South Bay. Únete a la lista de espera y te contactaremos cuando se abran lugares.'
-                    : 'Opeari is growing family by family in the South Bay. Join the waitlist and we will be in touch as spots open.'}
-            </p>
-            <div style="text-align: center; margin: 0 0 24px;">
-                <a href="${siteUrl}/waitlist" style="display: inline-block; background: #1E6B4E; color: white; font-weight: 700; font-size: 16px; padding: 14px 28px; border-radius: 12px; text-decoration: none;">${es ? 'Únete a la lista de espera' : 'Join the waitlist'}</a>
-            </div>`}
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">${es ? '— El equipo de Opeari' : '— The Opeari Team'}</p>
-        </div>
-        <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari</p>
-            <p style="color: #999; font-size: 12px; margin: 12px 0 0;">${es ? 'Cada familia necesita una comunidad. Opeari construye la tuya.' : 'Every family needs a village. Opeari builds yours.'}</p>
-        </div>
-    </div>
-</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3efe9;padding:24px 0;">
+<tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#FFFAF5;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#1E6B4E;padding:28px 36px;">
+<div style="color:#ffffff;font-size:26px;font-weight:bold;">Hello from Opeari</div>
+</td></tr>
+<tr><td style="padding:32px 36px;color:#2b2b2b;font-size:16px;line-height:1.55;">
+${paras.map(par => `<p style="margin:0 0 16px;">${par}</p>`).join('\n')}
+${joinedWaitlist ? `<p style="margin:0 0 16px;">${escapeHtml(joinedLine)}</p>` : `
+<p style="margin:0 0 16px;">${escapeHtml(invitePara)}</p>
+<p style="margin:24px 0;text-align:center;">
+<a href="${siteUrl}/waitlist" style="background:#1E6B4E;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 32px;border-radius:10px;display:inline-block;">${es ? 'Únete a la lista de espera' : 'Join the waitlist'}</a>
+</p>`}
+<p style="margin:0 0 16px;">${escapeHtml(closing)}</p>
+<p style="margin:0;">${es ? 'Con aprecio,<br/>El equipo de Opeari' : 'Warmly,<br/>The Opeari team'}</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
     `
 }
 
-function referrerEmailText({ nannyName, lang, siteUrl, joinedWaitlist }) {
+function referrerEmailText({ referrerFirst, nannyName, nannyFirst, lang, siteUrl, joinedWaitlist, inviteOutcome }) {
     const es = lang === 'es'
-    const lines = [
-        es ? 'Gracias por tu recomendación' : 'Thank you for the referral',
+    const outcome = referrerOutcomeSentence({ nannyFirst, lang, inviteOutcome })
+    const lines = es ? [
+        `Hola, ${referrerFirst}:`,
         '',
-        es
-            ? `Recomendaste a ${nannyName} a Opeari. Le invitamos a unirse a la lista de espera y revisamos personalmente cada recomendación antes de aprobar a alguien. Cómo aparece tu nombre en su perfil es exactamente lo que elegiste en el formulario.`
-            : `You referred ${nannyName} to Opeari. We have invited them to join the waitlist, and we personally review every referral before anyone is approved. How your name appears on their profile is exactly what you chose on the form.`,
+        `Gracias por recomendar a ${nannyName} a Opeari. Una recomendación de una familia que conoce su trabajo significa mucho aquí: es exactamente así como crece nuestra comunidad.`,
+        '',
+        `Tus palabras ayudan en la aprobación de ${nannyFirst}. Revisamos cada solicitud de cuidadores a mano, y tu recomendación viaja con la suya: es parte de cómo decidimos. ${outcome}`,
+        '',
+        'Cómo aparece tu nombre junto a tu recomendación es exactamente lo que elegiste en el formulario, ni más ni menos.',
         '',
         ...(joinedWaitlist ? [
-            es
-                ? 'También estás en la lista de espera: revisamos personalmente a cada miembro nuevo y te escribiremos cuando se abra tu lugar.'
-                : "You're on the waitlist too — we review every new member personally, and we'll email you when your spot opens.",
+            'También estás en la lista de espera: revisamos personalmente a cada miembro nuevo y te escribiremos cuando se abra tu lugar.',
             '',
         ] : [
-            es ? '¿Buscas cuidado para tu propia familia?' : 'Looking for care for your own family?',
-            es
-                ? 'Opeari crece familia a familia en South Bay. Únete a la lista de espera y te contactaremos cuando se abran lugares.'
-                : 'Opeari is growing family by family in the South Bay. Join the waitlist and we will be in touch as spots open.',
+            'Y si tu propia familia alguna vez necesita una mano — una noche de salida, un día de respaldo, un par de manos extra — nos encantaría devolverte el favor. Opeari crece familia a familia en el South Bay, y la misma red de confianza también funciona para ti:',
             `${siteUrl}/waitlist`,
             '',
         ]),
-        es ? '— El equipo de Opeari' : '— The Opeari Team',
+        'Gracias por ayudar a una excelente persona cuidadora a encontrar su comunidad, y por formar parte de la nuestra.',
+        '',
+        'Con aprecio,',
+        'El equipo de Opeari',
+    ] : [
+        `Hi ${referrerFirst},`,
+        '',
+        `Thank you for referring ${nannyName} to Opeari. A referral from a family who knows their work means a great deal here — it is exactly how our village grows.`,
+        '',
+        `Your words help ${nannyFirst} get approved. We review every caregiver application by hand, and your referral travels with theirs: it is part of how we decide. ${outcome}`,
+        '',
+        'How your name appears alongside your referral is exactly what you chose on the form — nothing more, nothing less.',
+        '',
+        ...(joinedWaitlist ? [
+            "You're on the waitlist too — we review every new member personally, and we'll email you when your spot opens.",
+            '',
+        ] : [
+            'And if your own family ever needs a hand — a date night, a backup day, an extra set of hands — we would love to return the favor. Opeari is growing family by family in the South Bay, and the same trusted network works for you:',
+            `${siteUrl}/waitlist`,
+            '',
+        ]),
+        'Thank you for helping a great caregiver find their village — and for being part of ours.',
+        '',
+        'Warmly,',
+        'The Opeari team',
     ]
     return lines.join('\n')
 }
@@ -437,13 +595,13 @@ export const handler = async (event) => {
     const caretakerServices = Array.isArray(body.caretakerServices)
         ? [...new Set(body.caretakerServices.filter(s => SERVICE_KEYS.includes(s)))] : []
 
-    // The referrer's email is optional — the form's "why we ask"
-    // line says so — with one exception: the waitlist opt-in makes
-    // it required (it is the waitlist's key). A filled-in email
-    // must always be a real one. The form enforces the same pairing.
-    const referrerEmailOk = referrerEmail === ''
-        ? !joinWaitlist
-        : EMAIL_RE.test(referrerEmail)
+    // The referrer's email is REQUIRED (2026-12-09 — it was
+    // optional until today, and a referrer who skipped it heard
+    // nothing back, ever: no thank-you is possible without an
+    // address. Karen Mullen's referral is the case on record).
+    // The form enforces the same rule; a filled email must be a
+    // real one either way.
+    const referrerEmailOk = referrerEmail !== '' && EMAIL_RE.test(referrerEmail)
 
     // Quick-door validation: the core is her name, at least one
     // reachable contact, and the referrer's name. Phone and email
@@ -487,6 +645,24 @@ export const handler = async (event) => {
                 linkId = linkRow?.id || null
             } else {
                 console.log('submit-referral: submission carried an unresolvable token — stored unlinked.')
+            }
+        }
+
+        // Duplicate pair (2026-12-09, D4): the same referrer
+        // referring the same caregiver again while a live referral
+        // for the pair stands is a duplicate, not a second
+        // referral — quiet success, nothing written, nothing sent
+        // (no second invite, no second thank-you). Both addresses
+        // are stored lowercased, so the equality is exact.
+        if (referrerEmail && nannyEmail) {
+            const { count: dupPair, error: dupErr } = await supabase
+                .from('pending_referrals').select('id', { count: 'exact', head: true })
+                .eq('referrer_email', referrerEmail).eq('nanny_email', nannyEmail)
+                .in('status', ['pending', 'attached'])
+            if (dupErr) console.error('submit-referral: duplicate-pair check failed (submission proceeds):', dupErr)
+            if ((dupPair ?? 0) > 0) {
+                console.log('submit-referral: duplicate referrer+caregiver pair — quiet success, nothing written.')
+                return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) }
             }
         }
 
@@ -606,47 +782,112 @@ export const handler = async (event) => {
             console.error('submit-referral: attribution_choice stamp threw (referral still stored):', attrErr)
         }
 
-        // The notification email — first name + last initial and the
-        // tags only (guard 2). A mail failure never strands the
-        // referral: the row stands, Breada can follow up by hand.
-        // A phone-only referral has no inbox to send to: the send
-        // is skipped, and the operator copy below (which carries
-        // the phone) is the reach path.
+        // The notification email (2026-12-09 rework). The
+        // referrer is named only as her attribution choice allows
+        // (caregiverReferrerLabel), the written note never enters
+        // the email (guard 2), and the variant follows her state:
+        //   member     — already a member: NO invite at all (D5);
+        //                the referral is stored, the skip logged,
+        //                and the operator copy below still goes out.
+        //   waitlisted — already on the waitlist (the reciprocal
+        //                attach linked this referral at insert):
+        //                the attached variant, never "join the
+        //                waitlist" (D2).
+        //   second     — a prior live referral already emailed her:
+        //                the "another family referred you" variant
+        //                instead of a duplicate invite (D1).
+        //   standard   — the original invite.
+        // inviteOutcome records what happened for the referrer
+        // thank-you below, so it never claims a send that did not
+        // happen. A mail failure never strands the referral: the
+        // row stands, Breada can follow up by hand. A phone-only
+        // referral has no inbox to send to: the operator copy
+        // (which carries the phone) is the reach path.
         const resendApiKey = process.env.RESEND_API_KEY
-        if (resendApiKey && !nannyEmail) {
+        let inviteOutcome = 'none'
+        if (!nannyEmail) {
             console.log('submit-referral: phone-only referral stored — no nanny notification email (no email given); operator copy carries the phone.')
-        }
-        if (resendApiKey && nannyEmail) {
+        } else {
+            // Re-read the stored row: the reciprocal-attach trigger
+            // may already have linked it to her waitlist row.
+            // (supabase-js returns errors rather than throwing, so
+            // each lookup checks its error explicitly — a silent
+            // fallback once hid a failed count here.)
+            let attachedToWaitlist = false
             try {
-                const resend = new Resend(resendApiKey)
-                const mail = {
-                    nannyFirst: nannyName.split(/\s+/)[0],
-                    referrerDisplay: displayName(referrerName),
-                    tags: strengthTags.map(t => TAG_LABELS[lang][t]),
-                    lang,
-                    siteUrl,
-                    hasNote: note.length > 0
+                const { data: storedRow, error: storedErr } = await supabase
+                    .from('pending_referrals')
+                    .select('status, waitlist_id')
+                    .eq('id', inserted.id)
+                    .maybeSingle()
+                if (storedErr) console.error('submit-referral: stored-row re-read failed (standard invite fallback):', storedErr)
+                attachedToWaitlist = !!storedRow && storedRow.status === 'attached' && !!storedRow.waitlist_id
+            } catch (e) { console.error('submit-referral: stored-row re-read threw (standard invite fallback):', e) }
+
+            let nannyIsMember = false
+            try {
+                const { data: nannyMember, error: memberErr } = await supabase
+                    .from('members').select('id').ilike('email', nannyEmail).limit(1)
+                if (memberErr) console.error('submit-referral: member lookup failed (invite proceeds):', memberErr)
+                nannyIsMember = !!nannyMember && nannyMember.length > 0
+            } catch (e) { console.error('submit-referral: member lookup threw (invite proceeds):', e) }
+
+            if (nannyIsMember) {
+                inviteOutcome = 'member'
+                console.log('submit-referral: referred caregiver is already a member — invite skipped (referral stored; operator copy still sent).')
+            } else if (!resendApiKey) {
+                console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
+            } else {
+                let priorVouches = 0
+                try {
+                    // Two attempts: a transient fetch failure here
+                    // (observed against staging as UND_ERR_SOCKET)
+                    // must not silently demote a second vouch to a
+                    // duplicate-looking standard invite. The error
+                    // is returned, not thrown, so it is checked
+                    // explicitly on each attempt.
+                    for (let attempt = 1; attempt <= 2; attempt++) {
+                        const { count, error: priorErr } = await supabase
+                            .from('pending_referrals').select('id', { count: 'exact', head: true })
+                            .eq('nanny_email', nannyEmail).neq('id', inserted.id)
+                            .in('status', ['pending', 'attached', 'converted'])
+                            .not('emailed_at', 'is', null)
+                        if (!priorErr) { priorVouches = count ?? 0; break }
+                        console.error(`submit-referral: prior-vouch count failed (attempt ${attempt})${attempt === 2 ? ' — standard invite fallback' : ' — retrying'}:`, priorErr)
+                    }
+                } catch (e) { console.error('submit-referral: prior-vouch count threw (standard invite fallback):', e) }
+                const variant = attachedToWaitlist ? 'waitlisted' : (priorVouches > 0 ? 'second' : 'standard')
+                try {
+                    const resend = new Resend(resendApiKey)
+                    const mail = {
+                        nannyFirst: nannyName.split(/\s+/)[0],
+                        referrerLabel: caregiverReferrerLabel(referrerName, attributionChoice),
+                        tags: strengthTags.map(t => TAG_LABELS[lang][t]),
+                        lang,
+                        siteUrl,
+                        hasNote: note.length > 0,
+                        variant
+                    }
+                    const { error: mailError } = await resend.emails.send({
+                        from: 'Opeari Support <support@opeari.com>',
+                        replyTo: 'support@opeari.com',
+                        to: [nannyEmail],
+                        subject: inviteSubject(lang, variant),
+                        html: notifyEmailHtml(mail),
+                        text: notifyEmailText(mail)
+                    })
+                    if (mailError) {
+                        console.error('submit-referral: notification email FAILED:', mailError)
+                    } else {
+                        inviteOutcome = variant === 'waitlisted' ? 'attached' : 'sent'
+                        await supabase.from('pending_referrals')
+                            .update({ emailed_at: new Date().toISOString() })
+                            .eq('id', inserted.id)
+                    }
+                } catch (mailErr) {
+                    console.error('submit-referral: notification email threw (referral still stored):', mailErr)
                 }
-                const { error: mailError } = await resend.emails.send({
-                    from: 'Opeari Support <support@opeari.com>',
-                    replyTo: 'support@opeari.com',
-                    to: [nannyEmail],
-                    subject: lang === 'es' ? 'Te han recomendado en Opeari' : "You've been referred to Opeari",
-                    html: notifyEmailHtml(mail),
-                    text: notifyEmailText(mail)
-                })
-                if (mailError) {
-                    console.error('submit-referral: notification email FAILED:', mailError)
-                } else {
-                    await supabase.from('pending_referrals')
-                        .update({ emailed_at: new Date().toISOString() })
-                        .eq('id', inserted.id)
-                }
-            } catch (mailErr) {
-                console.error('submit-referral: notification email threw (referral still stored):', mailErr)
             }
-        } else if (!resendApiKey) {
-            console.error('submit-referral: RESEND_API_KEY missing — referral stored, no email sent.')
         }
 
         // Operator notification (2026-12-03): Breada hears about
@@ -703,7 +944,15 @@ export const handler = async (event) => {
         if (resendApiKey && referrerEmail) {
             try {
                 const resend = new Resend(resendApiKey)
-                const refMail = { nannyName, lang, siteUrl, joinedWaitlist: joinWaitlist }
+                const refMail = {
+                    referrerFirst: referrerName.split(/\s+/)[0],
+                    nannyName,
+                    nannyFirst: nannyName.split(/\s+/)[0],
+                    lang,
+                    siteUrl,
+                    joinedWaitlist: joinWaitlist,
+                    inviteOutcome
+                }
                 const { error: refMailError } = await resend.emails.send({
                     from: 'Opeari <hello@opeari.com>',
                     replyTo: 'hello@opeari.com',
@@ -714,6 +963,19 @@ export const handler = async (event) => {
                 })
                 if (refMailError) {
                     console.error('submit-referral: referrer thank-you email FAILED (referral still stored):', refMailError)
+                } else {
+                    // The delivery stamp (2026-12-09): the send is
+                    // now provable from data, like every other send
+                    // in this lifecycle. Failure-isolated — the
+                    // email already went out; a failed stamp logs.
+                    try {
+                        const { error: stampError } = await supabase.from('pending_referrals')
+                            .update({ referrer_emailed_at: new Date().toISOString() })
+                            .eq('id', inserted.id)
+                        if (stampError) console.error('submit-referral: referrer_emailed_at stamp failed (thank-you still sent):', stampError)
+                    } catch (stampErr) {
+                        console.error('submit-referral: referrer_emailed_at stamp threw (thank-you still sent):', stampErr)
+                    }
                 }
             } catch (refErr) {
                 console.error('submit-referral: referrer thank-you email threw (referral still stored):', refErr)
@@ -727,8 +989,15 @@ export const handler = async (event) => {
         // auto-approved. If she is already listed (the email is
         // unique) nothing is added, and any failure here never
         // strands the referral: the referral stands, the miss is
-        // logged. No confirmation email is sent from here — the
-        // row is what she asked for; Breada's queue does the rest.
+        // logged.
+        // (2026-12-09, D6): a row created here now also receives
+        // the STANDARD waitlist confirmation, like any other
+        // signup — before, the row was created server-side and the
+        // confirmation (which must be claimed against a fresh row
+        // by a browser call) could never fire for it, so the
+        // thank-you's joined-waitlist line silently substituted.
+        // The confirmation function still owns the claim: this
+        // call only asks, immediately, while the row is fresh.
         if (joinWaitlist) {
             try {
                 const { data: existing } = await supabase
@@ -756,6 +1025,33 @@ export const handler = async (event) => {
                     }
                     if (wlError && wlError.code !== '23505') {
                         console.error('submit-referral: waitlist opt-in insert failed (referral still stored):', wlError)
+                    } else if (!wlError) {
+                        // The standard confirmation for the new row.
+                        // Failure-isolated: her thank-you above
+                        // already told her she is on the list.
+                        try {
+                            const { count: wlCount } = await supabase
+                                .from('waitlist').select('id', { count: 'exact', head: true })
+                            const confRes = await fetch(`${siteUrl}/.netlify/functions/send-waitlist-confirmation`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    email: referrerEmail,
+                                    firstName: parts[0] || referrerName,
+                                    lastName: parts.slice(1).join(' ') || '',
+                                    userType: 'Family',
+                                    language: lang,
+                                    position: wlCount ?? undefined,
+                                    referralSource: 'Referred a nanny',
+                                    referralName: nannyName
+                                })
+                            })
+                            if (!confRes.ok) {
+                                console.error(`submit-referral: waitlist confirmation for opt-in row returned ${confRes.status} (referral + row still stored).`)
+                            }
+                        } catch (confErr) {
+                            console.error('submit-referral: waitlist confirmation call threw (referral + row still stored):', confErr)
+                        }
                     }
                 }
             } catch (wlErr) {
