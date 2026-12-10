@@ -63,12 +63,15 @@ export default function Waitlist() {
     setServiceInterests(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])
   const [urgency, setUrgency] = useState('')
   const [referralSource, setReferralSource] = useState('')
-  // Social platform (2026-12-07): when the source is social
-  // media, WHICH platform — the operator's attribution signal
-  // (are signups finding Opeari on Facebook, Instagram, TikTok?).
-  // Optional garnish like the rest: it never blocks a signup and
-  // is stored only on the social branch, null otherwise.
-  const [socialPlatform, setSocialPlatform] = useState('')
+  // Source detail (2026-12-08): the specific channels are now
+  // first-class answers on the source question itself (tiktok /
+  // instagram / facebook stored in hear_about_us — no generic
+  // 'social_media' bucket anymore), so the old platform
+  // sub-select is gone. This free text is the garnish on the two
+  // branches where one more fact is gold: for Facebook, WHICH
+  // GROUP (the recruiting map); for Other, how they found us.
+  // Stored in hear_about_us_detail; null on every other branch.
+  const [sourceDetail, setSourceDetail] = useState('')
   const [referralName, setReferralName] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [instagram, setInstagram] = useState('')
@@ -128,7 +131,10 @@ export default function Waitlist() {
   const errorRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  const showReferralName = ['friend', 'neighbor', 'parent_group', 'other'].includes(referralSource)
+  // 'other' left this list 2026-12-08: its free text is the
+  // source detail now (hear_about_us_detail), asked in the
+  // detail field below — one field per answer, not two.
+  const showReferralName = ['friend', 'neighbor', 'parent_group'].includes(referralSource)
 
   // Give Care path (2026-12-06): a visitor who is here to PROVIDE
   // care gets giver-voiced versions of the three family-framed
@@ -181,6 +187,7 @@ export default function Waitlist() {
     else if ((showReferralName || referralSource === 'referral_code') && !referralName) {
       validationError = referralSource === 'referral_code' ? 'Please enter your referral code.' : 'Please tell us who referred you.'
     }
+    else if (referralSource === 'other' && !sourceDetail.trim()) validationError = 'Please tell us how you found us.'
 
     if (validationError) {
       setError(validationError)
@@ -221,7 +228,7 @@ export default function Waitlist() {
         // columns — the row matters, the garnish never blocks it.
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
-        hear_about_us_detail: referralSource === 'social_media' ? (socialPlatform || null) : null,
+        hear_about_us_detail: ['facebook', 'other'].includes(referralSource) ? (sanitize(sourceDetail) || null) : null,
         referrer_family_name: sanitize(referrerFamilyName) || null,
         referrer_family_email: referrerFamilyEmail.trim().toLowerCase() || null,
         // Connection step (2026-12-08): same garnish tier — the
@@ -342,6 +349,7 @@ export default function Waitlist() {
             zipCode: cleanZip,
             userType,
             referralSource,
+            referralDetail: ['facebook', 'other'].includes(referralSource) ? sanitize(sourceDetail) : '',
             referralName: resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
             referralCode: refCode,
             position: realPosition,
@@ -1158,7 +1166,7 @@ export default function Waitlist() {
                     onChange={(e) => {
                       setReferralSource(e.target.value)
                       if (e.target.value !== 'referral_code') setReferralName('')
-                      if (e.target.value !== 'social_media') setSocialPlatform('')
+                      if (!['facebook', 'other'].includes(e.target.value)) setSourceDetail('')
                       // Build #6: choosing a different source than
                       // the link's detaches the link's referral.
                       if (resolvedReferrer && e.target.value !== 'referral_code') setResolvedReferrer(null)
@@ -1167,43 +1175,74 @@ export default function Waitlist() {
                     aria-required="true"
                   >
                     <option value="">Select...</option>
-                    <option value="friend">Friend or family</option>
+                    <option value="friend">A friend told me</option>
                     <option value="neighbor">Neighbor</option>
                     <option value="referral_code" className="font-bold">I have a code/name</option>
                     <option value="parent_group">Parent group</option>
-                    <option value="social_media">Social media</option>
+                    <option value="tiktok">TikTok</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="facebook">Facebook</option>
                     <option value="search">Google search</option>
                     <option value="other">Other</option>
                   </select>
+                  <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
+                    {preferredLanguage === 'es'
+                      ? 'Nos ayuda a saber dónde nos están encontrando los vecinos, para estar en los lugares correctos.'
+                      : 'It helps us know where neighbors are finding Opeari, so we can show up in the right places.'}
+                  </p>
                 </div>
 
-                {/* Social platform (2026-12-07): shown only on the
-                    social-media branch. Optional — no validation —
-                    so it can never block a signup; cleared whenever
-                    the source changes away from social media. */}
-                {referralSource === 'social_media' && (
+                {/* Source detail (2026-12-08): the specific
+                    channels are answers on the question above now,
+                    so this free text only rides the two branches
+                    where one more fact matters — Facebook (which
+                    group? prompted, optional: the recruiting map)
+                    and Other (how did you find us? required, as
+                    its predecessor field was). Stored in
+                    hear_about_us_detail; cleared whenever the
+                    source changes away from these branches. */}
+                {referralSource === 'facebook' && (
                   <div className="mb-2 animate-in slide-in-from-top-2 duration-200">
-                    <label htmlFor="socialPlatform" className={labelClass}>{preferredLanguage === 'es' ? '¿Cuál?' : 'Which one?'}</label>
-                    <select
-                      id="socialPlatform"
-                      value={socialPlatform}
-                      onChange={(e) => setSocialPlatform(e.target.value)}
-                      className={`${inputClass} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e6b4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")] bg-no-repeat bg-[right_14px_center] pr-10`}
-                    >
-                      <option value="">{preferredLanguage === 'es' ? 'Selecciona...' : 'Select...'}</option>
-                      <option value="facebook">Facebook</option>
-                      <option value="instagram">Instagram</option>
-                      <option value="tiktok">TikTok</option>
-                      <option value="nextdoor">Nextdoor</option>
-                      <option value="other">{preferredLanguage === 'es' ? 'Otra' : 'Other'}</option>
-                    </select>
+                    <label htmlFor="sourceDetail" className={labelClass}>{preferredLanguage === 'es' ? '¿Qué grupo?' : 'Which group?'}</label>
+                    <input
+                      id="sourceDetail"
+                      type="text"
+                      value={sourceDetail}
+                      onChange={(e) => setSourceDetail(e.target.value)}
+                      placeholder={preferredLanguage === 'es' ? 'Nombre del grupo' : 'Group name'}
+                      maxLength={100}
+                      className={inputClass}
+                    />
+                    <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
+                      {preferredLanguage === 'es'
+                        ? 'Si nos viste en un grupo, dinos cuál — así sabemos dónde presentarnos.'
+                        : 'If you saw us in a group, tell us which one — it helps us know where to introduce ourselves.'}
+                    </p>
+                  </div>
+                )}
+
+                {referralSource === 'other' && (
+                  <div className="mb-2 animate-in slide-in-from-top-2 duration-200">
+                    <label htmlFor="sourceDetail" className={labelClass}>
+                      {preferredLanguage === 'es' ? '¿Cómo nos encontraste?' : 'How did you find us?'} <span className="text-[#B3261E]" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="sourceDetail"
+                      type="text"
+                      value={sourceDetail}
+                      onChange={(e) => setSourceDetail(e.target.value)}
+                      placeholder={preferredLanguage === 'es' ? 'Cuéntanos' : 'Tell us'}
+                      maxLength={100}
+                      className={inputClass}
+                      aria-required="true"
+                    />
                   </div>
                 )}
 
                 {(showReferralName && referralSource !== 'referral_code') && (
                   <div className="mb-4">
                     <label htmlFor="referralName" className={labelClass}>
-                      {referralSource === 'other' ? 'How did you find us?' : 'Who referred you?'} <span className="text-[#B3261E]" aria-hidden="true">*</span>
+                      Who referred you? <span className="text-[#B3261E]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="referralName"
