@@ -11,7 +11,7 @@ const APP_ROUTE_PREFIXES = [
     '/village', '/connections', '/care-needs', '/plan', '/jobs', '/sits',
     '/calendar', '/notifications', '/invite-friends', '/messages',
     '/member', '/profile', '/settings', '/matches', '/discover', '/dashboard',
-    '/onboarding', '/caregiver-interest', '/verify', '/admin-waitlist',
+    '/onboarding', '/verify', '/admin-waitlist',
 ]
 
 export default function Footer() {

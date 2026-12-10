@@ -167,7 +167,7 @@ export default function Home() {
                 Caregivers join through a referral from a family they've cared for. Start on the waitlist, name a family who can vouch for you, and we review every referral personally.
               </p>
               <Link
-                to="/waitlist"
+                to="/waitlist?role=caregiver"
                 className="mt-auto inline-flex items-center justify-center h-11 px-6 rounded-full bg-[#F8C3B3] text-[#1E6B4E] font-semibold hover:bg-[#f0b5a5] hover:-translate-y-0.5 transition-all duration-300 self-start"
               >
                 Start on the waitlist

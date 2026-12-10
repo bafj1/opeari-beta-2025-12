@@ -51,13 +51,11 @@
 4. **Verify in Supabase**: `vetting_status = 'pending'`
 5. Result: [ ] PASS  [ ] FAIL
 
-## Test F: Caregiver Interest Flow
+## Test F: Caregiver Door (sunset 2026-12-10)
 
 1. Open incognito
-2. Go to `/onboarding`
-3. Select "I provide childcare"
-4. Click Next
-5. **Expected**: Redirects to `/caregiver-interest`
-6. Fill form and submit
-7. **Verify in Supabase**: New row in `caregiver_interest` table
-8. Result: [ ] PASS  [ ] FAIL
+2. Go to `/caregiver-interest` (an old link, QR code, or flyer)
+3. **Expected**: Redirects to `/waitlist?role=caregiver` with Give Care already selected
+4. Fill the waitlist form and submit (staging only)
+5. **Verify in Supabase**: New row in the `waitlist` table with role `caregiver`; no new `caregiver_interest` row
+6. Result: [ ] PASS  [ ] FAIL
