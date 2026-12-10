@@ -275,6 +275,14 @@ const ZIP_DATABASE: Record<string, ZipInfo> = {
   '98199': { city: 'Magnolia', state: 'WA' },
 }
 
+/** City/state for a 5-digit ZIP, or null when the ZIP is not in
+ *  the database. (Matches tab, 2026-12-08: cards name the place,
+ *  never the address.) */
+export function lookupZip(zip: string | null | undefined): ZipInfo | null {
+  if (!zip) return null
+  return ZIP_DATABASE[zip.trim().slice(0, 5)] || null
+}
+
 /**
  * Get city and state from zip code
  * Returns formatted "City, ST" or just the zip if not found
