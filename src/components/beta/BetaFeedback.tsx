@@ -43,8 +43,8 @@ const CARD_CLASS =
     'max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto rounded-modal border border-opeari-mint bg-white p-6 shadow-[0_12px_40px_rgba(21,90,62,0.28)] focus:outline-none sm:p-7';
 
 // Breada, 2026-12-10: let a few words stand out so members actually
-// read them. Three phrases only — the beta idea itself, the ask, and
-// the promise that a human reads it. The copy in i18n.ts is untouched:
+// read them. Two phrases only — the ripening idea and where to
+// send the note. The copy in i18n.ts is untouched:
 // these are exact substrings of it, and a phrase that no longer matches
 // simply renders as plain text rather than changing a word.
 //
@@ -57,13 +57,11 @@ type Emphasis = { phrase: string; marker?: boolean };
 const AGREEMENT_EMPHASIS: Record<'en' | 'es', Emphasis[]> = {
     en: [
         { phrase: 'still ripening', marker: true },
-        { phrase: 'tell us' },
-        { phrase: 'every note is read by an actual human' },
+        { phrase: 'feedback button anytime' },
     ],
     es: [
-        { phrase: 'todavía estamos madurando', marker: true },
-        { phrase: 'cuéntanos' },
-        { phrase: 'una persona de verdad lee cada nota' },
+        { phrase: 'Todavía estamos madurando', marker: true },
+        { phrase: 'botón de comentarios cuando quieras' },
     ],
 };
 
@@ -218,6 +216,12 @@ export default function BetaFeedback({
                     <p className="mt-3 text-sm leading-relaxed text-opeari-text-secondary">
                         {renderEmphasized(S.agreementBody2, AGREEMENT_EMPHASIS[lang])}
                     </p>
+                    <p className="mt-3 text-sm leading-relaxed text-opeari-text-secondary">
+                        {renderEmphasized(S.agreementBody3, AGREEMENT_EMPHASIS[lang])}
+                    </p>
+                    <p className="mt-3 text-sm leading-relaxed text-opeari-text-secondary">
+                        {S.agreementClosing}
+                    </p>
 
                     {agreementError && (
                         <p
@@ -236,9 +240,6 @@ export default function BetaFeedback({
                     >
                         {accepting ? S.agreementSaving : S.agreementAccept}
                     </button>
-                    <p className="mt-3 text-center text-sm text-opeari-text-secondary">
-                        {S.agreementClosing}
-                    </p>
                     <button
                         type="button"
                         onClick={() => {

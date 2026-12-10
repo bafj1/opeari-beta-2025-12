@@ -1044,24 +1044,26 @@ const EN = {
     // Beta agreement + feedback (2026-12-10): the one-time beta
     // welcome a member accepts before normal use, the Feedback
     // button that rides along inside the app, and the same form in
-    // Settings. The agreement title, both body lines, the accept
-    // button, and the closing are Breada's approved copy, exact —
+    // Settings. The agreement title, body lines, the accept
+    // button, and the closing are Breada's exact copy (revised by
+    // her 2026-12-10, before this shipped or anyone accepted it) —
     // do not paraphrase them, and a wording change there means a
     // new agreement version (src/lib/betaFeedback.ts). Company
     // voice, no emojis.
     betaFeedback: {
-        agreementTitle: "You're one of our first pears.",
-        agreementBody1: "Opeari is in beta — our fancy way of saying we're still ripening. Most things work beautifully. A few may wobble, and once in a while something might bruise.",
-        agreementBody2: "If you spot a glitch, a kink, or a \"hmm, that's odd\" — or you just have an idea — tell us. There's a feedback button wherever you are in Opeari, and every note is read by an actual human.",
-        agreementAccept: "I'm in — I'll share what I spot",
-        agreementClosing: 'Thanks for helping Opeari grow.',
+        agreementTitle: 'You’re one of our first pears.',
+        agreementBody1: 'Welcome to Opeari! You’re part of our founding community, and we’re so glad you’re here.',
+        agreementBody2: 'We’re still ripening. As an early member, you may come across a few things that need polishing. That’s where you come in.',
+        agreementBody3: 'Something not quite right? An idea that would make Opeari better? Use the feedback button anytime. Every note is read by a real person.',
+        agreementAccept: 'I understand. Let’s get started.',
+        agreementClosing: 'Thanks for being part of our growing village.',
         agreementSaving: 'Saving…',
         agreementError: 'We could not save your answer. Please try again.',
         signOut: 'Sign out',
         help: 'Questions? Email us at',
         pill: 'Feedback',
         modalTitle: 'Share feedback',
-        modalIntro: 'A glitch, an idea, or something that felt off — tell us. Every note is read by an actual human.',
+        modalIntro: 'A glitch, an idea, or something that felt off — tell us. Every note is read by a real person.',
         close: 'Close',
         categoryLabel: 'What kind of note is this?',
         categoryBug: 'Bug',
@@ -1080,12 +1082,12 @@ const EN = {
         memberRequiredError: 'We could not confirm your account for this note. Your note is still here; if this keeps happening, email us at support@opeari.com.',
         genericError: 'That could not be sent. Your note is still here — please try again, or email us at support@opeari.com.',
         successTitle: 'We have it.',
-        successBody: 'Thank you. Every note is read by an actual human, and yours helps Opeari grow.',
+        successBody: 'Thank you. Every note is read by a real person, and yours helps Opeari grow.',
         sendAnother: 'Send another note',
         done: 'Done',
         urgentLine: 'Feedback is not for emergencies. If someone is in immediate danger, call 911 first.',
         settingsTitle: 'Share feedback',
-        settingsBody: "We're building Opeari with our community, and every note is read by an actual human. A glitch, an idea, or something that felt off — tell us here.",
+        settingsBody: "We're building Opeari with our community, and every note is read by a real person. A glitch, an idea, or something that felt off — tell us here.",
         supportFallback: 'Prefer email? Write to us at',
     },
 };
@@ -1910,10 +1912,11 @@ const ES: typeof EN = {
     // Latin American Spanish, tú form, gender-neutral.
     betaFeedback: {
         agreementTitle: 'Estás entre nuestras primeras peras.',
-        agreementBody1: 'Opeari está en beta: nuestra forma elegante de decir que todavía estamos madurando. Casi todo funciona muy bien. Algunas cosas pueden tambalearse y, de vez en cuando, algo puede magullarse.',
-        agreementBody2: 'Si ves un error, un detalle que no funciona bien o algo que te hace pensar «mmm, qué raro», o si simplemente tienes una idea, cuéntanos. Hay un botón de comentarios estés donde estés en Opeari, y una persona de verdad lee cada nota.',
-        agreementAccept: 'Cuenten conmigo: compartiré lo que vea',
-        agreementClosing: 'Gracias por ayudar a que Opeari crezca.',
+        agreementBody1: '¡Te damos la bienvenida a Opeari! Eres parte de nuestra comunidad fundadora y nos alegra mucho que estés aquí.',
+        agreementBody2: 'Todavía estamos madurando. Como miembro de la primera etapa, puede que encuentres algunas cosas que necesitan un poco más de trabajo. Ahí es donde entras tú.',
+        agreementBody3: '¿Algo no está del todo bien? ¿Tienes una idea que haría mejor a Opeari? Usa el botón de comentarios cuando quieras. Una persona de verdad lee cada nota.',
+        agreementAccept: 'Entiendo. Empecemos.',
+        agreementClosing: 'Gracias por ser parte de nuestro pueblo en crecimiento.',
         agreementSaving: 'Guardando…',
         agreementError: 'No pudimos guardar tu respuesta. Inténtalo de nuevo.',
         signOut: 'Cerrar sesión',
