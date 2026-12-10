@@ -124,7 +124,7 @@ function DoorsLinks() {
                 Join the waitlist
             </Link>
             <span style={{ color: '#546E5C' }}> &middot; </span>
-            <Link to="/caregiver-interest" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+            <Link to="/waitlist?role=caregiver" style={{ color: '#1E6B4E', fontWeight: 700 }}>
                 Opeari for caregivers
             </Link>
         </p>
@@ -451,7 +451,7 @@ export default function SharedSummary() {
                                 <p style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.6, margin: '0 0 10px' }}>
                                     Cared for by {data.sitterLabel} — caregivers on Opeari send summaries like this one, and families answer them. If that is your work, there is a door for you too.
                                 </p>
-                                <Link to="/caregiver-interest" style={outlineButton}>
+                                <Link to="/waitlist?role=caregiver" style={outlineButton}>
                                     Opeari for caregivers
                                 </Link>
                             </div>

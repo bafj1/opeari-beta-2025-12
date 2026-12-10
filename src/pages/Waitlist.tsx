@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
-import { setLangHint } from '../lib/i18n'
+import { getLangHint, setLangHint } from '../lib/i18n'
 
 const heroImg = '/opeari-waitlist.webp'
 
@@ -39,6 +39,17 @@ export default function Waitlist() {
   // Two-way referrals (2026-12-09): a caregiver's family-referral
   // link lands here as ?ft=<token> from the /join-family landing.
   const familyToken = searchParams.get('ft')
+  // Caregiver-interest sunset (2026-12-10): a door that already
+  // knows why someone came may preselect that answer
+  // (?role=caregiver from the old caregiver link and the
+  // caregiver CTAs). Only the form's own three values count —
+  // anything else is ignored, and the visitor can always switch.
+  // A valid ?lang= rides the same rule; without one, the device
+  // language hint the old caregiver page honored applies here too.
+  const roleParam = searchParams.get('role')
+  const initialRole = roleParam === 'family' || roleParam === 'caregiver' || roleParam === 'both' ? roleParam : ''
+  const langParam = searchParams.get('lang')
+  const initialLanguage = langParam === 'en' || langParam === 'es' ? langParam : getLangHint()
 
   // Build #6: a referral link is a fact, not a claim. The code is
   // resolved server-side (resolve_referral_code) to the member or
@@ -64,8 +75,8 @@ export default function Waitlist() {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [zipCode, setZipCode] = useState('')
-  const [userType, setUserType] = useState('')
-  const [preferredLanguage, setPreferredLanguage] = useState('en')
+  const [userType, setUserType] = useState<string>(initialRole)
+  const [preferredLanguage, setPreferredLanguage] = useState<string>(initialLanguage)
   // Fix pass (Breada, Dec 1): travel interest — an optional gauge
   // for expansion. A checkbox + a US ZIP only; stored on the row,
   // read in the admin queue as demand by ZIP.

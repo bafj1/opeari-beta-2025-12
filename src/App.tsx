@@ -51,7 +51,6 @@ const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 
 // Onboarding
 const Onboarding = lazy(() => import('./pages/Onboarding'));
-const CaregiverInterest = lazy(() => import('./pages/CaregiverInterest'));
 const ReferNanny = lazy(() => import('./pages/ReferNanny'));
 const FamilyReferralLanding = lazy(() => import('./pages/FamilyReferralLanding'));
 const VerificationGate = lazy(() => import('./pages/VerificationGate'));
@@ -117,6 +116,29 @@ function ProfileRedirect() {
   return <Navigate to={`/member/${id}`} replace />;
 }
 
+// Caregiver-interest sunset (2026-12-10): one waitlist door. The
+// old standalone form wrote a separate caregiver_interest queue
+// with no alert or approval path, so /caregiver-interest now
+// lands on the real waitlist with Give Care already selected.
+// Old links, QR codes, and flyers keep working; only parameters
+// the waitlist actually consumes ride along (a referral code, a
+// family-referral token, and a valid language), and the role is
+// always caregiver — that was this door's whole intent. The
+// historical caregiver_interest table and its admin section are
+// untouched.
+function CaregiverInterestRedirect() {
+  const { search, hash } = useLocation();
+  const incoming = new URLSearchParams(search);
+  const params = new URLSearchParams({ role: 'caregiver' });
+  for (const key of ['ref', 'ft']) {
+    const value = incoming.get(key);
+    if (value) params.set(key, value);
+  }
+  const lang = incoming.get('lang');
+  if (lang === 'en' || lang === 'es') params.set('lang', lang);
+  return <Navigate to={`/waitlist?${params.toString()}${hash}`} replace />;
+}
+
 // Document title per route, set on EVERY navigation. Many pages carry
 // no Helmet of their own, and react-helmet-async does not reliably
 // restore a base title when moving from a Helmet page to one without —
@@ -141,7 +163,6 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/update-password$/, title: 'Set New Password | Opeari' },
   { pattern: /^\/auth\/confirm$/, title: 'Signing You In | Opeari' },
   { pattern: /^\/onboarding$/, title: 'Welcome to Opeari | Opeari' },
-  { pattern: /^\/caregiver-interest$/, title: 'Caregiver Interest | Opeari' },
   { pattern: /^\/refer-a-caretaker$/, title: 'Refer a Caretaker | Opeari' },
   { pattern: /^\/join-family$/, title: "You've Been Referred | Opeari" },
   { pattern: /^\/verify$/, title: 'Verification | Opeari' },
@@ -253,16 +274,12 @@ function App() {
               <Route path="/update-password" element={<UpdatePassword />} />
               {/* /signin retired (build #22) — one sign-in door: /login. */}
               <Route path="/signin" element={<Navigate to="/login" replace />} />
-              {/* Fix pass: /caregiver-interest is the public sitter
-                  door (the Facebook-group link). It lived behind
-                  ProtectedRoute, so a signed-out sitter met a
-                  sign-in wall before the pitch — it now stands with
-                  the other standalone public routes. The page is a
-                  form, not an account: submissions land in the
-                  caregiver_interest table and Breada's admin queue. */}
-              <Route path="/caregiver-interest" element={<CaregiverInterest />} />
+              {/* Sunset (2026-12-10): the old public sitter door
+                  redirects to the one waitlist, Give Care selected
+                  (see CaregiverInterestRedirect above). */}
+              <Route path="/caregiver-interest" element={<CaregiverInterestRedirect />} />
               {/* Batch 4: the referral link's landing page — public
-                  for the same reason as caregiver-interest: the
+                  for the same public-door reason: the
                   person arriving has no account and must not meet a
                   sign-in wall. The submission lands as a pending
                   referral, invisible until the nanny joins and is
