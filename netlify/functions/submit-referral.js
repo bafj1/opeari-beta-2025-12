@@ -898,6 +898,11 @@ export const handler = async (event) => {
         // referral watch is the backstop). Reply-To is the
         // referrer when she left an email, so Breada can answer
         // her directly; otherwise it falls back to support.
+        // Subject aligned 2026-12-09 to the pattern Breada
+        // approved for referral alerts: "New Opeari referral:
+        // <nanny> (referred by <referrer>)" — the same shape the
+        // referral watch's alerts use, so the inbox copy and the
+        // chat copy read as one system.
         if (resendApiKey) {
             try {
                 const resend = new Resend(resendApiKey)
@@ -921,7 +926,7 @@ export const handler = async (event) => {
                     from: 'Opeari Support <support@opeari.com>',
                     replyTo: referrerEmail || 'support@opeari.com',
                     to: [OPERATOR_EMAIL],
-                    subject: `New referral: ${nannyName} — referred by ${referrerName}`,
+                    subject: `New Opeari referral: ${nannyName} (referred by ${referrerName})`,
                     html: operatorEmailHtml(opMail),
                     text: operatorEmailText(opMail)
                 })
