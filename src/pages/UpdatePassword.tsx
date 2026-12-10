@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { resetPasswordWithRecovery } from '../lib/auth/changePassword';
 import { Helmet } from 'react-helmet-async';
+import LogoLink from '../components/common/LogoLink';
 
 export default function UpdatePassword() {
     const [password, setPassword] = useState('');
@@ -143,6 +144,9 @@ export default function UpdatePassword() {
                     <title>Invalid Link | Opeari</title>
                 </Helmet>
                 <div className="w-full max-w-md text-center">
+                    <div className="flex justify-center mb-8">
+                        <LogoLink />
+                    </div>
                     <h1 className="text-2xl font-bold text-[#1e6b4e] mb-4">Invalid Reset Link</h1>
                     <p className="text-[#546E5C] mb-6">
                         This link has expired or is invalid. Please request a new password reset.
@@ -188,6 +192,9 @@ export default function UpdatePassword() {
                 <title>Set New Password | Opeari</title>
             </Helmet>
             <div className="w-full max-w-md">
+                <div className="flex justify-center mb-8">
+                    <LogoLink />
+                </div>
                 {/* Header */}
                 <div className="text-center mb-8">
                     <h1 className="text-2xl font-bold text-[#1e6b4e] mb-2">Set Your New Password</h1>

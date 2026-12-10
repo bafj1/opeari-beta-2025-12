@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
+import LogoLink from '../components/common/LogoLink'
 
 export default function ForgotPassword() {
     const [email, setEmail] = useState('')
@@ -76,6 +77,11 @@ export default function ForgotPassword() {
             {/* Right Panel */}
             <div className="flex-1 flex flex-col items-center justify-center relative bg-[#fffaf5] p-6">
                 <nav className="absolute top-0 right-0 w-full flex justify-end items-center gap-8 p-6 pr-8">
+                    {/* Logo home link — the branding panel that carries
+                        it is desktop-only, so on phone this nav is the
+                        way home. Hidden on lg, where the left panel
+                        already shows it. */}
+                    <LogoLink className="lg:hidden mr-auto" />
                     <Link to="/login" className="text-sm text-[#1e6b4e] font-medium hover:underline">Back to Login</Link>
                 </nav>
 

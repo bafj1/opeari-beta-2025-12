@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown } from 'lucide-react';
 import { strings, useLang } from '../lib/i18n';
 import { EmptyPear } from '../components/Dashboard/homeChrome';
+import LogoLink from '../components/common/LogoLink';
 
 // ── Refer a Caretaker (Batch 4; quick door 2026-12-03;
 //    renamed from Refer a Nanny 2026-12-05 — the page lives at
@@ -277,7 +278,8 @@ export default function ReferNanny() {
 
     if (status === 'success') {
         return (
-            <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
+            <div className="min-h-screen bg-opeari-bg flex flex-col items-center justify-center gap-4 p-4">
+                <LogoLink />
                 <div className="bg-white rounded-3xl shadow-card p-8 max-w-md w-full text-center animate-fade-in">
                     <div className="mb-5 flex justify-center">
                         <EmptyPear src="/opeari-proud.webp" width={88} />
@@ -305,6 +307,9 @@ export default function ReferNanny() {
 
     return (
         <div className="min-h-screen bg-opeari-bg py-3 px-4">
+            <div className="max-w-2xl mx-auto mb-3">
+                <LogoLink />
+            </div>
             <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-card p-5 sm:p-8 animate-fade-in">
                 <div className="flex items-start gap-3">
                     <EmptyPear src="/opeari-happy.webp" width={52} />
