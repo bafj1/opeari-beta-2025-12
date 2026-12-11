@@ -354,3 +354,28 @@ select:focus {
     outline: 2px solid #1E6B4E;
     outline-offset: 2px;
 }
+/* iOS focus zoom (2026-12-10): Safari/Chrome on iOS zoom the page
+   in when a focused field's text is under 16px, and the zoom
+   sticks — the page then reads as clipped at the left edge even
+   though nothing overflows. On touch devices no text-entry field
+   may go under 16px; desktop sizing is untouched.
+   !important is load-bearing, not laziness: much of the app sizes
+   fields with React inline styles (InviteFamilyCard 13.5px,
+   AccountPanel/KidsPanel/ThirdAdultPrompt 14px, Explore selects
+   13px, TimePicker 15px), and an ordinary stylesheet rule — at
+   any specificity — loses to an inline style, so the first version
+   of this floor was false sitewide (second verifier, 2026-12-10).
+   Hunting every inline style would leave the next one broken.
+   Checked before landing: no text-entry field in src is designed
+   over 16px, so this raises small fields and shrinks none; the
+   affected inputs are width:100%/border-box and the auto-width
+   selects sit in wrapping flex, so 14->16px does not overflow.
+   Non-text controls are excluded: they take no typing, iOS does
+   not zoom for them, and forcing 16px would only resize chrome. */
+@media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):not([type="image"]),
+    select,
+    textarea {
+        font-size: max(16px, 1rem) !important;
+    }
+}
