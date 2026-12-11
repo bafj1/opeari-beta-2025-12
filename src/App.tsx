@@ -44,6 +44,8 @@ const AdminWaitlist = lazy(() => import('./pages/AdminWaitlist'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminMatches = lazy(() => import('./pages/AdminMatches'));
 const Matches = lazy(() => import('./pages/Matches'));
+const Introductions = lazy(() => import('./pages/Introductions'));
+const AdminIntroductions = lazy(() => import('./pages/AdminIntroductions'));
 
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const UpdatePassword = lazy(() => import('./pages/UpdatePassword'));
@@ -170,6 +172,8 @@ const ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/admin-dashboard$/, title: 'Operator Dashboard | Opeari' },
   { pattern: /^\/admin-matches$/, title: 'Match Console | Opeari' },
   { pattern: /^\/my-matches$/, title: 'Matches | Opeari' },
+  { pattern: /^\/introductions$/, title: 'Introductions | Opeari' },
+  { pattern: /^\/admin-introductions$/, title: 'Introductions Operator | Opeari' },
   { pattern: /^\/settings$/, title: 'Settings | Opeari' },
   { pattern: /^\/profile$/, title: 'Profile | Opeari' },
   { pattern: /^\/village$/, title: 'Home | Opeari' },
@@ -325,6 +329,7 @@ function App() {
                 <Route path="/admin-waitlist" element={<AdminWaitlist />} />
                 <Route path="/admin-dashboard" element={<AdminDashboard />} />
                 <Route path="/admin-matches" element={<AdminMatches />} />
+                <Route path="/admin-introductions" element={<AdminIntroductions />} />
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}
@@ -339,6 +344,7 @@ function App() {
 
                     {/* Core V1 Features */}
                     <Route path="/matches" element={<DiscoverGate />} /> {/* Discover pair (2026-12-03): Explore behind the family_explore flag; parked page while off */}
+                    <Route path="/introductions" element={<Introductions />} /> {/* Pilot-cohort introductions (2026-12-11); RPC fails closed for non-pilot */}
                     <Route path="/my-matches" element={<Matches />} /> {/* Matches Layer 1 (2026-12-08): the operator's introductions, behind the member_matches flag; its own route so the parked Discover pair above is untouched */}
                     <Route path="/discover" element={<DiscoverGate />} />
                     <Route path="/opportunities" element={<Opportunities />} /> {/* Sitter Opportunities tab — the page itself parks while the sitter_opportunities flag is off */}

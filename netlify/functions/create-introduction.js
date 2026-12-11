@@ -108,7 +108,7 @@ export const handler = async (event) => {
         const body = JSON.parse(event.body || '{}')
 
         if (body.action === 'create') {
-            const { caregiver_member_id, family_member_id, why_note } = body
+            const { caregiver_member_id, family_member_id, why_note, rate_hourly, minimum_hours, care_need_summary, availability_summary } = body
             if (!caregiver_member_id || !family_member_id) {
                 return { statusCode: 400, headers, body: JSON.stringify({ error: 'caregiver_member_id and family_member_id are required' }) }
             }
@@ -126,6 +126,14 @@ export const handler = async (event) => {
                 return { statusCode: 200, headers, body: JSON.stringify({ introduction: existing, alreadyExisted: true }) }
             }
 
+            // Pilot cohort only (2026-12-11): both parties must be in
+            // introduction_pilot_members. Fails closed if un-migrated.
+            const { data: pilot, error: pilotErr } = await supabase
+                .from('introduction_pilot_members').select('member_id')
+                .in('member_id', [caregiver_member_id, family_member_id])
+            if (pilotErr || !pilot || pilot.length !== 2) {
+                return { statusCode: 422, headers, body: JSON.stringify({ error: 'Both members must be in the introductions pilot cohort first' }) }
+            }
             const hardFails = await checkHardFilters(supabase, caregiver_member_id, family_member_id)
             if (hardFails.length > 0) {
                 return {
@@ -142,11 +150,28 @@ export const handler = async (event) => {
                     why_note: (why_note || '').trim() || null,
                     status: 'pending',
                     created_via: 'admin_console',
+                    rate_hourly: rate_hourly ? Number(rate_hourly) : null,
+                    minimum_hours: minimum_hours ? Number(minimum_hours) : null,
+                    care_need_summary: (care_need_summary || '').trim() || null,
+                    availability_summary: (availability_summary || '').trim() || null,
                 })
                 .select('*')
                 .single()
             if (error) throw error
-            return { statusCode: 200, headers, body: JSON.stringify({ introduction: data, alreadyExisted: false }) }
+            // In-app notice to both sides (2026-12-11; previously none).
+            // No names or details in the notice itself. Email is
+            // deliberately not sent from here: send-notification-email
+            // requires a member JWT, and inventing a service-role email
+            // path is out of scope for the held pilot build.
+            const { error: notifErr } = await supabase.from('notifications').insert(
+                [caregiver_member_id, family_member_id].map(user_id => ({
+                    user_id, type: 'village_update',
+                    title: "We have someone we'd love to introduce you to",
+                    body: 'A private introduction is waiting for you in Opeari. There is no pressure either way.',
+                    link: '/introductions',
+                })))
+            if (notifErr) console.error('introduction notifications failed:', notifErr)
+            return { statusCode: 200, headers, body: JSON.stringify({ introduction: data, alreadyExisted: false, notified: !notifErr }) }
         }
 
         if (body.action === 'set_status') {
