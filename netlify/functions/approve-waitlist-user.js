@@ -403,21 +403,17 @@ function welcomeCopy({ lang = 'en', role = 'family' }) {
             steps: kind === 'caregiver' ? [
                 'Agrega tu experiencia, tu disponibilidad y tus preferencias.',
                 'Tú eliges si apareces en las búsquedas: esa opción está desactivada hasta que la actives.',
-                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos.',
+                'Haz crecer tus conexiones. Invita a una familia con la que hayas trabajado a unirse a nuestra comunidad.',
             ] : kind === 'both' ? [
                 'Configura tu perfil: tus hijos y tu hogar, y también tu experiencia y disponibilidad.',
                 'Organiza el cuidado con personas que ya conoces y en las que confías, con Care Updates y un resumen escrito.',
-                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos.',
+                'Haz crecer tu comunidad. Recomienda a una persona cuidadora maravillosa o invita a una familia con la que hayas trabajado a unirse.',
             ] : [
                 'Agrega a tus hijos, los detalles de tu hogar y tus preferencias de cuidado, todo en un solo lugar.',
                 'Organiza el cuidado con personas cuidadoras que ya conoces y en las que confías, con Care Updates y un resumen escrito.',
-                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos para tu familia.',
+                'Haz crecer tu comunidad. Recomienda a una persona cuidadora maravillosa o cuéntanos qué cuidado adicional necesita tu familia.',
             ],
-            beta: kind === 'caregiver'
-                ? 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestras personas cuidadoras fundadoras serán las primeras en saberlo.'
-                : kind === 'both'
-                    ? 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestros miembros fundadores serán los primeros en saberlo.'
-                    : 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestras familias fundadoras serán las primeras en saberlo.',
+            beta: '¡Ayudas a dar forma a Opeari desde el principio! Opeari es gratis durante la beta, y mantendremos informados a nuestros miembros fundadores a medida que crecemos.',
             questions: 'Si tienes alguna pregunta, responde a este correo. Qué bueno que estés aquí.',
             signoff: 'Te damos la bienvenida a la comunidad 🌱',
             team: 'El equipo de Opeari',
@@ -439,21 +435,17 @@ function welcomeCopy({ lang = 'en', role = 'family' }) {
         steps: kind === 'caregiver' ? [
             'Add your experience, availability, and preferences.',
             'You choose whether you appear in search — discovery is off until you turn it on.',
-            'We’re growing personally and carefully, and we’ll be in touch as next steps open up.',
+            'Grow your connections. Invite a family you’ve cared for to join our community.',
         ] : kind === 'both' ? [
             'Set up your profile — your children and home, plus your experience and availability.',
             'Coordinate care with people you already know and trust, with Care Updates and a written summary.',
-            'We’re growing personally and carefully, and we’ll be in touch as next steps open up.',
+            'Grow your village. Recommend a wonderful caregiver, or invite a family you’ve cared for to join our community.',
         ] : [
             'Add your children, home details, and care preferences, all in one place.',
             'Coordinate care with caregivers you already know and trust, with Care Updates and a written summary.',
-            'We’re growing personally and carefully, and we’ll be in touch as next steps open up for your family.',
+            'Grow your village. Recommend a wonderful caregiver or tell us what additional care your family needs.',
         ],
-        beta: kind === 'caregiver'
-            ? 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding caregivers will hear from us first.'
-            : kind === 'both'
-                ? 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding members will hear from us first.'
-                : 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding families will hear from us first.',
+        beta: 'You’re helping shape Opeari from the very beginning! Opeari is free during beta, and we’ll keep our founding members informed as we grow.',
         questions: 'If you have any questions, just reply to this email. We’re glad you’re here.',
         signoff: 'Welcome to the village 🌱',
         team: 'The Opeari Team',
