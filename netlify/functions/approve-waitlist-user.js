@@ -18,9 +18,8 @@ import { randomInt } from 'node:crypto'
 //      versions (mirroring src/lib/auth/ensureMemberRow.ts).
 //   4. Marks the waitlist row approved.
 //   5. Sends the welcome email through Opeari's own Resend pipe:
-//      the temporary password, the sign-in link, and "change it in
-//      Settings once you're in" — the password-reset runbook's
-//      shape, in plain language, no emojis.
+//      the temporary password and the sign-in link (see the
+//      welcome-copy comment below for the current design).
 //
 // IDEMPOTENT, deliberately: approving twice never creates a second
 // account and never resets a password the person already changed.
@@ -361,10 +360,12 @@ async function seedServiceInterests(supabase, { memberId, interests }) {
 // the approval exists to welcome. Spanish copy is written in-house,
 // neutral Latin American Spanish, tú form, pending native review.
 //
-// Warmer welcome (2026-12-10, Breada-approved): a small moment with
-// Breada's original outline pear (the site's own hosted PNG icon,
-// unaltered — no new art), then the copy does the rest. Trusted,
-// personal, polished, a little charming; no emojis. The email works
+// Warmer welcome (2026-12-10, Breada-approved; cuter pass the same
+// evening at her ask): Breada's original waving pear as a gentle
+// animated GIF (see email-mascot.js — original art only, first
+// frame complete, rests after three plays), Comfortaa headings
+// where the client supports a webfont, and light emojis in this
+// welcome email only. Trusted, personal, polished. The email works
 // with images off: the pear carries alt text and every word is real
 // text. Copy is role-aware — caregivers are founding caregivers,
 // never "founding families" — and makes no rates claim.
@@ -381,7 +382,7 @@ function welcomeCopy({ lang = 'en', role = 'family' }) {
         return {
             heading: 'Tu cuenta está aprobada',
             subheading: 'Te damos la bienvenida a Opeari',
-            tagline: 'Tu comunidad empieza aquí.',
+            tagline: 'Tu comunidad empieza aquí ✨',
             pearAlt: 'La pera de Opeari',
             intro: 'Ya estás dentro. Nos alegra mucho darte la bienvenida a Opeari.',
             reviewed: 'Revisamos personalmente a cada miembro nuevo, y tu cuenta está aprobada y lista.',
@@ -399,15 +400,16 @@ function welcomeCopy({ lang = 'en', role = 'family' }) {
                     ? 'Todavía estamos en beta, lo que significa que eres parte de nuestros miembros fundadores y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestros miembros fundadores serán los primeros en saberlo.'
                     : 'Todavía estamos en beta, lo que significa que eres parte de nuestras familias fundadoras y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestras familias fundadoras serán las primeras en saberlo.',
             questions: 'Si tienes alguna pregunta, responde a este correo. Qué bueno que estés aquí.',
-            signoff: 'Te damos la bienvenida a la comunidad,',
+            signoff: 'Te damos la bienvenida a la comunidad 🌱',
             team: 'El equipo de Opeari',
             footer: 'Cada familia necesita una comunidad. Opeari construye la tuya.',
+            signInButton: 'Entrar a Opeari',
         }
     }
     return {
         heading: 'You’re approved',
         subheading: 'Welcome to Opeari',
-        tagline: 'Your village starts here.',
+        tagline: 'Your village starts here ✨',
         pearAlt: 'The Opeari pear',
         intro: "You’re in. We’re so happy to welcome you to Opeari.",
         reviewed: 'We personally review every new member, and your account is approved and ready to go.',
@@ -425,9 +427,10 @@ function welcomeCopy({ lang = 'en', role = 'family' }) {
                 ? 'We’re still in beta, which means you’re one of our founding members helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding members will hear from us first.'
                 : 'We’re still in beta, which means you’re one of our founding families helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding families will hear from us first.',
         questions: 'If you have any questions, just reply to this email. We’re glad you’re here.',
-        signoff: 'Welcome to the village,',
+        signoff: 'Welcome to the village 🌱',
         team: 'The Opeari Team',
         footer: 'Every family needs a village. Opeari builds yours.',
+        signInButton: 'Sign in to Opeari',
     }
 }
 
@@ -438,24 +441,33 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en', role 
         ? (firstName ? `Hola, ${escapeHtml(firstName)}:` : 'Hola:')
         : (firstName ? `Hi ${escapeHtml(firstName)},` : 'Hi,')
     const loginLink = `<a href="${escapeHtml(siteUrl)}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a>`
-    const p = 'color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 0 0 16px;'
+    const p = 'color: #2F3E34; font-size: 16px; line-height: 1.65; margin: 0 0 16px;'
+    const display = "font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif;"
+    const button = `
+            <div style="text-align: center; margin: 4px 0 24px;">
+                <a href="${escapeHtml(siteUrl)}/login" style="${display} display: inline-block; background: #1E6B4E; color: #FFFAF5; font-size: 16px; font-weight: 700; text-decoration: none; padding: 14px 30px; border-radius: 999px;">${c.signInButton}</a>
+            </div>`
     const passwordBlock = tempPassword ? `
             <p style="${p}">${c.tempIntro}</p>
-            <div style="background: #FFFAF5; border: 1.5px solid #8BD7C7; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; text-align: center;">
+            <div style="background: #EAF6F1; border: 2px dashed #8BD7C7; border-radius: 18px; padding: 20px; margin: 0 0 16px; text-align: center;">
                 <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
             </div>
-            <p style="${p}">${c.tempSignIn(loginLink)}</p>` : `
-            <p style="${p}">${c.existing(loginLink)}</p>`
+            <p style="${p}">${c.tempSignIn(loginLink)}</p>${button}` : `
+            <p style="${p}">${c.existing(loginLink)}</p>${button}`
     return `
-<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #FFFAF5; padding: 40px 20px;">
-    <div style="background: #ffffff; border: 1px solid #F8C3B3; border-radius: 16px; overflow: hidden;">
-        <div style="background: #FFFAF5; padding: 36px 32px 8px; text-align: center;">
-            <img src="${escapeHtml(siteUrl)}/icons/icon-192.png" alt="${c.pearAlt}" width="120" height="120" style="display: block; margin: 0 auto 16px; width: 120px; height: 120px; border: 0;">
-            <h1 style="color: #1E6B4E; font-size: 26px; line-height: 1.25; margin: 0; font-weight: 700;">${c.heading}</h1>
-            <p style="color: #1E6B4E; font-size: 18px; line-height: 1.4; margin: 6px 0 0; font-weight: 600;">${c.subheading}</p>
-            <p style="color: #5A6E62; font-size: 14px; line-height: 1.5; margin: 10px 0 0;">${c.tagline}</p>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Inter:wght@400;600;700&display=swap');
+</style>
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #F3EDE3; padding: 36px 16px;">
+    <div style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 28px; overflow: hidden;">
+        <div style="height: 8px; background: #8BD7C7; font-size: 0; line-height: 0;">&nbsp;</div>
+        <div style="background: #FFFAF5; padding: 28px 32px 6px; text-align: center;">
+            <img class="opeari-mascot" src="${escapeHtml(siteUrl)}/email/opeari-waving.gif" alt="${c.pearAlt}" width="180" height="170" style="display: block; margin: 0 auto 10px; width: 180px; height: 170px; border: 0;">
+            <h1 style="${display} color: #1E6B4E; font-size: 29px; line-height: 1.2; margin: 0; font-weight: 700;">${c.heading}</h1>
+            <p style="${display} color: #1E6B4E; font-size: 18px; line-height: 1.4; margin: 7px 0 0; font-weight: 600;">${c.subheading}</p>
+            <p style="display: inline-block; background: #FDEEE7; color: #5A6E62; font-size: 14px; line-height: 1.5; margin: 14px 0 0; padding: 7px 16px; border-radius: 999px;">${c.tagline}</p>
         </div>
-        <div style="padding: 24px 32px 32px;">
+        <div style="padding: 26px 34px 34px;">
             <p style="${p}">${greeting}</p>
             <p style="${p}">${c.intro}</p>
             <p style="${p}">${c.reviewed}</p>
@@ -463,11 +475,11 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en', role 
             <p style="${p}">${c.what}</p>
             <p style="${p}">${c.beta}</p>
             <p style="${p}">${c.questions}</p>
-            <p style="color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 20px 0 0;">${c.signoff}<br>${c.team}</p>
+            <p style="color: #2F3E34; font-size: 16px; line-height: 1.65; margin: 22px 0 0;">${c.signoff}<br><span style="${display} color: #1E6B4E; font-weight: 700;">${c.team}</span></p>
         </div>
-        <div style="background: #FFFAF5; padding: 24px; text-align: center; border-top: 3px solid #8BD7C7;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari</p>
-            <p style="color: #5A6E62; font-size: 12px; margin: 12px 0 0;">${c.footer}</p>
+        <div style="background: #EAF6F1; padding: 24px; text-align: center; border-top: 3px solid #F8C3B3;">
+            <p style="${display} color: #1E6B4E; font-weight: 700; margin: 0; font-size: 16px;">Opeari</p>
+            <p style="color: #5A6E62; font-size: 12px; margin: 10px 0 0;">${c.footer}</p>
         </div>
     </div>
 </div>
@@ -887,8 +899,8 @@ export const handler = async (event) => {
             replyTo: 'support@opeari.com',
             to: [email],
             subject: preferredLanguage === 'es'
-                ? 'Tu cuenta está aprobada: te damos la bienvenida a Opeari'
-                : "You’re approved — welcome to Opeari",
+                ? '🍐 Tu cuenta está aprobada: te damos la bienvenida a Opeari'
+                : "🍐 You’re approved — welcome to Opeari",
             html: welcomeEmailHtml(mail),
             text: welcomeEmailText(mail)
         })
