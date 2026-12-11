@@ -173,6 +173,42 @@ export function ageInMonths(birthday: string | null | undefined): number | null 
     return months < 0 ? null : months;
 }
 
+/** The age token captured on a care need ("8 mo" under a year, else
+ *  whole years), or null when the row carries no usable age.
+ *  Kids rows are written with birth_year / birth_month (onboarding
+ *  and Settings never write birthday), so reading birthday alone
+ *  left every modern child's age off the need (Dec 10 golden path).
+ *  Exact birthday first, then year+month, then year alone — a
+ *  year-only age is the calendar-year difference, the same reading
+ *  the accepted job/incoming cards already use, so it can be off
+ *  by one around a birthday; a child born this year with no month
+ *  stays ageless rather than "0". */
+export function ageTokenFromKid(
+    kid: { birthday?: string | null; birth_year?: number | null; birth_month?: number | null },
+    now: Date = new Date(),
+): string | null {
+    let months: number | null = null;
+    if (kid.birthday) {
+        const birth = new Date(`${kid.birthday}T12:00:00`);
+        if (!Number.isNaN(birth.getTime())) {
+            months = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+            if (now.getDate() < birth.getDate()) months -= 1;
+        }
+    }
+    if (months === null && kid.birth_year && kid.birth_month && kid.birth_month >= 1 && kid.birth_month <= 12) {
+        months = (now.getFullYear() - kid.birth_year) * 12 + (now.getMonth() + 1 - kid.birth_month);
+    }
+    if (months !== null) {
+        if (months < 0) return null;
+        return months < 12 ? `${months} mo` : `${Math.floor(months / 12)}`;
+    }
+    if (kid.birth_year) {
+        const years = now.getFullYear() - kid.birth_year;
+        return years >= 1 ? `${years}` : null;
+    }
+    return null;
+}
+
 export function bandForBirthday(birthday: string | null | undefined): AgeBand | null {
     const months = ageInMonths(birthday);
     if (months === null) return null;

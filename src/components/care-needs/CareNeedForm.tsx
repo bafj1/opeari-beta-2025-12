@@ -14,7 +14,7 @@ import { memberLabel } from '../../lib/sitHelpers';
 import { isChildcareServiceType } from '../../lib/serviceKinds';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import ThirdAdultPrompt from './ThirdAdultPrompt';
-import { ageInMonths } from '../../lib/playIdeas';
+import { ageTokenFromKid } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
 /**
@@ -62,7 +62,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             // both queries silently returned nothing and the form
             // opened with no children and no people.
             const [kidsRes, connRes] = await Promise.all([
-                supabase.from('kids').select('id, first_name, name, birthday').eq('user_id', ownerId).order('created_at'),
+                supabase.from('kids').select('id, first_name, name, birthday, birth_year, birth_month').eq('user_id', ownerId).order('created_at'),
                 supabase
                     .from('connections')
                     .select('requester_id, recipient_id')
@@ -73,8 +73,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
                 const name = String(k.first_name || k.name || 'Child');
                 const birthday = (k.birthday as string) || null;
-                const months = ageInMonths(birthday);
-                const ageText = months === null ? null : months < 12 ? `${months} mo` : `${Math.floor(months / 12)}`;
+                const ageText = ageTokenFromKid({
+                    birthday,
+                    birth_year: (k.birth_year as number) || null,
+                    birth_month: (k.birth_month as number) || null,
+                });
                 return {
                     id: String(k.id),
                     name,

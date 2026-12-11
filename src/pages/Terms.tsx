@@ -1,4 +1,5 @@
 import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
 
 
 const Terms = () => {
@@ -21,9 +22,12 @@ const Terms = () => {
                     </p>
                     <p className="text-base text-[#4A6163] max-w-2xl mx-auto mt-4">
                         ¿Prefieres leer en español?{' '}
-                        <a href="/guia" className="text-[#1e6b4e] font-semibold hover:underline">
+                        {/* In-tab router link, not a full reload: the
+                            consent gate's return route lives in the
+                            app, and a reload would lose it. */}
+                        <Link to="/guia" className="text-[#1e6b4e] font-semibold hover:underline">
                             Lee el resumen en español: cómo funciona Opeari y qué aceptas
-                        </a>
+                        </Link>
                     </p>
                 </div>
             </section>

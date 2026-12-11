@@ -393,7 +393,7 @@ export function childrenNamesOnly(need: { children_display?: string | null; note
     const parts = display.split(',').map(s => s.trim()).filter(Boolean);
     const names: string[] = [];
     for (const p of parts) {
-        if (/^\d+$/.test(p)) continue; // an age, not a name
+        if (/^\d+\s*(?:mo|mos|yr|yrs|year|years)?\.?$/i.test(p)) continue; // an age (incl. infant '8 mo'), not a name
         names.push(p.replace(/\s*\(\d+\s*(?:yrs?|years?|mos?\.?|months?)\)\s*$/i, '').trim());
     }
     return names.length > 0 ? names.join(', ') : null;
@@ -412,9 +412,22 @@ export function childrenNamesOnly(need: { children_display?: string | null; note
 export function childrenAgesOnly(need: { children_display?: string | null; notes_for_caregiver?: string | null } | null | undefined, lang: Lang = 'en'): string | null {
     const display = childrenDisplay(need);
     if (!display) return null;
-    const parts = display.split(',').map(s => s.trim()).filter(Boolean);
     const ages: string[] = [];
     let count = 0;
+    // The community/invite RPCs already reduce the line server-side
+    // (children_ages_only: "1 child · age 3", "2 children · ages 2
+    // and 4") — names never leave the server. Re-parsing that as a
+    // name list counted it as one nameless child and dropped the
+    // ages (Dec 10 golden path), so recognize it and re-render it
+    // in the viewer's language instead.
+    const server = /^(\d+)\s+(?:child|children)(?:\s*·\s*ages?\s+(.+))?$/.exec(display);
+    if (server) {
+        count = Number(server[1]);
+        for (const a of (server[2] || '').split(/,|\s+and\s+/).map(s => s.trim()).filter(Boolean)) {
+            ages.push(lang === 'es' && /mo/i.test(a) ? `${a.replace(/\D/g, '')} meses` : a);
+        }
+    }
+    const parts = server ? [] : display.split(',').map(s => s.trim()).filter(Boolean);
     for (const p of parts) {
         if (/^\d+\s*(?:mo|mos|yr|yrs|year|years)?\.?$/i.test(p)) {
             // Months stay explicit in Spanish ("8 meses") — a bare

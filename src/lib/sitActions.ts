@@ -34,7 +34,7 @@ function namesFromDisplay(display: string | null | undefined): string | null {
     const names: string[] = [];
     for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        if (/^\d+$/.test(p)) continue; // an age, not a name
+        if (/^\d+\s*(?:mo|mos|yr|yrs|year|years)?\.?$/i.test(p)) continue; // an age (incl. infant '8 mo'), not a name
         names.push(p.replace(/\s*\(\d+\s*(?:yrs?|years?|mos?\.?|months?)\)\s*$/i, '').trim());
     }
     return names.length > 0 ? names.join(', ') : null;
