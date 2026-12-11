@@ -304,7 +304,10 @@ export const handler = async (event) => {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
   <style>
+    :root { color-scheme: light; }
     @import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Inter:wght@400;600;700&display=swap');
     @media only screen and (max-width: 480px) {
       .opeari-outer { padding: 20px 10px !important; }
