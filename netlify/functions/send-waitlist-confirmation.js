@@ -243,8 +243,8 @@ export const handler = async (event) => {
       : `<div style="margin: 28px 0 0 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif; font-size: 19px; font-weight: 700;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
          <p style="color: #48735e; font-size: 14px; line-height: 1.7; margin: 0 0 14px 0;">${es
-           ? '¿Ya conoces a una persona cuidadora maravillosa? Con su permiso, ayuda a que su buen trabajo llegue a otra familia local. Las recomendaciones siempre son bienvenidas, incluso antes de que seas miembro.'
-           : 'Already know a wonderful caregiver? With their permission, help their good work reach another local family. Referrals are always welcome, even before you become a member.'}</p>
+           ? '¿Conoces a una persona cuidadora maravillosa? Con su permiso, ayuda a que su buen trabajo llegue a otra familia local. Las recomendaciones siempre son bienvenidas, incluso antes de que seas miembro.'
+           : 'Know a wonderful caregiver? With their permission, help their good work reach another local family. Referrals are always welcome, even before you become a member.'}</p>
          <a href="https://opeari.com/refer-a-caretaker" style="display: inline-block; padding: 12px 24px; background: #fffaf5; color: #1e6b4e; border: 2px solid #1e6b4e; text-decoration: none; border-radius: 999px; font-size: 14px; font-weight: 700;">${es ? 'Recomendar a una persona cuidadora' : 'Refer a caregiver'}</a>
       </div>`;
     // Approval mechanics (temporary password, sign-in) belong in
@@ -274,25 +274,27 @@ export const handler = async (event) => {
     const comfortaa = "font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif;";
     const parentBody = es
       ? `<p style="${comfortaa} color: #1e6b4e; font-size: 20px; margin: 0 0 18px 0; font-weight: 700;">¡Hola${safeFirstName ? `, ${safeFirstName}` : ''}!</p>
-      <p style="${para}">Nos alegra mucho que nos hayas encontrado. Encontrar el cuidado infantil adecuado no debería depender de la suerte, de buscar sin parar ni de conocer a la persona indicada.</p>
-      <p style="${para}">Estamos construyendo una manera diferente de encontrar cuidado, a través de conexiones locales y recomendaciones de familias reales.</p>
+      <p style="${para}">Nos alegra mucho que nos hayas encontrado. Encontrar un cuidado infantil maravilloso no debería depender de la suerte, de buscar sin parar ni de conocer a la persona indicada.</p>
+      <p style="${para}">Opeari es una comunidad privada de cuidado infantil basada en recomendaciones, construida alrededor de relaciones locales y recomendaciones de familias reales.</p>
       <div style="background: #e5f5f0; border: 1px solid #8bd7c7; border-radius: 20px; padding: 22px; margin: 26px 0 4px 0;">
         <h3 style="${comfortaa} color: #1e6b4e; margin: 0 0 12px 0; font-size: 19px; font-weight: 700;">¿Qué sigue?</h3>
         <p style="${para}">Revisaremos personalmente tu solicitud y las necesidades de cuidado infantil que compartiste. A medida que crezca nuestra red local, te escribiremos sobre los próximos pasos y posibles presentaciones.</p>
-        <p style="${para}">Si tus necesidades de cuidado infantil cambian mientras tanto, solo responde a este correo.</p>
-        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">Todavía no podemos prometer la aceptación, una presentación, la disponibilidad ni un plazo.</p>
+        <p style="${para}">${alreadyReferred ? 'Ya nos contaste sobre una persona cuidadora que quieres mucho: si tienes una sesión de cuidado próxima, nos encantaría saber de ti mientras damos la bienvenida a nuestras primeras familias fundadoras.' : '¿Ya tienes una persona cuidadora que quieres mucho y una sesión de cuidado próxima? Nos encantaría saber de ti mientras damos la bienvenida a nuestras primeras familias fundadoras.'}</p>
+        <p style="${para}">Si tus necesidades de cuidado infantil cambian, solo responde a este correo.</p>
+        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">Estamos creciendo con cuidado, y las presentaciones dependerán de la disponibilidad de las personas cuidadoras y de nuestro proceso de revisión personal.</p>
       </div>
       ${referralBlock}
       <p style="${para} margin-top: 30px;">Toda familia necesita una comunidad.<br>Nos alegra que estés construyendo la tuya con nosotros.</p>
       <p style="${para} margin-bottom: 0;">Con cariño,<br><span style="${comfortaa} color: #1e6b4e; font-weight: 700;">El equipo de Opeari 🍐</span></p>`
       : `<p style="${comfortaa} color: #1e6b4e; font-size: 20px; margin: 0 0 18px 0; font-weight: 700;">Hey ${safeFirstName || 'Neighbor'}!</p>
-      <p style="${para}">We’re so glad you found us. Finding the right childcare shouldn’t come down to luck, endless scrolling or knowing the right person.</p>
-      <p style="${para}">We’re building a different way to find care, through local connections and recommendations from real families.</p>
+      <p style="${para}">We’re so glad you found us. Finding wonderful childcare shouldn’t come down to luck, endless scrolling or knowing the right person.</p>
+      <p style="${para}">Opeari is a private, referral-based childcare community built around local relationships and recommendations from real families.</p>
       <div style="background: #e5f5f0; border: 1px solid #8bd7c7; border-radius: 20px; padding: 22px; margin: 26px 0 4px 0;">
         <h3 style="${comfortaa} color: #1e6b4e; margin: 0 0 12px 0; font-size: 19px; font-weight: 700;">What happens next?</h3>
         <p style="${para}">We’ll personally review your request and the childcare needs you’ve shared. As our local network grows, we’ll be in touch about next steps and potential introductions.</p>
-        <p style="${para}">If your childcare needs change in the meantime, simply reply to this email.</p>
-        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">We can’t promise acceptance, an introduction, availability, or timing yet.</p>
+        <p style="${para}">${alreadyReferred ? 'You’ve already told us about a caregiver you love — if you have an upcoming care session, we’d love to hear from you as we welcome our first founding families.' : 'Already have a caregiver you love and an upcoming care session? We’d love to hear from you as we welcome our first founding families.'}</p>
+        <p style="${para}">If your childcare needs change, simply reply to this email.</p>
+        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">We’re growing thoughtfully, and introductions will depend on caregiver availability and our personal review process.</p>
       </div>
       ${referralBlock}
       <p style="${para} margin-top: 30px;">Every family needs a village.<br>We’re so glad you’re building yours with us.</p>
