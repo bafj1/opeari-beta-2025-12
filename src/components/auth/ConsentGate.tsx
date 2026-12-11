@@ -30,6 +30,19 @@ import { useModalShell } from '../../hooks/useModalShell';
 // legal documents themselves remain English-only pending the
 // native-speaker review — see the batch report).
 //
+// 2026-12-10: /guia, the Spanish reading summary linked from the
+// Terms, was not exempt, so a Spanish-first member met the blocking
+// card again and could read the summary of what they were accepting
+// only after accepting. /guia is now exempt on the same terms. It
+// stays a summary: its banner does not call it the current version
+// (the page itself says the English Terms are the document that
+// applies), and no legal text is translated here. The Spanish gate
+// card also links to it directly, reusing the Terms page's exact
+// wording, so reading it does not require hunting through the
+// English document first. "Back to accept" now returns to the last
+// non-exempt route instead of browser history, which landed on the
+// previous document (or off-site) after a Terms -> /guia detour.
+//
 // Failure posture matches the account-deletion gate in AuthContext:
 // fail OPEN. A failed read, or no member row yet (a brand-new signup
 // whose row ensureMemberRow is still creating — it will be stamped
@@ -40,9 +53,20 @@ import { useModalShell } from '../../hooks/useModalShell';
 
 type GateState = 'checking' | 'current' | 'stale';
 
+// Exact routes only — never a prefix. A prefix test would also step
+// aside for any future route nested under these names, and the gate
+// must keep covering every app surface. Trailing slashes are the
+// one normalisation: the router serves the same page at /guia/.
+const GATE_EXEMPT_ROUTES = new Set(['/terms', '/privacy', '/guia']);
+
+function gateExemptRoute(pathname: string): string | null {
+    const route = pathname.replace(/\/+$/, '') || '/';
+    return GATE_EXEMPT_ROUTES.has(route) ? route : null;
+}
+
 export default function ConsentGate() {
     const { user, signOut } = useAuth();
-    const { pathname } = useLocation();
+    const { pathname, search, hash } = useLocation();
     const navigate = useNavigate();
     const lang = useLang();
     const S = strings(lang);
@@ -58,8 +82,18 @@ export default function ConsentGate() {
     // only while the blocking card is rendered (it steps aside on
     // the gate-exempt legal routes).
     const gateRef = useRef<HTMLDivElement>(null);
-    const gateVisible = state === 'stale' && pathname !== '/terms' && pathname !== '/privacy';
+    const exemptRoute = gateExemptRoute(pathname);
+    const gateVisible = state === 'stale' && exemptRoute === null;
     useModalShell(gateRef, { active: gateVisible, initialFocus: 'container' });
+    // Where the blocking card was (or will be) shown, so the reading
+    // banner can return straight to the decision. Null on a direct
+    // load of a document; the banner falls back to '/', where the
+    // stale gate renders. Only this app's own location is recorded,
+    // so the return can never leave the site.
+    const returnToRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (exemptRoute === null) returnToRef.current = pathname + search + hash;
+    }, [exemptRoute, pathname, search, hash]);
 
     useEffect(() => {
         if (!user) {
@@ -115,10 +149,24 @@ export default function ConsentGate() {
 
     if (state !== 'stale') return null;
 
-    // Gate-exempt legal routes: while the member is reading the
-    // Terms or the Privacy Policy, the blocking card steps aside
-    // and a slim banner keeps the way back to the decision.
-    if (pathname === '/terms' || pathname === '/privacy') {
+    // Gate-exempt reading routes: while the member is reading the
+    // Terms, the Privacy Policy, or the Spanish summary, the
+    // blocking card steps aside and a slim banner keeps the way
+    // back to the decision.
+    if (exemptRoute !== null) {
+        const backButton = (
+            <button
+                type="button"
+                onClick={() => navigate(returnToRef.current ?? '/')}
+                style={{
+                    background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
+                    padding: '8px 18px', borderRadius: 50, border: 'none', cursor: 'pointer',
+                    fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                }}
+            >
+                {S.consentGate.back}
+            </button>
+        );
         return (
             <div
                 style={{
@@ -129,20 +177,41 @@ export default function ConsentGate() {
                     fontFamily: 'Inter, sans-serif',
                 }}
             >
-                <span style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.5 }}>
-                    {S.consentGate.reviewing}
-                </span>
-                <button
-                    type="button"
-                    onClick={() => { if (window.history.length > 1) navigate(-1); else navigate('/'); }}
-                    style={{
-                        background: '#1E6B4E', color: '#fff', fontSize: 13, fontWeight: 700,
-                        padding: '8px 18px', borderRadius: 50, border: 'none', cursor: 'pointer',
-                        fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
-                    }}
-                >
-                    {S.consentGate.back}
-                </button>
+                {exemptRoute === '/guia' ? (
+                    <>
+                        {/* No "current version" line here: /guia is a
+                            reading summary, not the governing
+                            document, and the page says so itself.
+                            Support and sign-out ride in the banner
+                            so a member who does not want to accept
+                            is never stranded on the summary. */}
+                        {backButton}
+                        <button
+                            type="button"
+                            onClick={() => { void signOut(); }}
+                            style={{
+                                background: '#fff', color: '#1E6B4E', fontSize: 13, fontWeight: 700,
+                                padding: '8px 18px', borderRadius: 50, border: '2px solid #8BD7C7', cursor: 'pointer',
+                                fontFamily: 'Comfortaa, sans-serif', whiteSpace: 'nowrap',
+                            }}
+                        >
+                            {S.consentGate.signOut}
+                        </button>
+                        <span style={{ fontSize: 13, color: '#546E5C', lineHeight: 1.5 }}>
+                            {S.consentGate.help}{' '}
+                            <a href="mailto:support@opeari.com" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                                support@opeari.com
+                            </a>
+                        </span>
+                    </>
+                ) : (
+                    <>
+                        <span style={{ fontSize: 13.5, color: '#546E5C', lineHeight: 1.5 }}>
+                            {S.consentGate.reviewing}
+                        </span>
+                        {backButton}
+                    </>
+                )}
             </div>
         );
     }
@@ -173,7 +242,7 @@ export default function ConsentGate() {
                 <p style={{ fontSize: 14, color: '#546E5C', lineHeight: 1.6, margin: '0 0 8px', fontFamily: 'Inter, sans-serif' }}>
                     {intro}
                 </p>
-                <p style={{ fontSize: 14, lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
+                <p style={{ fontSize: 14, lineHeight: 1.6, margin: lang === 'es' ? '0 0 8px' : '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
                     {staleTos && (
                         <Link to="/terms" style={{ color: '#1E6B4E', fontWeight: 700 }}>
                             {S.consentGate.termsLink}
@@ -186,6 +255,16 @@ export default function ConsentGate() {
                         </Link>
                     )}
                 </p>
+                {lang === 'es' && (
+                    <p style={{ fontSize: 14, lineHeight: 1.6, margin: '0 0 20px', fontFamily: 'Inter, sans-serif' }}>
+                        {/* The Terms page's exact wording for this
+                            link — no new Spanish, legal or otherwise,
+                            is written here. */}
+                        <Link to="/guia" style={{ color: '#1E6B4E', fontWeight: 700 }}>
+                            Lee el resumen en español: cómo funciona Opeari y qué aceptas
+                        </Link>
+                    </p>
+                )}
                 {acceptError && (
                     <p role="alert" style={{ fontSize: 13.5, color: '#B3261E', lineHeight: 1.55, margin: '0 0 14px', fontFamily: 'Inter, sans-serif' }}>
                         {acceptError}

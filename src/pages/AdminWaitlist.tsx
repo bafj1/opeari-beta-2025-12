@@ -74,6 +74,15 @@ interface WaitlistEntry {
     // is flagged "sitter-invited" so the operator can tell it apart
     // from a referral-code arrival. Still never auto-approved.
     invited_by_member_id?: string
+    // Connection step (#119, 2026-12-08), already in the
+    // get-waitlist select('*') payload but unread until now.
+    // Operator-only: a STATED answer, never a verified referral
+    // fact, so it never enters referralOf or the queue sort.
+    // null = not recorded (skipped, a pre-#119 row, or the
+    // garnish-retry dropped it) — those cannot be told apart.
+    connection_type?: string | null
+    connection_person_name?: string | null
+    needs_personal_review?: boolean | null
     linkedin_url?: string
     instagram_handle?: string
     // Another profile or website (2026-12-08): the waitlist
@@ -668,6 +677,41 @@ export default function AdminWaitlist() {
         return null
     }
 
+    // #119 reader: plain operator words for the connection step.
+    // needs_personal_review wins if it ever disagrees with the
+    // type (it is the routing flag). Display only — no sort,
+    // filter, score, or approval behavior rides on this.
+    const connectionOf = (e: WaitlistEntry): { short: string; detail: string; personal: boolean } | null => {
+        if (e.needs_personal_review || e.connection_type === 'no_connection_yet') {
+            return {
+                short: 'Needs personal review',
+                detail: 'No connection stated on that form — flagged for personal review, one by one. A routing flag, not a penalty.',
+                personal: true,
+            }
+        }
+        if (e.connection_type === 'known_by_member') {
+            const name = (e.connection_person_name || '').trim()
+            return {
+                short: name ? `Knows ${name} (stated)` : 'Someone in Opeari knows them (stated)',
+                detail: name
+                    ? `Named ${name} as a connection — stated on their form; this field alone is not a verified referral.`
+                    : 'Stated a connection, but no name was given — this field alone is not a verified referral.',
+                personal: false,
+            }
+        }
+        if (e.connection_type === 'referring_caretaker') {
+            return {
+                short: 'Referring a caretaker (stated intent)',
+                detail: 'Stated they have a caregiver to recommend. Intent only: a referral record exists only if a name plus a reachable contact were given and submit-referral stored it.',
+                personal: false,
+            }
+        }
+        if (e.connection_type) {
+            return { short: `Connection: ${e.connection_type}`, detail: `Unrecognised connection_type "${e.connection_type}" on the row.`, personal: false }
+        }
+        return null
+    }
+
     const filteredEntries = (filter === 'all'
         ? entries
         : entries.filter(e => (e.status || 'pending') === filter))
@@ -1157,6 +1201,7 @@ export default function AdminWaitlist() {
                                                 {formatRole(entry.role)}
                                             </td>
                                             <td className="p-4">
+                                              <div className="flex flex-col gap-1.5 items-start">
                                                 {referralOf(entry) ? (
                                                     <div className="flex flex-col gap-1 items-start">
                                                         <span className="px-2 py-1 rounded-full text-xs font-bold bg-[#F8C3B3] text-[#1E6B4E]">
@@ -1173,6 +1218,14 @@ export default function AdminWaitlist() {
                                                 ) : (
                                                     formatReferral(entry.hear_about_us, entry.referred_by, entry.hear_about_us_detail)
                                                 )}
+                                                {connectionOf(entry) && (
+                                                    <span className={connectionOf(entry)!.personal
+                                                        ? 'px-2 py-1 rounded-lg text-xs font-bold bg-[#1E6B4E] text-white'
+                                                        : 'px-2 py-1 rounded-lg text-xs font-semibold bg-[#E6F2ED] text-[#1E6B4E] border border-[#8BD7C7]'}>
+                                                        {connectionOf(entry)!.short}
+                                                    </span>
+                                                )}
+                                              </div>
                                             </td>
                                             <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                                                 {(!entry.status || entry.status === 'pending') && (
@@ -1251,6 +1304,12 @@ export default function AdminWaitlist() {
                                                                     </span>
                                                                 </div>
                                                             )}
+                                                            <div className="mb-2">
+                                                                <span className="text-opeari-text-secondary inline-block w-24">Connection:</span>
+                                                                <span className={`font-medium ${!connectionOf(entry) ? 'text-[#546E5C] italic' : ''}`}>
+                                                                    {connectionOf(entry)?.detail || 'Not recorded (skipped, an older signup, or not saved)'}
+                                                                </span>
+                                                            </div>
                                                             <div className="mb-2">
                                                                 <span className="text-opeari-text-secondary inline-block w-20">Timeline:</span>
                                                                 <span className={`font-medium ${!entry.looking_for ? 'text-[#546E5C] italic' : ''}`}>

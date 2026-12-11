@@ -16,7 +16,7 @@ import { accessLevelEmailLine, bookingTotalText, childrenNamesOnly, communityRad
 import { fetchHouseholdCoMemberIds, offerHouseholdInvite } from '../lib/household';
 import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
-import { ageInMonths } from '../lib/playIdeas';
+import { ageTokenFromKid } from '../lib/playIdeas';
 import { strings, useLang } from '../lib/i18n';
 import { isChildcareServiceType } from '../lib/serviceKinds';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
@@ -122,7 +122,7 @@ const PlanSit: React.FC = () => {
             // connections.requester_id / recipient_id,
             // caregiver_profiles.user_id.
             const [kidsRes, connRes] = await Promise.all([
-                supabase.from('kids').select('id, first_name, name, birthday').eq('user_id', user.id).order('created_at'),
+                supabase.from('kids').select('id, first_name, name, birthday, birth_year, birth_month').eq('user_id', user.id).order('created_at'),
                 supabase
                     .from('connections')
                     .select('requester_id, recipient_id')
@@ -133,8 +133,11 @@ const PlanSit: React.FC = () => {
             const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
                 const name = String(k.first_name || k.name || 'Child');
                 const birthday = (k.birthday as string) || null;
-                const months = ageInMonths(birthday);
-                const ageText = months === null ? null : months < 12 ? `${months} mo` : `${Math.floor(months / 12)}`;
+                const ageText = ageTokenFromKid({
+                    birthday,
+                    birth_year: (k.birth_year as number) || null,
+                    birth_month: (k.birth_month as number) || null,
+                });
                 return {
                     id: String(k.id),
                     name,
@@ -904,7 +907,7 @@ const PlanSit: React.FC = () => {
                                         Post to caregivers near me
                                     </span>
                                     <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and how many children you have and their ages — never their names, and nothing else until you accept.
+                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and how many children you have and their ages, not their names.
                                     </span>
                                 </span>
                             </label>

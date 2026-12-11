@@ -47,6 +47,33 @@ const DETAIL_PLATFORM_LABELS = {
   nextdoor: 'Nextdoor',
   other: 'Other'
 };
+// Connection step (#119) reader: the operator copy is the only
+// place this renders — never the signup's own confirmation.
+// The named person is free text from a public form, so it is
+// HTML-escaped here. needs_personal_review wins if it ever
+// disagrees with the type; null is "not recorded", because a
+// skipped step and a garnish-retry drop look identical.
+const escapeHtml = (str) => String(str)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const connectionLabelFor = (row) => {
+  if (!row) return 'Not recorded';
+  if (row.needs_personal_review || row.connection_type === 'no_connection_yet') {
+    return 'Needs personal review — no connection stated on that form';
+  }
+  if (row.connection_type === 'known_by_member') {
+    const name = clean(row.connection_person_name);
+    return name
+      ? `Named ${escapeHtml(name)} as a connection (stated only; this field alone is not a verified referral)`
+      : 'Stated a connection, no name given (stated only)';
+  }
+  if (row.connection_type === 'referring_caretaker') {
+    return 'Referring a caretaker (stated intent; a referral record exists only if name + contact were given and stored)';
+  }
+  if (row.connection_type) return escapeHtml(row.connection_type);
+  return 'Not recorded';
+};
+
 const platformLabelFor = (source, detail) => {
   const s = clean(source);
   if (SOURCE_PLATFORM_LABELS[s]) return SOURCE_PLATFORM_LABELS[s];
@@ -180,6 +207,24 @@ export const handler = async (event) => {
     }
     const platformLabel = platformLabelFor(signupSource, signupDetail);
 
+    // #119 connection fields, read from the claimed row in their
+    // OWN best-effort query: a database without migration
+    // 20261208040000 loses only this row, never the #123 detail
+    // above and never either email. Row truth, not the payload —
+    // the caller cannot inject a connection claim into the
+    // operator copy.
+    let connectionLabel = 'Not recorded';
+    try {
+      const { data: connRow, error: connError } = await supabase
+        .from('waitlist')
+        .select('connection_type, connection_person_name, needs_personal_review')
+        .eq('id', claimed[0].id)
+        .single();
+      if (!connError && connRow) connectionLabel = connectionLabelFor(connRow);
+    } catch (e) {
+      console.error('send-waitlist-confirmation: connection read failed (admin copy only):', e);
+    }
+
     const SENDER_EMAIL = 'Opeari Support <support@opeari.com>';
     const ADMIN_EMAIL = 'breada@opeari.com';
 
@@ -311,6 +356,7 @@ export const handler = async (event) => {
                   ${platformLabel ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Platform:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${platformLabel}</td></tr>` : ''}
                    <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Intent/Challenge:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${childcareChallenge || 'Not provided'}</td></tr>
                   <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Referral:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${referralSource || 'None'} ${referralName ? `(${referralName})` : ''} ${referralDetail ? `— ${referralDetail}` : ''}</td></tr>
+                  <tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Connection:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">${connectionLabel}</td></tr>
                   ${travelInterest ? `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>Travel:</strong></td><td style="padding: 8px 0; border-bottom: 1px solid #eee;">Would use Opeari while traveling — ZIP ${travelZip || 'not given'}</td></tr>` : ''}
                 </table>
                 <p style="margin-top: 20px;">
