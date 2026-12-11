@@ -14,6 +14,7 @@ import { memberLabel } from '../../lib/sitHelpers';
 import { isChildcareServiceType } from '../../lib/serviceKinds';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import ThirdAdultPrompt from './ThirdAdultPrompt';
+import SafetyMinimumPrompt from './SafetyMinimumPrompt';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -48,6 +49,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // the request was shared with opens this form (their access level
     // allows editing the details), the share controls stay hidden.
     const [isOwner, setIsOwner] = useState(true);
+    const [safetyOk, setSafetyOk] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -149,7 +151,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // pet-care need names no child, and a postpartum need is about
     // the parent — the children question doesn't render for them.
     const conciergeDraft = draft ? !isChildcareServiceType(draft.serviceKind) : false;
-    const complete = draft ? draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0 || conciergeDraft) : false;
+    const complete = draft ? draftIsComplete(draft) && (conciergeDraft || !!careNeed ? (kids.length === 0 || draft.selectedKids.length > 0 || conciergeDraft) : (safetyOk && draft.selectedKids.length > 0)) : false; // create: 2026-12-10 safety minimum; edit unchanged
     const storedMode = (careNeed?.duration_type || 'one-time').toLowerCase();
     const allowRange = storedMode === 'temporary' || storedMode === 'short-term';
 
@@ -209,6 +211,10 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             prompt rides the care-details flow too —
                             the owner's record is the one it completes,
                             so it shows for the owner only. */}
+                        {isOwner && !careNeed && !conciergeDraft && (
+                            <SafetyMinimumPrompt selectedKidIds={draft.selectedKids} onReady={setSafetyOk}
+                                onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => d ? { ...d, selectedKids: [...d.selectedKids, k.id] } : d); }} />
+                        )}
                         {isOwner && (
                             <div style={{ marginTop: 16 }}>
                                 <ThirdAdultPrompt />

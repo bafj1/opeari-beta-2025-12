@@ -39,6 +39,7 @@ export interface WalkthroughSection {
 interface KidFacts {
     allergies?: string[] | null;
     allergy_notes?: string | null;
+    allergies_answered_at?: string | null;
     allergy_details?: unknown;
     pediatrician_name?: string | null;
     nap_schedule?: string | null;
@@ -96,6 +97,8 @@ function plansDone(kids: KidFacts[]): boolean {
                 return false;
             }
         }
+        // 2026-12-10: unanswered is not done (vacuous truth fixed).
+        if (!(kid.allergies || []).filter(Boolean).length && !nonEmpty(kid.allergy_notes) && !kid.allergies_answered_at) return false;
         const listed = (kid.allergies || []).filter(Boolean);
         if (listed.length > 0 && entries.length === 0 && !nonEmpty(kid.allergy_notes)) {
             return false;

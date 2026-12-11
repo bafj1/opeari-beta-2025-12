@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { strings, useLangHint } from '../../lib/i18n'
-import { changePassword } from '../../lib/auth/changePassword'
+import { changePassword, PASSWORD_SET_SIGN_IN } from '../../lib/auth/changePassword'
 import type { Lang } from '../../lib/sitHelpers'
 import { useModalShell } from '../../hooks/useModalShell'
 
@@ -84,7 +84,8 @@ export default function ForcePasswordChange({ onDone, onSignOut }: { onDone: () 
         }
         setSaving(false)
         setError(
-            result.code === 'wrong_current' ? P.errWrongCurrentGate
+            result.code === 'password_set_sign_in' ? PASSWORD_SET_SIGN_IN[lang]
+                : result.code === 'wrong_current' ? P.errWrongCurrentGate
                 : result.code === 'reused_current' || result.code === 'reused_recent' ? P.errReused
                 : result.code === 'breached' ? P.errBreached
                 : result.code === 'too_short' ? P.errTooShort

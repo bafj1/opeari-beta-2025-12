@@ -21,6 +21,7 @@ import { strings, useLang } from '../lib/i18n';
 import { isChildcareServiceType } from '../lib/serviceKinds';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 import ThirdAdultPrompt from '../components/care-needs/ThirdAdultPrompt';
+import SafetyMinimumPrompt from '../components/care-needs/SafetyMinimumPrompt';
 
 /**
  * "Add a childcare need" — the ONE create form (round 3 rebuild).
@@ -109,6 +110,7 @@ const PlanSit: React.FC = () => {
     const lang = useLang();
     const NK = strings(lang).needKind;
     const [error, setError] = useState<string | null>(null);
+    const [safetyOk, setSafetyOk] = useState(false);
 
     useEffect(() => {
         if (!user?.id) return;
@@ -440,7 +442,7 @@ const PlanSit: React.FC = () => {
     // does not apply to them — and there is no audience to pick:
     // the need goes to the Opeari team, full stop.
     const isConcierge = !isChildcareServiceType(draft.serviceKind);
-    const complete = draftIsComplete(draft) && schedulePicked && (kids.length === 0 || draft.selectedKids.length > 0 || isConcierge);
+    const complete = draftIsComplete(draft) && schedulePicked && (isConcierge || (safetyOk && draft.selectedKids.length > 0)); // 2026-12-10 safety minimum: zero children no longer passes
     const canSubmit = complete && !sending && (isConcierge || postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
@@ -977,6 +979,10 @@ const PlanSit: React.FC = () => {
                     concrete. Skippable, never blocks the send above,
                     and silent forever once a second emergency contact
                     is on file. */}
+                {!isConcierge && (
+                    <SafetyMinimumPrompt selectedKidIds={draft.selectedKids} onReady={setSafetyOk}
+                        onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => ({ ...d, selectedKids: [...d.selectedKids, k.id] })); }} />
+                )}
                 <div style={{ marginTop: 18 }}>
                     <ThirdAdultPrompt />
                 </div>

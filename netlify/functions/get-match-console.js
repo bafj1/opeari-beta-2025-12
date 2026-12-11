@@ -87,7 +87,7 @@ export const handler = async (event) => {
         // ── Shared loads (fail-soft where a table is garnish) ──
         const { data: members, error: membersErr } = await supabase
             .from('members')
-            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, is_test')
+            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, nanny_share_interest, is_test')
         if (membersErr) throw membersErr
         const memberById = new Map((members || []).map(m => [m.id, m]))
 
@@ -204,6 +204,7 @@ export const handler = async (event) => {
                 reasons.push(`Availability overlaps on ${sharedDays.length} day${sharedDays.length === 1 ? '' : 's'}`)
             }
 
+            if (family?.nanny_share_interest) reasons.push('Open to a nanny share someday (operator note only)')
             return {
                 caregiverId, familyId,
                 caregiverName: displayName(caregiver),

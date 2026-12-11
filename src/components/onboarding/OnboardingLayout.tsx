@@ -4,10 +4,11 @@ import { STEPS } from './OnboardingTypes';
 interface OnboardingLayoutProps {
     children: ReactNode;
     step: number;
+    total?: number;
     intent?: 'family' | 'caregiver' | null;
 }
 
-export default function OnboardingLayout({ children, step, intent }: OnboardingLayoutProps) {
+export default function OnboardingLayout({ children, step, intent, total = 3 }: OnboardingLayoutProps) {
     const currentStepConfig = STEPS.find(s => s.id === step) || STEPS[0];
     const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -30,10 +31,8 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
         });
     }, [step]);
 
-    // Determine text based on intent
-    const displayText = (intent === 'caregiver' && (currentStepConfig as any).textCaregiver)
-        ? (currentStepConfig as any).textCaregiver
-        : currentStepConfig.text;
+    void intent;
+    const displayText = currentStepConfig.text;
 
     return (
         <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-0 md:p-6" style={{ fontFamily: "'Comfortaa', sans-serif" }}>
@@ -62,7 +61,7 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
                     <div className="h-1 w-full">
                         <div
                             className="h-full bg-opeari-green transition-all duration-500"
-                            style={{ width: `${(step / 6) * 100}%` }}
+                            style={{ width: `${((step + 1) / total) * 100}%` }}
                         />
                     </div>
 

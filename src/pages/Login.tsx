@@ -63,7 +63,7 @@ export default function Login() {
       const intent = metadata.intent
       // Normalize onboarding_complete (handle boolean or string "true")
       const rawOnboarding = metadata.onboarding_complete
-      const onboardingComplete = rawOnboarding === true || rawOnboarding === 'true'
+      const onboardingComplete = rawOnboarding === true || rawOnboarding === 'true' || !!metadata.onboarding_skipped_at
 
       console.log('Login Redirect Logic:', {
         rawIntent: intent,

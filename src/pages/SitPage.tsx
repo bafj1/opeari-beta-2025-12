@@ -783,7 +783,7 @@ export default function SitPage() {
             try {
                 const { data: detailRows, error: detailError } = await supabase
                     .from('kids')
-                    .select('id, allergy_details, pediatrician_name, pediatrician_phone, medication_notes, medication_location, feeding_type, feeding_notes')
+                    .select('id, allergies_answered_at, allergy_details, pediatrician_name, pediatrician_phone, medication_notes, medication_location, feeding_type, feeding_notes')
                     .eq('user_id', sitRow.family_member_id);
                 if (!detailError && detailRows) {
                     const byId = new Map(detailRows.map(r => [r.id, r]));

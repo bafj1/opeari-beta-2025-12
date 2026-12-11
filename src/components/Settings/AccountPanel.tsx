@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2, CheckCircle2, Check, Globe } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { changePassword } from '../../lib/auth/changePassword';
+import { changePassword, PASSWORD_SET_SIGN_IN } from '../../lib/auth/changePassword';
 import SettingsCard from './SettingsCard';
 import { setLangHint, strings, useLang } from '../../lib/i18n';
 import type { Lang } from '../../lib/sitHelpers';
@@ -141,7 +141,8 @@ export default function AccountPanel({
         setPasswordSaving(false);
         if (!result.ok) {
             setPasswordError(
-                result.code === 'wrong_current' ? P.errWrongCurrent
+                result.code === 'password_set_sign_in' ? PASSWORD_SET_SIGN_IN[lang]
+                    : result.code === 'wrong_current' ? P.errWrongCurrent
                     : result.code === 'reused_current' || result.code === 'reused_recent' ? P.errReused
                     : result.code === 'breached' ? P.errBreached
                     : result.code === 'too_short' ? P.errTooShort
