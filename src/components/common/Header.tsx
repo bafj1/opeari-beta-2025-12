@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import NotificationDropdown from './NotificationDropdown'
 import { useModalShell } from '../../hooks/useModalShell'
 import SearchModal from '../Dashboard/NorthStar/SearchModal'
+import { fetchIntroductionsAccess } from '../../lib/introductions'
 
 interface HeaderProps {
   forceGuest?: boolean
@@ -28,6 +29,8 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
   const [isScrolled, setIsScrolled] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [unreadMsgCount, setUnreadMsgCount] = useState(0)
+  const [introPilot, setIntroPilot] = useState(false)
+  useEffect(() => { if (user) fetchIntroductionsAccess().then(setIntroPilot); else setIntroPilot(false) }, [user])
 
   // Unread conversations for the Messages icon — the same count the
   // dashboards used to compute for their own private headers (build
@@ -107,7 +110,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
     const p = location.pathname
     switch (path) {
       case '/village': return p === '/village' || p.startsWith('/sits/')
-      case '/my-matches': return p === '/my-matches'
+      case '/introductions': return p === '/introductions'
       case '/connections': return p === '/connections' || p.startsWith('/member/')
       case '/care-needs': return p === '/care-needs' || p === '/plan' || p.startsWith('/jobs/')
       case '/opportunities': return p === '/opportunities'
@@ -234,15 +237,15 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                   >
                     Home
                   </Link>
-                  <Link
-                    to="/my-matches"
-                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/my-matches')
+                  {introPilot && (<Link
+                    to="/introductions"
+                    className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/introductions')
                       ? 'text-opeari-heading font-bold bg-opeari-mint/20'
                       : 'text-opeari-text-secondary hover:text-opeari-heading hover:bg-opeari-mint/15'
                       }`}
                   >
-                    Matches
-                  </Link>
+                    Introductions
+                  </Link>)}
                   <Link
                     to="/connections"
                     className={`text-sm font-medium transition-colors focus:outline-none px-3 py-2 rounded-full ${isActive('/connections')
@@ -468,16 +471,16 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
                       >
                         Home
                       </Link>
-                      <Link
-                        to="/my-matches"
+                      {introPilot && (<Link
+                        to="/introductions"
                         onClick={() => setMenuOpen(false)}
-                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/my-matches')
+                        className={`px-4 py-3.5 rounded-xl text-[15px] font-medium transition-all ${isActive('/introductions')
                           ? 'bg-opeari-mint text-opeari-heading font-bold'
                           : 'text-opeari-text hover:bg-opeari-mint/50'
                           }`}
                       >
-                        Matches
-                      </Link>
+                        Introductions
+                      </Link>)}
                       <Link
                         to="/connections"
                         onClick={() => setMenuOpen(false)}
