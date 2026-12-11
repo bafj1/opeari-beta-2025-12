@@ -611,8 +611,12 @@ export const handler = async (event) => {
     // Duration, ages, tags, and the note are optional — a present
     // duration must still be a real key, and the note keeps its
     // 600-char cap (cleanStr above).
-    const nannyPhoneDigits = nannyPhone.replace(/\D/g, '')
-    const nannyPhoneOk = /^[+()\-.\s\d]+$/.test(nannyPhone)
+    // An extension ("5550142200 x42", the waitlist's stored shape)
+    // is not more digits of the number: the 7-15 check is on the
+    // main number alone, and the extension is kept, not rejected
+    // for containing an x.
+    const nannyPhoneDigits = nannyPhone.replace(/\s*x\d+$/i, '').replace(/\D/g, '')
+    const nannyPhoneOk = /^[+()\-.\s\d]+(?:\s*x\d{1,6})?$/i.test(nannyPhone)
         && nannyPhoneDigits.length >= 7 && nannyPhoneDigits.length <= 15
     const nannyContactOk =
         (nannyEmail !== '' && EMAIL_RE.test(nannyEmail)) ||

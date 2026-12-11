@@ -7,15 +7,40 @@
 // removed, a ten-digit US number is formatted, and anything we do
 // not recognise (international, an extension, extra digits) is
 // left exactly as typed rather than truncated into a wrong number.
+// An extension is part of the number, never more digits of it:
+// "555-014-2200 x42" must not be stored as a 12-digit number
+// nobody can dial. It is split off, the main number is handled
+// normally, and the extension rides along as " x42".
+const EXTENSION = /(?:x|ext\.?)\s*(\d+)\s*$/i
+const PARTIAL_EXTENSION = /(?:x|ext\.?)\s*\d*\s*$/i
+
 export function usPhoneDigits(value: string): string | null {
-  if (/(?:x|ext\.?)\s*\d+\s*$/i.test(value.trim())) return null
-  let digits = value.replace(/\D/g, '')
-  if (digits.length === 13 && digits.startsWith('001')) digits = digits.slice(3)
-  if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1)
+  const trimmed = value.trim()
+  if (PARTIAL_EXTENSION.test(trimmed) && /\d/.test(trimmed)) return null
+  let digits = trimmed.replace(/\D/g, '')
+  if (trimmed.startsWith('+')) {
+    // +1 is the US country code and nothing else, so it comes off
+    // at any length — including mid-typing, where "+1 555" is not
+    // an area code of 155. Any other + is another country: not
+    // ours to reformat, at any length. (Checking only the finished
+    // length was the bug: "+44..." typed character by character
+    // lost its + on the first keystroke and was then squeezed
+    // into US parentheses.)
+    if (!trimmed.startsWith('+1')) return null
+    digits = digits.slice(1)
+  } else if (digits.length === 13 && digits.startsWith('001')) {
+    digits = digits.slice(3)
+  } else if (digits.startsWith('0')) {
+    return null // 001/0044 still being typed, or not US at all
+  } else if (digits.length === 11 && digits.startsWith('1')) {
+    digits = digits.slice(1)
+  }
   return digits.length <= 10 ? digits : null
 }
 
 export function formatUsPhone(value: string): string {
+  // A lone + or +1 is someone mid-keystroke, not an empty field.
+  if (/^\+1?\D*$/.test(value.trim()) && value.trim()) return value
   const digits = usPhoneDigits(value)
   if (digits === null) return value // never mangle what we cannot parse
   if (!digits) return ''
@@ -24,9 +49,18 @@ export function formatUsPhone(value: string): string {
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
 }
 
-/** Digits to store: US country code removed, anything else untouched digits. */
+/** What to store: US country code removed; another country keeps
+ *  its + and every digit; an extension stays an extension. */
 export function phoneDigitsToStore(value: string): string {
-  return usPhoneDigits(value) ?? value.replace(/\D/g, '')
+  const ext = value.match(EXTENSION)
+  const main = ext ? value.slice(0, ext.index) : value
+  const digits = main.replace(/\D/g, '')
+  const us = usPhoneDigits(main)
+  const stored = us !== null ? us
+    : main.trim().startsWith('+') ? `+${digits}`
+    : digits.startsWith('00') ? `+${digits.slice(2)}`
+    : digits
+  return stored && ext ? `${stored} x${ext[1]}` : stored
 }
 
 // Email typo suggestion: only well-known providers with a clearly

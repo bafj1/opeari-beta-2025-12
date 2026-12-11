@@ -363,6 +363,10 @@ select:focus {
 @media (pointer: coarse) {
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
     select,
+    /* Named outright: select.time-select above sets 14px at higher
+       specificity than a bare select, so the floor silently lost
+       to it (verifier, 2026-12-10). Same specificity, later wins. */
+    select.time-select,
     textarea {
         font-size: max(16px, 1rem);
     }

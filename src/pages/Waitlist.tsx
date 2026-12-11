@@ -102,6 +102,12 @@ export default function Waitlist() {
   // Stored in hear_about_us_detail; null on every other branch.
   const [sourceDetail, setSourceDetail] = useState('')
   const [referralName, setReferralName] = useState('')
+  // The typed referral code is its OWN state (verifier,
+  // 2026-12-10). It shared referralName, so a friend named in
+  // step 3 arrived in the pink step as the "code", and typing a
+  // code over it destroyed the friend — one field, two facts.
+  // referred_by carries both when both are given (see submit).
+  const [enteredReferralCode, setEnteredReferralCode] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [instagram, setInstagram] = useState('')
   // Another profile or website (2026-12-08): one flexible URL
@@ -186,6 +192,19 @@ export default function Waitlist() {
   // validation, and every non-referral arrival, is untouched.
   const hasReferralArrival = Boolean(resolvedReferrer) || Boolean(familyReferral)
 
+  // Whether the code box applies is DERIVED, never latched
+  // (verifier, 2026-12-10). hasCode is only the pink step's own
+  // manual tick; choosing "I have a code" in step 3 (or arriving
+  // on a resolved ?ref= link, which presets that source) shows
+  // the box without setting it — so going back and choosing a
+  // different source makes the box, its requirement, and any
+  // code text simply not apply, instead of a stale tick blocking
+  // the form or submitting a detached link's code. A ?ft= token
+  // arrival never has a code box (its vouch travels server-side),
+  // so it can no longer hide the Skip button behind a box nobody
+  // can see.
+  const showCode = !familyReferral && (referralSource === 'referral_code' || hasCode)
+
   // Give Care path (2026-12-06): a visitor who is here to PROVIDE
   // care gets giver-voiced versions of the three family-framed
   // spots — the services card question and helper, the timeline
@@ -224,9 +243,6 @@ export default function Waitlist() {
     formCardRef.current?.scrollIntoView({ block: 'start' })
     stepRef.current?.focus({ preventScroll: true })
   }, [step])
-  // A code chosen in step 3 (or preset by a resolved link) arrives
-  // in the pink step already ticked, so its field is simply there.
-  useEffect(() => { if (referralSource === 'referral_code') setHasCode(true) }, [referralSource])
   const nextStep = () => {
     let e = ''
     if (step === 1) {
@@ -277,9 +293,8 @@ export default function Waitlist() {
     else if (!urgency) validationError = 'Please select your timeline.'
     else if (!userType) validationError = 'Please select what brings you here.'
     else if (!referralSource) validationError = 'Please tell us how you heard about Opeari.'
-    else if (!hasReferralArrival && (showReferralName || referralSource === 'referral_code' || (hasCode && !skipReferral)) && !referralName) {
-      validationError = (referralSource === 'referral_code' || hasCode) && !showReferralName ? 'Please enter your referral code — or untick that box.' : 'Please tell us who referred you.'
-    }
+    else if (!hasReferralArrival && showReferralName && !sanitize(referralName)) validationError = 'Please tell us who referred you.'
+    else if (!hasReferralArrival && showCode && !skipReferral && !sanitize(enteredReferralCode)) validationError = referralSource === 'referral_code' ? 'Please enter your referral code — or go back and change how you heard about Opeari.' : 'Please enter your referral code — or untick that box.'
     else if (referralSource === 'other' && !sourceDetail.trim()) validationError = 'Please tell us how you found us.'
 
     if (validationError) {
@@ -297,11 +312,24 @@ export default function Waitlist() {
       // the referral on the row is that resolution — the display
       // name Breada's queue shows and the ids that put this row in
       // the referral lane — not the code text sitting in the form.
+      // One referred_by column, up to two stated facts: the
+      // friend named in step 3 and a code ticked in the pink
+      // step. Both survive, labelled, for Breada's queue; a code
+      // alone stays the bare code it has always been on this
+      // column, and a resolved arrival still wins over both.
+      // Skip drops the optional code, never the friend already
+      // named in step 3.
+      const statedName = showReferralName ? sanitize(referralName) : ''
+      const statedCode = showCode && !skipReferral ? sanitize(enteredReferralCode) : ''
+      const referredBy = familyReferral ? familyReferral.display
+        : resolvedReferrer ? resolvedReferrer.display
+        : statedName && statedCode ? `${statedName} (referral code: ${statedCode})`
+        : statedName || statedCode || null
       const baseRow = {
         first_name: cleanFirstName,
         last_name: cleanLastName,
         email: cleanEmail,
-        phone: cleanPhone || null, // Optional, digits only
+        phone: cleanPhone || null, // Optional; + and extensions kept (waitlistInput)
         zip_code: cleanZip,
         role: userType,
         // Mapping urgency to 'looking_for' column (Text) per schema Plan A
@@ -309,7 +337,7 @@ export default function Waitlist() {
         // Mapping 'why_join' column explicitly
         why_join: whyJoin ? sanitize(whyJoin) : null,
         hear_about_us: referralSource,
-        referred_by: familyReferral ? familyReferral.display : resolvedReferrer ? resolvedReferrer.display : ((showReferralName || referralSource === 'referral_code' || (hasCode && !skipReferral)) ? sanitize(referralName) || null : null),
+        referred_by: referredBy,
         linkedin_url: linkedin ? sanitize(linkedin) : null,
         instagram_handle: instagram ? sanitize(instagram) : null, // New field
         referral_code: refCode,
@@ -333,6 +361,11 @@ export default function Waitlist() {
         // Iteration 2: the "I'm new here" box that set this is
         // gone, so the form no longer flags anyone. Skip always
         // meant null/false here; ticking nothing means the same.
+        // Explicit semantics, not an accident: this lane is DEAD
+        // from this form — no answer here sets it true, and
+        // connection_type null is the only no-connection signal
+        // a new row carries. Reviving a review lane is a
+        // deliberate operator-side call on null.
         needs_personal_review: false,
         other_profile_url: otherProfile ? sanitize(otherProfile) : null,
         travel_interest: travelInterest,
@@ -423,7 +456,7 @@ export default function Waitlist() {
         const cleanCaretakerPhone = phoneDigitsToStore(caretakerPhone)
         const caretakerContactOk =
           (cleanCaretakerEmail !== '' && isValidEmail(cleanCaretakerEmail)) ||
-          cleanCaretakerPhone.length >= 7
+          cleanCaretakerPhone.split(' x')[0].replace(/\D/g, '').length >= 7
         if (cleanCaretakerName.length >= 2 && caretakerContactOk) {
           try {
             await fetch('/.netlify/functions/submit-referral', {
@@ -468,7 +501,7 @@ export default function Waitlist() {
             userType,
             referralSource,
             referralDetail: ['facebook', 'other'].includes(referralSource) ? sanitize(sourceDetail) : '',
-            referralName: familyReferral ? (familyReferral.display ?? '') : resolvedReferrer ? resolvedReferrer.display : ((showReferralName || referralSource === 'referral_code' || hasCode) ? sanitize(referralName) : ''),
+            referralName: referredBy ?? '',
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin,
@@ -624,7 +657,7 @@ export default function Waitlist() {
         display: row.display,
       })
       setReferralSource('referral_code')
-      setReferralName(referredByCode)
+      setEnteredReferralCode(referredByCode)
     })()
     return () => { active = false }
   }, [referredByCode])
@@ -1497,13 +1530,13 @@ export default function Waitlist() {
               {!familyReferral && (
                 <div className="mb-2">
                   <label className="flex items-start gap-3 cursor-pointer">
-                    <input type="checkbox" checked={hasCode} disabled={referralSource === 'referral_code'} onChange={(e) => setHasCode(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
+                    <input type="checkbox" checked={showCode} disabled={referralSource === 'referral_code'} onChange={(e) => setHasCode(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
                     <span className="text-[0.85rem] font-bold text-[#1e6b4e]">{es ? 'Tengo un código de recomendación' : 'I have a referral code'}</span>
                   </label>
-                  {hasCode && (
+                  {showCode && (
                     <div className="mt-2 ml-7">
-                      <label htmlFor="referralName" className={labelClass}>{es ? 'Código de recomendación' : 'Referral Code'}</label>
-                      <input id="referralName" type="text" value={referralName} onChange={(e) => { setReferralName(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder={es ? 'Tu código' : 'Enter referral code'} className={inputClass} />
+                      <label htmlFor="enteredReferralCode" className={labelClass}>{es ? 'Código de recomendación' : 'Referral Code'}</label>
+                      <input id="enteredReferralCode" type="text" value={enteredReferralCode} onChange={(e) => { setEnteredReferralCode(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder={es ? 'Tu código' : 'Enter referral code'} className={inputClass} />
                       {referralSource === 'referral_code' && !hasReferralArrival && <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 leading-tight">{es ? 'Elegiste que tienes un código, así que lo necesitamos aquí. Puedes volver atrás para cambiar tu respuesta.' : 'You said you have a code, so we need it here. You can go back to change that answer.'}</p>}
                     </div>
                   )}
@@ -1518,7 +1551,7 @@ export default function Waitlist() {
                 <a href="/privacy" className="font-bold text-[#1e6b4e] underline">Privacy Policy</a>.
               </p>
 
-              {!recommendCaregiver && !hasVouch && !hasCode && (
+              {!recommendCaregiver && !hasVouch && !showCode && (
                 <button type="button" onClick={() => handleSubmit(true)} disabled={loading} className="w-full py-3.5 mb-3 bg-white border-2 border-[#1e6b4e] text-[#1e6b4e] rounded-full font-bold text-base disabled:opacity-70">
                   {preferredLanguage === 'es' ? 'Saltar por ahora y unirme' : 'Skip for now and join'}
                 </button>
