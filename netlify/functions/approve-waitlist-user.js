@@ -356,134 +356,141 @@ async function seedServiceInterests(supabase, { memberId, interests }) {
 
 // Build #9: the welcome renders in the language the person chose
 // on the waitlist form (waitlist.preferred_language) — for a
-// Spanish-first sitter this email is her first contact with Opeari,
-// and an English wall here would strand exactly the person the
-// approval exists to welcome. Spanish copy is written in-house,
-// neutral Latin American Spanish, tú form.
-function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en' }) {
+// Spanish-first caregiver this email is their first contact with
+// Opeari, and an English wall here would strand exactly the person
+// the approval exists to welcome. Spanish copy is written in-house,
+// neutral Latin American Spanish, tú form, pending native review.
+//
+// Warmer welcome (2026-12-10, Breada-approved): a small moment with
+// Breada's original outline pear (the site's own hosted PNG icon,
+// unaltered — no new art), then the copy does the rest. Trusted,
+// personal, polished, a little charming; no emojis. The email works
+// with images off: the pear carries alt text and every word is real
+// text. Copy is role-aware — caregivers are founding caregivers,
+// never "founding families" — and makes no rates claim.
+//
+// Password truth, verified in code 2026-12-10: approval stamps
+// members.must_change_password, and AuthContext renders
+// ForcePasswordChange instead of the app until the person chooses
+// their own password. "We'll ask you to choose your own password
+// right away" is what actually happens.
+function welcomeCopy({ lang = 'en', role = 'family' }) {
     const es = lang === 'es'
+    const kind = role === 'caregiver' ? 'caregiver' : role === 'both' ? 'both' : 'family'
+    if (es) {
+        return {
+            heading: 'Tu cuenta está aprobada',
+            subheading: 'Te damos la bienvenida a Opeari',
+            tagline: 'Tu comunidad empieza aquí.',
+            pearAlt: 'La pera de Opeari',
+            intro: 'Ya estás dentro. Nos alegra mucho darte la bienvenida a Opeari.',
+            reviewed: 'Revisamos personalmente a cada miembro nuevo, y tu cuenta está aprobada y lista.',
+            tempIntro: 'Aquí tienes tu contraseña temporal:',
+            tempSignIn: (url, label) => `Puedes entrar en ${url} con este correo y la contraseña temporal de arriba. Cuando entres, te pediremos que elijas tu propia contraseña enseguida.`,
+            existing: (url) => `Ya tienes un acceso a Opeari de un paso anterior, así que entra en ${url} con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.`,
+            what: kind === 'caregiver'
+                ? 'Opeari ayuda a las personas cuidadoras y a las familias que ya las conocen y confían en ellas a organizar el cuidado: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.'
+                : kind === 'both'
+                    ? 'Opeari ayuda a las familias y a las personas cuidadoras que ya se conocen y confían entre sí a organizar el cuidado: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.'
+                    : 'Opeari ayuda a las familias a organizar el cuidado con personas cuidadoras que ya conocen y en las que confían: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.',
+            beta: kind === 'caregiver'
+                ? 'Todavía estamos en beta, lo que significa que eres parte de nuestras personas cuidadoras fundadoras y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestras personas cuidadoras fundadoras serán las primeras en saberlo.'
+                : kind === 'both'
+                    ? 'Todavía estamos en beta, lo que significa que eres parte de nuestros miembros fundadores y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestros miembros fundadores serán los primeros en saberlo.'
+                    : 'Todavía estamos en beta, lo que significa que eres parte de nuestras familias fundadoras y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestras familias fundadoras serán las primeras en saberlo.',
+            questions: 'Si tienes alguna pregunta, responde a este correo. Qué bueno que estés aquí.',
+            signoff: 'Te damos la bienvenida a la comunidad,',
+            team: 'El equipo de Opeari',
+            footer: 'Cada familia necesita una comunidad. Opeari construye la tuya.',
+        }
+    }
+    return {
+        heading: 'You’re approved',
+        subheading: 'Welcome to Opeari',
+        tagline: 'Your village starts here.',
+        pearAlt: 'The Opeari pear',
+        intro: "You’re in. We’re so happy to welcome you to Opeari.",
+        reviewed: 'We personally review every new member, and your account is approved and ready to go.',
+        tempIntro: 'Here is your temporary password:',
+        tempSignIn: (url) => `You can sign in at ${url} with this email address and the temporary password above. Once you’re in, we’ll ask you to choose your own password right away.`,
+        existing: (url) => `You already have an Opeari login from an earlier step, so sign in at ${url} with the password you chose. If you don't remember it, use "Forgot your password?" on the sign-in page and we'll email you a temporary one.`,
+        what: kind === 'caregiver'
+            ? 'Opeari helps caregivers and the families who already know and trust them coordinate care — with care details in one place, Care Updates during the session, and a written summary at the end.'
+            : kind === 'both'
+                ? 'Opeari helps families and caregivers who already know and trust each other coordinate care — with care details in one place, Care Updates during the session, and a written summary at the end.'
+                : 'Opeari helps families coordinate care with caregivers they already know and trust — with care details in one place, Care Updates during the session, and a written summary at the end.',
+        beta: kind === 'caregiver'
+            ? 'We’re still in beta, which means you’re one of our founding caregivers helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding caregivers will hear from us first.'
+            : kind === 'both'
+                ? 'We’re still in beta, which means you’re one of our founding members helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding members will hear from us first.'
+                : 'We’re still in beta, which means you’re one of our founding families helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding families will hear from us first.',
+        questions: 'If you have any questions, just reply to this email. We’re glad you’re here.',
+        signoff: 'Welcome to the village,',
+        team: 'The Opeari Team',
+        footer: 'Every family needs a village. Opeari builds yours.',
+    }
+}
+
+function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en', role = 'family' }) {
+    const es = lang === 'es'
+    const c = welcomeCopy({ lang, role })
     const greeting = es
         ? (firstName ? `Hola, ${escapeHtml(firstName)}:` : 'Hola:')
         : (firstName ? `Hi ${escapeHtml(firstName)},` : 'Hi,')
-    const passwordBlock = tempPassword ? (es ? `
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Tu cuenta está lista. Aquí tienes una contraseña temporal para entrar:
-            </p>
+    const loginLink = `<a href="${escapeHtml(siteUrl)}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a>`
+    const p = 'color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 0 0 16px;'
+    const passwordBlock = tempPassword ? `
+            <p style="${p}">${c.tempIntro}</p>
             <div style="background: #FFFAF5; border: 1.5px solid #8BD7C7; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; text-align: center;">
                 <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
             </div>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con este correo y esa contraseña. Cuando entres, te pediremos que elijas tu propia contraseña enseguida: la temporal solo sirve para abrir la puerta.
-            </p>` : `
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Your account is ready. Here is a temporary password to sign in with:
-            </p>
-            <div style="background: #FFFAF5; border: 1.5px solid #8BD7C7; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; text-align: center;">
-                <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
-            </div>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with this email address and that password. When you sign in, we'll ask you to choose your own password right away — the temporary one only gets you through the door.
-            </p>`) : (es ? `
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Tu cuenta está lista. Ya tienes un acceso a Opeari de un paso anterior, así que entra en <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.
-            </p>` : `
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                Your account is ready. You already have an Opeari login from an earlier step, so sign in at <a href="${siteUrl}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a> with the password you chose. If you don't remember it, use "Forgot your password?" on the sign-in page and we'll email you a temporary one.
-            </p>`)
+            <p style="${p}">${c.tempSignIn(loginLink)}</p>` : `
+            <p style="${p}">${c.existing(loginLink)}</p>`
     return `
-<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f9f9f9; padding: 40px 20px;">
-    <div style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-        <div style="background: #1E6B4E; padding: 32px; text-align: center;">
-            <h1 style="color: white; font-size: 24px; margin: 0; font-weight: 700;">${es ? 'Tu cuenta está aprobada: te damos la bienvenida a Opeari' : "You're approved — welcome to Opeari"}</h1>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #FFFAF5; padding: 40px 20px;">
+    <div style="background: #ffffff; border: 1px solid #F8C3B3; border-radius: 16px; overflow: hidden;">
+        <div style="background: #FFFAF5; padding: 36px 32px 8px; text-align: center;">
+            <img src="${escapeHtml(siteUrl)}/icons/icon-192.png" alt="${c.pearAlt}" width="120" height="120" style="display: block; margin: 0 auto 16px; width: 120px; height: 120px; border: 0;">
+            <h1 style="color: #1E6B4E; font-size: 26px; line-height: 1.25; margin: 0; font-weight: 700;">${c.heading}</h1>
+            <p style="color: #1E6B4E; font-size: 18px; line-height: 1.4; margin: 6px 0 0; font-weight: 600;">${c.subheading}</p>
+            <p style="color: #5A6E62; font-size: 14px; line-height: 1.5; margin: 10px 0 0;">${c.tagline}</p>
         </div>
-        <div style="padding: 32px;">
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">${greeting}</p>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${es
-                    ? 'Revisamos a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
-                    : "We review every new member personally, and yours is approved. Glad you're here."}
-            </p>
+        <div style="padding: 24px 32px 32px;">
+            <p style="${p}">${greeting}</p>
+            <p style="${p}">${c.intro}</p>
+            <p style="${p}">${c.reviewed}</p>
             ${passwordBlock}
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${es
-                    ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
-                    : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends."}
-            </p>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px;">
-                ${es
-                    ? 'Opeari es gratis mientras estamos en beta. Cuando empecemos a cobrar, cuidaremos de las familias que ayudaron a construir esto.'
-                    : "Opeari is free while we're in beta. When we do start charging, the families who helped build this will be taken care of."}
-            </p>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0;">
-                ${es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.'}
-            </p>
-            <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 16px 0 0;">${es ? '— El equipo de Opeari' : '— The Opeari Team'}</p>
+            <p style="${p}">${c.what}</p>
+            <p style="${p}">${c.beta}</p>
+            <p style="${p}">${c.questions}</p>
+            <p style="color: #2F3E34; font-size: 16px; line-height: 1.6; margin: 20px 0 0;">${c.signoff}<br>${c.team}</p>
         </div>
-        <div style="background: #f0faf4; padding: 24px; text-align: center; border-top: 1px solid #e1f0e5;">
-            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari Support</p>
-            <p style="color: #999; font-size: 12px; margin: 12px 0 0;">
-                ${es ? 'Cada familia necesita una comunidad. Opeari construye la tuya.' : 'Every family needs a village. Opeari builds yours.'}
-            </p>
+        <div style="background: #FFFAF5; padding: 24px; text-align: center; border-top: 3px solid #8BD7C7;">
+            <p style="color: #1E6B4E; font-weight: 600; margin: 0; font-size: 14px;">Opeari</p>
+            <p style="color: #5A6E62; font-size: 12px; margin: 12px 0 0;">${c.footer}</p>
         </div>
     </div>
 </div>
     `
 }
 
-function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en' }) {
+function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en', role = 'family' }) {
     const es = lang === 'es'
+    const c = welcomeCopy({ lang, role })
     const lines = [
         es ? (firstName ? `Hola, ${firstName}:` : 'Hola:') : (firstName ? `Hi ${firstName},` : 'Hi,'),
         '',
-        es
-            ? 'Revisamos a cada miembro nuevo en persona, y tu cuenta está aprobada. Qué bueno que estés aquí.'
-            : "We review every new member personally, and yours is approved. Glad you're here.",
+        c.intro,
+        '',
+        c.reviewed,
         '',
     ]
     if (tempPassword) {
-        if (es) {
-            lines.push(
-                'Tu cuenta está lista. Aquí tienes una contraseña temporal para entrar:',
-                '',
-                tempPassword,
-                '',
-                `Entra en ${siteUrl}/login con este correo y esa contraseña. Cuando entres, te pediremos que elijas tu propia contraseña enseguida: la temporal solo sirve para abrir la puerta.`,
-                '',
-            )
-        } else {
-            lines.push(
-                'Your account is ready. Here is a temporary password to sign in with:',
-                '',
-                tempPassword,
-                '',
-                `Sign in at ${siteUrl}/login with this email address and that password. When you sign in, we'll ask you to choose your own password right away — the temporary one only gets you through the door.`,
-                '',
-            )
-        }
-    } else if (es) {
-        lines.push(
-            `Tu cuenta está lista. Ya tienes un acceso a Opeari de un paso anterior, así que entra en ${siteUrl}/login con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.`,
-            '',
-        )
+        lines.push(c.tempIntro, '', tempPassword, '', c.tempSignIn(`${siteUrl}/login`), '')
     } else {
-        lines.push(
-            `Your account is ready. You already have an Opeari login from an earlier step, so sign in at ${siteUrl}/login with the password you chose. If you don't remember it, use "Forgot your password?" on the sign-in page and we'll email you a temporary one.`,
-            '',
-        )
+        lines.push(c.existing(`${siteUrl}/login`), '')
     }
-    lines.push(
-        es
-            ? 'Opeari es la forma en que las familias organizan el cuidado con niñeras que ya conocen y en las que confían: novedades en vivo mientras están fuera y un resumen escrito cuando termina el día.'
-            : "Opeari is how families run care with sitters they already know and trust: live updates while you're out, and a written summary when the day ends.",
-        '',
-        es
-            ? 'Opeari es gratis mientras estamos en beta. Cuando empecemos a cobrar, cuidaremos de las familias que ayudaron a construir esto.'
-            : "Opeari is free while we're in beta. When we do start charging, the families who helped build this will be taken care of.",
-        '',
-        es ? '¿Preguntas? Responde a este correo.' : 'Questions? Just reply to this email.',
-        '',
-        es ? '— El equipo de Opeari' : '— The Opeari Team',
-    )
+    lines.push(c.what, '', c.beta, '', c.questions, '', c.signoff, c.team)
     return lines.join('\n')
 }
 
@@ -874,14 +881,14 @@ export const handler = async (event) => {
         }
 
         // ── The welcome email, through Opeari's own pipe. ─────────
-        const mail = { firstName, siteUrl, tempPassword, lang: preferredLanguage }
+        const mail = { firstName, siteUrl, tempPassword, lang: preferredLanguage, role: row.role }
         const { data: emailData, error: emailError } = await resend.emails.send({
             from: 'Opeari <hello@opeari.com>',
-            replyTo: 'breada@opeari.com',
+            replyTo: 'support@opeari.com',
             to: [email],
             subject: preferredLanguage === 'es'
                 ? 'Tu cuenta está aprobada: te damos la bienvenida a Opeari'
-                : "You're approved — welcome to Opeari",
+                : "You’re approved — welcome to Opeari",
             html: welcomeEmailHtml(mail),
             text: welcomeEmailText(mail)
         })
