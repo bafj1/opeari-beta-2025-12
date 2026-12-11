@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import TempAvailabilityAdmin from '../components/admin/TempAvailabilityAdmin'
 
 const logoImg = '/logo.svg'
 
@@ -227,6 +228,8 @@ export default function AdminMatches() {
                         </div>
                     ))}
                 </div>
+
+                <TempAvailabilityAdmin secret={secret} />
 
                 {/* Approvals queue */}
                 <h2 className="text-xl font-bold text-opeari-heading mb-3">Approvals queue</h2>
