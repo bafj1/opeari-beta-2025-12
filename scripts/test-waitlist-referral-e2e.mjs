@@ -26,8 +26,8 @@ let n = 0
 const eq = (a, b, m) => { assert.equal(a, b, m); n++ }
 const ok = (a, m) => { assert.ok(a, m); n++ }
 
-async function scenario(query = '') {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+async function scenario(query = '', touch = true) {
+  const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' } : { viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
   const page = await ctx.newPage()
   const seen = { inserts: [], rpcs: [], functions: [] }
   await page.route('**/*', async route => {
@@ -165,16 +165,63 @@ async function shot(page, name) {
   console.log('E ?ft= skip', JSON.stringify(seen.rpcs))
   await ctx.close()
 }
-// F: the 16px touch floor beats select.time-select's 14px.
+// F: the 16px touch floor beats React INLINE styles too (second
+// verifier: an ordinary rule loses to inline, so InviteFamilyCard
+// 13.5px / AccountPanel+KidsPanel+ThirdAdultPrompt 14px / Explore
+// 13px / TimePicker 15px stayed under 16 and iOS still zoomed).
+// Those panels need an authenticated session, so their exact inline
+// sizes/shapes are replicated here; the waitlist itself is measured
+// for real, at 320px, for computed size and horizontal overflow.
+// Also: "ext. 123" typed key by key into the real phone field.
 {
   const { ctx, page } = await scenario()
-  const px = await page.evaluate(() => {
-    const s = document.createElement('select'); s.className = 'time-select'; document.body.append(s)
-    return { coarse: matchMedia('(pointer: coarse)').matches, size: parseFloat(getComputedStyle(s).fontSize) }
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.locator('#phone').pressSequentially('5550142200 ext. 123')
+  eq(await page.locator('#phone').inputValue(), '(555) 014-2200 ext. 123', 'typed ext. kept, not concatenated')
+  const m = await page.evaluate(() => {
+    const visible = [...document.querySelectorAll('input,select,textarea')]
+      .filter(e => e.offsetParent && !['checkbox','radio','range','file','hidden'].includes(e.type))
+    const real = { fields: visible.length, min: Math.min(...visible.map(e => parseFloat(getComputedStyle(e).fontSize))),
+      scrollW: document.documentElement.scrollWidth, innerW: innerWidth }
+    const card = document.createElement('div')
+    card.style.cssText = 'width:100%;box-sizing:border-box;padding:24px'
+    card.innerHTML = `
+      <input data-k="invite13.5" style="width:100%;box-sizing:border-box;font-size:13.5px;padding:10px 12px">
+      <input data-k="account14" style="width:100%;box-sizing:border-box;font-size:14px;padding:10px 12px">
+      <textarea data-k="kids14" style="width:100%;box-sizing:border-box;font-size:14px;padding:10px 12px"></textarea>
+      <select data-k="explore13" style="font-size:13px;padding:9px 14px;max-width:100%"><option>Any language</option></select>
+      <select data-k="time-select" class="time-select"><option>9:00</option></select>
+      <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <select data-k="timepicker15" style="padding:9px 6px;font-size:15px;width:auto"><option>12</option></select>
+        <select style="padding:9px 6px;font-size:15px;width:auto"><option>45</option></select>
+        <button style="padding:9px 12px;font-size:14px">AM</button><button style="padding:9px 12px;font-size:14px">PM</button>
+      </div>
+      <input data-k="checkbox" type="checkbox" style="font-size:13px">
+      <input data-k="range" type="range" style="font-size:13px">`
+    document.body.append(card)
+    const sizes = Object.fromEntries([...card.querySelectorAll('[data-k]')]
+      .map(e => [e.dataset.k, parseFloat(getComputedStyle(e).fontSize)]))
+    return { coarse: matchMedia('(pointer: coarse)').matches, real, sizes,
+      afterScrollW: document.documentElement.scrollWidth }
   })
-  ok(px.coarse, 'coarse pointer emulated'); ok(px.size >= 16, `time-select ${px.size}px`)
-  console.log('F time-select', JSON.stringify(px))
+  ok(m.coarse, 'coarse pointer emulated')
+  ok(m.real.fields > 0 && m.real.min >= 16, `real waitlist fields min ${m.real.min}px`)
+  ok(m.real.scrollW <= m.real.innerW, `waitlist 320 overflow ${m.real.scrollW}>${m.real.innerW}`)
+  for (const k of ['invite13.5','account14','kids14','explore13','time-select','timepicker15'])
+    ok(m.sizes[k] >= 16, `${k} computed ${m.sizes[k]}px`)
+  eq(m.sizes.checkbox, 13, 'checkbox excluded'); eq(m.sizes.range, 13, 'range excluded')
+  ok(m.afterScrollW <= 320, `16px fields overflow 320: ${m.afterScrollW}`)
+  console.log('F 16px floor', JSON.stringify(m))
   await ctx.close()
+  // Desktop (fine pointer) keeps its designed inline size.
+  const d = await scenario('', false)
+  const desk = await d.page.evaluate(() => {
+    const i = document.createElement('input'); i.style.fontSize = '13.5px'; document.body.append(i)
+    return { coarse: matchMedia('(pointer: coarse)').matches, size: parseFloat(getComputedStyle(i).fontSize) }
+  })
+  eq(desk.coarse, false); eq(desk.size, 13.5, 'desktop untouched')
+  console.log('F desktop', JSON.stringify(desk))
+  await d.ctx.close()
 }
 await browser.close(); server.close()
 console.log(`waitlist referral e2e: ${n} assertions passed`)

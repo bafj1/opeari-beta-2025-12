@@ -31,6 +31,26 @@ eq(type('001 555 014 2200'), '(555) 014-2200')
 eq(type('5550142200'), '(555) 014-2200')
 eq(phoneDigitsToStore(type('5550142200 x42')), '5550142200 x42')
 
+// Second verifier: "ext." typed one keystroke at a time. "e" and
+// "ex" matched no extension pattern, so they (then "t.") were
+// dropped and 123 concatenated onto the main number. Every
+// intermediate after the complete number is asserted, for ext.,
+// ext and x, and what each finished value stores.
+for (const tail of [' ext. 123', ' ext 123', ' x42', ' Ext. 123', ' ext.123']) {
+  for (let i = 1; i <= tail.length; i++)
+    eq(type('5550142200' + tail.slice(0, i)), '(555) 014-2200' + tail.slice(0, i), `typed ...${tail.slice(0, i)}`)
+}
+eq(phoneDigitsToStore(type('5550142200 ext. 123')), '5550142200 x123') // never 5550142200123
+eq(phoneDigitsToStore(type('5550142200 ext 123')), '5550142200 x123')
+eq(phoneDigitsToStore(type('5550142200ext123')), '5550142200 x123')
+eq(phoneDigitsToStore(type('+1 5550142200 ext. 123')), '5550142200 x123')
+eq(phoneDigitsToStore(type('+44 20 7946 0958 ext. 9')), '+442079460958 x9')
+eq(phoneDigitsToStore(type('5550142200 X 42')), '5550142200 x42')
+// A dangling marker with no digits stores just the number.
+for (const tail of [' e', ' ex', ' ext', ' ext.', ' x', ' '])
+  eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200', `dangling ${tail}`)
+eq(phoneDigitsToStore('+1 555 014 2200 x'), '5550142200')
+
 eq(phoneDigitsToStore('+1 555 014 2200'), '5550142200')
 eq(phoneDigitsToStore('+44 20 7946 0958'), '+442079460958')
 eq(phoneDigitsToStore('0044 20 7946 0958'), '+442079460958')

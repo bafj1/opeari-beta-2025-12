@@ -12,7 +12,13 @@
 // nobody can dial. It is split off, the main number is handled
 // normally, and the extension rides along as " x42".
 const EXTENSION = /(?:x|ext\.?)\s*(\d+)\s*$/i
-const PARTIAL_EXTENSION = /(?:x|ext\.?)\s*\d*\s*$/i
+// Partial includes the keystrokes on the way to "ext": typed one
+// character at a time, "e" then "ex" matched nothing, so the
+// formatter dropped them, then dropped "t." too, and the extension
+// digits concatenated onto the main number (second verifier,
+// 2026-12-10). Digits may only follow a finished x/ext, so "e123"
+// is not quietly treated as an extension.
+const PARTIAL_EXTENSION = /(?:(?:x|ext\.?)\s*\d*|ex?)\s*$/i
 
 export function usPhoneDigits(value: string): string | null {
   const trimmed = value.trim()
@@ -46,14 +52,22 @@ export function formatUsPhone(value: string): string {
   if (!digits) return ''
   if (digits.length <= 3) return `(${digits}`
   if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`
-  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+  const formatted = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+  // Keep one space typed after a complete number: it is usually
+  // the gap before "ext."/"x", and dropping it glues them on.
+  return digits.length === 10 && /\s$/.test(value) ? `${formatted} ` : formatted
 }
 
 /** What to store: US country code removed; another country keeps
  *  its + and every digit; an extension stays an extension. */
 export function phoneDigitsToStore(value: string): string {
   const ext = value.match(EXTENSION)
-  const main = ext ? value.slice(0, ext.index) : value
+  // A dangling "x"/"ext." with no digits is not an extension;
+  // strip it so the main number still normalises ("+1 ... x"
+  // must not store its country code back on).
+  const partial = ext ? null : value.match(PARTIAL_EXTENSION)
+  const cut = ext ?? partial
+  const main = cut ? value.slice(0, cut.index) : value
   const digits = main.replace(/\D/g, '')
   const us = usPhoneDigits(main)
   const stored = us !== null ? us
