@@ -5,6 +5,7 @@ import {
     ONB, allergyState, isPhone, kidHasAge, kidHasName, normalizePhone, safetyGaps, safetyReady,
     type SafetyKid,
 } from '../../lib/onboardingModel';
+import { formatUsPhone } from '../../lib/waitlistInput';
 
 // Session safety minimum at SEND time (2026-12-10), childcare only:
 // at least one child (name + age), an explicit allergy answer per
@@ -229,7 +230,8 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
             {gaps.phone && (
                 <>
                     <label style={label}>{t.safetyPhone}</label>
-                    <input style={input} value={phone} inputMode="tel" autoComplete="tel" onChange={e => setPhone(e.target.value)} />
+                    <input style={input} value={formatUsPhone(phone)} inputMode="tel" autoComplete="tel" placeholder="(555) 014-2200" onChange={e => setPhone(formatUsPhone(e.target.value))} />
+                    {!!phone.trim() && !isPhone(phone) && <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 12.5, color: '#9C4A1F', margin: '4px 0 0' }}>{t.phoneError}</p>}
                 </>
             )}
             {gaps.noChild && (

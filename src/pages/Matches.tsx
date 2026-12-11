@@ -6,7 +6,6 @@ import { useFeatureFlag } from '../lib/featureFlags';
 import Loading from '../components/common/Loading';
 import { AGE_GROUPS } from '../lib/constants/careConstants';
 import { arrangementLabel } from '../lib/caregiverPreferences';
-import { lookupZip } from '../lib/zipLookup';
 import {
     fetchMyIntroductions,
     fetchMyLocationState,
@@ -142,9 +141,9 @@ function joinWords(items: string[]): string {
 
 function placeAndBand(intro: IntroductionCard): { place: string | null; band: string | null } {
     const other = intro.other;
-    const zipInfo = other.zip_code ? lookupZip(other.zip_code) : null;
     return {
-        place: other.neighborhood || zipInfo?.city || null,
+        // Only the location they chose to show (RPC gates it); no ZIP crosses.
+        place: other.neighborhood || null,
         band: distanceBandLabel(other.distance_band),
     };
 }

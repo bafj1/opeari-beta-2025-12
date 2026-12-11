@@ -8,7 +8,7 @@ import OnboardingLayout from './OnboardingLayout';
 import { useLang } from '../../lib/i18n';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
 import {
-    AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, SERVICE_LABELS,
+    AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, isPhone, SERVICE_LABELS,
     LANGUAGES_ONB, ONB, ONB2, YEARS_ONB,
 } from '../../lib/onboardingModel';
 
@@ -58,13 +58,14 @@ export default function OnboardingWizard() {
     const [findingCity,setFindingCity]=useState(false); const zipSeq=useRef(0);
     const lookupCity=(z:string)=>{ const seq=++zipSeq.current; if(z.length!==5){setFindingCity(false);return;}
         setFindingCity(true); cityForZip(z).then(city=>{ if(zipSeq.current!==seq) return; setFindingCity(false); if(city) set('city',city); }); };
+    const onCity=(v:string)=>{ zipSeq.current++; setFindingCity(false); set('city',v); }; // a hand edit always wins over an in-flight lookup
     useEffect(()=>{ if(!o.loading && data.zipCode.length===5 && !data.city) lookupCity(data.zipCode); // seeded ZIP, blank city
         // eslint-disable-next-line react-hooks/exhaustive-deps
     },[o.loading]);
     if (o.loading) return <OnboardingLayout step={0} total={total} intent={data.intent}><p style={{...hint,textAlign:'center',padding:40}}>{t.loading}</p></OnboardingLayout>;
 
     const onZip=(v:string)=>{ const z=v.replace(/\D/g,'').slice(0,5); set('zipCode',z);
-        set('city',''); set('neighborhood',''); set('locationDisplay','city'); lookupCity(z); }; // clear first: never a stale city
+        set('city',''); set('neighborhood',''); if(data.locationDisplay!=='hidden') set('locationDisplay','city'); lookupCity(z); }; // clear first: never a stale city, never unhide
     const hero=(title:string,img:string)=>(<div style={{borderRadius:26,background:'linear-gradient(120deg,#DDF1EA 0%,#EAF6F1 58%,#F9E3D2 130%)',
         padding:'10px 16px 4px',display:'grid',gridTemplateColumns:'1fr 118px',gap:6,overflow:'hidden'}}>
         <div><h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:24.5,lineHeight:1.13,margin:'6px 0',outline:'none'}}>{title}</h1></div>
@@ -90,12 +91,14 @@ export default function OnboardingWizard() {
         <p style={hint}>{caregiver?c.cgWhereSub:c.villageSub}</p>
         <div style={{display:'grid',gridTemplateColumns:'120px 1fr',gap:8}}>
             <div><label style={label}>{t.zip}</label><input style={input} value={data.zipCode} inputMode="numeric" maxLength={5} autoComplete="postal-code" onChange={e=>onZip(e.target.value)}/></div>
-            <div><label style={label}>{c.city}</label><input style={input} value={data.city} maxLength={60} onChange={e=>set('city',e.target.value)}/></div>
+            <div><label style={label}>{c.city}</label><input style={input} value={data.city} maxLength={60} onChange={e=>onCity(e.target.value)}/></div>
         </div>
         <p style={hint}>{findingCity?c.findingCity:c.cityHint}</p>
         {caregiver ? <>
             <label style={label}>{c.travel}</label><p style={{...hint,marginBottom:8}}>{c.travelHint}</p>
             <Chips>{TRAVEL_MILE_CHIPS.map(m=><Chip key={m} on={!data.travelFlexible&&data.travelMiles===m} onClick={()=>{set('travelFlexible',false);set('travelMiles',data.travelMiles===m&&!data.travelFlexible?null:m);}}>{c.miles(m)}</Chip>)}<Chip on={!!data.travelFlexible} onClick={()=>{set('travelFlexible',!data.travelFlexible);set('travelMiles',null);}}>{c.flexible}</Chip></Chips>
+            <Radio on={data.locationDisplay==='city'} onClick={()=>set('locationDisplay','city')} title={c.showCity}/>
+            <Radio on={data.locationDisplay==='hidden'} onClick={()=>set('locationDisplay','hidden')} title={c.showNone}/>
             <p style={{...hint,marginTop:9}}>{c.cgPrivacy}</p>
         </> : <>
             <label style={label}>{c.hood}</label>
@@ -103,9 +106,10 @@ export default function OnboardingWizard() {
             <p style={hint}>{c.hoodHint}</p>
             <Radio on={data.locationDisplay==='city'} onClick={()=>set('locationDisplay','city')} title={c.showCity}/>
             <Radio on={data.locationDisplay==='neighborhood'} onClick={()=>set('locationDisplay','neighborhood')} title={c.showHood}/>
+            <Radio on={data.locationDisplay==='hidden'} onClick={()=>set('locationDisplay','hidden')} title={c.showNone}/>
             <p style={{...hint,marginTop:9}}>{c.privacyLine}</p>
         </>}
-        {!o.basicsOk&&data.intent&&<p style={{...hint,color:'#9C4A1F',marginTop:12}}>{!data.firstName.trim()?c.nameError:data.zipCode.length!==5?c.zipError:findingCity?c.findingCity:c.cityError}</p>}
+        {!o.basicsOk&&data.intent&&<p style={{...hint,color:'#9C4A1F',marginTop:12}}>{!data.firstName.trim()?c.nameError:data.phone.trim()&&!isPhone(data.phone)?t.phoneError:data.zipCode.length!==5?c.zipError:!data.city.trim()?(findingCity?c.findingCity:c.cityError):c.hoodError}</p>}
     </>);
 
     const interests=(<>

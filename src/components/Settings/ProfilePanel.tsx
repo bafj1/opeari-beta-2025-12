@@ -9,6 +9,7 @@ import { Camera, User, Heart, AlertCircle, HandHeart, Users, CheckCircle2, Loade
 // import { Baby } from 'lucide-react'; // Removed unused import
 import SettingsCard from './SettingsCard';
 import { formatUsPhone, phoneDigitsToStore } from '../../lib/waitlistInput';
+import { isPhone } from '../../lib/onboardingModel';
 // import SettingsToggle from './SettingsToggle'; // Removed unused import
 
 const FAMILY_INTERESTS = [
@@ -529,6 +530,9 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
                         className={inputClass}
                         placeholder="(555) 123-4567"
                     />
+                    {!!formData.phone && !isPhone(String(formData.phone)) && (
+                        <p className="text-xs mt-1" style={{ color: '#9C4A1F' }}>Please enter a 10-digit US mobile number, without an extension. Your number on file stays until then.</p>
+                    )}
                 </div>
 
                 {/* Location lives in PreferencesPanel below — one control per field. */}

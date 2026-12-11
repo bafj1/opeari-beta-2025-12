@@ -41,11 +41,6 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
             desc: 'Display your first and last name. If hidden, others see your first name and last initial (e.g., "Jamie F.").',
         },
         {
-            field: 'privacy_show_location',
-            title: 'Show Neighborhood & City',
-            desc: 'Display your neighborhood and city (e.g., "Manhattan Beach") on your profile. Your exact address and zip code are never shared.',
-        },
-        {
             field: 'privacy_show_phone',
             title: 'Show Phone Number',
             desc: 'Allow connected members to see your phone number. Hidden by default. Two exceptions, both tied to a confirmed booking: the urgent and cancellation emails to the other person on that booking include your number, so they can reach you when it matters — and on the day of care, you can choose to share your number with that booking\'s other person until the end of the day, from the care page.',
@@ -75,7 +70,7 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
                     Privacy Controls
                 </h3>
                 <p style={{ color: '#5f7c6b', fontSize: '13px', marginBottom: '24px' }}>
-                    Control what information is visible to other members.
+                    Control what information is visible to other members. Your home location — city, city and neighborhood, or not shown — is chosen in Preferences on your profile, in one place. Your ZIP is used for distance and is not shown on your profile; arrival details are only for a confirmed care session.
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -141,7 +136,7 @@ export default function PrivacyPanel({ formData, setFormData, saving, onSave }: 
                 border: '1px solid #bbf7d0',
             }}>
                 <p style={{ fontSize: '12px', color: '#1e6b4e', lineHeight: '1.5' }}>
-                    Your privacy matters. Unconnected members can only see your first name, role, and neighborhood on the Discover page. Full profile details are only visible after you accept a connection.
+                    Your privacy matters. On the Discover page, unconnected members see only a limited preview — and only the home location you chose in Preferences, if any. Full profile details are only visible after you accept a connection.
                 </p>
             </div>
         </div>

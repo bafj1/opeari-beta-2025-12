@@ -41,7 +41,7 @@ export interface IntroductionCard {
         member_id: string;
         display_name: string;
         neighborhood: string | null;
-        zip_code: string | null;
+        // No zip_code: removed from get_my_introductions() 2026-12-11 (20261211030000).
         avatar_url: string | null;
         distance_band: string | null;
         age_groups: string[];

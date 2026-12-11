@@ -13,7 +13,6 @@ import {
 import { strings, useLang } from '../../lib/i18n';
 import { AGE_GROUPS } from '../../lib/constants/careConstants';
 import {
-    ARRANGEMENT_TYPES,
     preferencesFromRow, preferencesPayload, PREFERENCE_COLUMNS,
     type CaregiverPreferences,
 } from '../../lib/caregiverPreferences';
@@ -974,7 +973,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             Cities You Cover
                         </label>
                         <p className="text-xs text-[#546E5C] mb-3">
-                            Optional, in your own words — areas you are happy to work in. Your home ZIP and travel distance below are what matching uses; these names are profile context only. Families see these on your profile.
+                            Optional, in your own words — areas you are happy to work in. Families see these on your profile; they are profile context only. Your ZIP and travel choice live in Preferences below.
                         </p>
                         <div className="flex flex-wrap gap-2">
                             {/* No curated city bubbles (2026-12-11): earlier
@@ -1029,33 +1028,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     </div>
 
                     {/* Travel: PreferencesPanel. */}
-                    {/* Kinds of care you want */}
-                    <div className="mb-6">
-                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
-                            Kinds of Care You Want
-                        </label>
-                        <p className="text-xs text-[#546E5C] mb-3">
-                            The arrangements you are open to. This helps us send you the right opportunities first.
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                            {ARRANGEMENT_TYPES.map(t => (
-                                <button
-                                    key={t.value}
-                                    type="button"
-                                    onClick={() => updatePrefs({ arrangementTypes: toggleListValue(prefs.arrangementTypes, t.value) })}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.arrangementTypes.includes(t.value)
-                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
-                                        }`}
-                                    aria-pressed={prefs.arrangementTypes.includes(t.value)}
-                                    aria-label={`Kinds of care you want: ${t.label}`}
-                                >
-                                    {t.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
+                    {/* Kinds of care / arrangements: PreferencesPanel owns care chips + arrangement_types (one control per field, 2026-12-11). */}
                     {/* Ages you love — the existing age_groups column
                         and AGE_GROUPS vocabulary, edited here for the
                         first time outside onboarding. */}

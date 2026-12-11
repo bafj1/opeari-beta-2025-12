@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
-import { ambiguousLegacy, canonicalServices, detailsFromLegacy, isZip, mergeLegacy } from '../../lib/onboardingModel';
+import { ARRANGEMENT_EXTRAS, arrangementTypesFrom, canonicalServices, careStateFrom, isPhone, isZip, mergeLegacy, normalizePhone } from '../../lib/onboardingModel';
 import { lookupZip } from '../../lib/zipLookup';
-import { phoneDigitsToStore } from '../../lib/waitlistInput';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 
 // Minimal onboarding (2026-12-10 rebuild, Breada-approved).
@@ -95,6 +94,13 @@ export function useOnboarding() {
                 }
                 seededCities.current = prof?.preferred_cities || [];
                 seededArrangements.current = prof?.arrangement_types || [];
+                const seedLegacy = role === 'caregiver'
+                    ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
+                    : (member?.care_types?.length ? member.care_types : wl?.service_interests);
+                // Stored details never erase ambiguous legacy (verifier
+                // 2026-12-11): careStateFrom unions and preserves.
+                const seedCare = careStateFrom(member?.onboarding_care_interests, seedLegacy,
+                    role === 'caregiver' ? prof?.arrangement_types || [] : []);
                 const seed: OnboardingData = {
                     ...INITIAL_DATA,
                     intent: role,
@@ -105,15 +111,9 @@ export function useOnboarding() {
                     phone: member?.phone || wl?.phone || '',
                     city: member?.city || lookupZip(member?.zip_code || wl?.zip_code)?.city || '',
                     neighborhood: member?.neighborhood_name || '',
-                    locationDisplay: member?.location_display === 'neighborhood' ? 'neighborhood' : 'city',
-                    careDetails: (member?.onboarding_care_interests?.length ? member.onboarding_care_interests
-                        : detailsFromLegacy(role === 'caregiver'
-                            ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
-                            : (member?.care_types?.length ? member.care_types : wl?.service_interests))),
-                    legacyPreserved: member?.onboarding_care_interests?.length ? []
-                        : ambiguousLegacy(role === 'caregiver'
-                            ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
-                            : (member?.care_types?.length ? member.care_types : wl?.service_interests)),
+                    locationDisplay: member?.privacy_show_location === false ? 'hidden' : (member?.location_display === 'neighborhood' && role !== 'caregiver' ? 'neighborhood' : 'city'),
+                    careDetails: seedCare.details,
+                    legacyPreserved: seedCare.preserved,
                     exploreInterests: member?.explore_interests?.length ? member.explore_interests
                         : [...(member?.nanny_share_interest ? ['nanny_share'] : []),
                            ...(canonicalServices(role === 'caregiver' ? prof?.service_interests : (member?.care_types?.length ? member.care_types : wl?.service_interests)).includes('pet_care') ? ['pet_care'] : [])],
@@ -154,7 +154,15 @@ export function useOnboarding() {
     const updateData = (field: keyof OnboardingData, value: any) =>
         setData(prev => (field === 'intent' && !roleUnknown ? prev : { ...prev, [field]: value }));
 
-    const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode) && data.city.trim()); // blank city can never finish
+    // Blank city can never finish; a typed phone must be the same
+    // 10-digit US mobile the safety gate accepts (a partial,
+    // extension or non-US number blocks Continue and is never
+    // written over a good seeded one — set-up-later with invalid
+    // basics writes no profile basics at all); "city and
+    // neighborhood" needs an actual neighborhood.
+    const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode) && data.city.trim()
+        && (!data.phone.trim() || isPhone(data.phone))
+        && (data.locationDisplay !== 'neighborhood' || data.neighborhood.trim()));
 
     async function persist(mode: 'complete' | 'later') {
         if (saving || !data.intent || roleBlocked) return;
@@ -186,7 +194,6 @@ export function useOnboarding() {
                 // legacy the member kept. Unambiguous seeded values were
                 // prefilled as cards, so deselecting a card really drops it.
                 const legacy = mergeLegacy(data.careDetails, data.legacyPreserved || []);
-                const arranged = ['occasional_babysitting','part_time_nanny','full_time_nanny'].filter(k => data.careDetails.includes(k));
                 const { error } = await supabase.from('caregiver_profiles').upsert({
                     user_id: user.id,
                     service_interests: legacy,
@@ -199,9 +206,12 @@ export function useOnboarding() {
                         : legacy[0] || null),
                     preferred_cities: seededCities.current, // legacy Settings data, no longer asked or scored here
                     max_travel_miles: data.travelFlexible ? null : data.travelMiles, travel_flexible: !!data.travelFlexible, max_travel_unit: 'miles',
-                    // Preserve every seeded arrangement (Settings owns
-                    // removal); onboarding only adds what its cards state.
-                    arrangement_types: [...new Set([...seededArrangements.current, ...arranged])],
+                    // One control per field: the care cards own the
+                    // arrangement details (deselecting really drops);
+                    // long-term/flexible extras ride along untouched
+                    // here and are editable in Preferences.
+                    arrangement_types: arrangementTypesFrom(data.careDetails,
+                        seededArrangements.current.filter(x => (ARRANGEMENT_EXTRAS as readonly string[]).includes(x))),
                     age_groups: data.ageGroups,
                     years_experience: data.yearsExperience || null,
                     hourly_rate: Number.isFinite(rate) && rate > 0 ? rate : null,
@@ -244,10 +254,11 @@ export function useOnboarding() {
                 Object.assign(memberPayload, {
                     first_name: data.firstName.trim(), last_name: data.lastName.trim(),
                     zip_code: data.zipCode.trim(),
-                    phone: phoneDigitsToStore(data.phone) || null, // shared waitlist helper: 10 digits, +1 stripped, extension kept
+                    phone: data.phone.trim() ? normalizePhone(data.phone) : null, // validated 10 digits, same helper as safety
                     city: data.city.trim() || null,
                     neighborhood_name: caregiver ? null : (data.neighborhood.trim() || null),
-                    location_display: caregiver ? 'city' : data.locationDisplay,
+                    location_display: !caregiver && data.locationDisplay === 'neighborhood' ? 'neighborhood' : 'city',
+                    privacy_show_location: data.locationDisplay !== 'hidden',
                     // Existing readers show members.neighborhood, so it
                     // carries ONLY the chosen display label.
                     neighborhood: caregiver ? (data.city.trim() || null)

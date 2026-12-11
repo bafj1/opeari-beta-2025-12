@@ -8,6 +8,7 @@
 // minimum) are PENDING HUMAN / NATIVE-SPEAKER REVIEW before a
 // Spanish-first member relies on them — flagged in the PR body.
 import { SERVICE_KINDS, type ServiceKind } from './serviceKinds';
+import { usPhoneDigits } from './waitlistInput';
 
 export type OnbLang = 'en' | 'es';
 export { SERVICE_KINDS };
@@ -75,6 +76,31 @@ export function detailsFromLegacy(v: unknown): CareDetail[] {
     if (l.includes('night_nurse')) out.push('overnight_newborn');
     return out;
 }
+/** The one care state every editor loads (verifier 2026-12-11).
+ *  Stored details UNION unambiguous legacy, plus any arrangement
+ *  details passed in — so a value another surface wrote is shown
+ *  selected, never silently dropped by the next save. Ambiguous
+ *  legacy (nanny/babysitting) rides along visible + removable
+ *  whenever the selected details do not already explain it: a
+ *  member who kept "nanny" and also picked birth doula keeps
+ *  both, in onboarding and in Settings. */
+export function careStateFrom(stored: unknown, legacy: unknown, extraDetails: string[] = []):
+        { details: CareDetail[]; preserved: ServiceKind[] } {
+    const kept = new Set<string>([...(Array.isArray(stored) ? stored : []),
+        ...detailsFromLegacy(legacy), ...extraDetails]);
+    const details = CARE_DETAILS.filter(k => kept.has(k));
+    const explained = legacyFromDetails(details);
+    return { details, preserved: ambiguousLegacy(legacy).filter(k => !explained.includes(k)) };
+}
+/** Arrangement values the care cards own, and the two that are not
+ *  care cards (kept editable beside them in Preferences). Readers
+ *  of caregiver_profiles.arrangement_types are unchanged: every
+ *  save rewrites it from this one state. */
+export const ARRANGEMENT_DETAILS = ['occasional_babysitting', 'part_time_nanny', 'full_time_nanny'] as const;
+export const ARRANGEMENT_EXTRAS = ['long_term', 'flexible'] as const;
+export const arrangementTypesFrom = (details: string[], extras: string[]): string[] =>
+    [...ARRANGEMENT_DETAILS.filter(k => details.includes(k)),
+     ...ARRANGEMENT_EXTRAS.filter(k => extras.includes(k))];
 export const CARE_CARDS: Record<OnbLang, Record<CareDetail,[string,string]>> = {
  en:{ occasional_babysitting:['Occasional babysitting','Date nights and occasional help.'],
   backup_childcare:['Backup childcare','When plans change.'],
@@ -111,11 +137,13 @@ export const LANGUAGES_ONB = ['English', 'Spanish', 'Portuguese', 'French', 'Man
 export const YEARS_ONB = ['0-1', '1-3', '3-5', '5-10', '10+'] as const;
 
 export const isZip = (v: string) => /^\d{5}$/.test(String(v || '').trim());
-/** 10 digits, or 11 with a leading 1 (autofill +1). */
-export function normalizePhone(v: string): string {
-    const d = String(v || '').replace(/\D/g, '');
-    return d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
-}
+/** The ONE member-mobile rule (onboarding, Settings, send-time
+ *  safety): a US 10-digit number via the waitlist helper — +1 /
+ *  1- / parens / dots all fine. Extensions and non-US numbers are
+ *  NOT accepted here (usPhoneDigits returns null), because the
+ *  safety gate must be able to dial what onboarding accepted;
+ *  callers show phoneError and never store a partial. */
+export const normalizePhone = (v: string): string => usPhoneDigits(String(v || '')) ?? '';
 export const isPhone = (v: string) => normalizePhone(v).length === 10;
 
 // ── Allergy truth ────────────────────────────────────────────────────
@@ -163,6 +191,7 @@ export const ONB = {
         roleNote: 'Your account type was set when you were approved. Email support@opeari.com if it is wrong.',
         firstName: 'First name', lastName: 'Last name', zip: 'ZIP code', phone: 'Mobile phone',
         phoneHint: 'Only shared as your privacy settings allow.',
+        phoneError: 'Please enter a 10-digit US mobile number, without an extension.',
         neighborhood: 'Your neighborhood', neighborhoodHint: 'This is the area people see. Your ZIP is what matching uses.',
         otherArea: 'Or write your area', areas: 'Areas you will work in', areasHint: 'Pick as many as apply.',
         interestsFamily: 'What kind of care might you need?', interestsCaregiver: 'What kind of care do you offer?',
@@ -208,6 +237,7 @@ export const ONB = {
         roleNote: 'Tu tipo de cuenta se definió cuando te aprobaron. Escribe a support@opeari.com si no es correcto.',
         firstName: 'Nombre', lastName: 'Apellido', zip: 'Código postal', phone: 'Teléfono móvil',
         phoneHint: 'Solo se comparte según tus ajustes de privacidad.',
+        phoneError: 'Escribe un número móvil de EE. UU. de 10 dígitos, sin extensión.',
         neighborhood: 'Tu vecindario', neighborhoodHint: 'Esta es la zona que la gente ve. Tu código postal es lo que usa la búsqueda de coincidencias.',
         otherArea: 'O escribe tu zona', areas: 'Zonas donde trabajarás', areasHint: 'Elige todas las que apliquen.',
         interestsFamily: '¿Qué tipo de cuidado podrías necesitar?', interestsCaregiver: '¿Qué tipo de cuidado ofreces?',
@@ -261,9 +291,9 @@ export const ONB2 = {
   city:'City', cityHint:'We fill this in from your ZIP — just fix it if it\'s not quite right.',
   hood:'Neighborhood (optional)', hoodHint:'Add your neighborhood if you\'d like to share a little more about where you\'re based.',
   showCity:'Show my city only', showHood:'Show my city and neighborhood',
-  privacyLine:'You choose how much location information appears on your profile. Your street address isn\'t shown publicly.',
-  cgPrivacy:'Your profile shows your city. Your street address isn\'t shown publicly.',
-  travel:'How far are you comfortable traveling?', travelHint:'This helps us consider local opportunities that fit your preferences. You can update it as your availability changes.',
+  privacyLine:'You choose what home location shows on your profile. Your ZIP is used for distance, not shown on your profile; arrival details are only for a confirmed care session.',
+  cgPrivacy:'You choose what home location shows on your profile. Your ZIP is used for distance, not shown on your profile.',
+  travel:'How far are you comfortable traveling?', travelHint:'We use this when we review introductions for you. Community posts stay close to home — usually within about 10 miles, or 20 for nanny roles — so a wider choice here won\'t widen those.',
   miles:(n:number)=>`${n} miles`, notSet:'Not set yet',
   needsTitle:'What does your village need?', offerTitle:'What do you love to do?',
   needsHint:'Every family is different. Choose the kinds of care that would make life a little easier. Select as many as you like. Availability varies as our village grows.',
@@ -275,7 +305,7 @@ export const ONB2 = {
   kidsSafety:'Before you can send a childcare request, we require a name and age for each child, an allergy answer for each child, and your mobile phone. Leaving allergies blank now never means "no known allergies". Emergency contacts and care details should be added in Settings before care — that send-time check does not verify them yet.',
   privacyTitle:'You choose who sees you.', privacySub:'Approval is not the same as discovery. You start hidden from discovery unless you choose otherwise, and you can change this anytime in Settings.',
   hidden:'Keep me hidden from discovery', hiddenSub:'You can still be introduced and receive requests meant for you.',
-  visible:'Show me in discovery', visibleSub:'Approved families may see your first name and last initial, city, and profile — not a street address.',
+  visible:'Show me in discovery', visibleSub:'Approved families may see your first name and last initial and your profile, with only the location you chose above.',
   finishTitle:"You're in. Welcome to the village!", finishSub:'Thank you for helping us grow a community built around better care and meaningful connections.',
   laterTitle:'Saved for later.', laterSub:'You can finish from the reminder on your home screen. Before you can send a childcare request, a name and age for each child, an allergy answer for each child, and your mobile phone are required; emergency details should be added in Settings before care.',
   goVillage:'Go to your village', nextStepsFamily:[['Make yourself at home','Complete your family\u2019s profile and care preferences.','/settings'],['Have care coming up?','Get ready for your next session or tell us what kind of help you\u2019re looking for.','/care-needs'],['Good pears know good pears.','Recommend a wonderful caregiver and help our village grow.','/refer-a-caretaker']],
@@ -290,6 +320,8 @@ export const ONB2 = {
   flexible:'Flexible / no preference', findingCity:'Finding your city…', cityError:'Please enter your city to continue.', zipError:'Please enter a 5-digit ZIP to continue.', nameError:'Please add your first name to continue.', optional:'Optional',
   daysNote:'You can update your availability anytime in Settings.',
   privacyNote:'Discovery is only one door: introductions and requests meant for you still work when you are hidden.',
+  showNone:'Don\'t show my location', hoodError:'Please add your neighborhood, or choose city only.',
+  alsoOpen:'Also open to', arrangementExtras:{ long_term:'Long-term', flexible:'Flexible / a mix' } as Record<string,string>,
  },
  es:{
   homeTitle:'Siéntete como en casa.', cgTitle:'Bienvenido o bienvenida a la comunidad.',
@@ -301,9 +333,9 @@ export const ONB2 = {
   city:'Ciudad', cityHint:'Lo completamos desde tu código postal; corrígelo si no está bien.',
   hood:'Vecindario (opcional)', hoodHint:'Agrega tu vecindario si quieres compartir un poco más sobre dónde estás.',
   showCity:'Mostrar solo mi ciudad', showHood:'Mostrar mi ciudad y vecindario',
-  privacyLine:'Tú eliges cuánta información de ubicación aparece en tu perfil. Tu dirección no se muestra públicamente.',
-  cgPrivacy:'Tu perfil muestra tu ciudad. Tu dirección no se muestra públicamente.',
-  travel:'¿Hasta dónde te sientes cómoda o cómodo viajando?', travelHint:'Esto nos ayuda a considerar oportunidades locales que encajen con tus preferencias. Puedes actualizarlo cuando cambie tu disponibilidad.',
+  privacyLine:'Tú eliges qué ubicación de casa se muestra en tu perfil. Tu código postal se usa para la distancia y no se muestra en tu perfil; los detalles de llegada son solo para una sesión de cuidado confirmada.',
+  cgPrivacy:'Tú eliges qué ubicación de casa se muestra en tu perfil. Tu código postal se usa para la distancia y no se muestra en tu perfil.',
+  travel:'¿Hasta dónde te sientes cómoda o cómodo viajando?', travelHint:'Lo usamos cuando revisamos presentaciones para ti. Las publicaciones de la comunidad se quedan cerca de casa — por lo general dentro de unas 10 millas, o 20 para trabajos de niñera o niñero — así que una elección más amplia aquí no las amplía.',
   miles:(n:number)=>`${n} millas`, notSet:'Aún no elegido',
   needsTitle:'¿Qué necesita tu comunidad?', offerTitle:'¿Qué te encanta hacer?',
   needsHint:'Cada familia es diferente. Elige los tipos de cuidado que harían la vida un poco más fácil. Elige todo lo que quieras. La disponibilidad varía a medida que crece nuestra comunidad.',
@@ -315,7 +347,7 @@ export const ONB2 = {
   kidsSafety:'Antes de enviar una solicitud de cuidado, exigimos el nombre y la edad de cada niño o niña, una respuesta sobre alergias para cada uno y tu teléfono móvil. Dejar las alergias en blanco nunca significa "sin alergias conocidas". Los contactos de emergencia y detalles de cuidado deben agregarse en Ajustes antes del cuidado; esa revisión al enviar aún no los verifica.',
   privacyTitle:'Tú eliges quién te ve.', privacySub:'La aprobación no es lo mismo que aparecer en búsquedas. Empiezas fuera de las búsquedas salvo que elijas lo contrario, y puedes cambiarlo cuando quieras en Ajustes.',
   hidden:'Mantenerme fuera de las búsquedas', hiddenSub:'Aun así pueden presentarte y puedes recibir solicitudes para ti.',
-  visible:'Mostrarme en las búsquedas', visibleSub:'Las familias aprobadas pueden ver tu nombre e inicial, tu ciudad y tu perfil; no una dirección.',
+  visible:'Mostrarme en las búsquedas', visibleSub:'Las familias aprobadas pueden ver tu nombre e inicial y tu perfil, solo con la ubicación que elegiste arriba.',
   finishTitle:'Ya estás dentro. ¡Bienvenido o bienvenida a la comunidad!', finishSub:'Gracias por ayudarnos a hacer crecer una comunidad basada en un mejor cuidado y conexiones significativas.',
   laterTitle:'Guardado para después.', laterSub:'Puedes terminar desde el recordatorio en tu pantalla de inicio. Antes de enviar una solicitud de cuidado se exigen el nombre y la edad de cada niño o niña, una respuesta sobre alergias para cada uno y tu teléfono móvil; los detalles de emergencia deben agregarse en Ajustes antes del cuidado.',
   goVillage:'Ir a tu comunidad', nextStepsFamily:[['Siéntete como en casa','Completa el perfil y las preferencias de cuidado de tu familia.','/settings'],['¿Necesitas cuidado pronto?','Prepárate para tu próxima sesión o dinos qué tipo de ayuda buscas.','/care-needs'],['Las buenas personas conocen a buenas personas.','Recomienda a una persona cuidadora maravillosa y ayuda a que crezca nuestra comunidad.','/refer-a-caretaker']],
@@ -330,5 +362,7 @@ export const ONB2 = {
   flexible:'Flexible / sin preferencia', findingCity:'Buscando tu ciudad…', cityError:'Escribe tu ciudad para continuar.', zipError:'Escribe un código postal de 5 dígitos para continuar.', nameError:'Agrega tu nombre para continuar.', optional:'Opcional',
   daysNote:'Puedes actualizar tu disponibilidad cuando quieras en Ajustes.',
   privacyNote:'Aparecer en búsquedas es solo una puerta: las presentaciones y solicitudes para ti siguen funcionando si estás fuera de las búsquedas.',
+  showNone:'No mostrar mi ubicación', hoodError:'Agrega tu vecindario, o elige solo tu ciudad.',
+  alsoOpen:'También te interesa', arrangementExtras:{ long_term:'A largo plazo', flexible:'Flexible / una mezcla' } as Record<string,string>,
  },
 } as const;

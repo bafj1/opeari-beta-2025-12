@@ -24,6 +24,7 @@ import FeedbackPanel from '../components/Settings/FeedbackPanel';
 import ReviewsPanel from '../components/Settings/ReviewsPanel';
 import { GroupBandHeading } from '../components/Dashboard/homeChrome';
 import { certificationNameOf } from '../lib/certifications';
+import { isPhone, normalizePhone } from '../lib/onboardingModel';
 
 export default function Settings() {
   const { viewer, refresh } = useViewer();
@@ -314,7 +315,7 @@ export default function Settings() {
         'children_age_groups', // Added Phase 9
         'children_count',
         'privacy_show_full_name',
-        'privacy_show_location',
+        // privacy_show_location: PreferencesPanel owns location display (2026-12-11)
         'privacy_show_phone',
         // Ships together with migration 20261130000200 (same bundle):
         // the column must exist before this whitelist entry is live,
@@ -333,6 +334,13 @@ export default function Settings() {
         if (payload[field] !== undefined) {
           dataToSave[field] = payload[field];
         }
+      }
+      // A partial / extension / non-US phone never overwrites the
+      // good one on file (autosave included): only the same
+      // 10-digit US mobile the safety gate accepts is written.
+      if ('phone' in dataToSave) {
+        if (isPhone(String(dataToSave.phone || ''))) dataToSave.phone = normalizePhone(String(dataToSave.phone));
+        else delete dataToSave.phone;
       }
 
       // 1. Update Member Profile

@@ -4,7 +4,7 @@ export interface OnboardingData {
     intent: 'family' | 'caregiver' | null;
     firstName: string; lastName: string; email: string;
     zipCode: string; phone: string; city: string; neighborhood: string;
-    locationDisplay: 'city' | 'neighborhood';
+    locationDisplay: 'city' | 'neighborhood' | 'hidden'; // hidden = privacy_show_location false, one control
     careDetails: string[]; exploreInterests: string[];
     /** Ambiguous legacy (nanny/babysitting) kept visible + removable. */
     legacyPreserved: string[];
