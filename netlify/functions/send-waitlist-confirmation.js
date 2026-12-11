@@ -235,17 +235,17 @@ export const handler = async (event) => {
     // condition, and no availability or timeline is promised.
     const referralBlock = !isParent ? '' : alreadyReferred
       ? `<div style="margin: 28px 0 0 0;">
-         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-size: 15px; font-weight: 600;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
+         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif; font-size: 19px; font-weight: 700;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
          <p style="color: #48735e; font-size: 14px; line-height: 1.7; margin: 0;">${es
            ? 'Gracias por recomendar ya a una persona cuidadora: nos ayuda a construir la comunidad.'
            : 'Thank you for already recommending a caregiver — it helps us build the village.'}</p>
       </div>`
       : `<div style="margin: 28px 0 0 0;">
-         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-size: 15px; font-weight: 600;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
+         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif; font-size: 19px; font-weight: 700;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
          <p style="color: #48735e; font-size: 14px; line-height: 1.7; margin: 0 0 14px 0;">${es
-           ? '¿Conoces a una persona cuidadora maravillosa? Con su permiso, ayuda a que su buen trabajo llegue a otra familia local. No necesitas ser un miembro aprobado para hacer una recomendación.'
-           : 'Know a wonderful caregiver? With their permission, help their good work reach another local family. You don’t need to be an approved member to make a referral.'}</p>
-         <a href="https://opeari.com/refer-a-caretaker" style="display: inline-block; padding: 9px 18px; background: #fffaf5; color: #1e6b4e; border: 1px solid #8bd7c7; text-decoration: none; border-radius: 999px; font-size: 14px; font-weight: 700;">${es ? 'Recomendar a una persona cuidadora' : 'Refer a caregiver'}</a>
+           ? '¿Ya conoces a una persona cuidadora maravillosa? Con su permiso, ayuda a que su buen trabajo llegue a otra familia local. Las recomendaciones siempre son bienvenidas, incluso antes de que seas miembro.'
+           : 'Already know a wonderful caregiver? With their permission, help their good work reach another local family. Referrals are always welcome, even before you become a member.'}</p>
+         <a href="https://opeari.com/refer-a-caretaker" style="display: inline-block; padding: 12px 24px; background: #fffaf5; color: #1e6b4e; border: 2px solid #1e6b4e; text-decoration: none; border-radius: 999px; font-size: 14px; font-weight: 700;">${es ? 'Recomendar a una persona cuidadora' : 'Refer a caregiver'}</a>
       </div>`;
     // Approval mechanics (temporary password, sign-in) belong in
     // the approval email, not the parent confirmation below.
@@ -262,56 +262,72 @@ export const handler = async (event) => {
            <li>Sign in, change your password in Settings, and you're in.</li>
          </ul>`;
 
-    // Parent copy approved by Breada 2026-12-10 ("ship the email
-    // as is"). No waitlist number, no extra asks. The conditional
-    // referralBlock above swaps in thanks when a live referral is
-    // already stored. Spanish twin pending native review.
-    const para = 'color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 18px 0;';
+    // Parent hierarchy (2026-12-11, GPT feedback via Breada):
+    // the family feels heard first. Reassurance and what Opeari is
+    // doing for them lead; next steps acknowledge the needs they
+    // shared; "Good pears" is a lighter optional note below with a
+    // secondary outline button. No temporary-password or sign-in
+    // mechanics (approval email only), and no guaranteed
+    // acceptance, introduction, availability, or timing.
+    // Spanish twin pending native review.
+    const para = 'color: #2f3e34; font-size: 16px; line-height: 1.7; margin: 0 0 18px 0;';
+    const comfortaa = "font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif;";
     const parentBody = es
-      ? `<p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">¡Hola${safeFirstName ? `, ${safeFirstName}` : ''}!</p>
-      <p style="${para}">¡Muchas gracias por unirte a la lista de espera de Opeari! Nos emociona mucho estar construyendo nuestra comunidad fundadora de familias y personas cuidadoras de South Bay.</p>
-      <p style="${para}">Encontrar un cuidado infantil maravilloso no debería depender de la suerte, de buscar sin parar ni de conocer a la persona adecuada. Estamos construyendo una manera diferente de encontrar cuidado, basada en las relaciones locales y las recomendaciones personales.</p>
-      <p style="${para} font-weight: 700; color: #1e6b4e;">¡Ya estás oficialmente en la lista de espera!</p>
-      <p style="${para}">Recibimos tu solicitud y las preferencias de cuidado infantil que compartiste.</p>
-      <h3 style="color: #1e6b4e; margin: 24px 0 12px 0; font-size: 16px; font-weight: 600;">¿Qué sigue?</h3>
-      <p style="${para}">Estamos revisando cada solicitud en persona y seleccionando con cuidado a nuestras familias y personas cuidadoras fundadoras. Estamos empezando poco a poco, así que todavía no podemos prometer tiempos ni una conexión.</p>
-      <p style="${para}">Si ya tienes una persona cuidadora que conoces y quieres mucho, ¡nos encantaría saber de ti! Estamos invitando primero a un grupo pequeño de familias fundadoras a probar Opeari con las personas cuidadoras que ya tienen.</p>
-      <p style="${para}">Si buscas hacer nuevas conexiones de cuidado infantil, te mantendremos al tanto a medida que crezca nuestra red local.</p>
-      <p style="${para}">Mientras tanto, si tus necesidades de cuidado infantil cambian o quieres contarnos un poco más sobre tu familia, solo responde a este correo. ¡Nos encantaría saber de ti!</p>
+      ? `<p style="${comfortaa} color: #1e6b4e; font-size: 20px; margin: 0 0 18px 0; font-weight: 700;">¡Hola${safeFirstName ? `, ${safeFirstName}` : ''}!</p>
+      <p style="${para}">Nos alegra mucho que nos hayas encontrado. Encontrar el cuidado infantil adecuado no debería depender de la suerte, de buscar sin parar ni de conocer a la persona indicada.</p>
+      <p style="${para}">Estamos construyendo una manera diferente de encontrar cuidado, a través de conexiones locales y recomendaciones de familias reales.</p>
+      <div style="background: #e5f5f0; border: 1px solid #8bd7c7; border-radius: 20px; padding: 22px; margin: 26px 0 4px 0;">
+        <h3 style="${comfortaa} color: #1e6b4e; margin: 0 0 12px 0; font-size: 19px; font-weight: 700;">¿Qué sigue?</h3>
+        <p style="${para}">Revisaremos personalmente tu solicitud y las necesidades de cuidado infantil que compartiste. A medida que crezca nuestra red local, te escribiremos sobre los próximos pasos y posibles presentaciones.</p>
+        <p style="${para}">Si tus necesidades de cuidado infantil cambian mientras tanto, solo responde a este correo.</p>
+        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">Todavía no podemos prometer la aceptación, una presentación, la disponibilidad ni un plazo.</p>
+      </div>
       ${referralBlock}
-      <p style="${para} margin-top: 28px;">Toda familia necesita una comunidad. Nos alegra mucho que estés construyendo la tuya con nosotros.</p>
-      <p style="${para}">Con cariño,<br>El equipo de Opeari</p>`
-      : `<p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${safeFirstName || 'Neighbor'}!</p>
-      <p style="${para}">Thank you so much for joining the Opeari waitlist! We’re so excited to be building our founding community of South Bay families and caregivers.</p>
-      <p style="${para}">Finding wonderful childcare shouldn’t come down to luck, endless scrolling or knowing the right person. We’re building a different way to find care, rooted in local relationships and personal recommendations.</p>
-      <p style="${para} font-weight: 700; color: #1e6b4e;">You’re officially on the waitlist!</p>
-      <p style="${para}">We’ve received your request and the childcare preferences you’ve shared.</p>
-      <h3 style="color: #1e6b4e; margin: 24px 0 12px 0; font-size: 16px; font-weight: 600;">What happens next?</h3>
-      <p style="${para}">We’re personally reviewing each request and thoughtfully selecting our founding families and caregivers. We’re starting small, so we can’t promise timing or a match yet.</p>
-      <p style="${para}">If you already have a caregiver you know and love, we’d love to hear from you! We’re inviting a small group of founding families to experience Opeari with their existing caregivers first.</p>
-      <p style="${para}">If you’re looking to make new childcare connections, we’ll keep you updated as our local network grows.</p>
-      <p style="${para}">In the meantime, if your childcare needs change or you’d like to tell us a little more about your family, simply reply to this email. We’d love to hear from you!</p>
+      <p style="${para} margin-top: 30px;">Toda familia necesita una comunidad.<br>Nos alegra que estés construyendo la tuya con nosotros.</p>
+      <p style="${para} margin-bottom: 0;">Con cariño,<br><span style="${comfortaa} color: #1e6b4e; font-weight: 700;">El equipo de Opeari 🍐</span></p>`
+      : `<p style="${comfortaa} color: #1e6b4e; font-size: 20px; margin: 0 0 18px 0; font-weight: 700;">Hey ${safeFirstName || 'Neighbor'}!</p>
+      <p style="${para}">We’re so glad you found us. Finding the right childcare shouldn’t come down to luck, endless scrolling or knowing the right person.</p>
+      <p style="${para}">We’re building a different way to find care, through local connections and recommendations from real families.</p>
+      <div style="background: #e5f5f0; border: 1px solid #8bd7c7; border-radius: 20px; padding: 22px; margin: 26px 0 4px 0;">
+        <h3 style="${comfortaa} color: #1e6b4e; margin: 0 0 12px 0; font-size: 19px; font-weight: 700;">What happens next?</h3>
+        <p style="${para}">We’ll personally review your request and the childcare needs you’ve shared. As our local network grows, we’ll be in touch about next steps and potential introductions.</p>
+        <p style="${para}">If your childcare needs change in the meantime, simply reply to this email.</p>
+        <p style="color: #48735e; font-size: 13px; line-height: 1.65; margin: 0;">We can’t promise acceptance, an introduction, availability, or timing yet.</p>
+      </div>
       ${referralBlock}
-      <p style="${para} margin-top: 28px;">Every family needs a village. We’re so glad you’re building yours with us.</p>
-      <p style="${para}">Warmly,<br>The Opeari Team</p>`;
+      <p style="${para} margin-top: 30px;">Every family needs a village.<br>We’re so glad you’re building yours with us.</p>
+      <p style="${para} margin-bottom: 0;">Warmly,<br><span style="${comfortaa} color: #1e6b4e; font-weight: 700;">The Opeari Team 🍐</span></p>`;
     const parentHtml = `<!DOCTYPE html>
-<html>
+<html lang="${es ? 'es' : 'en'}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Inter:wght@400;600;700&display=swap');
+    @media only screen and (max-width: 480px) {
+      .opeari-outer { padding: 20px 10px !important; }
+      .opeari-body { padding: 24px 22px 30px !important; }
+      .opeari-hero { padding: 24px 18px 4px !important; }
+    }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #fffaf5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
-  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: #1e6b4e; padding: 28px 30px; text-align: center; border-radius: 16px 16px 0 0;">
-      <div style="color: #fffaf5; font-size: 28px; font-weight: 700;">Opeari</div>
-    </div>
-    <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7; border-bottom: 2px solid #8bd7c7; border-radius: 0 0 16px 16px;">
-      ${parentBody}
+<body style="margin: 0; padding: 0; background-color: #f3ede3; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  <div class="opeari-outer" style="max-width: 600px; margin: 0 auto; padding: 36px 16px; background: #f3ede3;">
+    <div style="background: #fffaf5; border: 1px solid #f8c3b3; border-radius: 28px; overflow: hidden;">
+      <div style="height: 8px; background: #8bd7c7; font-size: 0; line-height: 0;">&nbsp;</div>
+      <div class="opeari-hero" style="padding: 28px 32px 4px 32px; text-align: center;">
+        <img src="https://opeari.com/email/opeari-waving.gif" alt="${es ? 'La pera de Opeari' : 'The Opeari pear'}" width="180" height="170" style="display: block; margin: 0 auto 8px auto; width: 180px; height: 170px; max-width: 100%; border: 0;">
+        <h1 style="${comfortaa} color: #1e6b4e; font-size: 30px; line-height: 1.25; margin: 0 0 8px 0; font-weight: 700;">${es ? '¡Ya estás en la lista!' : 'You’re on the list!'}</h1>
+        <p style="color: #48735e; font-size: 16px; margin: 0;">${es ? 'Tu comunidad empieza aquí.' : 'Your village starts here.'}</p>
+      </div>
+      <div class="opeari-body" style="padding: 28px 34px 34px 34px;">
+        ${parentBody}
+      </div>
+      <div style="height: 10px; background: #8bd7c7; border-top: 3px solid #f8c3b3; font-size: 0; line-height: 0;">&nbsp;</div>
     </div>
   </div>
 </body>
 </html>`;
-
     const results = {};
 
     // 1. Send RICH User Confirmation
