@@ -267,3 +267,43 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
         </section>
     );
 }
+
+/** Blocked-send surface for an EXISTING need (2026-12-10 verifier
+ * round 2): the choke point in lib/careRequests refused the send or
+ * the audience widen, and this says so where the family tapped. The
+ * owner finishes the same inline prompt right here — no detour to
+ * Settings; a shared editor cannot complete the owner's record
+ * under RLS, so they get that truth instead of a form that would
+ * fail. A failed check fails closed and says nothing went out. */
+export function SafetySendGate({ block, isOwner }: {
+    block: 'missing' | 'unavailable' | null;
+    isOwner: boolean;
+}) {
+    const lang = useLang();
+    const t = ONB[lang];
+    const [ready, setReady] = useState(false);
+    if (!block) return null;
+    if (block === 'missing' && isOwner) return (
+        <div style={{ marginTop: 12 }}>
+            {!ready && (
+                <p role="alert" style={{ fontFamily: 'Inter, sans-serif', fontSize: 13.5, color: '#9C4A1F', lineHeight: 1.55, margin: 0 }}>
+                    {t.safetySendBlocked}
+                </p>
+            )}
+            <SafetyMinimumPrompt selectedKidIds={[]} onReady={setReady} />
+            {ready && (
+                <p role="status" style={{ fontFamily: 'Inter, sans-serif', fontSize: 13.5, fontWeight: 700, color: '#1E6B4E', lineHeight: 1.55, margin: 0 }}>
+                    {t.safetySendReady}
+                </p>
+            )}
+        </div>
+    );
+    return (
+        <p role="alert" style={{
+            fontFamily: 'Inter, sans-serif', fontSize: 13.5, color: '#9C4A1F', lineHeight: 1.55,
+            background: '#FFFAF5', border: '2px solid #F8C3B3', borderRadius: 18, padding: '14px 16px', margin: '12px 0 0',
+        }}>
+            {block === 'unavailable' ? t.safetySendUnavailable : t.safetySendOwnerOnly}
+        </p>
+    );
+}

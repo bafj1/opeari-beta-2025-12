@@ -15,6 +15,8 @@ import { isChildcareServiceType } from '../../lib/serviceKinds';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import ThirdAdultPrompt from './ThirdAdultPrompt';
 import SafetyMinimumPrompt from './SafetyMinimumPrompt';
+import { ONB } from '../../lib/onboardingModel';
+import { useLang } from '../../lib/i18n';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -50,6 +52,9 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // allows editing the details), the share controls stay hidden.
     const [isOwner, setIsOwner] = useState(true);
     const [safetyOk, setSafetyOk] = useState(false);
+    const [kidsLoadFailed, setKidsLoadFailed] = useState(false);
+    const [kidsReloads, setKidsReloads] = useState(0);
+    const t = ONB[useLang()];
 
     useEffect(() => {
         let cancelled = false;
@@ -72,6 +77,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                     .eq('status', 'accepted'),
             ]);
             if (cancelled) return;
+            // A failed kids read is not "no children" (verifier round
+            // 2): without this the editor had no child picker and no
+            // way forward but a reload. Childcare stays blocked with
+            // a retry; concierge kinds name no child.
+            setKidsLoadFailed(!!kidsRes.error);
             const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
                 const name = String(k.first_name || k.name || 'Child');
                 const birthday = (k.birthday as string) || null;
@@ -126,7 +136,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             }
         })();
         return () => { cancelled = true; };
-    }, [careNeed]);
+    }, [careNeed, kidsReloads]);
 
     const handleSave = async () => {
         if (!draft) return;
@@ -163,6 +173,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     const nonOwnerConversion = !!draft && !isOwner && !!careNeed && !wasChildcare && !conciergeDraft;
     const complete = draft ? draftIsComplete(draft) && (
         conciergeDraft ? true
+        : kidsLoadFailed ? false
         : isOwner ? (safetyOk && draft.selectedKids.length > 0)
         : wasChildcare && (kids.length === 0 || draft.selectedKids.length > 0)
     ) : false;
@@ -225,13 +236,24 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             prompt rides the care-details flow too —
                             the owner's record is the one it completes,
                             so it shows for the owner only. */}
+                        {/* Profile-wide, not selected-only: a need
+                                stores a children display line, not child
+                                ids, so the existing-need send check can
+                                only judge the whole profile. Asking the
+                                same set here keeps a saved need sendable. */}
                         {isOwner && !conciergeDraft && (
-                            <SafetyMinimumPrompt selectedKidIds={draft.selectedKids} onReady={setSafetyOk}
+                            <SafetyMinimumPrompt selectedKidIds={[]} onReady={setSafetyOk}
                                 onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => d ? { ...d, selectedKids: [...d.selectedKids, k.id] } : d); }} />
                         )}
                         {isOwner && (
                             <div style={{ marginTop: 16 }}>
                                 <ThirdAdultPrompt />
+                            </div>
+                        )}
+                        {kidsLoadFailed && !conciergeDraft && (
+                            <div style={{ marginTop: 14 }}>
+                                <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: 0, lineHeight: 1.5 }}>{t.safetyKidsLoadFailed}</p>
+                                <button type="button" onClick={() => setKidsReloads(n => n + 1)} style={{ marginTop: 10, padding: '10px 20px', borderRadius: 999, border: 'none', background: '#1E6B4E', color: '#FFFAF5', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t.retry}</button>
                             </div>
                         )}
                         {nonOwnerConversion && (

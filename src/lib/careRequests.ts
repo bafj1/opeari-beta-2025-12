@@ -62,6 +62,39 @@ export interface CareNeedLite {
 // need without the kind get it read back from the row: every
 // legitimate sender can read their own need, and an unreadable
 // row fails CLOSED rather than sending blind.
+// Send-time safety minimum for an EXISTING need (2026-12-10,
+// verifier round 2). The form gate only covers create and owner
+// edit; an open childcare need could still be sent, resent or
+// widened after the allergy answer or phone was cleared, and
+// legacy needs never met the form gate at all. This is the one
+// choke point every directed send flows through, so the check
+// lives here, and the card's audience widen / repost / invite call
+// the same exported check before they expose the need further.
+// The database answers with a STATUS only (care_need_safety_status,
+// owner or edit/full co-parent): a shared editor cannot read the
+// owner's phone or children under RLS, and this must not become a
+// way to. Needs store a children display line, not child ids, so
+// the minimum is profile-wide — every child on the owner's profile
+// named, aged and allergy-answered, plus a parent mobile phone —
+// exactly what the inline prompt now asks in the forms too.
+// Concierge and pet kinds are exempt in the function (directed
+// sends of them are refused above regardless). Anything but a
+// clear ready/exempt fails CLOSED: a check that could not run is
+// never a send.
+export type SafetyBlock = 'missing' | 'unavailable';
+export async function checkCareNeedSafety(needId: string): Promise<SafetyBlock | null> {
+    const { data, error } = await supabase.rpc('care_need_safety_status', { p_need_id: needId });
+    if (error) return 'unavailable';
+    if (data === 'ready' || data === 'exempt') return null;
+    return data === 'missing' ? 'missing' : 'unavailable';
+}
+const safetyRefusal = (block: SafetyBlock) => ({
+    error: block === 'missing'
+        ? 'The safety basics are not on file yet, so nothing was sent.'
+        : 'The safety basics could not be checked, so nothing was sent.',
+    safetyBlock: block,
+});
+
 async function conciergeRefusal(need: CareNeedLite): Promise<string | null> {
     let serviceType = need.service_type;
     if (serviceType === undefined) {
@@ -84,11 +117,13 @@ export async function sendCareRequestForNeed(args: {
     familyName: { first_name?: string | null; last_name?: string | null };
     need: CareNeedLite;
     recipientId: string;
-}): Promise<{ error: string | null }> {
+}): Promise<{ error: string | null; safetyBlock?: SafetyBlock }> {
     let need = args.need;
 
     const refusal = await conciergeRefusal(need);
     if (refusal) return { error: refusal };
+    const block = await checkCareNeedSafety(need.id);
+    if (block) return safetyRefusal(block);
 
     // Readability guard (build #38): the job page reads the need
     // through the connection-gated policy, so a request sent to
@@ -224,9 +259,11 @@ export async function resendCareRequestForNeed(args: {
     familyName: { first_name?: string | null; last_name?: string | null };
     need: CareNeedLite;
     recipientId: string;
-}): Promise<{ error: string | null }> {
+}): Promise<{ error: string | null; safetyBlock?: SafetyBlock }> {
     const refusal = await conciergeRefusal(args.need);
     if (refusal) return { error: refusal };
+    const block = await checkCareNeedSafety(args.need.id);
+    if (block) return safetyRefusal(block);
 
     const { error: ensureError } = await supabase.rpc('ensure_connection_for_care_send', {
         p_need_id: args.need.id,

@@ -40,9 +40,17 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = process.env.SUPABASE_URL
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-function ageGroupOf(birthday) {
-    if (!birthday) return null
-    const years = (Date.now() - new Date(birthday).getTime()) / (365.25 * 24 * 3600 * 1000)
+function ageGroupOf(kid) {
+    // The wizard, the safety prompt and KidsPanel write
+    // birth_year/month; only legacy rows carry a full birthday.
+    // Reading birthday alone meant the age hard filter never fired
+    // for those children (verifier round 2). Month precision is
+    // plenty for an age GROUP; no day is invented beyond the 1st.
+    const born = kid.birthday
+        ? new Date(kid.birthday)
+        : kid.birth_year ? new Date(kid.birth_year, (kid.birth_month || 1) - 1, 1) : null
+    if (!born || Number.isNaN(born.getTime())) return null
+    const years = (Date.now() - born.getTime()) / (365.25 * 24 * 3600 * 1000)
     if (years < 1) return 'infant'
     if (years < 3) return 'toddler'
     if (years < 5) return 'preschool'
@@ -127,10 +135,10 @@ export const handler = async (event) => {
             .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, status')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
 
-        const { data: kids } = await supabase.from('kids').select('user_id, birthday')
+        const { data: kids } = await supabase.from('kids').select('user_id, birthday, birth_year, birth_month')
         const kidGroupsByFamily = new Map()
         for (const k of kids || []) {
-            const g = ageGroupOf(k.birthday)
+            const g = ageGroupOf(k)
             if (!g) continue
             if (!kidGroupsByFamily.has(k.user_id)) kidGroupsByFamily.set(k.user_id, new Set())
             kidGroupsByFamily.get(k.user_id).add(g)

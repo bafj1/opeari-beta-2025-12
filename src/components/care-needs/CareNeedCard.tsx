@@ -25,7 +25,8 @@ import {
     CO_PARENT_ACCESS_LEVELS,
     type CoParentAccess,
 } from '../../lib/sitHelpers';
-import { resendCareRequestForNeed, sendCareRequestForNeed } from '../../lib/careRequests';
+import { checkCareNeedSafety, resendCareRequestForNeed, sendCareRequestForNeed, type SafetyBlock } from '../../lib/careRequests';
+import { SafetySendGate } from './SafetyMinimumPrompt';
 import { strings, useLang } from '../../lib/i18n';
 import { isChildcareServiceType, serviceKindLabel } from '../../lib/serviceKinds';
 import { connectedThroughLabel, distanceWords } from '../../lib/distance';
@@ -163,6 +164,11 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
     // Resend (nudge) state for the Sent-to breakout (build #38).
     const [resendingId, setResendingId] = useState<string | null>(null);
     const [resentId, setResentId] = useState<string | null>(null);
+    // Send-time safety minimum on an existing need (2026-12-10):
+    // a refused send, resend, widen, repost or invite lands here and
+    // renders the inline prompt (owner) or the honest truth (shared
+    // editor) right on the card. Nothing went out.
+    const [safetyBlock, setSafetyBlock] = useState<SafetyBlock | null>(null);
 
     // "Sent to" — direct recipients with their live status. canSee
     // (build #38) is whether that person can actually open the
@@ -228,6 +234,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         setInviteBusy(true);
         setInviteError(null);
         try {
+            const block = await checkCareNeedSafety(careNeed.id);
+            setSafetyBlock(block);
+            if (block) return;
             const token = `${crypto.randomUUID().replace(/-/g, '')}${crypto.randomUUID().replace(/-/g, '')}`;
             const { error } = await supabase.from('event_invites').insert({
                 care_need_id: careNeed.id,
@@ -313,6 +322,9 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         setReposting(true);
         setRepostError(false);
         try {
+            const block = await checkCareNeedSafety(careNeed.id);
+            setSafetyBlock(block);
+            if (block) { setShowMenu(false); return; }
             const { data, error } = await supabase.rpc('repost_care_need', { p_need_id: careNeed.id });
             if (error) throw error;
             setRepostedAt(typeof data === 'string' ? data : new Date().toISOString());
@@ -734,6 +746,14 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         if (next === audience || audienceSaving) return;
         setAudienceSaving(true);
         setAudienceError(false);
+        // Widening to the community exposes the need further, so it
+        // meets the same safety minimum as a send. Pulling it back
+        // to the village never waits on anything.
+        if (next === 'community') {
+            const block = await checkCareNeedSafety(careNeed.id);
+            setSafetyBlock(block);
+            if (block) { setAudienceSaving(false); return; }
+        }
         const { error } = await supabase
             .from('care_needs')
             .update({ visibility: next === 'community' ? 'community' : 'village_only' })
@@ -753,12 +773,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         try {
             // Rate defaulting lives inside sendCareRequestForNeed now
             // (build #22) — the need is sent as written.
-            const { error } = await sendCareRequestForNeed({
+            const { error, safetyBlock: block } = await sendCareRequestForNeed({
                 familyId: myId,
                 familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
                 need: careNeed,
                 recipientId: person.id,
             });
+            setSafetyBlock(block ?? null);
             if (!error) {
                 setPeople(prev => (prev || []).map(p => (p.id === person.id ? { ...p, sent: true } : p)));
                 // canSee: the send ensures the connection before the
@@ -789,12 +810,13 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
         if (!myId || resendingId) return;
         setResendingId(person.id);
         try {
-            const { error } = await resendCareRequestForNeed({
+            const { error, safetyBlock: block } = await resendCareRequestForNeed({
                 familyId: myId,
                 familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
                 need: careNeed,
                 recipientId: person.id,
             });
+            setSafetyBlock(block ?? null);
             if (!error) {
                 setSentTo(prev => prev.map(p => (p.id === person.id ? { ...p, canSee: true } : p)));
                 setResentId(person.id);
@@ -937,6 +959,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                                 <span className="text-[#546E5C] font-semibold"> · {rateLabel}</span>
                             )}
                         </p>
+                        <SafetySendGate block={safetyBlock} isOwner={!isSharedView} />
 
                         {/* Shared view (build #28, levels #29): who
                             shared this and what the share lets me do,

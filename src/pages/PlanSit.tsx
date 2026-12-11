@@ -18,6 +18,7 @@ import { sendCareEventEmail } from '../lib/notifications';
 import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 import { strings, useLang } from '../lib/i18n';
+import { ONB } from '../lib/onboardingModel';
 import { isChildcareServiceType } from '../lib/serviceKinds';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 import ThirdAdultPrompt from '../components/care-needs/ThirdAdultPrompt';
@@ -111,6 +112,9 @@ const PlanSit: React.FC = () => {
     const NK = strings(lang).needKind;
     const [error, setError] = useState<string | null>(null);
     const [safetyOk, setSafetyOk] = useState(false);
+    const [kidsLoadFailed, setKidsLoadFailed] = useState(false);
+    const [kidsReloads, setKidsReloads] = useState(0);
+    const safetyT = ONB[lang];
 
     useEffect(() => {
         if (!user?.id) return;
@@ -132,6 +136,10 @@ const PlanSit: React.FC = () => {
                     .eq('status', 'accepted'),
             ]);
             if (cancelled) return;
+            // A failed kids read is not "no children" (verifier round
+            // 2): childcare stays blocked with a retry instead of a
+            // picker-less dead end. Concierge kinds name no child.
+            setKidsLoadFailed(!!kidsRes.error);
             const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
                 const name = String(k.first_name || k.name || 'Child');
                 const birthday = (k.birthday as string) || null;
@@ -222,7 +230,7 @@ const PlanSit: React.FC = () => {
             }));
         })();
         return () => { cancelled = true; };
-    }, [user?.id]);
+    }, [user?.id, kidsReloads]);
 
     // Apply the "Book again" preselection exactly once, when the
     // sitter list first contains the requested sitter. If that sitter
@@ -442,7 +450,7 @@ const PlanSit: React.FC = () => {
     // does not apply to them — and there is no audience to pick:
     // the need goes to the Opeari team, full stop.
     const isConcierge = !isChildcareServiceType(draft.serviceKind);
-    const complete = draftIsComplete(draft) && schedulePicked && (isConcierge || (safetyOk && draft.selectedKids.length > 0)); // 2026-12-10 safety minimum: zero children no longer passes
+    const complete = draftIsComplete(draft) && schedulePicked && (isConcierge || (!kidsLoadFailed && safetyOk && draft.selectedKids.length > 0)); // 2026-12-10 safety minimum: zero children no longer passes
     const canSubmit = complete && !sending && (isConcierge || postToVillage || postToCommunity || inviteNew || !!chosenId);
 
     const handleSubmit = async () => {
@@ -979,8 +987,19 @@ const PlanSit: React.FC = () => {
                     concrete. Skippable, never blocks the send above,
                     and silent forever once a second emergency contact
                     is on file. */}
+                {kidsLoadFailed && !isConcierge && (
+                    <div style={{ marginTop: 18 }}>
+                        <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: 0, lineHeight: 1.5 }}>{safetyT.safetyKidsLoadFailed}</p>
+                        <button type="button" onClick={() => setKidsReloads(n => n + 1)} style={{ marginTop: 10, padding: '10px 20px', borderRadius: 999, border: 'none', background: '#1E6B4E', color: '#FFFAF5', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{safetyT.retry}</button>
+                    </div>
+                )}
+                {/* Profile-wide, not selected-only: a need stores
+                        a children display line, not child ids, so the
+                        existing-need send check judges the whole
+                        profile. Same set here, or a saved need could
+                        be unsendable. */}
                 {!isConcierge && (
-                    <SafetyMinimumPrompt selectedKidIds={draft.selectedKids} onReady={setSafetyOk}
+                    <SafetyMinimumPrompt selectedKidIds={[]} onReady={setSafetyOk}
                         onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => ({ ...d, selectedKids: [...d.selectedKids, k.id] })); }} />
                 )}
                 <div style={{ marginTop: 18 }}>

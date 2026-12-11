@@ -152,6 +152,11 @@ export const ONB = {
         safetyMissingName: 'One child on your profile still needs a first name.',
         safetyLoadFailed: 'We could not load your children just now, so nothing can be sent yet. Please try again — adding a child here could create a duplicate.',
         retry: 'Try again',
+        safetySendBlocked: 'Nothing was sent or widened yet. A name and age for each child on your profile, an allergy answer for each child, and your mobile phone need to be on file first. Finish them here, then try again.',
+        safetySendOwnerOnly: 'Nothing was sent or widened yet. The family who created this need still has safety basics to finish on their profile, and only they can complete them.',
+        safetySendUnavailable: 'We could not check the safety basics just now, so nothing was sent or widened. Please try again.',
+        safetySendReady: 'The safety basics are on file now. Try that again when you are ready.',
+        safetyKidsLoadFailed: 'We could not load your children just now, so this childcare need cannot be saved or sent yet. Please try again.',
         roleBlocked: 'We could not confirm your account type, so we will not guess it here. Email support@opeari.com and we will set it right.',
     },
     es: {
@@ -192,6 +197,11 @@ export const ONB = {
         safetyMissingName: 'A un niño o niña de tu perfil aún le falta el nombre.',
         safetyLoadFailed: 'No pudimos cargar a tus hijos e hijas ahora, así que aún no se puede enviar nada. Inténtalo de nuevo; agregar aquí podría crear un duplicado.',
         retry: 'Intentar de nuevo',
+        safetySendBlocked: 'Todavía no se envió ni se amplió nada. Primero deben estar guardados el nombre y la edad de cada niño o niña de tu perfil, una respuesta sobre alergias para cada uno y tu teléfono móvil. Complétalos aquí y luego inténtalo de nuevo.',
+        safetySendOwnerOnly: 'Todavía no se envió ni se amplió nada. A la familia que creó esta necesidad aún le falta completar lo básico de seguridad en su perfil, y solo esa familia puede hacerlo.',
+        safetySendUnavailable: 'No pudimos revisar lo básico de seguridad ahora, así que no se envió ni se amplió nada. Inténtalo de nuevo.',
+        safetySendReady: 'Lo básico de seguridad ya está guardado. Inténtalo de nuevo cuando quieras.',
+        safetyKidsLoadFailed: 'No pudimos cargar a tus hijos e hijas ahora, así que esta necesidad de cuidado todavía no se puede guardar ni enviar. Inténtalo de nuevo.',
         roleBlocked: 'No pudimos confirmar tu tipo de cuenta, así que no lo vamos a adivinar aquí. Escribe a support@opeari.com y lo corregimos.',
     },
 } as const;
