@@ -13,6 +13,11 @@ const headers = {
 
 // Helper: Clean strings
 const clean = (str) => (str ? str.trim() : '');
+// Names come from a public form; never interpolate them raw into
+// the confirmation HTML.
+const escapeEmailHtml = (str) => String(str)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 // Admin-copy labels (2026-12-09): the stored waitlist values behind
 // the two new rows in the operator notification — when the signup
@@ -164,35 +169,161 @@ export const handler = async (event) => {
     let needsCareLabel = 'Not specified';
     let signupSource = referralSource;
     let signupDetail = '';
+    // Parent confirmation (2026-12-10): role comes
+    // from the claimed row, not the caller, so the family version
+    // and its one referral ask can never be aimed by a payload.
+    let signupRole = '';
     try {
       const { data: signupRow, error: signupRowError } = await supabase
         .from('waitlist')
-        .select('looking_for, hear_about_us, hear_about_us_detail')
+        .select('looking_for, hear_about_us, hear_about_us_detail, role')
         .eq('id', claimed[0].id)
         .single();
       if (!signupRowError && signupRow) {
         needsCareLabel = lookingForLabel(signupRow.looking_for);
         signupSource = clean(signupRow.hear_about_us) || referralSource;
         signupDetail = clean(signupRow.hear_about_us_detail);
+        signupRole = clean(signupRow.role);
       }
     } catch (e) {
-      console.error('send-waitlist-confirmation: signup detail read failed (admin copy only):', e);
+      console.error('send-waitlist-confirmation: signup detail read failed (defaults kept):', e);
     }
     const platformLabel = platformLabelFor(signupSource, signupDetail);
 
+    const isParent = signupRole === 'family' || signupRole === 'both';
+    // Thanks vs ask is decided by a stored, live referral record,
+    // never by connection_type alone (verifier, 2026-12-10): a
+    // ticked "I'd love to recommend" box is only stated intent
+    // until a name + reachable contact are stored, while the
+    // referral-first opt-in row and a garnish-retry signup carry
+    // no connection_type at all despite a real referral. So every
+    // parent row is checked; expired records do not count.
+    // Best-effort: a failed read leaves the ask in place.
+    let alreadyReferred = false;
+    if (isParent) {
+      try {
+        const { count, error: referralError } = await supabase
+          .from('pending_referrals')
+          .select('id', { count: 'exact', head: true })
+          .eq('referrer_email', email.toLowerCase())
+          .in('status', ['pending', 'attached', 'converted']);
+        if (!referralError && count > 0) alreadyReferred = true;
+      } catch (e) {
+        console.error('send-waitlist-confirmation: referral read failed (ask kept):', e);
+      }
+    }
+
+    // Breada (2026-12-10): the member confirmation comes from
+    // hello@, replies go to the monitored support@ mailbox — never
+    // a personal address. The operator copy below keeps support@
+    // as its sender; its recipient is internal only.
+    const USER_SENDER_EMAIL = 'Opeari <hello@opeari.com>';
     const SENDER_EMAIL = 'Opeari Support <support@opeari.com>';
     const ADMIN_EMAIL = 'breada@opeari.com';
+
+    // Family/both get the parent version: warm opening, what
+    // happens next, then a small optional referral note. It re-asks nothing the
+    // form just collected (timeline, care interests, village
+    // step). Caregivers — and any row whose role could not be
+    // read — keep the previous confirmation unchanged.
+    // Spanish parent strings are new and pending native review.
+    const safeFirstName = escapeEmailHtml(firstName);
+    // Breada (2026-12-10, on seeing the render): "isn't the whole
+    // point for parents to find caregivers?" Yes. Their goal leads,
+    // what happens next comes before any ask, and the referral is a
+    // small optional note at the end — never homework, never a
+    // condition, and no availability or timeline is promised.
+    const referralBlock = !isParent ? '' : alreadyReferred
+      ? `<div style="margin: 28px 0 0 0;">
+         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-size: 15px; font-weight: 600;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
+         <p style="color: #48735e; font-size: 14px; line-height: 1.7; margin: 0;">${es
+           ? 'Gracias por recomendar ya a una persona cuidadora: nos ayuda a construir la comunidad.'
+           : 'Thank you for already recommending a caregiver — it helps us build the village.'}</p>
+      </div>`
+      : `<div style="margin: 28px 0 0 0;">
+         <h3 style="color: #1e6b4e; margin: 0 0 8px 0; font-size: 15px; font-weight: 600;">${es ? 'Las buenas peras conocen a buenas peras.' : 'Good pears know good pears.'}</h3>
+         <p style="color: #48735e; font-size: 14px; line-height: 1.7; margin: 0 0 14px 0;">${es
+           ? '¿Conoces a una persona cuidadora maravillosa? Con su permiso, ayuda a que su buen trabajo llegue a otra familia local. No necesitas ser un miembro aprobado para hacer una recomendación.'
+           : 'Know a wonderful caregiver? With their permission, help their good work reach another local family. You don’t need to be an approved member to make a referral.'}</p>
+         <a href="https://opeari.com/refer-a-caretaker" style="display: inline-block; padding: 9px 18px; background: #fffaf5; color: #1e6b4e; border: 1px solid #8bd7c7; text-decoration: none; border-radius: 999px; font-size: 14px; font-weight: 700;">${es ? 'Recomendar a una persona cuidadora' : 'Refer a caregiver'}</a>
+      </div>`;
+    // Approval mechanics (temporary password, sign-in) belong in
+    // the approval email, not the parent confirmation below.
+    // Caregivers/unknown rows keep their previous next steps.
+    const nextStepsBody = es
+        ? `<ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
+           <li>Revisamos cada solicitud en persona antes de aprobarla</li>
+           <li>Cuando tu cuenta sea aprobada, este correo recibirá un mensaje de bienvenida con una contraseña temporal y el enlace para entrar</li>
+           <li>Entra, cambia tu contraseña en Ajustes, y listo.</li>
+         </ul>`
+        : `<ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
+           <li>We review every request personally</li>
+           <li>When you're approved, this email address gets a welcome email with a temporary password and a sign-in link</li>
+           <li>Sign in, change your password in Settings, and you're in.</li>
+         </ul>`;
+
+    // Parent copy approved by Breada 2026-12-10 ("ship the email
+    // as is"). No waitlist number, no extra asks. The conditional
+    // referralBlock above swaps in thanks when a live referral is
+    // already stored. Spanish twin pending native review.
+    const para = 'color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 18px 0;';
+    const parentBody = es
+      ? `<p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">¡Hola${safeFirstName ? `, ${safeFirstName}` : ''}!</p>
+      <p style="${para}">¡Muchas gracias por unirte a la lista de espera de Opeari! Nos emociona mucho estar construyendo nuestra comunidad fundadora de familias y personas cuidadoras de South Bay.</p>
+      <p style="${para}">Encontrar un cuidado infantil maravilloso no debería depender de la suerte, de buscar sin parar ni de conocer a la persona adecuada. Estamos construyendo una manera diferente de encontrar cuidado, basada en las relaciones locales y las recomendaciones personales.</p>
+      <p style="${para} font-weight: 700; color: #1e6b4e;">¡Ya estás oficialmente en la lista de espera!</p>
+      <p style="${para}">Recibimos tu solicitud y las preferencias de cuidado infantil que compartiste.</p>
+      <h3 style="color: #1e6b4e; margin: 24px 0 12px 0; font-size: 16px; font-weight: 600;">¿Qué sigue?</h3>
+      <p style="${para}">Estamos revisando cada solicitud en persona y seleccionando con cuidado a nuestras familias y personas cuidadoras fundadoras. Estamos empezando poco a poco, así que todavía no podemos prometer tiempos ni una conexión.</p>
+      <p style="${para}">Si ya tienes una persona cuidadora que conoces y quieres mucho, ¡nos encantaría saber de ti! Estamos invitando primero a un grupo pequeño de familias fundadoras a probar Opeari con las personas cuidadoras que ya tienen.</p>
+      <p style="${para}">Si buscas hacer nuevas conexiones de cuidado infantil, te mantendremos al tanto a medida que crezca nuestra red local.</p>
+      <p style="${para}">Mientras tanto, si tus necesidades de cuidado infantil cambian o quieres contarnos un poco más sobre tu familia, solo responde a este correo. ¡Nos encantaría saber de ti!</p>
+      ${referralBlock}
+      <p style="${para} margin-top: 28px;">Toda familia necesita una comunidad. Nos alegra mucho que estés construyendo la tuya con nosotros.</p>
+      <p style="${para}">Con cariño,<br>El equipo de Opeari</p>`
+      : `<p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${safeFirstName || 'Neighbor'}!</p>
+      <p style="${para}">Thank you so much for joining the Opeari waitlist! We’re so excited to be building our founding community of South Bay families and caregivers.</p>
+      <p style="${para}">Finding wonderful childcare shouldn’t come down to luck, endless scrolling or knowing the right person. We’re building a different way to find care, rooted in local relationships and personal recommendations.</p>
+      <p style="${para} font-weight: 700; color: #1e6b4e;">You’re officially on the waitlist!</p>
+      <p style="${para}">We’ve received your request and the childcare preferences you’ve shared.</p>
+      <h3 style="color: #1e6b4e; margin: 24px 0 12px 0; font-size: 16px; font-weight: 600;">What happens next?</h3>
+      <p style="${para}">We’re personally reviewing each request and thoughtfully selecting our founding families and caregivers. We’re starting small, so we can’t promise timing or a match yet.</p>
+      <p style="${para}">If you already have a caregiver you know and love, we’d love to hear from you! We’re inviting a small group of founding families to experience Opeari with their existing caregivers first.</p>
+      <p style="${para}">If you’re looking to make new childcare connections, we’ll keep you updated as our local network grows.</p>
+      <p style="${para}">In the meantime, if your childcare needs change or you’d like to tell us a little more about your family, simply reply to this email. We’d love to hear from you!</p>
+      ${referralBlock}
+      <p style="${para} margin-top: 28px;">Every family needs a village. We’re so glad you’re building yours with us.</p>
+      <p style="${para}">Warmly,<br>The Opeari Team</p>`;
+    const parentHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; background-color: #fffaf5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+    <div style="background: #1e6b4e; padding: 28px 30px; text-align: center; border-radius: 16px 16px 0 0;">
+      <div style="color: #fffaf5; font-size: 28px; font-weight: 700;">Opeari</div>
+    </div>
+    <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7; border-bottom: 2px solid #8bd7c7; border-radius: 0 0 16px 16px;">
+      ${parentBody}
+    </div>
+  </div>
+</body>
+</html>`;
 
     const results = {};
 
     // 1. Send RICH User Confirmation
     try {
       const userEmail = await resend.emails.send({
-        from: SENDER_EMAIL,
-        replyTo: 'breada@opeari.com',
+        from: USER_SENDER_EMAIL,
+        replyTo: 'support@opeari.com',
         to: email,
-        subject: es ? "Ya estás en la lista de espera de Opeari" : "You're on the Opeari waitlist",
-        html: es ? `<!DOCTYPE html>
+        subject: isParent
+          ? (es ? "¡Ya estás en la lista! Tu comunidad empieza aquí." : "You’re on the list! Your village starts here.")
+          : (es ? "Ya estás en la lista de espera de Opeari" : "You're on the Opeari waitlist"),
+        html: isParent ? parentHtml : es ? `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -201,30 +332,27 @@ export const handler = async (event) => {
 <body style="margin: 0; padding: 0; background-color: #f8fdf8; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
   <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background: linear-gradient(135deg, #e8f4ec 0%, #d4e8dc 100%); padding: 40px 30px; text-align: center; border-radius: 16px 16px 0 0; border: 2px solid #8bd7c7; border-bottom: none;">
-      <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">Te damos la bienvenida a Opeari</h1>
-      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">Gracias por pedir tu invitación.</p>
+      <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">${isParent ? 'Ya estás en la lista.' : 'Te damos la bienvenida a Opeari'}</h1>
+      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">${isParent ? 'Estamos trabajando para ayudarte a encontrar cuidado local de confianza.' : 'Gracias por pedir tu invitación.'}</p>
     </div>
     <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7;">
-      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">${firstName ? `Hola, ${firstName}:` : 'Hola:'}</p>
+      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">${safeFirstName ? `Hola, ${safeFirstName}:` : 'Hola:'}</p>
       <p style="color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 24px 0;">
         Gracias por pedir tu invitación. Opeari ayuda a las familias a coordinar el cuidado con niñeras que ya conocen y en las que confían: el plan, las novedades y el resumen, todo en un solo lugar.
       </p>
       <div style="background: #f0faf4; padding: 20px 24px; border-radius: 12px; text-align: center; margin: 24px 0; border: 1px solid #d4e8dc;">
         <div style="color: #1e6b4e; font-size: 17px; font-weight: 700;">
-          Guardamos tu solicitud.
+          ${isParent ? 'Guardamos tu solicitud y las preferencias que compartiste.' : 'Guardamos tu solicitud.'}
         </div>
       </div>
       <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">¿Qué sigue?</h3>
-         <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
-           <li>Revisamos cada solicitud en persona antes de aprobarla</li>
-           <li>Cuando tu cuenta sea aprobada, este correo recibirá un mensaje de bienvenida con una contraseña temporal y el enlace para entrar</li>
-           <li>Entra, cambia tu contraseña en Ajustes, y listo.</li>
-         </ul>
+         ${nextStepsBody}
       </div>
+      ${referralBlock}
     </div>
     <div style="background: #f0faf4; padding: 30px; text-align: center; border-radius: 0 0 16px 16px; border: 2px solid #8bd7c7; border-top: none;">
-      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">Te damos la bienvenida a la comunidad</p>
+      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">${isParent ? 'Gracias por ser parte de nuestra comunidad en crecimiento.' : 'Te damos la bienvenida a la comunidad'}</p>
       <p style="color: #5a8a72; font-size: 14px; margin: 8px 0 0 0;">El equipo de Opeari</p>
     </div>
   </div>
@@ -241,13 +369,13 @@ export const handler = async (event) => {
     
     <!-- Header -->
     <div style="background: linear-gradient(135deg, #e8f4ec 0%, #d4e8dc 100%); padding: 40px 30px; text-align: center; border-radius: 16px 16px 0 0; border: 2px solid #8bd7c7; border-bottom: none;">
-      <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">Welcome to Opeari!</h1>
-      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">Thanks for requesting an invite.</p>
+      <h1 style="color: #1e6b4e; margin: 0; font-size: 28px; font-weight: 700;">${isParent ? "You're on the list!" : 'Welcome to Opeari!'}</h1>
+      <p style="color: #5a8a72; font-size: 16px; margin: 10px 0 0 0;">${isParent ? "We're working to help you find trusted local care." : 'Thanks for requesting an invite.'}</p>
     </div>
     
     <!-- Body -->
     <div style="background: white; padding: 40px 30px; border-left: 2px solid #8bd7c7; border-right: 2px solid #8bd7c7;">
-      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${firstName || 'Neighbor'}!</p>
+      <p style="color: #1e6b4e; font-size: 18px; margin: 0 0 20px 0; font-weight: 600;">Hey ${safeFirstName || 'Neighbor'}!</p>
       
       <p style="color: #2d3748; font-size: 16px; line-height: 1.7; margin: 0 0 24px 0;">
         Thanks for requesting an invite. Opeari helps families coordinate care with sitters they already know and trust — the plan, the updates, and the summary, all in one place.
@@ -255,7 +383,7 @@ export const handler = async (event) => {
       
       <div style="background: #f0faf4; padding: 20px 24px; border-radius: 12px; text-align: center; margin: 24px 0; border: 1px solid #d4e8dc;">
         <div style="color: #1e6b4e; font-size: 17px; font-weight: 700;">
-          We&rsquo;ve saved your request.
+          ${isParent ? 'We&rsquo;ve saved your request and the preferences you shared.' : 'We&rsquo;ve saved your request.'}
         </div>
       </div>
       
@@ -263,17 +391,14 @@ export const handler = async (event) => {
       <!-- Next Steps -->
       <div style="background: #f8fdf8; border: 2px solid #d4e8dc; border-radius: 12px; padding: 24px; margin: 24px 0;">
          <h3 style="color: #1e6b4e; margin: 0 0 16px 0; font-size: 16px; font-weight: 600;">What happens next?</h3>
-         <ul style="color: #48735e; font-size: 15px; line-height: 1.8; margin: 0; padding-left: 20px;">
-           <li>We review every request personally</li>
-           <li>When you're approved, this email address gets a welcome email with a temporary password and a sign-in link</li>
-           <li>Sign in, change your password in Settings, and you're in.</li>
-         </ul>
+         ${nextStepsBody}
       </div>
+      ${referralBlock}
     </div>
     
     <!-- Footer -->
     <div style="background: #f0faf4; padding: 30px; text-align: center; border-radius: 0 0 16px 16px; border: 2px solid #8bd7c7; border-top: none;">
-      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">Welcome to the village!</p>
+      <p style="color: #1e6b4e; font-size: 16px; margin: 0; font-weight: 600;">${isParent ? 'Thank you for being part of our growing village.' : 'Welcome to the village!'}</p>
       <p style="color: #5a8a72; font-size: 14px; margin: 8px 0 0 0;">The Opeari Team</p>
     </div>
     
