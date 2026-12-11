@@ -11,14 +11,23 @@
 // "555-014-2200 x42" must not be stored as a 12-digit number
 // nobody can dial. It is split off, the main number is handled
 // normally, and the extension rides along as " x42".
-const EXTENSION = /(?:x|ext\.?)\s*(\d+)\s*$/i
-// Partial includes the keystrokes on the way to "ext": typed one
-// character at a time, "e" then "ex" matched nothing, so the
-// formatter dropped them, then dropped "t." too, and the extension
-// digits concatenated onto the main number (second verifier,
-// 2026-12-10). Digits may only follow a finished x/ext, so "e123"
-// is not quietly treated as an extension.
-const PARTIAL_EXTENSION = /(?:(?:x|ext\.?)\s*\d*|ex?)\s*$/i
+// Every way people actually write one: x42, ext 123, ext. 123,
+// ext: 123, the full word "extension 123" (colon or not), and the
+// bare #123. A word marker may also carry the # ("ext. #123").
+// The first two rounds only knew x/ext, so "extension", "ext:" and
+// "#123" each fell through and concatenated (third verifier,
+// 2026-12-10).
+const EXTENSION_MARKER = String.raw`(?:x|ext(?:ension)?[.:]?\s*#?|#)`
+const EXTENSION = new RegExp(`${EXTENSION_MARKER}\\s*(\\d+)\\s*$`, 'i')
+// Partial includes the keystrokes on the way to the marker: typed
+// one character at a time, "e", "ex", "exte", "extensio" must all
+// survive, or the formatter drops them and the extension digits
+// concatenate onto the main number (second verifier, 2026-12-10).
+// Same for a finished marker still waiting for its digits: "ext:",
+// "extension ", "#". Digits may only follow a finished marker, so
+// "e123" is not quietly treated as an extension.
+const PARTIAL_EXTENSION = new RegExp(
+  `(?:${EXTENSION_MARKER}\\s*\\d*|e(?:x(?:t(?:e(?:n(?:s(?:i(?:o)?)?)?)?)?)?)?)\\s*$`, 'i')
 
 export function usPhoneDigits(value: string): string | null {
   const trimmed = value.trim()
@@ -62,7 +71,8 @@ export function formatUsPhone(value: string): string {
  *  its + and every digit; an extension stays an extension. */
 export function phoneDigitsToStore(value: string): string {
   const ext = value.match(EXTENSION)
-  // A dangling "x"/"ext." with no digits is not an extension;
+  // A dangling "x"/"ext:"/"#"/"extension" with no digits is not
+  // an extension;
   // strip it so the main number still normalises ("+1 ... x"
   // must not store its country code back on).
   const partial = ext ? null : value.match(PARTIAL_EXTENSION)

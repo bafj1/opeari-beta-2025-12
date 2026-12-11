@@ -34,9 +34,13 @@ export default function Footer() {
                         <InvitePrompt compact />
                     </div>
                 )}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                {/* flex-wrap: at 200% text the row squeezed the brand
+                    below its own wordmark (170px of content in 122px
+                    at 768) instead of wrapping — waitlist reflow
+                    test, 2026-12-10. */}
+                <div className="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-4">
                     {/* Brand */}
-                    <div className="flex flex-col items-center sm:items-start gap-1">
+                    <div className="flex flex-col items-center sm:items-start gap-1 shrink-0">
                         <div className="flex items-center gap-2">
                             <img src="/icon.svg" alt="" className="h-6 w-6" />
                             <span className="text-[#1E6B4E] font-semibold">Opeari</span>
@@ -47,7 +51,7 @@ export default function Footer() {
                     </div>
 
                     {/* Links */}
-                    <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm">
+                    <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm min-w-0">
                         <Link to="/why-opeari" className="text-[#1E6B4E] hover:opacity-70 transition-opacity">
                             Why Opeari
                         </Link>

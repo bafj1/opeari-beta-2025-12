@@ -51,6 +51,26 @@ for (const tail of [' e', ' ex', ' ext', ' ext.', ' x', ' '])
   eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200', `dangling ${tail}`)
 eq(phoneDigitsToStore('+1 555 014 2200 x'), '5550142200')
 
+// Third verifier: the full word, "ext:" and "#123" were not markers
+// at all, so each concatenated. Every intermediate keystroke again
+// (including every prefix of "extension"), typed and pasted, US and
+// international, and each dangling marker storing just the number.
+for (const tail of [' extension 123', ' extension: 123', ' Extension 123',
+                    ' extension123', ' ext: 123', ' ext:123', ' #123',
+                    ' # 123', '#123', ' ext. #123', ' extension #123']) {
+  for (let i = 1; i <= tail.length; i++)
+    eq(type('5550142200' + tail.slice(0, i)), '(555) 014-2200' + tail.slice(0, i), `typed ...${tail.slice(0, i)}`)
+  eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200 x123', `typed store ${tail}`) // never 5550142200123
+  eq(phoneDigitsToStore('555-014-2200' + tail), '5550142200 x123', `pasted store ${tail}`)
+}
+eq(phoneDigitsToStore(type('+1 5550142200 extension 123')), '5550142200 x123')
+eq(phoneDigitsToStore(type('+44 20 7946 0958 extension 9')), '+442079460958 x9')
+eq(phoneDigitsToStore(type('+44 20 7946 0958 #9')), '+442079460958 x9')
+eq(phoneDigitsToStore('+1 555 014 2200, extension 123'), '5550142200 x123')
+for (const tail of [' exte', ' extens', ' extensio', ' extension', ' extension:',
+                    ' extension ', ' ext:', ' #', ' # ', ' ext. #'])
+  eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200', `dangling ${tail}`)
+
 eq(phoneDigitsToStore('+1 555 014 2200'), '5550142200')
 eq(phoneDigitsToStore('+44 20 7946 0958'), '+442079460958')
 eq(phoneDigitsToStore('0044 20 7946 0958'), '+442079460958')

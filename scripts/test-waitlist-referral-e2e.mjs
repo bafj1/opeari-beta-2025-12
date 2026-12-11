@@ -223,5 +223,131 @@ async function shot(page, name) {
   console.log('F desktop', JSON.stringify(desk))
   await d.ctx.close()
 }
+
+// G: extension markers typed key by key into the real field
+// (third verifier: full word, "ext:", "#123"), and the stored
+// shape on an intercepted insert.
+{
+  const { ctx, page, seen } = await scenario()
+  for (const [typed, shown] of [['5550142200 extension 123', '(555) 014-2200 extension 123'],
+                                ['5550142200 ext: 123', '(555) 014-2200 ext: 123'],
+                                ['5550142200 #123', '(555) 014-2200 #123']]) {
+    await page.fill('#phone', '')
+    await page.locator('#phone').pressSequentially(typed)
+    eq(await page.locator('#phone').inputValue(), shown, `typed ${typed}`)
+  }
+  await page.fill('#firstName', 'Testy'); await page.fill('#lastName', 'Pear')
+  await page.fill('#email', 'g@example.com'); await page.fill('#zipCode', '90266')
+  await page.locator('input[name=role][value=family]').check({ force: true })
+  await next(page); await page.selectOption('#urgency', 'exploring'); await next(page)
+  await page.selectOption('#referralSource', 'tiktok'); await next(page)
+  // The caregiver phone is the other field on the same helper.
+  await page.locator('label', { hasText: "I have a caregiver" }).locator('input[type=checkbox]').check()
+  await page.fill('#caretakerName', 'Care Example')
+  await page.locator('#caretakerPhone').pressSequentially('5550142201 extension 9')
+  eq(await page.locator('#caretakerPhone').inputValue(), '(555) 014-2201 extension 9')
+  await page.getByRole('button', { name: 'Join the waitlist' }).click()
+  await page.waitForTimeout(700)
+  eq(seen.inserts[0].phone, '5550142200 x123', 'stored, never 5550142200123')
+  const fn = seen.functions.find(f => f.url.includes('submit-referral'))
+  ok(fn, 'submit-referral called')
+  eq(fn.body.nannyPhone, '5550142201 x9', 'caregiver extension stored as x9')
+  console.log('G extensions', JSON.stringify({ phone: seen.inserts[0].phone, nannyPhone: fn.body.nannyPhone }))
+  await ctx.close()
+}
+
+// H: 200% root text at 320px, every step with everything opened
+// (third verifier). html/body are overflow-x clip, so past the
+// edge is unreachable, not scrolled. Before: body scrollWidth
+// 456 — the hero's "neighborhood." spilling out of a block whose
+// own box fit, which is why element rects alone missed it —
+// Next at x=365, Siguiente 465, the opened pink step's
+// "Anonymous" at 360 and Spanish step 4 at 412. So this measures
+// element rects, TEXT ranges, and content spilling inside its
+// own box, in both languages, family and caregiver, plus the
+// referral pill and an error banner. Only the honeypot and
+// sr-only text are exempt. What it does not prove: a field's own
+// text (placeholder, a long select option) still truncates
+// natively inside the control at 32px — the value is there and
+// the native picker shows it, but it is not all on screen.
+async function reflow(page, label) {
+  const m = await page.evaluate(() => {
+    const W = innerWidth, bad = []
+    const vis = e => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0 }
+    const exempt = e => (e.className + '').includes('sr-only') || (e.className + '').includes('-left-[9999px]')
+    const name = e => `${e.tagName} "${(e.innerText || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 50)}"`
+    for (const e of document.querySelectorAll('body *')) {
+      if (!vis(e) || exempt(e)) continue
+      const r = e.getBoundingClientRect()
+      if (r.width && r.height && (r.left < -0.5 || r.right > W + 0.5))
+        bad.push(`box ${name(e)} x=${Math.round(r.left)}-${Math.round(r.right)}`)
+      if (!['INPUT','SELECT','TEXTAREA','SVG','IMG','CANVAS'].includes(e.tagName)
+          && e.clientWidth && e.scrollWidth > e.clientWidth + 1)
+        bad.push(`spill ${name(e)} ${e.scrollWidth}>${e.clientWidth}`)
+    }
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    let node
+    while ((node = walker.nextNode())) {
+      if (!node.textContent.trim() || !vis(node.parentElement) || exempt(node.parentElement)) continue
+      const range = document.createRange(); range.selectNodeContents(node)
+      for (const r of range.getClientRects())
+        if (r.width && (r.left < -0.5 || r.right > W + 0.5))
+          bad.push(`text "${node.textContent.trim().slice(0, 50)}" x=${Math.round(r.left)}-${Math.round(r.right)}`)
+    }
+    return { W, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, bad }
+  })
+  eq(m.bad.length, 0, `${label}: ${m.bad.slice(0, 4).join(' | ')}`)
+  ok(m.body <= m.W && m.doc <= m.W, `${label}: body ${m.body} doc ${m.doc} at ${m.W}`)
+  console.log(`H ${label}`, JSON.stringify(m))
+}
+for (const [lang, role] of [['en', 'family'], ['es', 'family'], ['en', 'caregiver']]) {
+  const { ctx, page } = await scenario()
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await page.fill('#firstName', 'Testy'); await page.fill('#lastName', 'Pear')
+  await page.fill('#email', 'h@example.com'); await page.fill('#zipCode', '90266')
+  await page.locator(`input[name=role][value=${role}]`).check({ force: true })
+  if (lang === 'es') await page.locator('input[name=preferredLanguage][value=es]').check({ force: true })
+  const go = () => page.locator('button').filter({ hasText: lang === 'es' ? /^Siguiente$/ : /^Next$/ }).click({ force: true })
+  await reflow(page, `${lang}/${role} step1`)
+  await go(); await page.locator('#urgency').waitFor()
+  for (const c of await page.locator('input[type=checkbox]').all()) await c.check({ force: true })
+  await page.fill('#travelZip', '10001'); await page.selectOption('#urgency', 'exploring')
+  await page.waitForTimeout(150)
+  await reflow(page, `${lang}/${role} step2 opened`)
+  await go(); await page.locator('#referralSource').waitFor()
+  await page.selectOption('#referralSource', 'facebook')
+  await page.getByRole('button', { name: /Instagram/ }).click({ force: true })
+  await page.waitForTimeout(150)
+  await reflow(page, `${lang}/${role} step3 opened`)
+  await go(); await page.waitForTimeout(250)
+  await reflow(page, `${lang}/${role} step4 closed`)
+  for (const c of await page.locator('input[type=checkbox]').all()) await c.check({ force: true })
+  await page.waitForTimeout(300)
+  await reflow(page, `${lang}/${role} step4 ALL opened`)
+  if (lang === 'en' && role === 'family') {
+    await page.locator('label', { hasText: 'Anonymous' }).scrollIntoViewIfNeeded()
+    await shot(page, '10-320-200pct-pink-open.png')
+    // Same opened state, same 200%, the other widths — including
+    // the two-column desktop grid, whose rem gap doubles too.
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      await page.waitForTimeout(150)
+      await reflow(page, `en/family step4 ALL opened at ${w}`)
+    }
+  }
+  await ctx.close()
+}
+{ // referral pill + error banner at the same size
+  const { ctx, page } = await scenario('?ref=PEAR-9999')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await page.waitForTimeout(300)
+  await page.locator('button').filter({ hasText: /^Next$/ }).click({ force: true })
+  await page.waitForTimeout(200)
+  ok(await page.locator('[role=alert]').first().isVisible(), 'error banner shown')
+  await reflow(page, 'en ?ref= pill + error')
+  await ctx.close()
+}
 await browser.close(); server.close()
 console.log(`waitlist referral e2e: ${n} assertions passed`)

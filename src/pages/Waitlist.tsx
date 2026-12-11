@@ -695,7 +695,7 @@ export default function Waitlist() {
 
 
   // Shared input styles
-  const inputClass = "w-full px-3.5 py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-base min-w-0 text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
+  const inputClass = "w-full px-[14px] py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-base min-w-0 text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
   const labelClass = "block text-[0.7rem] font-bold mb-1.5 text-[#527a6a] uppercase tracking-wide"
   const es = preferredLanguage === 'es'
   // One-tap typo fix, offered never imposed (see waitlistInput).
@@ -711,8 +711,26 @@ export default function Waitlist() {
     )
   }
 
+  // 200% text at 320px (third verifier, 2026-12-10): overflow-x
+  // clip on html/body meant anything past the edge was not merely
+  // scrolled away, it was unreachable — the opened pink step's
+  // "Anonymous" radio ended at x=360, Spanish step 4 at x=412,
+  // Next at x=365 (Siguiente 465), and the hero's "neighborhood."
+  // at x=456, which is exactly the body scrollWidth the earlier
+  // caveat could not explain (a word spilling out of a block whose
+  // own box fits). Two causes, two rules below: a long word breaks
+  // rather than spills ([overflow-wrap:anywhere], inherited, and
+  // unlike break-word it also lowers min-content, so flex labels
+  // can actually shrink), and horizontal chrome is in px while
+  // text stays in rem — rem padding doubled with the text, so
+  // container+card+pink+indent ate 160 of 320px before a word
+  // started. The px values are the designed ones, so normal-size
+  // rendering is unchanged; only large text stops paying twice.
+  // The pink step's indent goes further and gives itself back as
+  // text grows (28px normally, 0 at 200%), so "Anonymous" fits
+  // whole instead of breaking off its last letter.
   return (
-    <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
+    <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col [overflow-wrap:anywhere]">
       <Helmet>
         <title>Opeari - Join the Waitlist</title>
         <meta name="description" content="Join the waitlist for Opeari — a private network for coordinating care with the sitters and families you already trust. Every request is reviewed personally." />
@@ -744,7 +762,7 @@ export default function Waitlist() {
 
 
       {/* Main Content Area */}
-      <div className="flex-1 w-full max-w-[1200px] mx-auto px-8 py-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-16 items-start max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-5 max-md:px-4 max-md:py-3">
+      <div className="flex-1 w-full max-w-[1200px] mx-auto px-[32px] py-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-16 items-start max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-5 max-md:px-[16px] max-md:py-3">
         {/* Hero Column */}
         <div className="text-center sticky top-[6.5rem] max-lg:static min-w-0">
           <h1 className="text-[2.5rem] leading-tight mb-4 text-[#1e6b4e] max-md:text-[1.7rem] max-md:mb-2 font-extrabold">
@@ -778,7 +796,7 @@ export default function Waitlist() {
         </div>
 
         {/* Form Card */}
-        <div ref={formCardRef} className="bg-white p-6 rounded-3xl shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] max-md:p-5 max-md:rounded-[24px] min-w-0 scroll-mt-24">
+        <div ref={formCardRef} className="bg-white p-[24px] rounded-3xl shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] max-md:p-[20px] max-md:rounded-[24px] min-w-0 scroll-mt-24">
           {error && (
             <div
               ref={errorRef}
@@ -791,8 +809,8 @@ export default function Waitlist() {
           )}
 
           {referredByCode && !success && (
-            <div className="inline-flex items-center gap-2 bg-[#F8C3B3]/30 border border-[#F8C3B3] rounded-full px-4 py-2 text-[0.85rem] text-[#1e6b4e] mb-6 font-bold">
-              <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-current fill-none" strokeWidth="2">
+            <div className="inline-flex max-w-full items-center gap-[8px] bg-[#F8C3B3]/30 border border-[#F8C3B3] rounded-full px-[16px] py-2 text-[0.85rem] text-[#1e6b4e] mb-6 font-bold">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 stroke-current fill-none" strokeWidth="2">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
               {resolvedReferrer
@@ -802,8 +820,8 @@ export default function Waitlist() {
           )}
 
           {familyToken && !success && (
-            <div className="inline-flex items-center gap-2 bg-[#F8C3B3]/30 border border-[#F8C3B3] rounded-full px-4 py-2 text-[0.85rem] text-[#1e6b4e] mb-6 font-bold">
-              <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-current fill-none" strokeWidth="2">
+            <div className="inline-flex max-w-full items-center gap-[8px] bg-[#F8C3B3]/30 border border-[#F8C3B3] rounded-full px-[16px] py-2 text-[0.85rem] text-[#1e6b4e] mb-6 font-bold">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 stroke-current fill-none" strokeWidth="2">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
               {familyReferral
@@ -830,7 +848,7 @@ export default function Waitlist() {
 
 
               <div className="mb-6">
-                <div className="flex justify-between text-[0.75rem] font-bold text-[#527a6a] mb-2"><span>{preferredLanguage === 'es' ? `Paso ${step} de 4` : `Step ${step} of 4`}</span><span>{[preferredLanguage === 'es' ? 'Lo básico' : 'The basics', preferredLanguage === 'es' ? 'Cuidado' : 'Care', preferredLanguage === 'es' ? 'Un poco más' : 'A little more', preferredLanguage === 'es' ? 'Tu comunidad' : 'Your village'][step - 1]}</span></div>
+                <div className="flex flex-wrap gap-x-[12px] justify-between text-[0.75rem] font-bold text-[#527a6a] mb-2"><span>{preferredLanguage === 'es' ? `Paso ${step} de 4` : `Step ${step} of 4`}</span><span>{[preferredLanguage === 'es' ? 'Lo básico' : 'The basics', preferredLanguage === 'es' ? 'Cuidado' : 'Care', preferredLanguage === 'es' ? 'Un poco más' : 'A little more', preferredLanguage === 'es' ? 'Tu comunidad' : 'Your village'][step - 1]}</span></div>
                 <div className="h-2 rounded-full bg-[#e8f5f0]" role="progressbar" aria-valuenow={step} aria-valuemin={1} aria-valuemax={4} aria-label={preferredLanguage === 'es' ? 'Progreso' : 'Progress'}><div className="h-2 rounded-full bg-[#1e6b4e] transition-all" style={{ width: `${step * 25}%` }} /></div>
                 <h2 ref={stepRef} tabIndex={-1} className="sr-only">{preferredLanguage === 'es' ? `Paso ${step} de 4` : `Step ${step} of 4`}</h2>
               </div>
@@ -941,7 +959,7 @@ export default function Waitlist() {
               {/* Role Selection */}
               <div className="mb-4">
                 <label id="role-label" className={labelClass}>What brings you here? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
-                <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-3 mb-4 max-sm:gap-2 [&>*]:min-w-0">
+                <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-[12px] mb-4 max-sm:gap-[8px] [&>*]:min-w-0">
                   {[
                     { value: 'family', label: 'Find Care', sub: 'Need childcare help', selectedClass: 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]', icon: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></> },
                     { value: 'caregiver', label: 'Give Care', sub: 'Looking to provide care', selectedClass: 'border-[#8BD7C7] border-2 bg-[#8BD7C7]/20 shadow-[0_2px_8px_rgba(139,215,199,0.45)]', icon: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /> },
@@ -956,7 +974,7 @@ export default function Waitlist() {
                         onChange={() => setUserType(role.value)}
                         className="sr-only peer"
                       />
-                      <div className={`border rounded-xl p-3 px-1 text-center transition-all h-full flex flex-col items-center justify-center min-h-[110px]
+                      <div className={`border rounded-xl p-[12px] px-[4px] text-center transition-all h-full flex flex-col items-center justify-center min-h-[110px]
                         peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
                         ${userType === role.value
                           ? role.selectedClass
@@ -984,7 +1002,7 @@ export default function Waitlist() {
                   copies it onto the member record. */}
               <div className="mb-4">
                 <label id="language-label" className={labelClass}>Preferred language / Idioma preferido</label>
-                <div role="radiogroup" aria-labelledby="language-label" className="flex gap-3">
+                <div role="radiogroup" aria-labelledby="language-label" className="flex gap-[12px]">
                   {[
                     { value: 'en', label: 'English' },
                     { value: 'es', label: 'Español' },
@@ -998,7 +1016,7 @@ export default function Waitlist() {
                         onChange={() => { setPreferredLanguage(option.value); setLangHint(option.value as 'en' | 'es') }}
                         className="sr-only peer"
                       />
-                      <div className={`border rounded-xl p-3 text-center transition-all
+                      <div className={`border rounded-xl p-[12px] text-center transition-all
                         peer-focus-visible:ring-4 peer-focus-visible:ring-[#1e6b4e] peer-focus-visible:ring-offset-2
                         ${preferredLanguage === option.value
                           ? 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]'
@@ -1024,7 +1042,7 @@ export default function Waitlist() {
                   itself stays bilingual). */}
               <div className="mb-4">
                 <label id="services-label" className={labelClass}>{preferredLanguage === 'es' ? '¿Para qué más?' : 'Other Services'}</label>
-                <div className="border border-[#8BD7C7] rounded-xl p-3 bg-white">
+                <div className="border border-[#8BD7C7] rounded-xl p-[12px] bg-white">
                   <span className="block text-[0.85rem] font-bold text-[#1e6b4e] mb-1">
                     {isGiver
                       ? (preferredLanguage === 'es' ? '¿Qué otro cuidado ofreces?' : 'What other care do you offer?')
@@ -1041,7 +1059,7 @@ export default function Waitlist() {
                   </span>
                   <div className="space-y-2" role="group" aria-labelledby="services-label">
                     {SERVICE_INTEREST_OPTIONS.map((option) => (
-                      <label key={option.value} className="flex items-center gap-3 cursor-pointer" style={{ display: 'flex' }}>
+                      <label key={option.value} className="flex items-center gap-[12px] cursor-pointer" style={{ display: 'flex' }}>
                         <input
                           type="checkbox"
                           checked={serviceInterests.includes(option.value)}
@@ -1071,7 +1089,7 @@ export default function Waitlist() {
                     (label{display:block}, input{width:100%}) is
                     unlayered and beats Tailwind's layered utilities
                     for exactly these two properties. */}
-                <label className="flex items-start gap-3 cursor-pointer border border-[#8BD7C7] rounded-xl p-3 bg-white" style={{ display: 'flex' }}>
+                <label className="flex items-start gap-[12px] cursor-pointer border border-[#8BD7C7] rounded-xl p-[12px] bg-white" style={{ display: 'flex' }}>
                   <input
                     type="checkbox"
                     checked={travelInterest}
@@ -1322,7 +1340,7 @@ export default function Waitlist() {
 
               </>}
               {step === 4 && <>
-              <div className="rounded-3xl border-2 border-[#F8C3B3] bg-[#F8C3B3]/35 p-4 mb-4">
+              <div className="rounded-3xl border-2 border-[#F8C3B3] bg-[#F8C3B3]/35 p-[16px] mb-4">
               {/* Connection step (2026-12-08): "Who's in your
                   village?" — asked once, right after the basics,
                   because Opeari is a village: everyone arrives
@@ -1357,7 +1375,7 @@ export default function Waitlist() {
                   <div role="group" aria-label={preferredLanguage === 'es' ? 'Empecemos a crear tu comunidad.' : "Let's start building your village."} className="flex flex-col gap-2">
                     {/* Path (a): refer a caretaker */}
                     <div>
-                      <label className="flex items-start gap-3 cursor-pointer">
+                      <label className="flex items-start gap-[12px] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={recommendCaregiver}
@@ -1370,7 +1388,7 @@ export default function Waitlist() {
                         </span>
                       </label>
                       {recommendCaregiver && (
-                        <div className="mt-2 ml-7 animate-in slide-in-from-top-2 duration-200">
+                        <div className="mt-2 ml-[clamp(0px,calc(56px_-_1.75rem),28px)] animate-in slide-in-from-top-2 duration-200">
                           <label htmlFor="caretakerName" className={labelClass}>
                             {preferredLanguage === 'es' ? 'Su nombre' : 'Their name'}
                           </label>
@@ -1383,7 +1401,7 @@ export default function Waitlist() {
                             maxLength={100}
                             className={`${inputClass} mb-2`}
                           />
-                          <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+                          <div className="grid grid-cols-2 gap-[12px] max-md:grid-cols-1">
                             <div>
                               <label htmlFor="caretakerEmail" className={labelClass}>
                                 {preferredLanguage === 'es' ? 'Su correo electrónico' : 'Their email'}
@@ -1435,7 +1453,7 @@ export default function Waitlist() {
                               { value: 'anonymous', en: 'Anonymous — "someone nearby"', es: 'Anónimo: «alguien de la zona»' },
                               { value: 'private', en: 'Keep my referral private — do not show it on their profile', es: 'Mantener mi recomendación en privado: no mostrarla en su perfil' },
                             ] as const).map((option) => (
-                              <label key={option.value} className="flex items-start gap-3 cursor-pointer">
+                              <label key={option.value} className="flex items-start gap-[12px] cursor-pointer">
                                 <input
                                   type="radio"
                                   name="caretakerAttribution"
@@ -1476,12 +1494,12 @@ export default function Waitlist() {
                   fields are optional on every path; the email
                   is used for this referral and nothing else. */}
               <div className="mb-3">
-                <label className="flex items-start gap-3 cursor-pointer">
+                <label className="flex items-start gap-[12px] cursor-pointer">
                   <input type="checkbox" checked={hasVouch} onChange={(e) => setHasVouch(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
                   <span className="text-[0.85rem] font-bold text-[#1e6b4e]">{es ? 'Alguien me presentó Opeari o puede recomendarme' : 'Someone introduced me, or can vouch for me'}</span>
                 </label>
               {hasVouch && (
-                <div className="mt-2 ml-7 rounded-2xl border border-[#e8a58f] bg-white/70 p-4">
+                <div className="mt-2 ml-[clamp(0px,calc(56px_-_1.75rem),28px)] rounded-2xl border border-[#e8a58f] bg-white/70 p-[16px]">
                   <label htmlFor="referrerFamilyName" className={labelClass}>
                     {isGiver
                       ? (preferredLanguage === 'es' ? 'Una familia que puede recomendarte' : 'A family who can refer you')
@@ -1529,12 +1547,12 @@ export default function Waitlist() {
                   still detaches it (Build #6). */}
               {!familyReferral && (
                 <div className="mb-2">
-                  <label className="flex items-start gap-3 cursor-pointer">
+                  <label className="flex items-start gap-[12px] cursor-pointer">
                     <input type="checkbox" checked={showCode} disabled={referralSource === 'referral_code'} onChange={(e) => setHasCode(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
                     <span className="text-[0.85rem] font-bold text-[#1e6b4e]">{es ? 'Tengo un código de recomendación' : 'I have a referral code'}</span>
                   </label>
                   {showCode && (
-                    <div className="mt-2 ml-7">
+                    <div className="mt-2 ml-[clamp(0px,calc(56px_-_1.75rem),28px)]">
                       <label htmlFor="enteredReferralCode" className={labelClass}>{es ? 'Código de recomendación' : 'Referral Code'}</label>
                       <input id="enteredReferralCode" type="text" value={enteredReferralCode} onChange={(e) => { setEnteredReferralCode(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder={es ? 'Tu código' : 'Enter referral code'} className={inputClass} />
                       {referralSource === 'referral_code' && !hasReferralArrival && <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 leading-tight">{es ? 'Elegiste que tienes un código, así que lo necesitamos aquí. Puedes volver atrás para cambiar tu respuesta.' : 'You said you have a code, so we need it here. You can go back to change that answer.'}</p>}
@@ -1583,9 +1601,9 @@ export default function Waitlist() {
               </p>
               </>}
 
-              <div className="flex gap-3 mt-6">
-                {step > 1 && <button type="button" onClick={() => { setError(''); setStep(step - 1) }} className="px-6 py-3.5 rounded-full border-2 border-[#1e6b4e] font-bold text-[#1e6b4e] bg-white">{preferredLanguage === 'es' ? 'Atrás' : 'Back'}</button>}
-                {step < 4 && <button type="button" onClick={nextStep} className="flex-1 py-3.5 rounded-full bg-[#1e6b4e] text-white font-bold text-lg shadow-[0_4px_12px_rgba(30,107,78,0.2)]">{preferredLanguage === 'es' ? 'Siguiente' : 'Next'}</button>}
+              <div className="flex flex-wrap gap-[12px] mt-6">
+                {step > 1 && <button type="button" onClick={() => { setError(''); setStep(step - 1) }} className="px-[24px] py-3.5 rounded-full border-2 border-[#1e6b4e] font-bold text-[#1e6b4e] bg-white">{preferredLanguage === 'es' ? 'Atrás' : 'Back'}</button>}
+                {step < 4 && <button type="button" onClick={nextStep} className="grow px-[16px] py-3.5 rounded-full bg-[#1e6b4e] text-white font-bold text-lg shadow-[0_4px_12px_rgba(30,107,78,0.2)]">{preferredLanguage === 'es' ? 'Siguiente' : 'Next'}</button>}
               </div>
             </div>
           ) : (
