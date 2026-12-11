@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
-import { canonicalServices, isPhone, isZip, normalizePhone } from '../../lib/onboardingModel';
+import { canonicalServices, detailsFromLegacy, isPhone, isZip, legacyFromDetails, normalizePhone } from '../../lib/onboardingModel';
+import { lookupZip } from '../../lib/zipLookup';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 
 // Minimal onboarding (2026-12-10 rebuild, Breada-approved).
@@ -32,7 +33,11 @@ export function useOnboarding() {
     const profileReadFailed = useRef(false);
     const loaded = useRef(false);
 
-    const total = data.intent === 'caregiver' ? 4 : 3;
+    const total = data.intent === 'caregiver' ? 5 : 3;
+    const [done, setDone] = useState<'complete'|'later'|null>(null);
+    const seededLegacy = useRef<string[]>([]);
+    const seededCities = useRef<string[]>([]);
+    const seededArrangements = useRef<string[]>([]);
     const rawStep = parseInt(searchParams.get('step') || '0', 10);
     const step = Number.isFinite(rawStep) ? Math.min(Math.max(rawStep, 0), total - 1) : 0;
     const setStep = (n: number) => { setSearchParams({ step: String(Math.min(Math.max(n, 0), total - 1)) }); window.scrollTo(0, 0); };
@@ -88,6 +93,11 @@ export function useOnboarding() {
                         month: k.birth_month ? String(k.birth_month) : (k.birthday ? String(new Date(k.birthday).getMonth() + 1) : ''),
                     }));
                 }
+                seededLegacy.current = canonicalServices(role === 'caregiver'
+                    ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
+                    : (member?.care_types?.length ? member.care_types : wl?.service_interests)).filter(k => k !== 'pet_care');
+                seededCities.current = prof?.preferred_cities || [];
+                seededArrangements.current = prof?.arrangement_types || [];
                 const seed: OnboardingData = {
                     ...INITIAL_DATA,
                     intent: role,
@@ -96,12 +106,18 @@ export function useOnboarding() {
                     email: user.email || '',
                     zipCode: member?.zip_code || wl?.zip_code || '',
                     phone: member?.phone || wl?.phone || '',
-                    neighborhood: member?.neighborhood || '',
-                    services: canonicalServices(role === 'caregiver'
-                        ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
-                        : (member?.care_types?.length ? member.care_types : wl?.service_interests)),
-                    nannyShareInterest: !!member?.nanny_share_interest,
-                    areas: prof?.preferred_cities || [],
+                    city: member?.city || lookupZip(member?.zip_code || wl?.zip_code)?.city || '',
+                    neighborhood: member?.neighborhood_name || '',
+                    locationDisplay: member?.location_display === 'neighborhood' ? 'neighborhood' : 'city',
+                    careDetails: (member?.onboarding_care_interests?.length ? member.onboarding_care_interests
+                        : detailsFromLegacy(role === 'caregiver'
+                            ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
+                            : (member?.care_types?.length ? member.care_types : wl?.service_interests))),
+                    exploreInterests: member?.explore_interests?.length ? member.explore_interests
+                        : [...(member?.nanny_share_interest ? ['nanny_share'] : []),
+                           ...(canonicalServices(role === 'caregiver' ? prof?.service_interests : (member?.care_types?.length ? member.care_types : wl?.service_interests)).includes('pet_care') ? ['pet_care'] : [])],
+                    travelMiles: prof?.max_travel_miles ?? null,
+                    appearInSearch: !!member?.privacy_appear_in_search,
                     ageGroups: prof?.age_groups || [],
                     yearsExperience: prof?.years_experience ? String(prof.years_experience) : '',
                     bio: member?.bio || '',
@@ -116,7 +132,7 @@ export function useOnboarding() {
                 // always re-forced from the approved row.
                 let next = seed;
                 try {
-                    const saved = localStorage.getItem(`opeari_onboarding_v2_${user.id}`);
+                    const saved = localStorage.getItem(`opeari_onboarding_v3_${user.id}`);
                     if (saved) next = { ...seed, ...JSON.parse(saved), intent: blocked ? null : (role ?? JSON.parse(saved).intent ?? null), email: seed.email };
                 } catch { /* a bad draft never blocks the seed */ }
                 setData(next);
@@ -130,7 +146,7 @@ export function useOnboarding() {
 
     useEffect(() => {
         if (loaded.current && userId.current) {
-            try { localStorage.setItem(`opeari_onboarding_v2_${userId.current}`, JSON.stringify(data)); } catch { /* private mode */ }
+            try { localStorage.setItem(`opeari_onboarding_v3_${userId.current}`, JSON.stringify(data)); } catch { /* private mode */ }
         }
     }, [data]);
 
@@ -165,11 +181,15 @@ export function useOnboarding() {
             if (caregiver && profileReadFailed.current && mode === 'complete') throw new Error('profile read');
             if (caregiver && !profileReadFailed.current) {
                 const rate = parseInt(String(data.hourlyRate).replace(/[^0-9]/g, ''), 10);
+                const legacy = data.careDetails.length ? legacyFromDetails(data.careDetails) : seededLegacy.current;
+                const arranged = ['occasional_babysitting','part_time_nanny','full_time_nanny'].filter(k => data.careDetails.includes(k));
                 const { error } = await supabase.from('caregiver_profiles').upsert({
                     user_id: user.id,
-                    service_interests: data.services,
-                    service_type: seededServiceType.current || data.services[0] || null,
-                    preferred_cities: data.areas,
+                    service_interests: legacy,
+                    service_type: (seededServiceType.current && seededServiceType.current !== 'pet_care' ? seededServiceType.current : null) || legacy[0] || null,
+                    preferred_cities: seededCities.current, // legacy Settings data, no longer asked or scored here
+                    max_travel_miles: data.travelMiles, max_travel_unit: 'miles',
+                    arrangement_types: [...new Set([...seededArrangements.current.filter(v => v === 'long_term' || v === 'flexible'), ...arranged])],
                     age_groups: data.ageGroups,
                     years_experience: data.yearsExperience || null,
                     hourly_rate: Number.isFinite(rate) && rate > 0 ? rate : null,
@@ -213,12 +233,23 @@ export function useOnboarding() {
                     first_name: data.firstName.trim(), last_name: data.lastName.trim(),
                     zip_code: data.zipCode.trim(),
                     phone: isPhone(data.phone) ? normalizePhone(data.phone) : (data.phone || null),
-                    neighborhood: data.neighborhood.trim() || null,
+                    city: data.city.trim() || null,
+                    neighborhood_name: caregiver ? null : (data.neighborhood.trim() || null),
+                    location_display: caregiver ? 'city' : data.locationDisplay,
+                    // Existing readers show members.neighborhood, so it
+                    // carries ONLY the chosen display label.
+                    neighborhood: caregiver ? (data.city.trim() || null)
+                        : (data.locationDisplay === 'neighborhood' && data.neighborhood.trim()
+                            ? (data.city.trim() ? `${data.neighborhood.trim()}, ${data.city.trim()}` : data.neighborhood.trim())
+                            : (data.city.trim() || null)),
+                    onboarding_care_interests: data.careDetails,
+                    explore_interests: data.exploreInterests,
+                    nanny_share_interest: data.exploreInterests.includes('nanny_share'),
                     ...(caregiver
                         ? { bio: data.bio.trim() || null, languages: data.languages,
                             availability_days: data.days, availability_blocks: data.blocks,
-                            schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false }
-                        : { care_types: data.services, nanny_share_interest: data.nannyShareInterest }),
+                            schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
+                        : { care_types: data.careDetails.length ? legacyFromDetails(data.careDetails) : seededLegacy.current }),
                 });
             }
             // Role is approval's; written only when no approved row named one.
@@ -232,8 +263,8 @@ export function useOnboarding() {
                 ? { intent: data.intent, onboarding_complete: true, onboarding_skipped_at: null }
                 : { intent: data.intent, onboarding_skipped_at: stamp } });
             if (metaError && mode === 'later') throw metaError;
-            try { localStorage.removeItem(`opeari_onboarding_v2_${user.id}`); } catch { /* ignore */ }
-            navigate('/village', { replace: true });
+            try { localStorage.removeItem(`opeari_onboarding_v3_${user.id}`); } catch { /* ignore */ }
+            setDone(mode); // finish / saved-for-later screen, then the member chooses
         } catch (err) {
             console.error('Onboarding save failed:', err);
             setSaveError('failed');
@@ -241,7 +272,7 @@ export function useOnboarding() {
     }
 
     return {
-        step, total, data, loading, saving, saveError, roleUnknown, roleBlocked, basicsOk,
+        step, total, data, loading, saving, saveError, roleUnknown, roleBlocked, basicsOk, done,
         updateData, setStep,
         nextStep: () => setStep(step + 1), prevStep: () => setStep(step - 1),
         handleFinish: () => persist('complete'), handleLater: () => persist('later'),

@@ -34,32 +34,57 @@ export function canonicalServices(values: unknown): ServiceKind[] {
     return SERVICE_KINDS.filter(k => arr.includes(k));
 }
 
-// ZIP is the matching truth; neighborhood is display. Small South Bay
-// map only — no gazetteer. The match console mirrors this map to turn
-// a section chip (or the ZIP) into its city for the existing
-// preferred-city check; free text stays available everywhere and
-// simply scores nothing there.
-export const ZIP_NEIGHBORHOODS: Record<string, string[]> = {
-    '90266': ['Sand Section', 'Tree Section', 'Hill Section', 'East Manhattan', 'Manhattan Beach'],
-    '90267': ['Manhattan Beach'],
-    '90254': ['North Hermosa', 'South Hermosa', 'Hermosa Beach'],
-    '90277': ['South Redondo', 'Redondo Beach'],
-    '90278': ['North Redondo', 'Redondo Beach'],
-    '90245': ['El Segundo'],
-    '90274': ['Palos Verdes Estates'],
-    '90275': ['Rancho Palos Verdes'],
-    '90501': ['Torrance'], '90502': ['Torrance'], '90503': ['Torrance'],
-    '90504': ['Torrance'], '90505': ['Torrance'],
-    '90250': ['Hawthorne'], '90249': ['Gardena'], '90260': ['Lawndale'],
-    '90293': ['Playa del Rey'], '90045': ['Westchester'], '90717': ['Lomita'],
-    '90731': ['San Pedro'],
-};
-export const neighborhoodsForZip = (zip: string): string[] =>
-    ZIP_NEIGHBORHOODS[String(zip || '').trim().slice(0, 5)] || [];
+// Location (2026-12-11, Breada): ZIP is the matching truth, city is
+// derived where the existing lookup knows it and correctable where
+// it does not, neighborhood is OPTIONAL free text, display-only and
+// never a matching input. No curated neighborhood/city taxonomy:
+// that does not scale past one town. Caregivers set one max travel
+// distance (caregiver_profiles.max_travel_miles, the existing hard
+// filter in the match console); the community board's own fixed
+// 10mi/20mi-nanny RPC radius is unchanged in this PR and flagged.
+export const CARE_DETAILS = ['occasional_babysitting','backup_childcare','part_time_nanny','full_time_nanny','live_in_nanny','birth_doula','postpartum_doula','overnight_newborn'] as const;
+export type CareDetail = typeof CARE_DETAILS[number];
+export const EXPLORE_INTERESTS = ['nanny_share','travel_vacation','pet_care'] as const;
+/** Detail -> Dec-5 legacy slug, so every existing care_types /
+ *  service_interests reader keeps working. Backup maps to
+ *  babysitting (occasional cover); the detail column keeps the
+ *  exact answer and the console reasons from it. */
+export const DETAIL_LEGACY: Record<CareDetail, ServiceKind> = {
+    occasional_babysitting:'babysitting', backup_childcare:'babysitting',
+    part_time_nanny:'nanny', full_time_nanny:'nanny', live_in_nanny:'live_in_nanny',
+    birth_doula:'birth_doula', postpartum_doula:'postpartum_doula', overnight_newborn:'night_nurse' };
+export const legacyFromDetails = (d: string[]): ServiceKind[] =>
+    [...new Set(CARE_DETAILS.filter(k=>d.includes(k)).map(k=>DETAIL_LEGACY[k]))];
+/** Unambiguous legacy -> detail for prefill. 'nanny' is NOT guessed
+ *  into part/full; it is preserved at save if no detail replaces it.
+ *  'pet_care' becomes an Explore interest, never a bookable service. */
+export function detailsFromLegacy(v: unknown): CareDetail[] {
+    const l = canonicalServices(v); const out: CareDetail[] = [];
+    if (l.includes('babysitting')) out.push('occasional_babysitting');
+    if (l.includes('live_in_nanny')) out.push('live_in_nanny');
+    if (l.includes('birth_doula')) out.push('birth_doula');
+    if (l.includes('postpartum_doula')) out.push('postpartum_doula');
+    if (l.includes('night_nurse')) out.push('overnight_newborn');
+    return out;
+}
+export const CARE_CARDS: Record<OnbLang, Record<CareDetail,[string,string]>> = {
+ en:{ occasional_babysitting:['Occasional babysitting','Date nights and occasional help.'],
+  backup_childcare:['Backup childcare','When plans change.'],
+  part_time_nanny:['Part-time nanny','Regular care, fewer hours.'],
+  full_time_nanny:['Full-time nanny','Consistent, full-time care.'],
+  live_in_nanny:['Live-in nanny','Childcare support at home.'],
+  birth_doula:['Birth doula','Support before and during birth.'],
+  postpartum_doula:['Postpartum doula','Support after your baby arrives.'],
+  overnight_newborn:['Overnight newborn care','Extra hands through the night.'] },
+ es:{ occasional_babysitting:['Cuidado ocasional','Salidas y ayuda de vez en cuando.'],
+  backup_childcare:['Cuidado de respaldo','Cuando cambian los planes.'],
+  part_time_nanny:['Tiempo parcial','Cuidado regular, menos horas.'],
+  full_time_nanny:['Tiempo completo','Cuidado constante, tiempo completo.'],
+  live_in_nanny:['Viviendo en casa','Apoyo de cuidado en casa.'],
+  birth_doula:['Doula de parto','Apoyo antes y durante el parto.'],
+  postpartum_doula:['Doula posparto','Apoyo después de que llegue tu bebé.'],
+  overnight_newborn:['Cuidado nocturno del recién nacido','Manos extra durante la noche.'] } };
 
-/** Caregiver work areas: the canonical South Bay cities already used
- *  by caregiverPreferences (preferred_cities), re-stated here as the
- *  wizard's chip list via import at the call site to avoid a cycle. */
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const BLOCKS = ['morning', 'afternoon', 'evening', 'overnight'] as const;
@@ -204,4 +229,70 @@ export const ONB = {
         safetyKidsLoadFailed: 'No pudimos cargar a tus hijos e hijas ahora, así que esta necesidad de cuidado todavía no se puede guardar ni enviar. Inténtalo de nuevo.',
         roleBlocked: 'No pudimos confirmar tu tipo de cuenta, así que no lo vamos a adivinar aquí. Escribe a support@opeari.com y lo corregimos.',
     },
+} as const;
+
+// Dec 11 approved-mock copy. Spanish pending human review.
+export const ONB2 = {
+ en:{
+  homeTitle:'Make yourself at home.', cgTitle:'Welcome to the village.',
+  familyCard:"You're joining as a family.", familyCardSub:"Let's get your profile ready.",
+  cgCard:"You're joining as a caregiver.", cgCardSub:"Your experience matters here. We're building a community around personal recommendations and meaningful connections.",
+  roleWrong:'Something wrong? Email support@opeari.com.',
+  villageQ:"Where's your village?", villageSub:'Your ZIP helps us connect you locally. Add a neighborhood only if you would like to.',
+  cgWhere:'Where are you available to provide care?', cgWhereSub:'Tell us your home ZIP and how far you would be happy to travel.',
+  city:'City', cityHint:'We fill this in from your ZIP when we can. Correct it if it is wrong.',
+  hood:'Neighborhood (optional)', hoodHint:'In your own words — display only, never used for matching. Please do not enter a street address.',
+  showCity:'Show my city only', showHood:'Show my city and neighborhood',
+  privacyLine:"We don't ask for your home address here. Your ZIP is used for approximate distance and is not shown on your profile.",
+  cgPrivacy:'Your home ZIP, address and contact details are not shown to families. Distance is approximate, ZIP to ZIP.',
+  travel:'How far will you travel?', travelHint:'Your choice is the limit we use for introductions. Community posts also have their own local radius.',
+  miles:(n:number)=>`${n} miles`, notSet:'Not set yet',
+  needsTitle:'What does your village need?', offerTitle:'What do you love to do?',
+  needsHint:"Select as many as you like. You can always update your preferences as your family's needs change. Caregiver availability varies as our village grows.",
+  offerHint:'Select as many as you like. You can always update your preferences. Family needs vary as our village grows.',
+  explore:'Exploring for the future', exploreHint:'Not available today. Checking these only tells us you are interested — it will not bring matches or requests.',
+  exploreCards:{ nanny_share:['Nanny share','Two families share a caregiver and the cost. Open to sharing care with another family? We are exploring shared childcare for the future.'],
+    travel_vacation:['Travel & vacation care','A travel nanny, or trusted care when you are away or in a new location.'],
+    pet_care:['Pet care','We do not offer pet care today. We are gathering interest only.'] } as Record<string,[string,string]>,
+  kidsSafety:'Allergies and emergency information are required before a care session begins. Leaving them blank now never means "no known allergies" — we will ask for the safety basics before you send a childcare request.',
+  privacyTitle:'You choose who sees you.', privacySub:'Approval is not the same as discovery. You start hidden from discovery unless you choose otherwise, and you can change this anytime in Settings.',
+  hidden:'Keep me hidden from discovery', hiddenSub:'You can still be introduced and receive requests meant for you.',
+  visible:'Show me in discovery', visibleSub:'Approved families may see your first name and last initial, city, and profile — never your home ZIP, address or contact details.',
+  finishTitle:"You're in. Welcome to the village!", finishSub:'Thank you for helping us grow a community built around better care and meaningful connections.',
+  laterTitle:'Saved for later.', laterSub:'Your progress is saved and you can finish from your home screen. Safety and emergency information is still required before a care session begins.',
+  goVillage:'Go to your village', nextStepsFamily:[['Make yourself at home','Complete your family\u2019s profile and care preferences.','/settings'],['Have care coming up?','Get ready for your next session or tell us what kind of help you\u2019re looking for.','/care-needs'],['Good pears know good pears.','Recommend a wonderful caregiver and help our village grow.','/refer-a-caretaker']],
+  nextStepsCg:[['Make your profile your own','Tell us about your experience, availability and the care you provide.','/settings'],['Care on your terms','Keep your availability up to date and choose the care opportunities that work for you.','/village'],['Good pears know good pears','Invite a family you\u2019ve cared for or recommend another wonderful caregiver. A caregiver you recommend still needs a family referral and our review.','/invite-friends']],
+  continue:'Continue', of:(a:number,b:number)=>`${a} of ${b}`,
+ },
+ es:{
+  homeTitle:'Siéntete como en casa.', cgTitle:'Bienvenido o bienvenida a la comunidad.',
+  familyCard:'Te unes como familia.', familyCardSub:'Preparemos tu perfil.',
+  cgCard:'Te unes como persona cuidadora.', cgCardSub:'Tu experiencia importa aquí. Estamos construyendo una comunidad basada en recomendaciones personales y conexiones significativas.',
+  roleWrong:'¿Algo está mal? Escribe a support@opeari.com.',
+  villageQ:'¿Dónde está tu comunidad?', villageSub:'Tu código postal nos ayuda a conectarte localmente. Agrega un vecindario solo si quieres.',
+  cgWhere:'¿Dónde puedes ofrecer cuidado?', cgWhereSub:'Dinos tu código postal y hasta dónde te gustaría viajar.',
+  city:'Ciudad', cityHint:'Lo completamos desde tu código postal cuando podemos. Corrígelo si está mal.',
+  hood:'Vecindario (opcional)', hoodHint:'En tus propias palabras: solo para mostrar, nunca para buscar coincidencias. No escribas una dirección.',
+  showCity:'Mostrar solo mi ciudad', showHood:'Mostrar mi ciudad y vecindario',
+  privacyLine:'Aquí no pedimos la dirección de tu casa. Tu código postal se usa para una distancia aproximada y no se muestra en tu perfil.',
+  cgPrivacy:'Tu código postal, dirección y datos de contacto no se muestran a las familias. La distancia es aproximada, de código postal a código postal.',
+  travel:'¿Hasta dónde viajarías?', travelHint:'Tu elección es el límite que usamos para las presentaciones. Las publicaciones de la comunidad también tienen su propio radio local.',
+  miles:(n:number)=>`${n} millas`, notSet:'Aún no elegido',
+  needsTitle:'¿Qué necesita tu comunidad?', offerTitle:'¿Qué te encanta hacer?',
+  needsHint:'Elige todo lo que quieras. Siempre puedes actualizar tus preferencias a medida que cambien las necesidades de tu familia. La disponibilidad varía a medida que crece nuestra comunidad.',
+  offerHint:'Elige todo lo que quieras. Siempre puedes actualizar tus preferencias. Las necesidades de las familias varían a medida que crece nuestra comunidad.',
+  explore:'Explorando para el futuro', exploreHint:'No disponible hoy. Marcar esto solo nos dice que te interesa; no traerá coincidencias ni solicitudes.',
+  exploreCards:{ nanny_share:['Cuidado compartido','Dos familias comparten una persona cuidadora y el costo. ¿Te interesaría compartir el cuidado con otra familia? Estamos explorando el cuidado compartido para el futuro.'],
+    travel_vacation:['Cuidado en viajes y vacaciones','Cuidado durante un viaje, o cuidado de confianza cuando estés fuera o en un lugar nuevo.'],
+    pet_care:['Cuidado de mascotas','Hoy no ofrecemos cuidado de mascotas. Solo estamos midiendo el interés.'] } as Record<string,[string,string]>,
+  kidsSafety:'La información sobre alergias y emergencias es obligatoria antes de que comience una sesión de cuidado. Dejarla en blanco ahora nunca significa "sin alergias conocidas": te pediremos lo básico de seguridad antes de enviar una solicitud.',
+  privacyTitle:'Tú eliges quién te ve.', privacySub:'La aprobación no es lo mismo que aparecer en búsquedas. Empiezas fuera de las búsquedas salvo que elijas lo contrario, y puedes cambiarlo cuando quieras en Ajustes.',
+  hidden:'Mantenerme fuera de las búsquedas', hiddenSub:'Aun así pueden presentarte y puedes recibir solicitudes para ti.',
+  visible:'Mostrarme en las búsquedas', visibleSub:'Las familias aprobadas pueden ver tu nombre e inicial, tu ciudad y tu perfil; nunca tu código postal, dirección ni datos de contacto.',
+  finishTitle:'Ya estás dentro. ¡Bienvenido o bienvenida a la comunidad!', finishSub:'Gracias por ayudarnos a hacer crecer una comunidad basada en un mejor cuidado y conexiones significativas.',
+  laterTitle:'Guardado para después.', laterSub:'Tu progreso está guardado y puedes terminar desde tu pantalla de inicio. La información de seguridad y emergencias sigue siendo obligatoria antes de una sesión de cuidado.',
+  goVillage:'Ir a tu comunidad', nextStepsFamily:[['Siéntete como en casa','Completa el perfil y las preferencias de cuidado de tu familia.','/settings'],['¿Necesitas cuidado pronto?','Prepárate para tu próxima sesión o dinos qué tipo de ayuda buscas.','/care-needs'],['Las buenas personas conocen a buenas personas.','Recomienda a una persona cuidadora maravillosa y ayuda a que crezca nuestra comunidad.','/refer-a-caretaker']],
+  nextStepsCg:[['Haz tu perfil tuyo','Cuéntanos tu experiencia, tu disponibilidad y el cuidado que ofreces.','/settings'],['Cuidado en tus términos','Mantén tu disponibilidad al día y elige las oportunidades que te funcionen.','/village'],['Las buenas personas conocen a buenas personas','Invita a una familia que hayas cuidado o recomienda a otra persona cuidadora. Esa persona aún necesita la recomendación de una familia y nuestra revisión.','/invite-friends']],
+  continue:'Continuar', of:(a:number,b:number)=>`${a} de ${b}`,
+ },
 } as const;

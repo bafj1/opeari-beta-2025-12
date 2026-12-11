@@ -18,8 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 // Ranking is the concierge logic in code, and it is transparent
 // on purpose: HARD filters first (the caregiver's own travel
 // range from the preference intake; the ages she serves vs the
-// family's children), then a score from distance, preferred
-// cities, arrangement fit, and availability overlap. Every
+// family's children), then a score from distance and and availability overlap. Every
 // candidate carries its reasons in words — the operator makes
 // the introduction; the ranking only advises.
 //
@@ -70,25 +69,11 @@ const SERVICE_LABELS = {
     night_nurse: 'Overnight newborn care', pet_care: 'Pet care',
 }
 const canonicalServices = (v) => SERVICE_KINDS.filter(k => (Array.isArray(v) ? v : []).includes(k))
-// Section chip -> its city, and ZIP -> city, so "Tree Section"
-// can meet a caregiver's preferred "Manhattan Beach" in the
-// EXISTING preferred-city check below. Free-text areas match
-// only if they are exactly a preferred city.
-const NEIGHBORHOOD_CITY = {
-    'Sand Section': 'Manhattan Beach', 'Tree Section': 'Manhattan Beach',
-    'Hill Section': 'Manhattan Beach', 'East Manhattan': 'Manhattan Beach',
-    'North Hermosa': 'Hermosa Beach', 'South Hermosa': 'Hermosa Beach',
-    'South Redondo': 'Redondo Beach', 'North Redondo': 'Redondo Beach',
-}
-const ZIP_CITY = {
-    '90266': 'Manhattan Beach', '90267': 'Manhattan Beach', '90254': 'Hermosa Beach',
-    '90277': 'Redondo Beach', '90278': 'Redondo Beach', '90245': 'El Segundo',
-    '90274': 'Palos Verdes Estates', '90275': 'Rancho Palos Verdes',
-    '90501': 'Torrance', '90502': 'Torrance', '90503': 'Torrance', '90504': 'Torrance', '90505': 'Torrance',
-    '90250': 'Hawthorne', '90249': 'Gardena', '90260': 'Lawndale', '90293': 'Playa del Rey',
-    '90045': 'Westchester', '90717': 'Lomita', '90731': 'San Pedro',
-}
-
+// Location (2026-12-11): ZIP distance + caregiver max_travel_miles
+// only. Neighborhood free text and legacy preferred cities are
+// display/operator context, never scored. Detail/explore reasons:
+const DETAIL_LABELS = { occasional_babysitting:'Occasional babysitting', backup_childcare:'Backup childcare', part_time_nanny:'Part-time nanny', full_time_nanny:'Full-time nanny', live_in_nanny:'Live-in nanny', birth_doula:'Birth doula', postpartum_doula:'Postpartum doula', overnight_newborn:'Overnight newborn care' }
+const EXPLORE_LABELS = { nanny_share:'nanny share', travel_vacation:'travel/vacation care', pet_care:'pet care' }
 const AGE_LABELS = {
     infant: 'Infant (0-1yr)', toddler: 'Toddler (1-3yr)', preschool: 'Preschool (3-5yr)',
     school_age: 'School Age (5-12yr)', teen: 'Teen (13+)',
@@ -126,7 +111,7 @@ export const handler = async (event) => {
         // ── Shared loads (fail-soft where a table is garnish) ──
         const { data: members, error: membersErr } = await supabase
             .from('members')
-            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, nanny_share_interest, is_test')
+            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
         if (membersErr) throw membersErr
         const memberById = new Map((members || []).map(m => [m.id, m]))
 
@@ -216,19 +201,6 @@ export const handler = async (event) => {
                 ? `${miles.toFixed(1)} miles (precise locations on file)`
                 : `${miles.toFixed(1)} miles (ZIP centroids)`)
 
-            const famZip = (family?.zip_code || '').trim().slice(0, 5)
-            const famArea = (family?.neighborhood || '').trim()
-            const famCity = NEIGHBORHOOD_CITY[famArea] || ZIP_CITY[famZip] || null
-            const preferred = [...(prof.preferred_cities || []), ...(prof.preferred_cities_custom || [])]
-            const areaHit = preferred.includes(famArea) ? famArea
-                : (famCity && preferred.includes(famCity) ? famCity : null)
-            if (preferred.length > 0 && areaHit) {
-                score += 15
-                reasons.push(famArea && areaHit !== famArea
-                    ? `In the caregiver's preferred cities (${famArea}, ${areaHit})`
-                    : `In the caregiver's preferred cities (${areaHit})`)
-            }
-
             // Dec-5 taxonomy, both sides canonical: family
             // members.care_types (older slugs in that column are
             // dropped here, not guessed at) vs caregiver
@@ -255,7 +227,13 @@ export const handler = async (event) => {
                 reasons.push(`Availability overlaps on ${sharedDays.length} day${sharedDays.length === 1 ? '' : 's'}`)
             }
 
-            if (family?.nanny_share_interest) reasons.push('Open to a nanny share someday (operator note only)')
+            const famDetail = family?.onboarding_care_interests || [], cgDetail = caregiver?.onboarding_care_interests || []
+            if (famDetail.length && cgDetail.length) { const sh = famDetail.filter(k=>cgDetail.includes(k))
+                reasons.push(sh.length ? `Care detail overlap: ${sh.map(k=>DETAIL_LABELS[k]||k).join(', ')}` : 'No care-detail overlap stated') }
+            for (const [who,m] of [['Family',family],['Caregiver',caregiver]]) {
+                const ex = m?.explore_interests || []
+                if (ex.length) reasons.push(`${who} exploring (not bookable): ${ex.map(k=>EXPLORE_LABELS[k]||k).join(', ')}`) }
+            if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited)')
             return {
                 caregiverId, familyId,
                 caregiverName: displayName(caregiver),
