@@ -35,6 +35,7 @@ interface Kid {
     allergies?: string[];
     allergy_notes?: string | null;
     allergy_details?: AllergyDetail[] | null;
+    allergies_answered_at?: string | null;
     pediatrician_name?: string | null;
     pediatrician_phone?: string | null;
     medication_notes?: string | null;
@@ -132,6 +133,9 @@ export default function KidsPanel() {
     const [allergyNotes, setAllergyNotes] = useState('');
     const [allergyDetails, setAllergyDetails] = useState<Record<string, AllergyDetail>>({});
     const [otherAllergy, setOtherAllergy] = useState('');
+    // Explicit "no known allergies" (2026-12-10 allergy truth): an
+    // empty list alone is unanswered, never a green none.
+    const [noKnownAllergies, setNoKnownAllergies] = useState(false);
     const [pediatricianName, setPediatricianName] = useState('');
     const [pediatricianPhone, setPediatricianPhone] = useState('');
     const [medicationNotes, setMedicationNotes] = useState('');
@@ -251,6 +255,7 @@ export default function KidsPanel() {
         setAllergyNotes('');
         setAllergyDetails({});
         setOtherAllergy('');
+        setNoKnownAllergies(false);
         setPediatricianName('');
         setPediatricianPhone('');
         setMedicationNotes('');
@@ -307,6 +312,15 @@ export default function KidsPanel() {
                 weight_range: weightRange || null,
                 allergies: allergies,
                 allergy_notes: allergyNotes || null,
+                // Allergy stamp truth: a listed allergy/note or the
+                // explicit "no known" box is an answer (stamp now);
+                // clearing everything WITHOUT that box clears the
+                // stamp too, so an old answer can never render as a
+                // green "no known allergies" nobody just said.
+                // Column ships with migration 20261210050000, applied
+                // before this app deploy (PR #148 gate).
+                allergies_answered_at: (allergies.length > 0 || allergyNotes.trim() || noKnownAllergies)
+                    ? new Date().toISOString() : null,
                 special_needs: specialNeeds || null,
                 nap_schedule: napSchedule || null,
                 leaving_house: leavingHouse || null,
@@ -410,6 +424,7 @@ export default function KidsPanel() {
             (kid.allergy_details || []).map(d => [d.allergen, d]),
         ));
         setOtherAllergy('');
+        setNoKnownAllergies(!(kid.allergies || []).length && !(kid.allergy_notes || '').trim() && !!kid.allergies_answered_at);
         setPediatricianName(kid.pediatrician_name || '');
         setPediatricianPhone(kid.pediatrician_phone || '');
         setMedicationNotes(kid.medication_notes || '');
@@ -706,11 +721,11 @@ export default function KidsPanel() {
                                             <button
                                                 key={allergy}
                                                 type="button"
-                                                onClick={() => setAllergies(prev =>
+                                                onClick={() => { setNoKnownAllergies(false); setAllergies(prev =>
                                                     prev.includes(allergy)
                                                         ? prev.filter(a => a !== allergy)
                                                         : [...prev, allergy]
-                                                )}
+                                                ); }}
                                                 style={{
                                                     padding: '5px 12px', borderRadius: '20px',
                                                     border: `1.5px solid ${allergies.includes(allergy) ? '#FCD34D' : 'rgba(139,215,199,0.3)'}`,
@@ -728,7 +743,7 @@ export default function KidsPanel() {
                                             <button
                                                 key={allergy}
                                                 type="button"
-                                                onClick={() => setAllergies(prev => prev.filter(a => a !== allergy))}
+                                                onClick={() => { setNoKnownAllergies(false); setAllergies(prev => prev.filter(a => a !== allergy)); }}
                                                 style={{
                                                     padding: '5px 12px', borderRadius: '20px',
                                                     border: '1.5px solid #FCD34D',
@@ -758,6 +773,7 @@ export default function KidsPanel() {
                                             type="button"
                                             disabled={!otherAllergy.trim() || allergies.some(a => a.toLowerCase() === otherAllergy.trim().toLowerCase())}
                                             onClick={() => {
+                                                setNoKnownAllergies(false);
                                                 setAllergies(prev => [...prev, otherAllergy.trim()]);
                                                 setOtherAllergy('');
                                             }}
@@ -875,12 +891,22 @@ export default function KidsPanel() {
                                     <label style={{ ...labelStyle, marginTop: '4px' }}>Anything else about allergies (optional)</label>
                                     <textarea
                                         value={allergyNotes}
-                                        onChange={e => setAllergyNotes(e.target.value)}
+                                        onChange={e => { setNoKnownAllergies(false); setAllergyNotes(e.target.value); }}
                                         placeholder="In your own words — shown to your sitter exactly as you write it."
                                         rows={2}
                                         spellCheck={true}
                                         style={textareaStyle}
                                     />
+                                    {allergies.length === 0 && !allergyNotes.trim() && (
+                                        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, cursor: 'pointer' }}>
+                                            <input type="checkbox" checked={noKnownAllergies}
+                                                onChange={e => setNoKnownAllergies(e.target.checked)}
+                                                style={{ marginTop: 3, accentColor: '#1E6B4E' }} />
+                                            <span style={{ fontSize: 13.5, color: '#2F3E34', lineHeight: 1.5 }}>
+                                                No known allergies. Leave this unticked if you have not answered yet — we will ask before a care request is sent, and never guess.
+                                            </span>
+                                        </label>
+                                    )}
                                 </div>
 
                                 {/* Pediatrician (G-J) */}

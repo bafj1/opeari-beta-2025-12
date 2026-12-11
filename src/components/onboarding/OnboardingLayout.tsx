@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { STEPS } from './OnboardingTypes';
+import { useLang } from '../../lib/i18n';
 
 interface OnboardingLayoutProps {
     children: ReactNode;
@@ -32,7 +33,8 @@ export default function OnboardingLayout({ children, step, intent, total = 3 }: 
     }, [step]);
 
     void intent;
-    const displayText = currentStepConfig.text;
+    const lang = useLang();
+    const displayText = lang === 'es' ? currentStepConfig.textEs : currentStepConfig.text;
 
     return (
         <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-0 md:p-6" style={{ fontFamily: "'Comfortaa', sans-serif" }}>

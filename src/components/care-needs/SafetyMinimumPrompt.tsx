@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import {
-    ONB, allergyState, isPhone, kidHasAge, normalizePhone, safetyGaps, safetyReady,
+    ONB, allergyState, isPhone, kidHasAge, kidHasName, normalizePhone, safetyGaps, safetyReady,
     type SafetyKid,
 } from '../../lib/onboardingModel';
 
@@ -13,6 +13,11 @@ import {
 // the ThirdAdultPrompt pattern, saves to the profile — never a detour
 // to Settings. Concierge kinds never mount this (pet care names no
 // child; postpartum is about the parent).
+// Children are own-row only (kids.user_id): a co-parent's household
+// children are readable under kids_select_household but are not
+// selectable in the editor and not updatable here (kids_update_own),
+// so they are deliberately NOT half-wired in — that waits for the
+// household stage-2 cutover, flagged in the PR.
 // NOT here, flagged in the PR: emergency contact + allergy plan
 // before CONFIRMATION — accept is the caregiver's tap, so blocking
 // it there punishes the wrong person; it needs a family-side
@@ -30,8 +35,8 @@ const label: CSSProperties = {
     margin: '14px 0 6px', fontFamily: 'Comfortaa, sans-serif',
 };
 
-type Answer = { choice: '' | 'none' | 'list'; text: string; month: string; year: string };
-const emptyAnswer = (): Answer => ({ choice: '', text: '', month: '', year: '' });
+type Answer = { choice: '' | 'none' | 'list'; text: string; month: string; year: string; name: string };
+const emptyAnswer = (): Answer => ({ choice: '', text: '', month: '', year: '', name: '' });
 
 export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdded }: {
     selectedKidIds: string[];
@@ -48,6 +53,8 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
     const [newAnswer, setNewAnswer] = useState<Answer>(emptyAnswer());
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [reloads, setReloads] = useState(0);
     const userId = useRef<string | null>(null);
     const readyRef = useRef<boolean | null>(null);
 
@@ -64,12 +71,20 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
                     .eq('user_id', user.id).order('created_at'),
             ]);
             if (cancelled) return;
-            if (k.error) { setFailed(true); setKids([]); return; }
+            // A failed read is NOT "no children": treating it as an
+            // empty list invited a duplicate child on Save. Show a
+            // retry and keep the send blocked instead.
+            if (k.error || m.error) { setLoadFailed(true); return; }
+            setLoadFailed(false);
             setPhone(m.data?.phone || ''); setSavedPhone(m.data?.phone || '');
             setKids((k.data as SafetyKid[]) || []);
         })();
         return () => { cancelled = true; };
-    }, []);
+    }, [reloads]);
+
+    // Unmount (kind switched to concierge, form closed) must not leave
+    // a stale "ready" behind in the parent.
+    useEffect(() => () => onReady(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const relevant = useMemo(() => {
         if (!kids) return [];
@@ -77,12 +92,25 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
         return picked.length ? picked : kids;
     }, [kids, selectedKidIds]);
     const gaps = kids ? safetyGaps(relevant, savedPhone) : null;
-    const ready = !!gaps && safetyReady(gaps) && !failed;
+    const ready = !!gaps && safetyReady(gaps) && !loadFailed;
 
     useEffect(() => {
         if (kids && readyRef.current !== ready) { readyRef.current = ready; onReady(ready); }
     }, [kids, ready, onReady]);
 
+    if (loadFailed) return (
+        <section aria-label={t.safetyTitle} style={{
+            background: '#FFFAF5', border: '2px solid #F8C3B3', borderRadius: 18,
+            padding: '16px 18px 18px', marginTop: 18,
+        }}>
+            <h3 style={{ fontFamily: 'Comfortaa, sans-serif', color: '#1E6B4E', fontSize: 17, margin: 0 }}>{t.safetyTitle}</h3>
+            <p role="alert" style={{ fontFamily: 'Inter, sans-serif', fontSize: 13.5, color: '#9C4A1F', lineHeight: 1.55 }}>{t.safetyLoadFailed}</p>
+            <button type="button" onClick={() => setReloads(n => n + 1)} style={{
+                padding: '12px 22px', borderRadius: 999, border: 'none', background: '#1E6B4E',
+                color: '#FFFAF5', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 14.5, cursor: 'pointer',
+            }}>{t.retry}</button>
+        </section>
+    );
     if (!kids || !gaps) return null;
     if (ready) return null; // silent once the basics are on file
 
@@ -142,9 +170,9 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
         setBusy(true); setFailed(false);
         try {
             if (!isPhone(phone)) throw new Error('phone');
-            const { error: phoneErr } = await supabase.from('members')
-                .update({ phone: normalizePhone(phone) }).eq('id', userId.current);
-            if (phoneErr) throw phoneErr;
+            const { data: phoneRows, error: phoneErr } = await supabase.from('members')
+                .update({ phone: normalizePhone(phone) }).eq('id', userId.current).select('id');
+            if (phoneErr || !phoneRows?.length) throw phoneErr || new Error('phone row');
             setSavedPhone(normalizePhone(phone));
 
             let nextKids = kids;
@@ -166,6 +194,10 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
                 if (!kid) continue;
                 const a = answerFor(id);
                 const patch: Record<string, any> = {};
+                if (!kidHasName(kid)) {
+                    if (!a.name.trim()) throw new Error('name');
+                    patch.first_name = a.name.trim(); patch.name = a.name.trim();
+                }
                 if (!kidHasAge(kid)) {
                     if (!a.month || !a.year) throw new Error('age');
                     patch.birth_month = parseInt(a.month, 10); patch.birth_year = parseInt(a.year, 10);
@@ -176,8 +208,8 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
                     Object.assign(patch, allergy);
                 }
                 if (Object.keys(patch).length) {
-                    const { error } = await supabase.from('kids').update(patch).eq('id', id);
-                    if (error) throw error;
+                    const { data: rows, error } = await supabase.from('kids').update(patch).eq('id', id).select('id');
+                    if (error || !rows?.length) throw error || new Error('kid row');
                     nextKids = nextKids.map(k => k.id === id ? { ...k, ...patch } : k);
                 }
             }
@@ -205,13 +237,19 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
                     <label style={label}>{t.safetyChild}</label>
                     <input style={input} value={newName} placeholder={t.childName} onChange={e => setNewName(e.target.value)} />
                     {ageFields(newAnswer, p => setNewAnswer(prev => ({ ...prev, ...p })))}
-                    {allergyFields(newAnswer, p => setNewAnswer(prev => ({ ...prev, ...p })), newName.trim() || t.childName)}
+                    {allergyFields(newAnswer, p => setNewAnswer(prev => ({ ...prev, ...p })), newName.trim() || t.yourChild)}
                 </>
             )}
             {relevant.filter(k => gaps.kidIds.includes(k.id)).map(kid => {
-                const name = (kid.first_name || kid.name || '').trim() || t.childName;
+                const name = (kid.first_name || kid.name || '').trim() || answerFor(kid.id).name.trim() || t.yourChild;
                 return (
                     <div key={kid.id}>
+                        {!kidHasName(kid) && (<>
+                            <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 13.5, color: '#2F3E34', margin: '14px 0 0' }}>{t.safetyMissingName}</p>
+                            <label style={label}>{t.childName}</label>
+                            <input style={input} value={answerFor(kid.id).name} placeholder={t.childName}
+                                onChange={e => setAnswer(kid.id, { name: e.target.value })} />
+                        </>)}
                         {!kidHasAge(kid) && (<>
                             <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 13.5, color: '#2F3E34', margin: '14px 0 0' }}>{t.safetyMissingAge(name)}</p>
                             {ageFields(answerFor(kid.id), p => setAnswer(kid.id, p))}

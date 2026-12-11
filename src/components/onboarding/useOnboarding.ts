@@ -8,7 +8,11 @@ import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 // Minimal onboarding (2026-12-10 rebuild, Breada-approved).
 // Confirm what approval already knows, ask only fields with real
 // readers, "set up later" on every screen. Role comes from the
-// approved member row and is NOT flippable here. A failed save marks
+// approved member row and is NOT flippable in this wizard (the
+// pre-existing members_update_own RLS and the Settings "I Am A"
+// picker still allow a self-flip outside it — flagged in the PR,
+// not silently locked here, because a trigger would break that
+// Settings surface without a product decision). A failed save marks
 // nothing complete: database writes first, completion stamp last,
 // no failsafe navigation. Consent behavior is untouched (the
 // approval-time stamp is flagged for the legal lane in the PR).
@@ -21,9 +25,11 @@ export function useOnboarding() {
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [roleUnknown, setRoleUnknown] = useState(false);
+    const [roleBlocked, setRoleBlocked] = useState(false);
     const userId = useRef<string | null>(null);
     const seededServiceType = useRef<string | null>(null);
     const existingSchedule = useRef<any>(null);
+    const profileReadFailed = useRef(false);
     const loaded = useRef(false);
 
     const total = data.intent === 'caregiver' ? 4 : 3;
@@ -37,25 +43,50 @@ export function useOnboarding() {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (!session) { setLoading(false); return; }
                 const user = session.user; userId.current = user.id;
-                const { data: member } = await supabase.from('members').select('*').eq('id', user.id).maybeSingle();
+                const { data: member, error: memberErr } = await supabase.from('members').select('*').eq('id', user.id).maybeSingle();
                 if (member?.onboarding_complete) { navigate('/village', { replace: true }); return; }
 
                 // Waitlist seed by the approval link first, email as fallback.
-                let wl: any = null;
+                let wl: any = null; let wlErr: any = null;
                 if (member?.waitlist_entry_id) {
-                    wl = (await supabase.from('waitlist').select('*').eq('id', member.waitlist_entry_id).maybeSingle()).data;
+                    const r = await supabase.from('waitlist').select('*').eq('id', member.waitlist_entry_id).maybeSingle();
+                    wl = r.data; wlErr = r.error;
                 } else if (user.email) {
-                    wl = (await supabase.from('waitlist').select('*').ilike('email', user.email).limit(1)).data?.[0] || null;
+                    const r = await supabase.from('waitlist').select('*').ilike('email', user.email).limit(1);
+                    wl = r.data?.[0] || null; wlErr = r.error;
                 }
                 const role = member?.role === 'caregiver' || member?.role === 'nanny' ? 'caregiver'
                     : member?.role === 'family' || member?.role === 'parent' || member?.role === 'both' ? 'family'
                     : wl?.role === 'caregiver' ? 'caregiver' : wl?.role ? 'family' : null;
-                setRoleUnknown(!role); existingSchedule.current = member?.schedule || null;
+                // Role chips ONLY when there is truly no role: reads
+                // succeeded, no member row, no waitlist role. An
+                // approved member row with a missing/unrecognized
+                // role, or a failed read, is never a chance to
+                // self-declare — that goes to support instead.
+                const blocked = !role && (!!memberErr || !!wlErr || !!member);
+                setRoleBlocked(blocked); setRoleUnknown(!role && !blocked);
+                existingSchedule.current = member?.schedule || null;
 
                 let prof: any = null;
                 if (role === 'caregiver') {
-                    prof = (await supabase.from('caregiver_profiles').select('*').eq('user_id', user.id).maybeSingle()).data;
+                    const r = await supabase.from('caregiver_profiles').select('*').eq('user_id', user.id).maybeSingle();
+                    prof = r.data; profileReadFailed.current = !!r.error;
                     seededServiceType.current = prof?.service_type || null;
+                }
+                // Existing children are prefilled, never re-asked into
+                // a duplicate. A failed read seeds none; the save's
+                // own dedup read then fails loudly instead.
+                let seedKids: OnboardingData['kids'] = [];
+                if (role === 'family') {
+                    const { data: kidRows } = await supabase.from('kids')
+                        .select('id, first_name, name, birth_year, birth_month, birthday')
+                        .eq('user_id', user.id).order('created_at');
+                    seedKids = (kidRows || []).map((k: any) => ({
+                        id: k.id, existing: true,
+                        firstName: k.first_name || k.name || '',
+                        birthYear: k.birth_year ? String(k.birth_year) : (k.birthday ? String(new Date(k.birthday).getFullYear()) : ''),
+                        month: k.birth_month ? String(k.birth_month) : (k.birthday ? String(new Date(k.birthday).getMonth() + 1) : ''),
+                    }));
                 }
                 const seed: OnboardingData = {
                     ...INITIAL_DATA,
@@ -78,6 +109,7 @@ export function useOnboarding() {
                     languages: prof?.languages?.length ? prof.languages : (member?.languages || []),
                     days: member?.availability_days || [],
                     blocks: member?.availability_blocks || [],
+                    kids: seedKids,
                 };
                 // Refresh restore: the whole draft (arrays and booleans
                 // included — the old restore dropped them), with role
@@ -85,7 +117,7 @@ export function useOnboarding() {
                 let next = seed;
                 try {
                     const saved = localStorage.getItem(`opeari_onboarding_v2_${user.id}`);
-                    if (saved) next = { ...seed, ...JSON.parse(saved), intent: role ?? JSON.parse(saved).intent ?? null, email: seed.email };
+                    if (saved) next = { ...seed, ...JSON.parse(saved), intent: blocked ? null : (role ?? JSON.parse(saved).intent ?? null), email: seed.email };
                 } catch { /* a bad draft never blocks the seed */ }
                 setData(next);
                 loaded.current = true;
@@ -108,15 +140,30 @@ export function useOnboarding() {
     const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode));
 
     async function persist(mode: 'complete' | 'later') {
-        if (saving || !data.intent) return;
+        if (saving || !data.intent || roleBlocked) return;
+        // A hand-edited ?step= (or basics invalidated after load)
+        // can never finish with invalid basics.
+        if (mode === 'complete' && !basicsOk) { setStep(0); return; }
         setSaving(true); setSaveError(null);
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user?.email) throw new Error('no session');
             await ensureMemberRow();
             const caregiver = data.intent === 'caregiver';
+            if (roleUnknown) {
+                // The approval gate may have just created the row
+                // WITH a role; a chip picked before that never
+                // overwrites it.
+                const { data: row, error: rowErr } = await supabase.from('members')
+                    .select('role').eq('id', user.id).maybeSingle();
+                if (rowErr) throw rowErr;
+                const rowRole = row?.role === 'caregiver' || row?.role === 'nanny' ? 'caregiver'
+                    : row?.role ? 'family' : null;
+                if (rowRole && rowRole !== data.intent) throw new Error('role already set');
+            }
 
-            if (caregiver) {
+            if (caregiver && profileReadFailed.current && mode === 'complete') throw new Error('profile read');
+            if (caregiver && !profileReadFailed.current) {
                 const rate = parseInt(String(data.hourlyRate).replace(/[^0-9]/g, ''), 10);
                 const { error } = await supabase.from('caregiver_profiles').upsert({
                     user_id: user.id,
@@ -130,8 +177,16 @@ export function useOnboarding() {
                     zip_code: isZip(data.zipCode) ? data.zipCode : null,
                 }, { onConflict: 'user_id' });
                 if (error) throw error;
-            } else {
-                const named = data.kids.filter(k => k.firstName.trim());
+            } else if (!caregiver) {
+                const named = data.kids.filter(k => k.firstName.trim() && !k.existing);
+                for (const k of data.kids.filter(x => x.existing && x.firstName.trim())) {
+                    const { data: rows, error } = await supabase.from('kids').update({
+                        first_name: k.firstName.trim(), // name untouched: it may carry a last name this screen never asked for
+                        birth_year: k.birthYear ? parseInt(k.birthYear, 10) : null,
+                        birth_month: k.month ? parseInt(k.month, 10) : null,
+                    }).eq('id', k.id).eq('user_id', user.id).select('id');
+                    if (error || !rows?.length) throw error || new Error('kid row');
+                }
                 if (named.length) {
                     const { data: existing, error: readErr } = await supabase.from('kids')
                         .select('first_name, birth_year').eq('user_id', user.id);
@@ -168,8 +223,10 @@ export function useOnboarding() {
             }
             // Role is approval's; written only when no approved row named one.
             if (roleUnknown) memberPayload.role = data.intent;
-            const { error: memberError } = await supabase.from('members').update(memberPayload).eq('id', user.id);
-            if (memberError) throw memberError;
+            const { data: memberRows, error: memberError } = await supabase.from('members')
+                .update(memberPayload).eq('id', user.id).select('id');
+            // A 0-row update is a failed save, not a completion.
+            if (memberError || !memberRows?.length) throw memberError || new Error('member row');
 
             const { error: metaError } = await supabase.auth.updateUser({ data: mode === 'complete'
                 ? { intent: data.intent, onboarding_complete: true, onboarding_skipped_at: null }
@@ -184,7 +241,7 @@ export function useOnboarding() {
     }
 
     return {
-        step, total, data, loading, saving, saveError, roleUnknown, basicsOk,
+        step, total, data, loading, saving, saveError, roleUnknown, roleBlocked, basicsOk,
         updateData, setStep,
         nextStep: () => setStep(step + 1), prevStep: () => setStep(step - 1),
         handleFinish: () => persist('complete'), handleLater: () => persist('later'),

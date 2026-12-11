@@ -35,9 +35,10 @@ export function canonicalServices(values: unknown): ServiceKind[] {
 }
 
 // ZIP is the matching truth; neighborhood is display. Small South Bay
-// map only — no gazetteer. Chips are normalized exact strings so the
-// match console's exact-string preferred-area check can work; free
-// text stays available everywhere.
+// map only — no gazetteer. The match console mirrors this map to turn
+// a section chip (or the ZIP) into its city for the existing
+// preferred-city check; free text stays available everywhere and
+// simply scores nothing there.
 export const ZIP_NEIGHBORHOODS: Record<string, string[]> = {
     '90266': ['Sand Section', 'Tree Section', 'Hill Section', 'East Manhattan', 'Manhattan Beach'],
     '90267': ['Manhattan Beach'],
@@ -147,6 +148,11 @@ export const ONB = {
         safetySave: 'Save the basics', safetyDone: 'Safety basics are on file.',
         safetyFailed: 'That did not save. Please check the fields and try again.',
         safetyMissingAge: (n: string) => `${n} still needs a birth month and year.`,
+        yourChild: 'your child',
+        safetyMissingName: 'One child on your profile still needs a first name.',
+        safetyLoadFailed: 'We could not load your children just now, so nothing can be sent yet. Please try again — adding a child here could create a duplicate.',
+        retry: 'Try again',
+        roleBlocked: 'We could not confirm your account type, so we will not guess it here. Email support@opeari.com and we will set it right.',
     },
     es: {
         confirmTitle: '¿Está bien esto?', confirmBody: 'Esto es lo que ya nos dijiste. Corrige lo que haya cambiado.',
@@ -182,5 +188,10 @@ export const ONB = {
         safetySave: 'Guardar lo básico', safetyDone: 'Lo básico de seguridad está guardado.',
         safetyFailed: 'Eso no se guardó. Revisa los campos e inténtalo de nuevo.',
         safetyMissingAge: (n: string) => `${n} aún necesita mes y año de nacimiento.`,
+        yourChild: 'tu hijo o hija',
+        safetyMissingName: 'A un niño o niña de tu perfil aún le falta el nombre.',
+        safetyLoadFailed: 'No pudimos cargar a tus hijos e hijas ahora, así que aún no se puede enviar nada. Inténtalo de nuevo; agregar aquí podría crear un duplicado.',
+        retry: 'Intentar de nuevo',
+        roleBlocked: 'No pudimos confirmar tu tipo de cuenta, así que no lo vamos a adivinar aquí. Escribe a support@opeari.com y lo corregimos.',
     },
 } as const;

@@ -151,7 +151,21 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // pet-care need names no child, and a postpartum need is about
     // the parent — the children question doesn't render for them.
     const conciergeDraft = draft ? !isChildcareServiceType(draft.serviceKind) : false;
-    const complete = draft ? draftIsComplete(draft) && (conciergeDraft || !!careNeed ? (kids.length === 0 || draft.selectedKids.length > 0 || conciergeDraft) : (safetyOk && draft.selectedKids.length > 0)) : false; // create: 2026-12-10 safety minimum; edit unchanged
+    // Safety minimum (2026-12-10, verifier fix): the kind picker is
+    // live in edit too, so a concierge need converted to childcare —
+    // or any childcare edit whose basics are missing — must pass the
+    // same inline minimum as create, or the edit is a bypass. The
+    // prompt completes the OWNER's record, so it is owner-only; a
+    // shared (non-owner) editor cannot fix that record under RLS, so
+    // they may edit a need that was already childcare but cannot
+    // convert a concierge need into one.
+    const wasChildcare = !careNeed || isChildcareServiceType(careNeed.service_type);
+    const nonOwnerConversion = !!draft && !isOwner && !!careNeed && !wasChildcare && !conciergeDraft;
+    const complete = draft ? draftIsComplete(draft) && (
+        conciergeDraft ? true
+        : isOwner ? (safetyOk && draft.selectedKids.length > 0)
+        : wasChildcare && (kids.length === 0 || draft.selectedKids.length > 0)
+    ) : false;
     const storedMode = (careNeed?.duration_type || 'one-time').toLowerCase();
     const allowRange = storedMode === 'temporary' || storedMode === 'short-term';
 
@@ -211,7 +225,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             prompt rides the care-details flow too —
                             the owner's record is the one it completes,
                             so it shows for the owner only. */}
-                        {isOwner && !careNeed && !conciergeDraft && (
+                        {isOwner && !conciergeDraft && (
                             <SafetyMinimumPrompt selectedKidIds={draft.selectedKids} onReady={setSafetyOk}
                                 onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => d ? { ...d, selectedKids: [...d.selectedKids, k.id] } : d); }} />
                         )}
@@ -219,6 +233,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             <div style={{ marginTop: 16 }}>
                                 <ThirdAdultPrompt />
                             </div>
+                        )}
+                        {nonOwnerConversion && (
+                            <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0', lineHeight: 1.5 }}>
+                                Only the family who created this can change it into a childcare need, because the safety basics live on their profile.
+                            </p>
                         )}
                         {error && (
                             <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0' }}>{error}</p>

@@ -50,6 +50,37 @@ function ageGroupOf(birthday) {
     return 'teen'
 }
 
+// Dec-5 taxonomy (src/lib/serviceKinds.ts) and the onboarding
+// neighborhood map (src/lib/onboardingModel.ts), mirrored here
+// because Netlify functions do not import the TS client. Keep the
+// three in step. Service overlap is a console REASON only — no new
+// score weight or hard filter was invented for it (2026-12-10).
+const SERVICE_KINDS = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const SERVICE_LABELS = {
+    babysitting: 'Babysitting', nanny: 'Nanny', live_in_nanny: 'Live-in nanny',
+    birth_doula: 'Birth doula', postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Overnight newborn care', pet_care: 'Pet care',
+}
+const canonicalServices = (v) => SERVICE_KINDS.filter(k => (Array.isArray(v) ? v : []).includes(k))
+// Section chip -> its city, and ZIP -> city, so "Tree Section"
+// can meet a caregiver's preferred "Manhattan Beach" in the
+// EXISTING preferred-city check below. Free-text areas match
+// only if they are exactly a preferred city.
+const NEIGHBORHOOD_CITY = {
+    'Sand Section': 'Manhattan Beach', 'Tree Section': 'Manhattan Beach',
+    'Hill Section': 'Manhattan Beach', 'East Manhattan': 'Manhattan Beach',
+    'North Hermosa': 'Hermosa Beach', 'South Hermosa': 'Hermosa Beach',
+    'South Redondo': 'Redondo Beach', 'North Redondo': 'Redondo Beach',
+}
+const ZIP_CITY = {
+    '90266': 'Manhattan Beach', '90267': 'Manhattan Beach', '90254': 'Hermosa Beach',
+    '90277': 'Redondo Beach', '90278': 'Redondo Beach', '90245': 'El Segundo',
+    '90274': 'Palos Verdes Estates', '90275': 'Rancho Palos Verdes',
+    '90501': 'Torrance', '90502': 'Torrance', '90503': 'Torrance', '90504': 'Torrance', '90505': 'Torrance',
+    '90250': 'Hawthorne', '90249': 'Gardena', '90260': 'Lawndale', '90293': 'Playa del Rey',
+    '90045': 'Westchester', '90717': 'Lomita', '90731': 'San Pedro',
+}
+
 const AGE_LABELS = {
     infant: 'Infant (0-1yr)', toddler: 'Toddler (1-3yr)', preschool: 'Preschool (3-5yr)',
     school_age: 'School Age (5-12yr)', teen: 'Teen (13+)',
@@ -93,7 +124,7 @@ export const handler = async (event) => {
 
         const { data: profiles } = await supabase
             .from('caregiver_profiles')
-            .select('user_id, zip_code, age_groups, arrangement_types, preferred_cities, preferred_cities_custom, max_travel_miles, status')
+            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, status')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
 
         const { data: kids } = await supabase.from('kids').select('user_id, birthday')
@@ -178,22 +209,34 @@ export const handler = async (event) => {
                 : `${miles.toFixed(1)} miles (ZIP centroids)`)
 
             const famZip = (family?.zip_code || '').trim().slice(0, 5)
-            const famCity = null // city names ride the client ZIP db; ZIP match is the server signal
-            void famCity
+            const famArea = (family?.neighborhood || '').trim()
+            const famCity = NEIGHBORHOOD_CITY[famArea] || ZIP_CITY[famZip] || null
             const preferred = [...(prof.preferred_cities || []), ...(prof.preferred_cities_custom || [])]
-            if (preferred.length > 0 && family?.neighborhood && preferred.includes(family.neighborhood)) {
+            const areaHit = preferred.includes(famArea) ? famArea
+                : (famCity && preferred.includes(famCity) ? famCity : null)
+            if (preferred.length > 0 && areaHit) {
                 score += 15
-                reasons.push(`In the caregiver's preferred cities (${family.neighborhood})`)
+                reasons.push(famArea && areaHit !== famArea
+                    ? `In the caregiver's preferred cities (${famArea}, ${areaHit})`
+                    : `In the caregiver's preferred cities (${areaHit})`)
             }
-            void famZip
 
+            // Dec-5 taxonomy, both sides canonical: family
+            // members.care_types (older slugs in that column are
+            // dropped here, not guessed at) vs caregiver
+            // service_interests + service_type. Reason only — the
+            // operator weighs it; no score, no hard filter.
+            const cgServices = canonicalServices([...(prof.service_interests || []), prof.service_type].filter(Boolean))
+            const famServices = canonicalServices(family?.care_types)
+            if (cgServices.length > 0 && famServices.length > 0) {
+                const shared = famServices.filter(k => cgServices.includes(k))
+                reasons.push(shared.length > 0
+                    ? `Care types overlap: ${shared.map(k => SERVICE_LABELS[k]).join(', ')}`
+                    : `No care-type overlap stated (caregiver: ${cgServices.map(k => SERVICE_LABELS[k]).join(', ')} · family: ${famServices.map(k => SERVICE_LABELS[k]).join(', ')})`)
+            }
             const cgArrangements = prof.arrangement_types || []
-            const famCareTypes = family?.care_types || []
-            if (cgArrangements.length > 0 && famCareTypes.length > 0) {
-                // The two vocabularies differ (arrangement types vs
-                // care types); any stated overlap of intent is a
-                // soft positive, never a hard gate.
-                reasons.push(`Caregiver offers: ${cgArrangements.join(', ')} · Family has asked for: ${famCareTypes.join(', ')}`)
+            if (cgArrangements.length > 0) {
+                reasons.push(`Caregiver arrangement types: ${cgArrangements.join(', ')}`)
             }
 
             const cgDays = new Set((caregiver?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))

@@ -64,7 +64,11 @@ export default function OnboardingWizard() {
         <>
             <Title>{t.confirmTitle}</Title>
             <p style={hint}>{t.confirmBody}</p>
-            {o.roleUnknown ? (
+            {o.roleBlocked ? (
+                <div style={{ background: '#FFFAF5', border: '1.5px solid #F8C3B3', borderRadius: 14, padding: '12px 14px', marginTop: 14 }}>
+                    <p style={{ ...hint, margin: 0 }}>{t.roleBlocked}</p>
+                </div>
+            ) : o.roleUnknown ? (
                 <Chips>
                     <Chip on={data.intent === 'family'} onClick={() => set('intent', 'family')}>{t.familyRole}</Chip>
                     <Chip on={data.intent === 'caregiver'} onClick={() => set('intent', 'caregiver')}>{t.caregiverRole}</Chip>
@@ -154,10 +158,10 @@ export default function OnboardingWizard() {
                             </select>
                         </div>
                     </div>
-                    <button type="button" onClick={() => set('kids', data.kids.filter((_, j) => j !== i))}
+                    {!k.existing && <button type="button" onClick={() => set('kids', data.kids.filter((_, j) => j !== i))}
                         style={{ background: 'none', border: 'none', color: '#9C4A1F', fontWeight: 700, cursor: 'pointer', padding: '10px 0 0', fontFamily: 'Inter, sans-serif' }}>
                         {t.remove}
-                    </button>
+                    </button>}
                 </div>
             ))}
             <button type="button" onClick={() => set('kids', [...data.kids, { id: crypto.randomUUID(), firstName: '', birthYear: '', month: '' }])}
@@ -209,7 +213,7 @@ export default function OnboardingWizard() {
     );
 
     const screens = caregiver ? [confirm, interests, experience, days] : [confirm, interests, kids];
-    const canNext = step > 0 || o.basicsOk;
+    const canNext = o.basicsOk; // every screen, so a hand-edited ?step= cannot outrun invalid basics
 
     return (
         <OnboardingLayout step={step} total={total} intent={data.intent}>
