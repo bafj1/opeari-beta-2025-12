@@ -18,6 +18,9 @@
 # function for the same text-only pipeline reason as /og-summary.png.
 /email/opeari-waving.gif /.netlify/functions/email-mascot?format=gif 200
 /email/opeari-waving.png /.netlify/functions/email-mascot?format=png 200
+# Acceptance email doorway art (2026-12-11), email-safe PNG of
+# the existing pears-entering artwork.
+/email/pears-entering.png /.netlify/functions/email-mascot?format=entering 200
 
 # --- Shared summary link previews (build #43) ---
 # The function returns the app shell with per-summary Open Graph

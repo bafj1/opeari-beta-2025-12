@@ -360,77 +360,105 @@ async function seedServiceInterests(supabase, { memberId, interests }) {
 // the approval exists to welcome. Spanish copy is written in-house,
 // neutral Latin American Spanish, tú form, pending native review.
 //
-// Warmer welcome (2026-12-10, Breada-approved; cuter pass the same
-// evening at her ask): Breada's original waving pear as a gentle
-// animated GIF (see email-mascot.js — original art only, first
-// frame complete, rests after three plays), Comfortaa headings
-// where the client supports a webfont, and light emojis in this
-// welcome email only. Trusted, personal, polished. The email works
-// with images off: the pear carries alt text and every word is real
-// text. Copy is role-aware — caregivers are founding caregivers,
-// never "founding families" — and makes no rates claim.
+// Celebratory acceptance (2026-12-11, Breada/GPT): the locked
+// email standard (mascot, warm white, mint/coral, Comfortaa/Inter,
+// rounded) but visually distinct from the waitlist email — the
+// existing pears-entering doorway artwork (design unaltered; an
+// email-safe trimmed PNG, see email-mascot.js), a founding pill,
+// and role-specific headlines. "Founding" is reserved for
+// acceptance, so it belongs here and nowhere earlier. Light
+// emojis in this welcome email only (2026-12-10). Works with
+// images off: alt text, every word real text. No rates claim.
+//
+// Access truth, verified in code 2026-12-11: this function does
+// not know or grant a standing tier (members.standing_tier
+// defaults to 'concierge', the provisional tier; approval only
+// ever stamps the standing SOURCE), caregiver discovery defaults
+// off, and matching is personal/concierge. So the next steps
+// promise only what everyone approved can do — set up a profile
+// — and "we'll be in touch", never open browsing, guaranteed
+// introductions, work, or availability.
 //
 // Password truth, verified in code 2026-12-10: approval stamps
 // members.must_change_password, and AuthContext renders
 // ForcePasswordChange instead of the app until the person chooses
-// their own password. "We'll ask you to choose your own password
-// right away" is what actually happens.
+// their own password. The CTA therefore goes to the real /login
+// route (there is no unauthenticated profile deep link) and the
+// copy says sign in first, then set up your profile.
 function welcomeCopy({ lang = 'en', role = 'family' }) {
     const es = lang === 'es'
     const kind = role === 'caregiver' ? 'caregiver' : role === 'both' ? 'both' : 'family'
     if (es) {
         return {
-            heading: 'Tu cuenta está aprobada',
-            subheading: 'Te damos la bienvenida a Opeari',
-            tagline: 'Tu comunidad empieza aquí ✨',
-            pearAlt: 'La pera de Opeari',
-            intro: 'Ya estás dentro. Nos alegra mucho darte la bienvenida a Opeari.',
+            heading: kind === 'caregiver' ? '¡Ya estás dentro! Tu próximo capítulo empieza aquí.' : '¡Ya estás dentro! Te damos la bienvenida a la comunidad.',
+            supporting: 'Eres una de nuestras primeras peras. Nos alegra mucho que formes parte de nuestra comunidad en crecimiento.',
+            pill: kind === 'caregiver' ? 'Persona cuidadora fundadora ✨' : kind === 'both' ? 'Miembro fundador ✨' : 'Familia fundadora ✨',
+            pearAlt: 'Las peras de Opeari entrando felices por la puerta de Opeari',
             reviewed: 'Revisamos personalmente a cada miembro nuevo, y tu cuenta está aprobada y lista.',
             tempIntro: 'Aquí tienes tu contraseña temporal:',
-            tempSignIn: (url, label) => `Puedes entrar en ${url} con este correo y la contraseña temporal de arriba. Cuando entres, te pediremos que elijas tu propia contraseña enseguida.`,
+            tempSignIn: (url) => `Entra en ${url} con este correo y la contraseña temporal de arriba. Cuando entres, te pediremos que elijas tu propia contraseña enseguida.`,
             existing: (url) => `Ya tienes un acceso a Opeari de un paso anterior, así que entra en ${url} con la contraseña que elegiste. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión y te enviaremos una temporal.`,
-            what: kind === 'caregiver'
-                ? 'Opeari ayuda a las personas cuidadoras y a las familias que ya las conocen y confían en ellas a organizar el cuidado: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.'
-                : kind === 'both'
-                    ? 'Opeari ayuda a las familias y a las personas cuidadoras que ya se conocen y confían entre sí a organizar el cuidado: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.'
-                    : 'Opeari ayuda a las familias a organizar el cuidado con personas cuidadoras que ya conocen y en las que confían: los detalles en un solo lugar, Care Updates durante la sesión y un resumen escrito al final.',
+            ctaNote: 'Primero iniciarás sesión; después podrás configurar tu perfil.',
+            nextTitle: 'Tus próximos pasos',
+            steps: kind === 'caregiver' ? [
+                'Agrega tu experiencia, tu disponibilidad y tus preferencias.',
+                'Tú eliges si apareces en las búsquedas: esa opción está desactivada hasta que la actives.',
+                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos.',
+            ] : kind === 'both' ? [
+                'Configura tu perfil: tus hijos y tu hogar, y también tu experiencia y disponibilidad.',
+                'Organiza el cuidado con personas que ya conoces y en las que confías, con Care Updates y un resumen escrito.',
+                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos.',
+            ] : [
+                'Agrega a tus hijos, los detalles de tu hogar y tus preferencias de cuidado, todo en un solo lugar.',
+                'Organiza el cuidado con personas cuidadoras que ya conoces y en las que confías, con Care Updates y un resumen escrito.',
+                'Estamos creciendo de forma personal y cuidadosa; te escribiremos a medida que se abran los próximos pasos para tu familia.',
+            ],
             beta: kind === 'caregiver'
-                ? 'Todavía estamos en beta, lo que significa que eres parte de nuestras personas cuidadoras fundadoras y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestras personas cuidadoras fundadoras serán las primeras en saberlo.'
+                ? 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestras personas cuidadoras fundadoras serán las primeras en saberlo.'
                 : kind === 'both'
-                    ? 'Todavía estamos en beta, lo que significa que eres parte de nuestros miembros fundadores y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestros miembros fundadores serán los primeros en saberlo.'
-                    : 'Todavía estamos en beta, lo que significa que eres parte de nuestras familias fundadoras y ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia más adelante, nuestras familias fundadoras serán las primeras en saberlo.',
+                    ? 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestros miembros fundadores serán los primeros en saberlo.'
+                    : 'Todavía estamos en beta, así que ayudas a dar forma a Opeari desde el principio. Opeari es gratis durante la beta, y si algo cambia, nuestras familias fundadoras serán las primeras en saberlo.',
             questions: 'Si tienes alguna pregunta, responde a este correo. Qué bueno que estés aquí.',
             signoff: 'Te damos la bienvenida a la comunidad 🌱',
             team: 'El equipo de Opeari',
             footer: 'Cada familia necesita una comunidad. Opeari construye la tuya.',
-            signInButton: 'Entrar a Opeari',
+            signInButton: 'Configura tu perfil',
         }
     }
     return {
-        heading: 'You’re approved',
-        subheading: 'Welcome to Opeari',
-        tagline: 'Your village starts here ✨',
-        pearAlt: 'The Opeari pear',
-        intro: "You’re in. We’re so happy to welcome you to Opeari.",
+        heading: kind === 'caregiver' ? 'You’re in! Your next chapter starts here.' : 'You’re in! Welcome to the village.',
+        supporting: 'You’re one of our first pears. We’re so excited to have you be part of our growing village.',
+        pill: kind === 'caregiver' ? 'Founding caregiver ✨' : kind === 'both' ? 'Founding member ✨' : 'Founding family ✨',
+        pearAlt: 'Opeari pears happily entering the Opeari door',
         reviewed: 'We personally review every new member, and your account is approved and ready to go.',
         tempIntro: 'Here is your temporary password:',
-        tempSignIn: (url) => `You can sign in at ${url} with this email address and the temporary password above. Once you’re in, we’ll ask you to choose your own password right away.`,
+        tempSignIn: (url) => `Sign in at ${url} with this email address and the temporary password above. Once you’re in, we’ll ask you to choose your own password right away.`,
         existing: (url) => `You already have an Opeari login from an earlier step, so sign in at ${url} with the password you chose. If you don't remember it, use "Forgot your password?" on the sign-in page and we'll email you a temporary one.`,
-        what: kind === 'caregiver'
-            ? 'Opeari helps caregivers and the families who already know and trust them coordinate care — with care details in one place, Care Updates during the session, and a written summary at the end.'
-            : kind === 'both'
-                ? 'Opeari helps families and caregivers who already know and trust each other coordinate care — with care details in one place, Care Updates during the session, and a written summary at the end.'
-                : 'Opeari helps families coordinate care with caregivers they already know and trust — with care details in one place, Care Updates during the session, and a written summary at the end.',
+        ctaNote: 'You’ll sign in first, then set up your profile.',
+        nextTitle: 'Your next steps',
+        steps: kind === 'caregiver' ? [
+            'Add your experience, availability, and preferences.',
+            'You choose whether you appear in search — discovery is off until you turn it on.',
+            'We’re growing personally and carefully, and we’ll be in touch as next steps open up.',
+        ] : kind === 'both' ? [
+            'Set up your profile — your children and home, plus your experience and availability.',
+            'Coordinate care with people you already know and trust, with Care Updates and a written summary.',
+            'We’re growing personally and carefully, and we’ll be in touch as next steps open up.',
+        ] : [
+            'Add your children, home details, and care preferences, all in one place.',
+            'Coordinate care with caregivers you already know and trust, with Care Updates and a written summary.',
+            'We’re growing personally and carefully, and we’ll be in touch as next steps open up for your family.',
+        ],
         beta: kind === 'caregiver'
-            ? 'We’re still in beta, which means you’re one of our founding caregivers helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding caregivers will hear from us first.'
+            ? 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding caregivers will hear from us first.'
             : kind === 'both'
-                ? 'We’re still in beta, which means you’re one of our founding members helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding members will hear from us first.'
-                : 'We’re still in beta, which means you’re one of our founding families helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding families will hear from us first.',
+                ? 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding members will hear from us first.'
+                : 'We’re still in beta, so you’re helping shape Opeari from the very beginning. Opeari is free during beta, and if anything changes down the road, our founding families will hear from us first.',
         questions: 'If you have any questions, just reply to this email. We’re glad you’re here.',
         signoff: 'Welcome to the village 🌱',
         team: 'The Opeari Team',
         footer: 'Every family needs a village. Opeari builds yours.',
-        signInButton: 'Sign in to Opeari',
+        signInButton: 'Set up your profile',
     }
 }
 
@@ -440,46 +468,64 @@ function welcomeEmailHtml({ firstName, siteUrl, tempPassword, lang = 'en', role 
     const greeting = es
         ? (firstName ? `Hola, ${escapeHtml(firstName)}:` : 'Hola:')
         : (firstName ? `Hi ${escapeHtml(firstName)},` : 'Hi,')
-    const loginLink = `<a href="${escapeHtml(siteUrl)}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a>`
+    const loginLink = `<a class="op-link" href="${escapeHtml(siteUrl)}/login" style="color: #1E6B4E; font-weight: 600;">${escapeHtml(siteUrl.replace(/^https?:\/\//, ''))}/login</a>`
     const p = 'color: #2F3E34; font-size: 16px; line-height: 1.65; margin: 0 0 16px;'
     const display = "font-family: 'Comfortaa', 'Trebuchet MS', 'Segoe UI', sans-serif;"
     const button = `
-            <div style="text-align: center; margin: 4px 0 24px;">
-                <a href="${escapeHtml(siteUrl)}/login" style="${display} display: inline-block; background: #1E6B4E; color: #FFFAF5; font-size: 16px; font-weight: 700; text-decoration: none; padding: 14px 30px; border-radius: 999px;">${c.signInButton}</a>
-            </div>`
-    const passwordBlock = tempPassword ? `
-            <p style="${p}">${c.tempIntro}</p>
-            <div style="background: #EAF6F1; border: 2px dashed #8BD7C7; border-radius: 18px; padding: 20px; margin: 0 0 16px; text-align: center;">
-                <p style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
+            <div style="text-align: center; margin: 4px 0 10px;">
+                <a href="${escapeHtml(siteUrl)}/login" style="${display} display: inline-block; background: #1E6B4E; color: #FFFAF5; font-size: 17px; font-weight: 700; text-decoration: none; padding: 15px 32px; border-radius: 999px;">${c.signInButton}</a>
             </div>
-            <p style="${p}">${c.tempSignIn(loginLink)}</p>${button}` : `
-            <p style="${p}">${c.existing(loginLink)}</p>${button}`
+            <p class="op-muted" style="color: #5A6E62; font-size: 13px; line-height: 1.55; margin: 0 0 24px; text-align: center;">${c.ctaNote}</p>`
+    const steps = c.steps.map((step, i) => `
+                <p class="op-text" style="color: #2F3E34; font-size: 15px; line-height: 1.6; margin: ${i ? '12px' : '0'} 0 0;"><span style="${display} display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; background: #8BD7C7; color: #1E6B4E; font-size: 13px; font-weight: 700; border-radius: 999px; margin-right: 8px;">${i + 1}</span>${step}</p>`).join('')
+    const passwordBlock = tempPassword ? `
+            <p class="op-text" style="${p}">${c.tempIntro}</p>
+            <div class="op-mint" style="background: #EAF6F1; border: 2px dashed #8BD7C7; border-radius: 18px; padding: 20px; margin: 0 0 16px; text-align: center;">
+                <p class="op-text" style="color: #2F3E34; font-size: 18px; font-weight: 700; letter-spacing: 0.5px; margin: 0; font-family: monospace; overflow-wrap: anywhere;">${escapeHtml(tempPassword)}</p>
+            </div>
+            <p class="op-text" style="${p}">${c.tempSignIn(loginLink)}</p>${button}` : `
+            <p class="op-text" style="${p}">${c.existing(loginLink)}</p>${button}`
     return `
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Inter:wght@400;600;700&display=swap');
+@media (prefers-color-scheme: dark) {
+  .op-bg { background: #17251D !important; }
+  .op-card, .op-head { background: #22332A !important; }
+  .op-text { color: #F2EDE3 !important; }
+  .op-green { color: #8BD7C7 !important; }
+  .op-muted { color: #C7D2C9 !important; }
+  .op-mint { background: #2B4034 !important; }
+  .op-coral { background: #4A3630 !important; color: #F8C3B3 !important; }
+  .op-link { color: #8BD7C7 !important; }
+  .op-foot { background: #1C2C23 !important; }
+}
 </style>
-<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #F3EDE3; padding: 36px 16px;">
-    <div style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 28px; overflow: hidden;">
-        <div style="height: 8px; background: #8BD7C7; font-size: 0; line-height: 0;">&nbsp;</div>
-        <div style="background: #FFFAF5; padding: 28px 32px 6px; text-align: center;">
-            <img class="opeari-mascot" src="${escapeHtml(siteUrl)}/email/opeari-waving.gif" alt="${c.pearAlt}" width="180" height="170" style="display: block; margin: 0 auto 10px; width: 180px; height: 170px; border: 0;">
-            <h1 style="${display} color: #1E6B4E; font-size: 29px; line-height: 1.2; margin: 0; font-weight: 700;">${c.heading}</h1>
-            <p style="${display} color: #1E6B4E; font-size: 18px; line-height: 1.4; margin: 7px 0 0; font-weight: 600;">${c.subheading}</p>
-            <p style="display: inline-block; background: #FDEEE7; color: #5A6E62; font-size: 14px; line-height: 1.5; margin: 14px 0 0; padding: 7px 16px; border-radius: 999px;">${c.tagline}</p>
+<div class="op-bg" style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #F3EDE3; padding: 28px 14px;">
+    <div class="op-card" style="background: #FFFAF5; border: 1px solid #F8C3B3; border-radius: 28px; overflow: hidden;">
+        <div style="height: 10px; background: #8BD7C7; font-size: 0; line-height: 0;">&nbsp;</div>
+        <div class="op-head" style="background: #FFFAF5; padding: 24px 24px 4px; text-align: center;">
+            <p class="op-coral" style="${display} display: inline-block; background: #FDEEE7; color: #1E6B4E; font-size: 13px; font-weight: 700; letter-spacing: 0.4px; line-height: 1.5; margin: 0; padding: 7px 16px; border: 1.5px solid #F8C3B3; border-radius: 999px;">${c.pill}</p>
+            <img src="${escapeHtml(siteUrl)}/email/pears-entering.png" alt="${c.pearAlt}" width="360" height="239" style="display: block; margin: 14px auto 6px; width: 360px; max-width: 100%; height: auto; border: 0;">
+            <h1 class="op-green" style="${display} color: #1E6B4E; font-size: 29px; line-height: 1.25; margin: 8px 0 0; font-weight: 700;">${c.heading}</h1>
+            <p class="op-muted" style="color: #5A6E62; font-size: 16px; line-height: 1.6; margin: 12px 8px 0;">${c.supporting}</p>
         </div>
-        <div style="padding: 26px 34px 34px;">
-            <p style="${p}">${greeting}</p>
-            <p style="${p}">${c.intro}</p>
-            <p style="${p}">${c.reviewed}</p>
+        <div style="padding: 24px 30px 32px;">
+            <p class="op-text" style="${p}">${greeting}</p>
+            <p class="op-text" style="${p}">${c.reviewed}</p>
             ${passwordBlock}
-            <p style="${p}">${c.what}</p>
-            <p style="${p}">${c.beta}</p>
-            <p style="${p}">${c.questions}</p>
-            <p style="color: #2F3E34; font-size: 16px; line-height: 1.65; margin: 22px 0 0;">${c.signoff}<br><span style="${display} color: #1E6B4E; font-weight: 700;">${c.team}</span></p>
+            <div class="op-mint" style="background: #EAF6F1; border-radius: 20px; padding: 20px 20px 22px; margin: 0 0 20px;">
+                <p class="op-green" style="${display} color: #1E6B4E; font-size: 17px; font-weight: 700; margin: 0 0 14px;">${c.nextTitle}</p>
+                ${steps}
+            </div>
+            <p class="op-text" style="${p}">${c.beta}</p>
+            <p class="op-text" style="${p}">${c.questions}</p>
+            <p class="op-text" style="color: #2F3E34; font-size: 16px; line-height: 1.65; margin: 22px 0 0;">${c.signoff}<br><span class="op-green" style="${display} color: #1E6B4E; font-weight: 700;">${c.team}</span></p>
         </div>
-        <div style="background: #EAF6F1; padding: 24px; text-align: center; border-top: 3px solid #F8C3B3;">
-            <p style="${display} color: #1E6B4E; font-weight: 700; margin: 0; font-size: 16px;">Opeari</p>
-            <p style="color: #5A6E62; font-size: 12px; margin: 10px 0 0;">${c.footer}</p>
+        <div class="op-foot" style="background: #EAF6F1; padding: 24px; text-align: center; border-top: 3px solid #F8C3B3;">
+            <p class="op-green" style="${display} color: #1E6B4E; font-weight: 700; margin: 0; font-size: 16px;">Opeari</p>
+            <p class="op-muted" style="color: #5A6E62; font-size: 12px; margin: 10px 0 0;">${c.footer}</p>
         </div>
     </div>
 </div>
@@ -490,9 +536,11 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en', role 
     const es = lang === 'es'
     const c = welcomeCopy({ lang, role })
     const lines = [
-        es ? (firstName ? `Hola, ${firstName}:` : 'Hola:') : (firstName ? `Hi ${firstName},` : 'Hi,'),
+        c.heading,
         '',
-        c.intro,
+        c.supporting,
+        '',
+        es ? (firstName ? `Hola, ${firstName}:` : 'Hola:') : (firstName ? `Hi ${firstName},` : 'Hi,'),
         '',
         c.reviewed,
         '',
@@ -502,7 +550,9 @@ function welcomeEmailText({ firstName, siteUrl, tempPassword, lang = 'en', role 
     } else {
         lines.push(c.existing(`${siteUrl}/login`), '')
     }
-    lines.push(c.what, '', c.beta, '', c.questions, '', c.signoff, c.team)
+    lines.push(`${c.signInButton}: ${siteUrl}/login`, c.ctaNote, '', c.nextTitle,
+        ...c.steps.map((step, i) => `${i + 1}. ${step}`),
+        '', c.beta, '', c.questions, '', c.signoff, c.team)
     return lines.join('\n')
 }
 
@@ -899,8 +949,8 @@ export const handler = async (event) => {
             replyTo: 'support@opeari.com',
             to: [email],
             subject: preferredLanguage === 'es'
-                ? '🍐 Tu cuenta está aprobada: te damos la bienvenida a Opeari'
-                : "🍐 You’re approved — welcome to Opeari",
+                ? '🍐 ¡Ya estás dentro! Te damos la bienvenida a Opeari'
+                : "🍐 You’re in! Welcome to Opeari",
             html: welcomeEmailHtml(mail),
             text: welcomeEmailText(mail)
         })
