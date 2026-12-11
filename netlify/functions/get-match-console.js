@@ -232,8 +232,9 @@ export const handler = async (event) => {
                 reasons.push(sh.length ? `Care detail overlap: ${sh.map(k=>DETAIL_LABELS[k]||k).join(', ')}` : 'No care-detail overlap stated') }
             for (const [who,m] of [['Family',family],['Caregiver',caregiver]]) {
                 const ex = m?.explore_interests || []
-                if (ex.length) reasons.push(`${who} exploring (not bookable): ${ex.map(k=>EXPLORE_LABELS[k]||k).join(', ')}`) }
-            if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited)')
+                if (ex.length) reasons.push(`${who} onboarding interest (no match created; pet care is concierge-reviewed only): ${ex.map(k=>EXPLORE_LABELS[k]||k).join(', ')}`) }
+            if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited — not hard-filtered)')
+            else if (miles === null) reasons.push('Distance unknown — travel range could not be checked, not hard-filtered')
             return {
                 caregiverId, familyId,
                 caregiverName: displayName(caregiver),

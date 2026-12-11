@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
-import { canonicalServices, detailsFromLegacy, isPhone, isZip, legacyFromDetails, normalizePhone } from '../../lib/onboardingModel';
+import { ambiguousLegacy, canonicalServices, detailsFromLegacy, isPhone, isZip, mergeLegacy, normalizePhone } from '../../lib/onboardingModel';
 import { lookupZip } from '../../lib/zipLookup';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 
@@ -35,7 +35,6 @@ export function useOnboarding() {
 
     const total = data.intent === 'caregiver' ? 5 : 3;
     const [done, setDone] = useState<'complete'|'later'|null>(null);
-    const seededLegacy = useRef<string[]>([]);
     const seededCities = useRef<string[]>([]);
     const seededArrangements = useRef<string[]>([]);
     const rawStep = parseInt(searchParams.get('step') || '0', 10);
@@ -93,9 +92,6 @@ export function useOnboarding() {
                         month: k.birth_month ? String(k.birth_month) : (k.birthday ? String(new Date(k.birthday).getMonth() + 1) : ''),
                     }));
                 }
-                seededLegacy.current = canonicalServices(role === 'caregiver'
-                    ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
-                    : (member?.care_types?.length ? member.care_types : wl?.service_interests)).filter(k => k !== 'pet_care');
                 seededCities.current = prof?.preferred_cities || [];
                 seededArrangements.current = prof?.arrangement_types || [];
                 const seed: OnboardingData = {
@@ -113,6 +109,10 @@ export function useOnboarding() {
                         : detailsFromLegacy(role === 'caregiver'
                             ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
                             : (member?.care_types?.length ? member.care_types : wl?.service_interests))),
+                    legacyPreserved: member?.onboarding_care_interests?.length ? []
+                        : ambiguousLegacy(role === 'caregiver'
+                            ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
+                            : (member?.care_types?.length ? member.care_types : wl?.service_interests)),
                     exploreInterests: member?.explore_interests?.length ? member.explore_interests
                         : [...(member?.nanny_share_interest ? ['nanny_share'] : []),
                            ...(canonicalServices(role === 'caregiver' ? prof?.service_interests : (member?.care_types?.length ? member.care_types : wl?.service_interests)).includes('pet_care') ? ['pet_care'] : [])],
@@ -138,7 +138,7 @@ export function useOnboarding() {
                 setData(next);
                 loaded.current = true;
                 // Step bypass stays sane: later screens need the basics.
-                if (step > 0 && !(next.firstName.trim() && isZip(next.zipCode))) setSearchParams({ step: '0' });
+                if (step > 0 && !(next.firstName.trim() && isZip(next.zipCode) && next.city?.trim())) setSearchParams({ step: '0' });
             } finally { setLoading(false); }
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +153,7 @@ export function useOnboarding() {
     const updateData = (field: keyof OnboardingData, value: any) =>
         setData(prev => (field === 'intent' && !roleUnknown ? prev : { ...prev, [field]: value }));
 
-    const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode));
+    const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode) && data.city.trim()); // blank city can never finish
 
     async function persist(mode: 'complete' | 'later') {
         if (saving || !data.intent || roleBlocked) return;
@@ -181,15 +181,26 @@ export function useOnboarding() {
             if (caregiver && profileReadFailed.current && mode === 'complete') throw new Error('profile read');
             if (caregiver && !profileReadFailed.current) {
                 const rate = parseInt(String(data.hourlyRate).replace(/[^0-9]/g, ''), 10);
-                const legacy = data.careDetails.length ? legacyFromDetails(data.careDetails) : seededLegacy.current;
+                // No silent loss, no guessing: details + any ambiguous
+                // legacy the member kept. Unambiguous seeded values were
+                // prefilled as cards, so deselecting a card really drops it.
+                const legacy = mergeLegacy(data.careDetails, data.legacyPreserved || []);
                 const arranged = ['occasional_babysitting','part_time_nanny','full_time_nanny'].filter(k => data.careDetails.includes(k));
                 const { error } = await supabase.from('caregiver_profiles').upsert({
                     user_id: user.id,
                     service_interests: legacy,
-                    service_type: (seededServiceType.current && seededServiceType.current !== 'pet_care' ? seededServiceType.current : null) || legacy[0] || null,
+                    // Stale service_type dies: kept only if still stated
+                    // (pet_care only while pet interest is checked — the
+                    // concierge supply signal), else the first stated
+                    // service, else null.
+                    service_type: (seededServiceType.current === 'pet_care' && data.exploreInterests.includes('pet_care') ? 'pet_care'
+                        : seededServiceType.current && (legacy as string[]).includes(seededServiceType.current) ? seededServiceType.current
+                        : legacy[0] || null),
                     preferred_cities: seededCities.current, // legacy Settings data, no longer asked or scored here
                     max_travel_miles: data.travelMiles, max_travel_unit: 'miles',
-                    arrangement_types: [...new Set([...seededArrangements.current.filter(v => v === 'long_term' || v === 'flexible'), ...arranged])],
+                    // Preserve every seeded arrangement (Settings owns
+                    // removal); onboarding only adds what its cards state.
+                    arrangement_types: [...new Set([...seededArrangements.current, ...arranged])],
                     age_groups: data.ageGroups,
                     years_experience: data.yearsExperience || null,
                     hourly_rate: Number.isFinite(rate) && rate > 0 ? rate : null,
@@ -249,7 +260,7 @@ export function useOnboarding() {
                         ? { bio: data.bio.trim() || null, languages: data.languages,
                             availability_days: data.days, availability_blocks: data.blocks,
                             schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
-                        : { care_types: data.careDetails.length ? legacyFromDetails(data.careDetails) : seededLegacy.current }),
+                        : { care_types: mergeLegacy(data.careDetails, data.legacyPreserved || []) }),
                 });
             }
             // Role is approval's; written only when no approved row named one.
@@ -263,7 +274,10 @@ export function useOnboarding() {
                 ? { intent: data.intent, onboarding_complete: true, onboarding_skipped_at: null }
                 : { intent: data.intent, onboarding_skipped_at: stamp } });
             if (metaError && mode === 'later') throw metaError;
-            try { localStorage.removeItem(`opeari_onboarding_v3_${user.id}`); } catch { /* ignore */ }
+            // Set-up-later KEEPS the on-device draft (invalid basics
+            // included) so the home resume card returns to real work;
+            // only completion clears it.
+            if (mode === 'complete') { try { localStorage.removeItem(`opeari_onboarding_v3_${user.id}`); } catch { /* ignore */ } }
             setDone(mode); // finish / saved-for-later screen, then the member chooses
         } catch (err) {
             console.error('Onboarding save failed:', err);

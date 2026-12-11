@@ -13,7 +13,7 @@ import {
 import { strings, useLang } from '../../lib/i18n';
 import { AGE_GROUPS } from '../../lib/constants/careConstants';
 import {
-    SOUTH_BAY_CITIES, ARRANGEMENT_TYPES, TRAVEL_MILE_CHIPS,
+    ARRANGEMENT_TYPES, TRAVEL_MILE_CHIPS,
     preferencesFromRow, preferencesPayload, PREFERENCE_COLUMNS,
     type CaregiverPreferences,
 } from '../../lib/caregiverPreferences';
@@ -1021,22 +1021,23 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             Cities You Cover
                         </label>
                         <p className="text-xs text-[#546E5C] mb-3">
-                            Pick every city you are happy to work in. Families see these on your profile.
+                            Optional, in your own words — areas you are happy to work in. Your home ZIP and travel distance below are what matching uses; these names are profile context only. Families see these on your profile.
                         </p>
                         <div className="flex flex-wrap gap-2">
-                            {SOUTH_BAY_CITIES.map(city => (
+                            {/* No curated city bubbles (2026-12-11): earlier
+                                picks stay as removable chips, new areas are
+                                free text below. */}
+                            {prefs.preferredCities.map(city => (
                                 <button
                                     key={city}
                                     type="button"
-                                    onClick={() => updatePrefs({ preferredCities: toggleListValue(prefs.preferredCities, city) })}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.preferredCities.includes(city)
-                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
-                                        }`}
-                                    aria-pressed={prefs.preferredCities.includes(city)}
-                                    aria-label={`Cities you cover: ${city}`}
+                                    onClick={() => updatePrefs({ preferredCities: prefs.preferredCities.filter(c => c !== city) })}
+                                    className="px-3 py-1.5 rounded-full text-xs font-medium border bg-[#1e6b4e] text-white border-[#1e6b4e]"
+                                    aria-pressed={true}
+                                    aria-label={`Remove city: ${city}`}
+                                    title="Tap to remove"
                                 >
-                                    {city}
+                                    {city} ×
                                 </button>
                             ))}
                             {prefs.preferredCitiesCustom.map(city => (
@@ -1080,7 +1081,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             How Far You&rsquo;ll Travel
                         </label>
                         <p className="text-xs text-[#546E5C] mb-3">
-                            You&rsquo;ll only be introduced to families within this distance of your home ZIP code.
+                            If you set this and we can calculate the distance (a precise location on file for both people, otherwise ZIP codes), families beyond it are flagged as outside your range when we review introductions. Unset or unknown distances are reviewed by a person, not excluded automatically.
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                             {TRAVEL_MILE_CHIPS.map(miles => (

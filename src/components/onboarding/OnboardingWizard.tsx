@@ -6,7 +6,7 @@ import { useLang } from '../../lib/i18n';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
 import { lookupZip } from '../../lib/zipLookup';
 import {
-    AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_DETAILS, DAYS, EXPLORE_INTERESTS,
+    AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, SERVICE_LABELS,
     LANGUAGES_ONB, ONB, ONB2, YEARS_ONB,
 } from '../../lib/onboardingModel';
 
@@ -54,7 +54,7 @@ export default function OnboardingWizard() {
     if (o.loading) return <OnboardingLayout step={0} total={total} intent={data.intent}><p style={{...hint,textAlign:'center',padding:40}}>{t.loading}</p></OnboardingLayout>;
 
     const onZip=(v:string)=>{ const z=v.replace(/\D/g,'').slice(0,5); set('zipCode',z);
-        set('city', lookupZip(z)?.city || ''); set('neighborhood',''); }; // never a stale area
+        set('city', lookupZip(z)?.city || ''); set('neighborhood',''); set('locationDisplay','city'); }; // never a stale area or display choice
     const hero=(title:string,img:string)=>(<div style={{borderRadius:26,background:'linear-gradient(120deg,#DDF1EA 0%,#EAF6F1 58%,#F9E3D2 130%)',
         padding:'14px 16px 10px',display:'grid',gridTemplateColumns:'1fr 84px',gap:6,overflow:'hidden'}}>
         <div><h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:24.5,lineHeight:1.13,margin:'6px 0',outline:'none'}}>{title}</h1></div>
@@ -102,13 +102,16 @@ export default function OnboardingWizard() {
         <p style={{...hint,marginBottom:12}}>{caregiver?c.offerHint:c.needsHint}</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
             {CARE_DETAILS.map(k=><Card key={k} on={data.careDetails.includes(k)} onClick={()=>set('careDetails',toggle(data.careDetails,k))}
-                title={CARE_CARDS[lang][k][0]} sub={CARE_CARDS[lang][k][1]}/>)}
+                title={CARE_CARDS[lang][k][0]} sub={caregiver?CARE_CARDS_CG[lang][k]:CARE_CARDS[lang][k][1]}/>)}
         </div>
+        {(data.legacyPreserved||[]).length>0&&<div style={{background:'#E4F4EF',borderRadius:16,padding:'10px 12px',marginTop:10}}>
+            <Chips>{data.legacyPreserved.map(k=><Chip key={k} on onClick={()=>set('legacyPreserved',data.legacyPreserved.filter(x=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}</Chips>
+            <p style={hint}>{c.onFile}</p></div>}
         <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:18,color:G,margin:'18px 0 2px'}}>{c.explore}</h2>
         <p style={{...hint,marginBottom:9}}>{c.exploreHint}</p>
         <div style={{display:'grid',gap:7}}>
             {EXPLORE_INTERESTS.map(k=><Card key={k} peach on={data.exploreInterests.includes(k)} onClick={()=>set('exploreInterests',toggle(data.exploreInterests,k))}
-                title={c.exploreCards[k][0]} sub={c.exploreCards[k][1]}/>)}
+                title={(caregiver?c.exploreCg:c.exploreCards)[k][0]} sub={(caregiver?c.exploreCg:c.exploreCards)[k][1]}/>)}
         </div>
     </>);
 
@@ -156,6 +159,9 @@ export default function OnboardingWizard() {
                 style={{flex:1,minHeight:52,borderRadius:16,border:`1.5px solid ${on?G:BD}`,background:on?G:'#fff',color:on?'#FFFAF5':INK,cursor:'pointer',fontFamily:'Inter, sans-serif',fontWeight:700,fontSize:12.5}}>{t.dayLabels[d]}</button>);})}</div>
         <label style={label}>{t.blocks}</label>
         <Chips>{BLOCKS.map(b=><Chip key={b} on={data.blocks.includes(b)} onClick={()=>set('blocks',toggle(data.blocks,b))}>{t.blockLabels[b]}</Chip>)}</Chips>
+        <div style={{background:'#E4F4EF',borderRadius:18,padding:'12px 14px',marginTop:16,display:'flex',gap:12,alignItems:'center'}}>
+            <img src="/opeari-connect.webp" alt="" style={{width:64,height:64,objectFit:'contain',flex:'none'}}/>
+            <p style={{...hint,margin:0,color:INK}}>{c.daysNote}</p></div>
     </>);
 
     const privacy=(<>
@@ -163,6 +169,9 @@ export default function OnboardingWizard() {
         <Radio on={!data.appearInSearch} onClick={()=>set('appearInSearch',false)} title={c.hidden} sub={c.hiddenSub}/>
         <Radio on={data.appearInSearch} onClick={()=>set('appearInSearch',true)} title={c.visible} sub={c.visibleSub}/>
         <p style={{...hint,marginTop:12}}>{c.cgPrivacy}</p>
+        <div style={{background:'#FDEEE8',borderRadius:18,padding:'12px 14px',marginTop:14,display:'flex',gap:12,alignItems:'center'}}>
+            <img src="/opeari-proud.webp" alt="" style={{width:64,height:64,objectFit:'contain',flex:'none'}}/>
+            <p style={{...hint,margin:0,color:INK}}>{c.privacyNote}</p></div>
     </>);
 
     if (o.done) {
@@ -172,8 +181,11 @@ export default function OnboardingWizard() {
             <div style={{textAlign:'center'}}>
                 <div style={{borderRadius:30,background:'linear-gradient(140deg,#DDF1EA,#F9E3D2 135%)',padding:'8px 0 0',overflow:'hidden'}}>
                     <img src="/pears-entering.webp" alt="" style={{width:'82%',maxHeight:190,objectFit:'contain'}}/></div>
-                <h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:25,lineHeight:1.18,margin:'16px 0 7px',outline:'none'}}>{later?c.laterTitle:c.finishTitle}</h1>
-                <p style={{...hint,fontSize:13.5}}>{later?c.laterSub:c.finishSub}</p>
+                <h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:25,lineHeight:1.18,margin:'16px 0 7px',outline:'none'}}>{data.firstName.trim()
+                    ? (lang==='es' ? (later?`Guardado para después, ${data.firstName.trim()}.`:`Ya estás dentro, ${data.firstName.trim()}. ¡Bienvenido o bienvenida a la comunidad!`)
+                                   : (later?`Saved for later, ${data.firstName.trim()}.`:`You're in, ${data.firstName.trim()}. Welcome to the village!`))
+                    : (later?c.laterTitle:c.finishTitle)}</h1>
+                <p style={{...hint,fontSize:13.5}}>{data.city.trim() ? (lang==='es'?`Tu comunidad empieza en ${data.city.trim()}. `:`Your village starts in ${data.city.trim()}. `) : ''}{later?`${o.basicsOk?c.savedProfile:c.draftDevice} ${c.laterSub}`:c.finishSub}</p>
             </div>
             {!later&&<div style={{display:'grid',gap:8,marginTop:16}}>{steps.map(([h,s,href])=>(
                 <Link key={h} to={href} style={{display:'block',background:'#fff',border:'1.5px solid #CFE6DC',borderRadius:18,padding:'12px 14px',textDecoration:'none'}}>

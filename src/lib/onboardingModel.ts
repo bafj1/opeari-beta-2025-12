@@ -55,12 +55,20 @@ export const DETAIL_LEGACY: Record<CareDetail, ServiceKind> = {
     birth_doula:'birth_doula', postpartum_doula:'postpartum_doula', overnight_newborn:'night_nurse' };
 export const legacyFromDetails = (d: string[]): ServiceKind[] =>
     [...new Set(CARE_DETAILS.filter(k=>d.includes(k)).map(k=>DETAIL_LEGACY[k]))];
-/** Unambiguous legacy -> detail for prefill. 'nanny' is NOT guessed
- *  into part/full; it is preserved at save if no detail replaces it.
- *  'pet_care' becomes an Explore interest, never a bookable service. */
+/** Unambiguous legacy -> detail for prefill. 'nanny' (part or full?)
+ *  and 'babysitting' (occasional or backup?) are NOT guessed: they
+ *  ride along as visible, removable "already on file" values
+ *  (ambiguousLegacy) and mergeLegacy keeps any the member did not
+ *  remove, so mixed legacy can never lose a service silently.
+ *  'pet_care' becomes an Explore interest here; a family pet-care
+ *  NEED still exists as a personal concierge request elsewhere. */
+export const ambiguousLegacy = (v: unknown): ServiceKind[] =>
+    canonicalServices(v).filter(k => k === 'nanny' || k === 'babysitting');
+export const mergeLegacy = (details: string[], preserved: string[]): ServiceKind[] =>
+    SERVICE_KINDS.filter(k => legacyFromDetails(details).includes(k)
+        || ((k === 'nanny' || k === 'babysitting') && preserved.includes(k)));
 export function detailsFromLegacy(v: unknown): CareDetail[] {
     const l = canonicalServices(v); const out: CareDetail[] = [];
-    if (l.includes('babysitting')) out.push('occasional_babysitting');
     if (l.includes('live_in_nanny')) out.push('live_in_nanny');
     if (l.includes('birth_doula')) out.push('birth_doula');
     if (l.includes('postpartum_doula')) out.push('postpartum_doula');
@@ -85,6 +93,16 @@ export const CARE_CARDS: Record<OnbLang, Record<CareDetail,[string,string]>> = {
   postpartum_doula:['Doula posparto','Apoyo después de que llegue tu bebé.'],
   overnight_newborn:['Cuidado nocturno del recién nacido','Manos extra durante la noche.'] } };
 
+/** Caregiver-seat subtitles: the work she offers, never "your baby". */
+export const CARE_CARDS_CG: Record<OnbLang, Record<CareDetail,string>> = {
+ en:{ occasional_babysitting:'Date nights and occasional help for families.', backup_childcare:'Step in when a family\u2019s plans change.',
+  part_time_nanny:'Regular care, fewer hours.', full_time_nanny:'Consistent, full-time care.',
+  live_in_nanny:'Live-in childcare support.', birth_doula:'Support a family before and during birth.',
+  postpartum_doula:'Support a family after a baby arrives.', overnight_newborn:'Overnight care for a newborn.' },
+ es:{ occasional_babysitting:'Salidas y ayuda ocasional para familias.', backup_childcare:'Apoyar cuando cambian los planes de una familia.',
+  part_time_nanny:'Cuidado regular, menos horas.', full_time_nanny:'Cuidado constante, tiempo completo.',
+  live_in_nanny:'Apoyo de cuidado viviendo en casa.', birth_doula:'Apoyar a una familia antes y durante el parto.',
+  postpartum_doula:'Apoyar a una familia después de que llegue un bebé.', overnight_newborn:'Cuidado nocturno de un recién nacido.' } };
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const BLOCKS = ['morning', 'afternoon', 'evening', 'overnight'] as const;
@@ -158,7 +176,7 @@ export const ONB = {
         daysTitle: 'When are you usually available?', days: 'Days', blocks: 'Times of day',
         daysHint: 'Optional, but real days are what matching can actually use.',
         later: 'Set up later', next: 'Next', back: 'Back', finish: 'Finish', saving: 'Saving…',
-        needBasics: 'Add your first name and a 5-digit ZIP to continue, or set up later.',
+        needBasics: 'Add your first name, a 5-digit ZIP and your city to continue, or set up later.',
         saveFailed: 'That did not save. Nothing was marked complete — please try again.',
         loading: 'One moment…', stepOf: (a: number, b: number) => `Step ${a} of ${b}`,
         ageLabels: { infant: 'Infant (0–1)', toddler: 'Toddler (1–3)', preschool: 'Preschool (3–5)', school_age: 'School age (5–12)', teen: 'Teen (13+)' },
@@ -203,7 +221,7 @@ export const ONB = {
         daysTitle: '¿Cuándo sueles estar disponible?', days: 'Días', blocks: 'Momentos del día',
         daysHint: 'Opcional, pero los días reales son lo que la búsqueda de coincidencias puede usar.',
         later: 'Configurar después', next: 'Siguiente', back: 'Atrás', finish: 'Terminar', saving: 'Guardando…',
-        needBasics: 'Agrega tu nombre y un código postal de 5 dígitos para continuar, o configúralo después.',
+        needBasics: 'Agrega tu nombre, un código postal de 5 dígitos y tu ciudad para continuar, o configúralo después.',
         saveFailed: 'Eso no se guardó. Nada quedó marcado como completo; inténtalo de nuevo.',
         loading: 'Un momento…', stepOf: (a: number, b: number) => `Paso ${a} de ${b}`,
         ageLabels: { infant: 'Bebé (0–1)', toddler: 'Pequeños (1–3)', preschool: 'Preescolar (3–5)', school_age: 'Edad escolar (5–12)', teen: 'Adolescentes (13+)' },
@@ -240,29 +258,37 @@ export const ONB2 = {
   roleWrong:'Something wrong? Email support@opeari.com.',
   villageQ:"Where's your village?", villageSub:'Your ZIP helps us connect you locally. Add a neighborhood only if you would like to.',
   cgWhere:'Where are you available to provide care?', cgWhereSub:'Tell us your home ZIP and how far you would be happy to travel.',
-  city:'City', cityHint:'We fill this in from your ZIP when we can. Correct it if it is wrong.',
+  city:'City', cityHint:'Required. We fill this in from your ZIP when we can — please add or correct it if it is blank or wrong.',
   hood:'Neighborhood (optional)', hoodHint:'In your own words — display only, never used for matching. Please do not enter a street address.',
   showCity:'Show my city only', showHood:'Show my city and neighborhood',
-  privacyLine:"We don't ask for your home address here. Your ZIP is used for approximate distance and is not shown on your profile.",
-  cgPrivacy:'Your home ZIP, address and contact details are not shown to families. Distance is approximate, ZIP to ZIP.',
-  travel:'How far will you travel?', travelHint:'Your choice is the limit we use for introductions. Community posts also have their own local radius.',
+  privacyLine:"We don't ask for your home address here, and your profile shows the location you chose above, not a street address. Distance is approximate, based on the location on file — a precise location if we have one for both people, otherwise ZIP codes.",
+  cgPrivacy:'Your profile shows your city, not a street address. Distance is approximate, based on the location on file — a precise location if we have one for both people, otherwise ZIP codes.',
+  travel:'How far will you travel?', travelHint:'If you set this and we can calculate the distance, families beyond it are flagged as outside your range when we review introductions. If it is unset, or a distance is unknown, nothing is excluded automatically — a person reviews it. Community posts also have their own local radius.',
   miles:(n:number)=>`${n} miles`, notSet:'Not set yet',
   needsTitle:'What does your village need?', offerTitle:'What do you love to do?',
-  needsHint:"Select as many as you like. You can always update your preferences as your family's needs change. Caregiver availability varies as our village grows.",
-  offerHint:'Select as many as you like. You can always update your preferences. Family needs vary as our village grows.',
-  explore:'Exploring for the future', exploreHint:'Not available today. Checking these only tells us you are interested — it will not bring matches or requests.',
+  needsHint:"Select as many as you like. Settings can update many profile preferences; these care choices do not have a Settings editor yet, so email support@opeari.com to change them. Caregiver availability varies as our village grows.",
+  offerHint:'Select as many as you like. Settings can update many profile, availability and travel preferences; these care choices do not have a Settings editor yet, so email support@opeari.com to change them. Family needs vary as our village grows.',
+  explore:'Exploring for the future', exploreHint:'Checking these only records your interest — it creates no match, request or care need. Nanny share and travel care are not offered as matched services today.',
   exploreCards:{ nanny_share:['Nanny share','Two families share a caregiver and the cost. Open to sharing care with another family? We are exploring shared childcare for the future.'],
     travel_vacation:['Travel & vacation care','A travel nanny, or trusted care when you are away or in a new location.'],
-    pet_care:['Pet care','We do not offer pet care today. We are gathering interest only.'] } as Record<string,[string,string]>,
-  kidsSafety:'Allergies and emergency information are required before a care session begins. Leaving them blank now never means "no known allergies" — we will ask for the safety basics before you send a childcare request.',
+    pet_care:['Pet care','A family can already post a pet-care need for personal review by the Opeari team — it is not matched or booked automatically. Checking here only records interest.'] } as Record<string,[string,string]>,
+  kidsSafety:'Before you can send a childcare request, we require a name and age for each child, an allergy answer for each child, and your mobile phone. Leaving allergies blank now never means "no known allergies". Emergency contacts and care details should be added in Settings before care — that send-time check does not verify them yet.',
   privacyTitle:'You choose who sees you.', privacySub:'Approval is not the same as discovery. You start hidden from discovery unless you choose otherwise, and you can change this anytime in Settings.',
   hidden:'Keep me hidden from discovery', hiddenSub:'You can still be introduced and receive requests meant for you.',
-  visible:'Show me in discovery', visibleSub:'Approved families may see your first name and last initial, city, and profile — never your home ZIP, address or contact details.',
+  visible:'Show me in discovery', visibleSub:'Approved families may see your first name and last initial, city, and profile — not a street address.',
   finishTitle:"You're in. Welcome to the village!", finishSub:'Thank you for helping us grow a community built around better care and meaningful connections.',
-  laterTitle:'Saved for later.', laterSub:'Your progress is saved and you can finish from your home screen. Safety and emergency information is still required before a care session begins.',
+  laterTitle:'Saved for later.', laterSub:'You can finish from the reminder on your home screen. Before you can send a childcare request, a name and age for each child, an allergy answer for each child, and your mobile phone are required; emergency details should be added in Settings before care.',
   goVillage:'Go to your village', nextStepsFamily:[['Make yourself at home','Complete your family\u2019s profile and care preferences.','/settings'],['Have care coming up?','Get ready for your next session or tell us what kind of help you\u2019re looking for.','/care-needs'],['Good pears know good pears.','Recommend a wonderful caregiver and help our village grow.','/refer-a-caretaker']],
   nextStepsCg:[['Make your profile your own','Tell us about your experience, availability and the care you provide.','/settings'],['Care on your terms','Keep your availability up to date and choose the care opportunities that work for you.','/village'],['Good pears know good pears','Invite a family you\u2019ve cared for or recommend another wonderful caregiver. A caregiver you recommend still needs a family referral and our review.','/invite-friends']],
   continue:'Continue', of:(a:number,b:number)=>`${a} of ${b}`,
+  onFile:'Already on file from an earlier answer — kept unless you tap to remove it. Pick a card above if you want to be more specific.',
+  draftDevice:'Your draft stays on this device; your profile basics are not saved until your name, ZIP and city are complete.',
+  savedProfile:'What you entered is saved to your profile, and your draft stays on this device too.',
+  exploreCg:{ nanny_share:['Nanny share','Two families share one caregiver and the cost. Would you care for two families together someday?'],
+    travel_vacation:['Travel & vacation care','Travel with a family, or care for one visiting your area.'],
+    pet_care:['Pet care','Pet-care needs are reviewed personally by the Opeari team, never matched or booked automatically. Checking here only records your interest.'] } as Record<string,[string,string]>,
+  daysNote:'Days help a person review fit; they do not book you or promise a family. You can update availability in Settings.',
+  privacyNote:'Discovery is only one door: introductions and requests meant for you still work when you are hidden.',
  },
  es:{
   homeTitle:'Siéntete como en casa.', cgTitle:'Bienvenido o bienvenida a la comunidad.',
@@ -271,28 +297,36 @@ export const ONB2 = {
   roleWrong:'¿Algo está mal? Escribe a support@opeari.com.',
   villageQ:'¿Dónde está tu comunidad?', villageSub:'Tu código postal nos ayuda a conectarte localmente. Agrega un vecindario solo si quieres.',
   cgWhere:'¿Dónde puedes ofrecer cuidado?', cgWhereSub:'Dinos tu código postal y hasta dónde te gustaría viajar.',
-  city:'Ciudad', cityHint:'Lo completamos desde tu código postal cuando podemos. Corrígelo si está mal.',
+  city:'Ciudad', cityHint:'Obligatorio. Lo completamos desde tu código postal cuando podemos; agrégalo o corrígelo si está en blanco o mal.',
   hood:'Vecindario (opcional)', hoodHint:'En tus propias palabras: solo para mostrar, nunca para buscar coincidencias. No escribas una dirección.',
   showCity:'Mostrar solo mi ciudad', showHood:'Mostrar mi ciudad y vecindario',
-  privacyLine:'Aquí no pedimos la dirección de tu casa. Tu código postal se usa para una distancia aproximada y no se muestra en tu perfil.',
-  cgPrivacy:'Tu código postal, dirección y datos de contacto no se muestran a las familias. La distancia es aproximada, de código postal a código postal.',
-  travel:'¿Hasta dónde viajarías?', travelHint:'Tu elección es el límite que usamos para las presentaciones. Las publicaciones de la comunidad también tienen su propio radio local.',
+  privacyLine:'Aquí no pedimos la dirección de tu casa, y tu perfil muestra la ubicación que elegiste arriba, no una dirección. La distancia es aproximada, según la ubicación registrada: una ubicación precisa si la tenemos para ambas personas; si no, los códigos postales.',
+  cgPrivacy:'Tu perfil muestra tu ciudad, no una dirección. La distancia es aproximada, según la ubicación registrada: una ubicación precisa si la tenemos para ambas personas; si no, los códigos postales.',
+  travel:'¿Hasta dónde viajarías?', travelHint:'Si eliges una distancia y podemos calcularla, las familias más lejos se marcan fuera de tu rango al revisar presentaciones. Si no la eliges, o una distancia es desconocida, nada se excluye automáticamente: una persona lo revisa. Las publicaciones de la comunidad también tienen su propio radio local.',
   miles:(n:number)=>`${n} millas`, notSet:'Aún no elegido',
   needsTitle:'¿Qué necesita tu comunidad?', offerTitle:'¿Qué te encanta hacer?',
-  needsHint:'Elige todo lo que quieras. Siempre puedes actualizar tus preferencias a medida que cambien las necesidades de tu familia. La disponibilidad varía a medida que crece nuestra comunidad.',
-  offerHint:'Elige todo lo que quieras. Siempre puedes actualizar tus preferencias. Las necesidades de las familias varían a medida que crece nuestra comunidad.',
-  explore:'Explorando para el futuro', exploreHint:'No disponible hoy. Marcar esto solo nos dice que te interesa; no traerá coincidencias ni solicitudes.',
+  needsHint:'Elige todo lo que quieras. En Ajustes puedes actualizar muchas preferencias del perfil; estas opciones de cuidado aún no tienen un editor allí, así que escribe a support@opeari.com para cambiarlas. La disponibilidad varía a medida que crece nuestra comunidad.',
+  offerHint:'Elige todo lo que quieras. En Ajustes puedes actualizar muchas preferencias de perfil, disponibilidad y distancia; estas opciones de cuidado aún no tienen un editor allí, así que escribe a support@opeari.com para cambiarlas. Las necesidades de las familias varían a medida que crece nuestra comunidad.',
+  explore:'Explorando para el futuro', exploreHint:'Marcar esto solo registra tu interés: no crea coincidencias, solicitudes ni necesidades de cuidado. El cuidado compartido y en viajes hoy no se ofrecen como servicios coordinados.',
   exploreCards:{ nanny_share:['Cuidado compartido','Dos familias comparten una persona cuidadora y el costo. ¿Te interesaría compartir el cuidado con otra familia? Estamos explorando el cuidado compartido para el futuro.'],
     travel_vacation:['Cuidado en viajes y vacaciones','Cuidado durante un viaje, o cuidado de confianza cuando estés fuera o en un lugar nuevo.'],
-    pet_care:['Cuidado de mascotas','Hoy no ofrecemos cuidado de mascotas. Solo estamos midiendo el interés.'] } as Record<string,[string,string]>,
-  kidsSafety:'La información sobre alergias y emergencias es obligatoria antes de que comience una sesión de cuidado. Dejarla en blanco ahora nunca significa "sin alergias conocidas": te pediremos lo básico de seguridad antes de enviar una solicitud.',
+    pet_care:['Cuidado de mascotas','Una familia ya puede publicar una necesidad de cuidado de mascotas para revisión personal del equipo de Opeari; no se coordina ni reserva automáticamente. Marcarlo aquí solo registra el interés.'] } as Record<string,[string,string]>,
+  kidsSafety:'Antes de enviar una solicitud de cuidado, exigimos el nombre y la edad de cada niño o niña, una respuesta sobre alergias para cada uno y tu teléfono móvil. Dejar las alergias en blanco nunca significa "sin alergias conocidas". Los contactos de emergencia y detalles de cuidado deben agregarse en Ajustes antes del cuidado; esa revisión al enviar aún no los verifica.',
   privacyTitle:'Tú eliges quién te ve.', privacySub:'La aprobación no es lo mismo que aparecer en búsquedas. Empiezas fuera de las búsquedas salvo que elijas lo contrario, y puedes cambiarlo cuando quieras en Ajustes.',
   hidden:'Mantenerme fuera de las búsquedas', hiddenSub:'Aun así pueden presentarte y puedes recibir solicitudes para ti.',
-  visible:'Mostrarme en las búsquedas', visibleSub:'Las familias aprobadas pueden ver tu nombre e inicial, tu ciudad y tu perfil; nunca tu código postal, dirección ni datos de contacto.',
+  visible:'Mostrarme en las búsquedas', visibleSub:'Las familias aprobadas pueden ver tu nombre e inicial, tu ciudad y tu perfil; no una dirección.',
   finishTitle:'Ya estás dentro. ¡Bienvenido o bienvenida a la comunidad!', finishSub:'Gracias por ayudarnos a hacer crecer una comunidad basada en un mejor cuidado y conexiones significativas.',
-  laterTitle:'Guardado para después.', laterSub:'Tu progreso está guardado y puedes terminar desde tu pantalla de inicio. La información de seguridad y emergencias sigue siendo obligatoria antes de una sesión de cuidado.',
+  laterTitle:'Guardado para después.', laterSub:'Puedes terminar desde el recordatorio en tu pantalla de inicio. Antes de enviar una solicitud de cuidado se exigen el nombre y la edad de cada niño o niña, una respuesta sobre alergias para cada uno y tu teléfono móvil; los detalles de emergencia deben agregarse en Ajustes antes del cuidado.',
   goVillage:'Ir a tu comunidad', nextStepsFamily:[['Siéntete como en casa','Completa el perfil y las preferencias de cuidado de tu familia.','/settings'],['¿Necesitas cuidado pronto?','Prepárate para tu próxima sesión o dinos qué tipo de ayuda buscas.','/care-needs'],['Las buenas personas conocen a buenas personas.','Recomienda a una persona cuidadora maravillosa y ayuda a que crezca nuestra comunidad.','/refer-a-caretaker']],
   nextStepsCg:[['Haz tu perfil tuyo','Cuéntanos tu experiencia, tu disponibilidad y el cuidado que ofreces.','/settings'],['Cuidado en tus términos','Mantén tu disponibilidad al día y elige las oportunidades que te funcionen.','/village'],['Las buenas personas conocen a buenas personas','Invita a una familia que hayas cuidado o recomienda a otra persona cuidadora. Esa persona aún necesita la recomendación de una familia y nuestra revisión.','/invite-friends']],
   continue:'Continuar', of:(a:number,b:number)=>`${a} de ${b}`,
+  onFile:'Ya está registrado de una respuesta anterior: se conserva salvo que lo toques para quitarlo. Elige una tarjeta arriba si quieres ser más específico o específica.',
+  draftDevice:'Tu borrador queda en este dispositivo; los datos básicos de tu perfil no se guardan hasta completar tu nombre, código postal y ciudad.',
+  savedProfile:'Lo que escribiste se guardó en tu perfil, y tu borrador también queda en este dispositivo.',
+  exploreCg:{ nanny_share:['Cuidado compartido','Dos familias comparten una persona cuidadora y el costo. ¿Cuidarías a dos familias juntas algún día?'],
+    travel_vacation:['Cuidado en viajes y vacaciones','Viajar con una familia, o cuidar a una que visita tu zona.'],
+    pet_care:['Cuidado de mascotas','Las necesidades de mascotas las revisa personalmente el equipo de Opeari; nunca se coordinan ni reservan automáticamente. Marcarlo aquí solo registra tu interés.'] } as Record<string,[string,string]>,
+  daysNote:'Los días ayudan a una persona a revisar si encaja; no te reservan ni prometen una familia. Puedes actualizar tu disponibilidad en Ajustes.',
+  privacyNote:'Aparecer en búsquedas es solo una puerta: las presentaciones y solicitudes para ti siguen funcionando si estás fuera de las búsquedas.',
  },
 } as const;

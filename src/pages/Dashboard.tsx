@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
+import { useLang } from '../lib/i18n'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import OpeariLoader from '../components/ui/OpeariLoader'
@@ -14,6 +15,25 @@ export default function Dashboard() {
   const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [role, setRole] = useState<'family' | 'caregiver' | 'parent' | null>(null)
+  const [resumeOnboarding, setResumeOnboarding] = useState(false)
+  const lang = useLang()
+  // Set-up-later resume (2026-12-11): skipped but not complete gets
+  // a real way back from home; the draft itself lives on-device.
+  useEffect(() => {
+    if (!user?.id) return
+    let live = true
+    supabase.from('members').select('onboarding_skipped_at, onboarding_complete').eq('id', user.id).maybeSingle()
+      .then(({ data, error }: any) => { if (live && !error) setResumeOnboarding(!!data?.onboarding_skipped_at && !data?.onboarding_complete) })
+    return () => { live = false }
+  }, [user?.id])
+  const resumeBanner = resumeOnboarding ? (
+    <div style={{ maxWidth: 960, margin: '16px auto 0', padding: '0 20px' }}>
+      <Link to="/onboarding?step=0" style={{ display: 'block', background: '#FDEEE8', border: '1.5px solid #F8C3B3', borderRadius: 18, padding: '12px 16px', textDecoration: 'none', fontFamily: 'Inter, sans-serif' }}>
+        <b style={{ color: '#17573F', fontSize: 14 }}>{lang === 'es' ? 'Termina de configurar tu perfil' : 'Finish setting up your profile'}</b>
+        <span style={{ display: 'block', color: '#546E5C', fontSize: 12.5, marginTop: 2 }}>{lang === 'es' ? 'Retoma donde lo dejaste en este dispositivo.' : 'Pick up where you left off on this device.'}</span>
+      </Link>
+    </div>
+  ) : null
 
   useEffect(() => {
     async function resolveIdentity() {
@@ -68,12 +88,12 @@ export default function Dashboard() {
   // 1. Strict Routing based on DB Role
   const normalizedRole = (role ?? '').toLowerCase();
   if (normalizedRole.includes('caregiver')) {
-    return <CaregiverDashboard />
+    return <>{resumeBanner}<CaregiverDashboard /></>
   }
 
   // Fallback / Family -> North Star Dashboard
   if (role === 'family' || role === 'parent' || !role) {
-    return <FamilyDashboard />
+    return <>{resumeBanner}<FamilyDashboard /></>
   } else {
     // Unknown
     return <Navigate to="/onboarding" replace />

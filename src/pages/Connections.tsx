@@ -71,7 +71,7 @@ export default function Connections() {
         const [{ data: members, error: memErr }, { data: sits }] = await Promise.all([
           supabase
             .from('members_connected')
-            .select('id, first_name, last_name, role, zip_code, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio, is_test')
+            .select('id, first_name, last_name, role, neighborhood, privacy_show_location, care_types, availability_days, avatar_url, bio, is_test')
             .in('id', connectedIds),
           supabase
             .from('sits')

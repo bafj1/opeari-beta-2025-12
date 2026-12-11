@@ -6,6 +6,8 @@ export interface OnboardingData {
     zipCode: string; phone: string; city: string; neighborhood: string;
     locationDisplay: 'city' | 'neighborhood';
     careDetails: string[]; exploreInterests: string[];
+    /** Ambiguous legacy (nanny/babysitting) kept visible + removable. */
+    legacyPreserved: string[];
     kids: Child[];
     travelMiles: number | null; appearInSearch: boolean;
     ageGroups: string[]; yearsExperience: string;
@@ -15,7 +17,7 @@ export interface OnboardingData {
 export const INITIAL_DATA: OnboardingData = {
     intent: null, firstName: '', lastName: '', email: '', zipCode: '',
     phone: '', city: '', neighborhood: '', locationDisplay: 'city',
-    careDetails: [], exploreInterests: [], kids: [], travelMiles: null,
+    careDetails: [], exploreInterests: [], legacyPreserved: [], kids: [], travelMiles: null,
     appearInSearch: false, ageGroups: [], yearsExperience: '', bio: '',
     hourlyRate: '', languages: [], days: [], blocks: [],
 };
