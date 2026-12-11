@@ -907,7 +907,7 @@ const PlanSit: React.FC = () => {
                                         Post to caregivers near me
                                     </span>
                                     <span style={{ display: 'block', fontSize: 13.5, color: '#5b6f63', lineHeight: 1.5, marginTop: 2 }}>
-                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and how many children you have and their ages — never their names, and nothing else until you accept.
+                                        Approved caregivers {communityRadiusWords(draft.kind)} can say they are interested. They see the date, time, neighborhood, and how many children you have and their ages, not their names.
                                     </span>
                                 </span>
                             </label>

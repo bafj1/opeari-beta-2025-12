@@ -1432,7 +1432,7 @@ export function CareNeedCard({ careNeed, onEdit, onDelete, onArchive, readOnly =
                         </div>
                         <p className="text-[13px] text-[#546E5C] leading-relaxed mt-1.5 mb-0" style={{ fontFamily: 'Inter, sans-serif' }}>
                             {audience === 'community'
-                                ? `Approved caregivers ${communityRadiusWords(careNeed.kind || careNeed.care_type)} can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s first names and ages \u2014 nothing else until you accept.`
+                                ? `Approved caregivers ${communityRadiusWords(careNeed.kind || careNeed.care_type)} can see it and say they are interested. They see the date, time, neighborhood, and your children\u2019s ages, not their names.`
                                 : 'Only your village \u2014 the people you send it to and your connections \u2014 can see this request.'}
                         </p>
                         {audienceError && (

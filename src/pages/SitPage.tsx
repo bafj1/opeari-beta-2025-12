@@ -2456,7 +2456,12 @@ export default function SitPage() {
                         fontFamily: 'Inter, sans-serif', boxSizing: 'border-box',
                     }}>
                         <span style={{ fontSize: 13, fontWeight: 700, color: '#2F3E34', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                            {(displayChildNames || '').split(',')[0]}
+                            {/* The allergy chip's own child, never the
+                                first child by position: with two
+                                children those can differ, and the
+                                pinned strip must not attribute one
+                                child's allergy to the other. */}
+                            {stripKid && stripAllergy ? kidName(stripKid, lang) : (displayChildNames || '').split(',')[0]}
                         </span>
                         {stripKid && stripAllergy && (
                             <span style={{
