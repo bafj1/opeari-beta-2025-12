@@ -1608,7 +1608,7 @@ export default function Waitlist() {
             </div>
           ) : (
             /* Success State */
-            <div className="text-center py-2 relative z-10">
+            <div className="text-center py-2 relative z-10 min-w-0 [overflow-wrap:anywhere]">
 
 
               <canvas ref={canvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-[999]" />
@@ -1616,7 +1616,7 @@ export default function Waitlist() {
               <h2 className="text-[#1e6b4e] text-[2rem] mb-2 font-bold relative z-10">You're on the list!</h2>
               <p className="text-[#527a6a] mb-5 relative z-10">Thanks, <span className="font-bold">{firstName}</span>. Your request is in — here&rsquo;s what happens next.
                 {emailStatus?.sent === false && (
-                  <span className="block text-sm text-[#F8C3B3] mt-2 bg-[#1e6b4e] px-3 py-1 rounded-full font-bold">
+                  <span className="block text-sm text-[#F8C3B3] mt-2 bg-[#1e6b4e] px-[12px] py-1 rounded-full font-bold">
                     Note: Confirmation email failed to send, but you are signed up.
                   </span>
                 )}
@@ -1626,7 +1626,7 @@ export default function Waitlist() {
                   the confirmation email and the pending screen state —
                   personal review, approval email with a temporary
                   password, change it in Settings. */}
-              <div className="bg-[#f8fdf9] rounded-2xl p-5 mb-6 text-left border border-[#c8e6d9] relative z-10">
+              <div className="bg-[#f8fdf9] rounded-2xl py-5 px-[20px] mb-6 text-left border border-[#c8e6d9] relative z-10">
                 <ol className="space-y-3 text-[0.95rem] text-[#527a6a] leading-relaxed list-none">
                   <li><span className="font-bold text-[#1e6b4e]">1.</span> We review every request personally.</li>
                   <li><span className="font-bold text-[#1e6b4e]">2.</span> When you&rsquo;re approved, an email arrives with a temporary password and a sign-in link.</li>
@@ -1646,26 +1646,29 @@ export default function Waitlist() {
                 )}
               </div>
 
-              <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[min(200px,100%)] mb-6 shadow-inner relative z-10">
+              <div className="bg-[#d8f5e5] rounded-2xl py-4 px-[32px] mx-auto inline-block max-w-full min-w-[min(200px,100%)] mb-6 shadow-inner relative z-10">
                 <div className="text-[3.5rem] font-bold text-[#1e6b4e] leading-none mb-1">#{queuePosition}</div>
                 <div className="text-[0.9rem] text-[#527a6a] uppercase tracking-widest font-bold">in line</div>
               </div>
 
-              <div className="bg-gradient-to-br from-[#f8fdf9] to-white p-6 rounded-2xl text-left border border-[#c8e6d9] shadow-[0_4px_16px_rgba(30,107,78,0.06)] relative z-10">
+              <div className="bg-gradient-to-br from-[#f8fdf9] to-white py-6 px-[24px] rounded-2xl text-left border border-[#c8e6d9] shadow-[0_4px_16px_rgba(30,107,78,0.06)] relative z-10">
                 <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">{es ? '¿Conoces a alguien a quien también le encantaría Opeari?' : 'Know someone who would also love Opeari?'}</h4>
                 <p className="text-[0.9rem] text-[#527a6a] mb-5">
                   Opeari grows through people who know each other. Share your link — it tells us who sent them, and every member here arrives through someone who knows them.
                 </p>
 
-                {/* Clean Code Display */}
-                <div className="bg-[#fffaf5] border border-[#c8e6d9] rounded-xl p-4 mb-4 flex flex-wrap items-center justify-between gap-4">
-                  <div>
+                {/* Clean Code Display. Horizontal chrome is px, not
+                    rem, and the button may wrap: at 200% root text the
+                    old rem padding + whitespace-nowrap clipped
+                    "Copy Link" past 320/360px (verifier, 2026-12-10). */}
+                <div className="bg-[#fffaf5] border border-[#c8e6d9] rounded-xl py-4 px-[16px] mb-4 flex flex-wrap items-center justify-between gap-[16px]">
+                  <div className="min-w-0 max-w-full">
                     <div className="text-[0.7rem] text-[#527a6a] uppercase tracking-wide font-bold mb-1">Your Referral Code</div>
                     <div className="text-2xl font-bold text-[#1e6b4e] tracking-wider font-mono">{generatedReferralCode}</div>
                   </div>
                   <button
                     onClick={copyLink}
-                    className={`px-5 py-2.5 rounded-lg font-bold transition-all whitespace-nowrap shadow-sm ${copied ? 'bg-[#F8C3B3] text-[#1e6b4e]' : 'bg-[#1e6b4e] text-white hover:bg-[#154a36] hover:-translate-y-0.5'}`}
+                    className={`px-[20px] py-2.5 rounded-lg font-bold transition-all whitespace-normal max-w-full min-w-0 text-center shadow-sm ${copied ? 'bg-[#F8C3B3] text-[#1e6b4e]' : 'bg-[#1e6b4e] text-white hover:bg-[#154a36] hover:-translate-y-0.5'}`}
                   >
                     {copied ? 'Copied Link!' : 'Copy Link'}
                   </button>
@@ -1674,7 +1677,7 @@ export default function Waitlist() {
                 {/* After signup only, and only through the person's
                     own device: native share sheet, or copy. Opeari
                     never emails a third party from here. */}
-                <button onClick={shareNative} className="w-full flex items-center justify-center gap-1.5 p-3 mt-3 border border-[#c8e6d9] rounded-lg bg-white font-semibold text-[0.85rem] text-[#1e6b4e] transition-all hover:border-[#1e6b4e] hover:bg-[#d8f5e5]">
+                <button onClick={shareNative} className="w-full flex flex-wrap items-center justify-center gap-[6px] py-3 px-[12px] mt-3 border border-[#c8e6d9] rounded-lg bg-white font-semibold text-[0.85rem] text-[#1e6b4e] transition-all hover:border-[#1e6b4e] hover:bg-[#d8f5e5]">
                   <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] stroke-current fill-none stroke-2" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></svg>
                   {es ? 'Compartir' : 'Share'}
                 </button>

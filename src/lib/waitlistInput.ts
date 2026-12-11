@@ -16,9 +16,15 @@
 // bare #123. A word marker may also carry the # ("ext. #123").
 // The first two rounds only knew x/ext, so "extension", "ext:" and
 // "#123" each fell through and concatenated (third verifier,
-// 2026-12-10).
-const EXTENSION_MARKER = String.raw`(?:x|ext(?:ension)?[.:]?\s*#?|#)`
-const EXTENSION = new RegExp(`${EXTENSION_MARKER}\\s*(\\d+)\\s*$`, 'i')
+// 2026-12-10). Hyphen/colon markers ("ext-123", "x:123"), a
+// trailing full stop ("ext 123."), and a dial-pause comma after
+// a complete number (",123") are the same extension.
+const EXTENSION_MARKER = String.raw`(?:x[.:-]?|ext(?:ension)?[.:-]?\s*#?|#)`
+const EXTENSION = new RegExp(`${EXTENSION_MARKER}\\s*(\\d+)\\.?\\s*$`, 'i')
+// A dial-pause comma is an extension only after a complete
+// (10+ digit) number — "555,014" is punctuation, not x014.
+const COMMA_EXTENSION = /,\s*(\d+)\.?\s*$/
+const PARTIAL_COMMA_EXTENSION = /,\s*\d*\.?\s*$/
 // Partial includes the keystrokes on the way to the marker: typed
 // one character at a time, "e", "ex", "exte", "extensio" must all
 // survive, or the formatter drops them and the extension digits
@@ -27,11 +33,19 @@ const EXTENSION = new RegExp(`${EXTENSION_MARKER}\\s*(\\d+)\\s*$`, 'i')
 // "extension ", "#". Digits may only follow a finished marker, so
 // "e123" is not quietly treated as an extension.
 const PARTIAL_EXTENSION = new RegExp(
-  `(?:${EXTENSION_MARKER}\\s*\\d*|e(?:x(?:t(?:e(?:n(?:s(?:i(?:o)?)?)?)?)?)?)?)\\s*$`, 'i')
+  `(?:${EXTENSION_MARKER}\\s*\\d*\\.?|e(?:x(?:t(?:e(?:n(?:s(?:i(?:o)?)?)?)?)?)?)?)\\s*$`, 'i')
+
+function commaMatch(value: string, pattern: RegExp) {
+  const m = value.match(pattern)
+  return m && value.slice(0, m.index).replace(/\D/g, '').length >= 10 ? m : null
+}
+const extensionMatch = (value: string) => value.match(EXTENSION) ?? commaMatch(value, COMMA_EXTENSION)
+const partialExtensionMatch = (value: string) =>
+  value.match(PARTIAL_EXTENSION) ?? commaMatch(value, PARTIAL_COMMA_EXTENSION)
 
 export function usPhoneDigits(value: string): string | null {
   const trimmed = value.trim()
-  if (PARTIAL_EXTENSION.test(trimmed) && /\d/.test(trimmed)) return null
+  if (partialExtensionMatch(trimmed) && /\d/.test(trimmed)) return null
   let digits = trimmed.replace(/\D/g, '')
   if (trimmed.startsWith('+')) {
     // +1 is the US country code and nothing else, so it comes off
@@ -70,14 +84,16 @@ export function formatUsPhone(value: string): string {
 /** What to store: US country code removed; another country keeps
  *  its + and every digit; an extension stays an extension. */
 export function phoneDigitsToStore(value: string): string {
-  const ext = value.match(EXTENSION)
+  const ext = extensionMatch(value)
   // A dangling "x"/"ext:"/"#"/"extension" with no digits is not
   // an extension;
   // strip it so the main number still normalises ("+1 ... x"
   // must not store its country code back on).
-  const partial = ext ? null : value.match(PARTIAL_EXTENSION)
+  const partial = ext ? null : partialExtensionMatch(value)
   const cut = ext ?? partial
-  const main = cut ? value.slice(0, cut.index) : value
+  // A separator comma before the marker ("..., extension 123")
+  // is not itself a dial-pause extension.
+  const main = (cut ? value.slice(0, cut.index) : value).replace(/[,\s]+$/, '')
   const digits = main.replace(/\D/g, '')
   const us = usPhoneDigits(main)
   const stored = us !== null ? us

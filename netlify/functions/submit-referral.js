@@ -616,7 +616,7 @@ export const handler = async (event) => {
     // main number alone, and the extension is kept, not rejected
     // for containing an x.
     const nannyPhoneDigits = nannyPhone.replace(/\s*x\d+$/i, '').replace(/\D/g, '')
-    const nannyPhoneOk = /^[+()\-.\s\d]+(?:\s*x\d{1,6})?$/i.test(nannyPhone)
+    const nannyPhoneOk = /^[+()\-.\s\d]+(?:\s*x\d+)?$/i.test(nannyPhone)
         && nannyPhoneDigits.length >= 7 && nannyPhoneDigits.length <= 15
     const nannyContactOk =
         (nannyEmail !== '' && EMAIL_RE.test(nannyEmail)) ||

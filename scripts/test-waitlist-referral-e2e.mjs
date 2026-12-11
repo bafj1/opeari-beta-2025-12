@@ -349,5 +349,47 @@ for (const [lang, role] of [['en', 'family'], ['es', 'family'], ['en', 'caregive
   await reflow(page, 'en ?ref= pill + error')
   await ctx.close()
 }
+
+// I: the success/share screen the H suite never opened (fourth
+// verifier): at 200% root text "Copy Link" was clipped past
+// 320/360px and spilled its card at 390-430 — rem horizontal
+// padding doubling around a whitespace-nowrap button. Real
+// intercepted submits, both languages (the intercepted
+// confirmation email also shows the failed-email pill), Copy
+// and Copied states, every failing width plus 480.
+for (const lang of ['en', 'es']) {
+  const { ctx, page, seen } = await scenario()
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } }) })
+  await page.fill('#firstName', 'Testy'); await page.fill('#lastName', 'Pear')
+  await page.fill('#email', `i-${lang}@example.com`); await page.fill('#zipCode', '90266')
+  await page.locator('input[name=role][value=family]').check({ force: true })
+  if (lang === 'es') await page.locator('input[name=preferredLanguage][value=es]').check({ force: true })
+  const go = () => page.locator('button').filter({ hasText: lang === 'es' ? /^Siguiente$/ : /^Next$/ }).click()
+  await go(); await page.selectOption('#urgency', 'exploring')
+  await go(); await page.selectOption('#referralSource', 'tiktok')
+  await go()
+  await page.getByRole('button', { name: lang === 'es' ? 'Saltar por ahora y unirme' : 'Skip for now and join' }).click()
+  await page.getByRole('button', { name: 'Copy Link' }).waitFor()
+  await page.waitForTimeout(300) // failed-email pill lands too
+  eq(seen.inserts.length, 1, `${lang} intercepted insert`)
+  ok(await page.getByText(lang === 'es' ? 'Compartir' : 'Share', { exact: true }).isVisible(), `${lang} share button`)
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  for (const w of [320, 360, 390, 412, 430, 480]) {
+    await page.setViewportSize({ width: w, height: 900 })
+    await page.waitForTimeout(80)
+    await reflow(page, `${lang} success Copy at ${w}`)
+  }
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.getByRole('button', { name: 'Copy Link' }).click({ force: true })
+  await page.getByRole('button', { name: 'Copied Link!' }).waitFor()
+  // Copied reverts after 2s, so measure the failing widths promptly.
+  for (const w of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width: w, height: 900 })
+    ok(await page.getByRole('button', { name: 'Copied Link!' }).isVisible(), `${lang} still Copied at ${w}`)
+    await reflow(page, `${lang} success Copied at ${w}`)
+  }
+  if (lang === 'en') { await page.setViewportSize({ width: 320, height: 900 }); await page.getByRole('button', { name: /Copy|Copied/ }).scrollIntoViewIfNeeded(); await shot(page, '11-320-200pct-success.png') }
+  await ctx.close()
+}
 await browser.close(); server.close()
 console.log(`waitlist referral e2e: ${n} assertions passed`)

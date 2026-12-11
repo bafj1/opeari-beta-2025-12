@@ -71,6 +71,23 @@ for (const tail of [' exte', ' extens', ' extensio', ' extension', ' extension:'
                     ' extension ', ' ext:', ' #', ' # ', ' ext. #'])
   eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200', `dangling ${tail}`)
 
+// Fourth verifier's minor forms: hyphen/colon markers, a trailing
+// full stop, a dial-pause comma, and a 7-digit extension (the
+// submit-referral check no longer caps extensions at 6 digits;
+// its 32-char field cap bounds them). Typed key by key + pasted.
+for (const tail of [' ext-123', ' extension-123', ' x-123', ' x:123', ' x: 123',
+                    ' ext 123.', ' x123.', ',123', ', 123']) {
+  for (let i = 1; i <= tail.length; i++)
+    eq(type('5550142200' + tail.slice(0, i)), '(555) 014-2200' + tail.slice(0, i), `typed ...${tail.slice(0, i)}`)
+  eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200 x123', `typed store ${tail}`)
+  eq(phoneDigitsToStore('555-014-2200' + tail), '5550142200 x123', `pasted store ${tail}`)
+}
+eq(phoneDigitsToStore('555,014'), '555014') // comma before a complete number is punctuation
+eq(phoneDigitsToStore(type('+44 20 7946 0958,9')), '+442079460958 x9')
+eq(phoneDigitsToStore(type('5550142200 ext 1234567')), '5550142200 x1234567')
+for (const tail of [' ext-', ' x:', ','])
+  eq(phoneDigitsToStore(type('5550142200' + tail)), '5550142200', `dangling ${tail}`)
+
 eq(phoneDigitsToStore('+1 555 014 2200'), '5550142200')
 eq(phoneDigitsToStore('+44 20 7946 0958'), '+442079460958')
 eq(phoneDigitsToStore('0044 20 7946 0958'), '+442079460958')
