@@ -9,7 +9,7 @@ export interface OnboardingData {
     /** Ambiguous legacy (nanny/babysitting) kept visible + removable. */
     legacyPreserved: string[];
     kids: Child[];
-    travelMiles: number | null; appearInSearch: boolean;
+    travelMiles: number | null; travelFlexible: boolean; appearInSearch: boolean;
     ageGroups: string[]; yearsExperience: string;
     bio: string; hourlyRate: string; languages: string[];
     days: string[]; blocks: string[];
@@ -17,7 +17,7 @@ export interface OnboardingData {
 export const INITIAL_DATA: OnboardingData = {
     intent: null, firstName: '', lastName: '', email: '', zipCode: '',
     phone: '', city: '', neighborhood: '', locationDisplay: 'city',
-    careDetails: [], exploreInterests: [], legacyPreserved: [], kids: [], travelMiles: null,
+    careDetails: [], exploreInterests: [], legacyPreserved: [], kids: [], travelMiles: null, travelFlexible: false,
     appearInSearch: false, ageGroups: [], yearsExperience: '', bio: '',
     hourlyRate: '', languages: [], days: [], blocks: [],
 };

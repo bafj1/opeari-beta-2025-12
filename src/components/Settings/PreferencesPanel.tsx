@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { supabase } from '../../lib/supabase';
+import { useLang } from '../../lib/i18n';
+import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
+import { cityForZip } from '../../lib/zipCity';
+import { ambiguousLegacy, CARE_CARDS, CARE_DETAILS, detailsFromLegacy,
+    EXPLORE_INTERESTS, mergeLegacy, ONB, ONB2, SERVICE_LABELS } from '../../lib/onboardingModel';
+
+// The ONE Settings editor for onboarding answers (2026-12-11): care
+// preferences, Help shape what's next, location/display, caregiver
+// travel. ProfilePanel's ZIP/neighborhood and CaregiverProfileSection's
+// travel/service chips were removed so no field has two controls; those
+// saves no longer write these columns. Same model copy/helpers as the
+// wizard. Spanish pending human review.
+const G='#1E6B4E',INK='#2F3E34',SEC='#546E5C',BD='#6E8C7E';
+const input:CSSProperties={width:'100%',boxSizing:'border-box',background:'#fff',border:`1.5px solid ${BD}`,borderRadius:14,padding:'12px 13px',color:INK,fontFamily:'Inter, sans-serif',fontSize:16};
+const label:CSSProperties={display:'block',fontSize:12,fontWeight:700,color:'#17573F',margin:'13px 0 7px',fontFamily:'Inter, sans-serif'};
+const hint:CSSProperties={fontSize:12.5,color:SEC,fontFamily:'Inter, sans-serif',margin:'4px 0 0',lineHeight:1.42};
+const toggle=(l:string[],v:string)=>l.includes(v)?l.filter(x=>x!==v):[...l,v];
+function Chip({on,onClick,children}:{on:boolean;onClick:()=>void;children:ReactNode}){
+ return <button type="button" aria-pressed={on} onClick={onClick} style={{minHeight:44,padding:'8px 14px',borderRadius:999,cursor:'pointer',border:`1.5px solid ${on?G:BD}`,background:on?G:'#fff',color:on?'#FFFAF5':INK,fontFamily:'Inter, sans-serif',fontWeight:600,fontSize:13.5}}>{on?'✓ ':''}{children}</button>;}
+export default function PreferencesPanel(){
+ const lang=useLang(); const t=ONB[lang]; const c=ONB2[lang];
+ const [s,setS]=useState<any>(null); const [msg,setMsg]=useState(''); const [finding,setFinding]=useState(false); const seq=useRef(0);
+ useEffect(()=>{(async()=>{
+  const {data:{user}}=await supabase.auth.getUser(); if(!user) return;
+  const {data:m}=await supabase.from('members').select('*').eq('id',user.id).maybeSingle(); if(!m) return;
+  const cg=m.role==='caregiver'||m.role==='nanny';
+  const {data:p}=cg?await supabase.from('caregiver_profiles').select('*').eq('user_id',user.id).maybeSingle():{data:null};
+  const legacy=cg?[...(p?.service_interests||[]),p?.service_type].filter(Boolean):m.care_types;
+  setS({id:user.id,cg,zip:m.zip_code||'',city:m.city||'',hood:m.neighborhood_name||'',
+   display:m.location_display==='neighborhood'?'neighborhood':'city',
+   details:m.onboarding_care_interests?.length?m.onboarding_care_interests:detailsFromLegacy(legacy),
+   preserved:m.onboarding_care_interests?.length?[]:ambiguousLegacy(legacy),
+   explore:m.explore_interests||[],miles:p?.max_travel_miles??null,flexible:!!p?.travel_flexible,serviceType:p?.service_type||null});
+ })();},[]);
+ if(!s) return null;
+ const set=(k:string,v:any)=>setS({...s,[k]:v});
+ const onZip=(v:string)=>{const z=v.replace(/\D/g,'').slice(0,5); const n=++seq.current;
+  setS({...s,zip:z,city:'',hood:'',display:'city'}); if(z.length!==5){setFinding(false);return;}
+  setFinding(true); cityForZip(z).then(city=>{if(seq.current!==n)return; setFinding(false);
+   if(city) setS((x:any)=>x.zip===z?{...x,city}:x);});};
+ const save=async()=>{ setMsg('');
+  if(s.zip.length!==5){setMsg(c.zipError);return;} if(!s.city.trim()){setMsg(c.cityError);return;}
+  try{
+   if(s.cg){ const legacy=mergeLegacy(s.details,s.preserved);
+    const {error}=await supabase.from('caregiver_profiles').upsert({user_id:s.id,zip_code:s.zip,
+     service_interests:legacy,service_type:(s.serviceType==='pet_care'&&s.explore.includes('pet_care')?'pet_care':s.serviceType&&(legacy as string[]).includes(s.serviceType)?s.serviceType:legacy[0]||null),
+     max_travel_miles:s.flexible?null:s.miles,travel_flexible:!!s.flexible,max_travel_unit:'miles'},{onConflict:'user_id'});
+    if(error) throw error; }
+   const {data:rows,error}=await supabase.from('members').update({zip_code:s.zip,city:s.city.trim(),
+    neighborhood_name:s.cg?null:(s.hood.trim()||null),location_display:s.cg?'city':s.display,
+    neighborhood:s.cg?s.city.trim():(s.display==='neighborhood'&&s.hood.trim()?`${s.hood.trim()}, ${s.city.trim()}`:s.city.trim()),
+    onboarding_care_interests:s.details,explore_interests:s.explore,
+    nanny_share_interest:s.explore.includes('nanny_share'),
+    ...(s.cg?{}:{care_types:mergeLegacy(s.details,s.preserved)})}).eq('id',s.id).select('id');
+   if(error||!rows?.length) throw error||new Error('row');
+   setMsg(lang==='es'?'Guardado.':'Saved.');
+  }catch{ setMsg(t.saveFailed); } };
+ const H=({children}:{children:ReactNode})=><h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:19,color:G,margin:'18px 0 2px'}}>{children}</h2>;
+ return <section style={{background:'#FFFAF5',border:'1.5px solid #CFE6DC',borderRadius:24,padding:'6px 16px 18px',marginTop:16}}>
+  <H>{s.cg?c.cgWhere:c.villageQ}</H><p style={hint}>{s.cg?c.cgWhereSub:c.villageSub}</p>
+  <div style={{display:'grid',gridTemplateColumns:'120px 1fr',gap:8}}>
+   <div><label style={label}>{t.zip}</label><input style={input} value={s.zip} inputMode="numeric" maxLength={5} onChange={e=>onZip(e.target.value)}/></div>
+   <div><label style={label}>{c.city}</label><input style={input} value={s.city} maxLength={60} onChange={e=>set('city',e.target.value)}/></div></div>
+  <p style={hint}>{finding?c.findingCity:c.cityHint}</p>
+  {s.cg?<><label style={label}>{c.travel}</label><p style={{...hint,marginBottom:8}}>{c.travelHint}</p>
+   <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{TRAVEL_MILE_CHIPS.map(m=><Chip key={m} on={!s.flexible&&s.miles===m} onClick={()=>setS({...s,flexible:false,miles:s.miles===m&&!s.flexible?null:m})}>{c.miles(m)}</Chip>)}
+   <Chip on={!!s.flexible} onClick={()=>setS({...s,flexible:!s.flexible,miles:null})}>{c.flexible}</Chip></div><p style={{...hint,marginTop:9}}>{c.cgPrivacy}</p></>
+  :<><label style={label}>{c.hood}</label><input style={input} value={s.hood} maxLength={60} onChange={e=>set('hood',e.target.value)}/><p style={hint}>{c.hoodHint}</p>
+   <div style={{display:'flex',flexWrap:'wrap',gap:7,marginTop:9}}><Chip on={s.display==='city'} onClick={()=>set('display','city')}>{c.showCity}</Chip>
+   <Chip on={s.display==='neighborhood'} onClick={()=>set('display','neighborhood')}>{c.showHood}</Chip></div>
+   <p style={{...hint,marginTop:9}}>{c.privacyLine}</p></>}
+  <H>{s.cg?c.offerTitle:c.needsTitle}</H><p style={{...hint,marginBottom:9}}>{s.cg?c.offerHint:c.needsHint}</p>
+  <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{CARE_DETAILS.map(k=><Chip key={k} on={s.details.includes(k)} onClick={()=>set('details',toggle(s.details,k))}>{CARE_CARDS[lang][k][0]}</Chip>)}
+   {s.preserved.map((k:string)=><Chip key={k} on onClick={()=>set('preserved',s.preserved.filter((x:string)=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}</div>
+  {s.preserved.length>0&&<p style={hint}>{c.onFile}</p>}
+  <H>{c.explore}</H><p style={{...hint,marginBottom:9}}>{c.exploreHint}</p>
+  <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{EXPLORE_INTERESTS.map(k=><Chip key={k} on={s.explore.includes(k)} onClick={()=>set('explore',toggle(s.explore,k))}>{(s.cg?c.exploreCg:c.exploreCards)[k][0]}</Chip>)}</div>
+  {msg&&<p role="status" style={{...hint,marginTop:12}}>{msg}</p>}
+  <button type="button" onClick={save} style={{width:'100%',minHeight:51,borderRadius:999,border:'none',background:G,color:'#FFFAF5',fontFamily:'Comfortaa, sans-serif',fontWeight:700,fontSize:16,cursor:'pointer',marginTop:16}}>{lang==='es'?'Guardar preferencias':'Save preferences'}</button>
+ </section>;
+}

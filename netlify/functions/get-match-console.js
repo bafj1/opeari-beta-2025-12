@@ -117,7 +117,7 @@ export const handler = async (event) => {
 
         const { data: profiles } = await supabase
             .from('caregiver_profiles')
-            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, status')
+            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, travel_flexible, status')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
 
         const { data: kids } = await supabase.from('kids').select('user_id, birthday, birth_year, birth_month')
@@ -233,7 +233,8 @@ export const handler = async (event) => {
             for (const [who,m] of [['Family',family],['Caregiver',caregiver]]) {
                 const ex = m?.explore_interests || []
                 if (ex.length) reasons.push(`${who} onboarding interest (no match created; pet care is concierge-reviewed only): ${ex.map(k=>EXPLORE_LABELS[k]||k).join(', ')}`) }
-            if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited — not hard-filtered)')
+            if (prof.travel_flexible) reasons.push('Caregiver travel: flexible / no preference')
+            else if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited — not hard-filtered)')
             else if (miles === null) reasons.push('Distance unknown — travel range could not be checked, not hard-filtered')
             return {
                 caregiverId, familyId,

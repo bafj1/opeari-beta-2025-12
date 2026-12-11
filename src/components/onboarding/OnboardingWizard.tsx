@@ -1,10 +1,12 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Clock, Flower2, HeartHandshake, Home, Moon, PawPrint, Phone, Sparkles, Sprout, Sun } from 'lucide-react';
+import { formatUsPhone } from '../../lib/waitlistInput';
+import { cityForZip } from '../../lib/zipCity';
 import { Link } from 'react-router-dom';
 import { useOnboarding } from './useOnboarding';
 import OnboardingLayout from './OnboardingLayout';
 import { useLang } from '../../lib/i18n';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
-import { lookupZip } from '../../lib/zipLookup';
 import {
     AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, SERVICE_LABELS,
     LANGUAGES_ONB, ONB, ONB2, YEARS_ONB,
@@ -32,11 +34,13 @@ const Title=({children}:{children:ReactNode})=>(<>
     <div aria-hidden="true" style={{width:34,height:5,borderRadius:99,background:'#F8C3B3',margin:'4px 0 9px'}}/>
     <h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:25.5,margin:'0 0 6px',lineHeight:1.13,outline:'none'}}>{children}</h1></>);
 const toggle=(l:string[],v:string)=>l.includes(v)?l.filter(x=>x!==v):[...l,v];
-function Card({on,onClick,title,sub,peach}:{on:boolean;onClick:()=>void;title:string;sub:string;peach?:boolean}) {
+const CARE_ICONS:Record<string,any>={occasional_babysitting:Clock,backup_childcare:Sparkles,part_time_nanny:Sprout,full_time_nanny:Sun,live_in_nanny:Home,birth_doula:Flower2,postpartum_doula:HeartHandshake,overnight_newborn:Moon,nanny_share:HeartHandshake,travel_vacation:Sun,pet_care:PawPrint};
+function Card({on,onClick,title,sub,peach,icon}:{on:boolean;onClick:()=>void;title:string;sub:string;peach?:boolean;icon?:string}) { const Icon=icon?CARE_ICONS[icon]:null;
     return <button type="button" aria-pressed={on} onClick={onClick} style={{position:'relative',textAlign:'left',cursor:'pointer',
         background:on?'#E4F4EF':peach?'#F9E3D2':'#fff', border:on?`2px solid ${G}`:`1.5px ${peach?'dashed':'solid'} ${BD}`,
         borderRadius:18, padding:'11px 12px', minHeight:72, fontFamily:'Inter, sans-serif', width:'100%'}}>
         {on&&<span aria-hidden="true" style={{position:'absolute',top:7,right:7,width:19,height:19,borderRadius:'50%',background:G,color:'#FFFAF5',display:'grid',placeItems:'center',fontSize:11}}>✓</span>}
+        {Icon&&<span aria-hidden="true" style={{display:'grid',placeItems:'center',width:34,height:34,borderRadius:12,background:peach?'#FFFAF5':'#E4F4EF',color:G,marginBottom:6}}><Icon size={18}/></span>}
         <b style={{display:'block',fontSize:13.5,lineHeight:1.2,color:INK,paddingRight:16}}>{title}</b>
         <span style={{display:'block',fontSize:11.5,lineHeight:1.35,color:SEC,marginTop:3}}>{sub}</span></button>;
 }
@@ -51,14 +55,20 @@ export default function OnboardingWizard() {
     const o=useOnboarding(); const {data,updateData:set,step,total}=o;
     const lang=useLang(); const t=ONB[lang]; const c=ONB2[lang];
     const caregiver=data.intent==='caregiver'; const last=step===total-1;
+    const [findingCity,setFindingCity]=useState(false); const zipSeq=useRef(0);
+    const lookupCity=(z:string)=>{ const seq=++zipSeq.current; if(z.length!==5){setFindingCity(false);return;}
+        setFindingCity(true); cityForZip(z).then(city=>{ if(zipSeq.current!==seq) return; setFindingCity(false); if(city) set('city',city); }); };
+    useEffect(()=>{ if(!o.loading && data.zipCode.length===5 && !data.city) lookupCity(data.zipCode); // seeded ZIP, blank city
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[o.loading]);
     if (o.loading) return <OnboardingLayout step={0} total={total} intent={data.intent}><p style={{...hint,textAlign:'center',padding:40}}>{t.loading}</p></OnboardingLayout>;
 
     const onZip=(v:string)=>{ const z=v.replace(/\D/g,'').slice(0,5); set('zipCode',z);
-        set('city', lookupZip(z)?.city || ''); set('neighborhood',''); set('locationDisplay','city'); }; // never a stale area or display choice
+        set('city',''); set('neighborhood',''); set('locationDisplay','city'); lookupCity(z); }; // clear first: never a stale city
     const hero=(title:string,img:string)=>(<div style={{borderRadius:26,background:'linear-gradient(120deg,#DDF1EA 0%,#EAF6F1 58%,#F9E3D2 130%)',
-        padding:'14px 16px 10px',display:'grid',gridTemplateColumns:'1fr 84px',gap:6,overflow:'hidden'}}>
+        padding:'10px 16px 4px',display:'grid',gridTemplateColumns:'1fr 118px',gap:6,overflow:'hidden'}}>
         <div><h1 id="onboarding-step-title" tabIndex={-1} style={{fontFamily:'Comfortaa, sans-serif',color:G,fontSize:24.5,lineHeight:1.13,margin:'6px 0',outline:'none'}}>{title}</h1></div>
-        <img src={img} alt="" style={{width:96,height:112,objectFit:'contain',alignSelf:'end'}}/></div>);
+        <img src={img} alt="" style={{width:132,height:148,objectFit:'contain',alignSelf:'end'}}/></div>);
 
     const confirm=(<>
         {hero(caregiver?c.cgTitle:c.homeTitle, caregiver?'/opeari-proud.webp':'/opeari-welcome-green.webp')}
@@ -74,17 +84,18 @@ export default function OnboardingWizard() {
             <div><label style={label}>{t.lastName}</label><input style={input} value={data.lastName} autoComplete="family-name" onChange={e=>set('lastName',e.target.value)}/></div>
         </div>
         <label style={label}>{t.phone}</label>
-        <input style={input} value={data.phone} inputMode="tel" autoComplete="tel" onChange={e=>set('phone',e.target.value)}/>
+        <div style={{position:'relative'}}><span aria-hidden="true" style={{position:'absolute',left:8,top:'50%',transform:'translateY(-50%)',width:32,height:32,borderRadius:'50%',background:'#E4F4EF',color:G,display:'grid',placeItems:'center'}}><Phone size={16}/></span>
+        <input style={{...input,borderRadius:999,padding:'12px 16px 12px 50px',background:'#FFFAF5'}} value={formatUsPhone(data.phone)} inputMode="tel" autoComplete="tel" placeholder="(555) 014-2200" onChange={e=>set('phone',formatUsPhone(e.target.value))}/></div>
         <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:19,color:G,margin:'18px 0 2px'}}>{caregiver?c.cgWhere:c.villageQ}</h2>
         <p style={hint}>{caregiver?c.cgWhereSub:c.villageSub}</p>
         <div style={{display:'grid',gridTemplateColumns:'120px 1fr',gap:8}}>
             <div><label style={label}>{t.zip}</label><input style={input} value={data.zipCode} inputMode="numeric" maxLength={5} autoComplete="postal-code" onChange={e=>onZip(e.target.value)}/></div>
             <div><label style={label}>{c.city}</label><input style={input} value={data.city} maxLength={60} onChange={e=>set('city',e.target.value)}/></div>
         </div>
-        <p style={hint}>{c.cityHint}</p>
+        <p style={hint}>{findingCity?c.findingCity:c.cityHint}</p>
         {caregiver ? <>
             <label style={label}>{c.travel}</label><p style={{...hint,marginBottom:8}}>{c.travelHint}</p>
-            <Chips>{TRAVEL_MILE_CHIPS.map(m=><Chip key={m} on={data.travelMiles===m} onClick={()=>set('travelMiles',data.travelMiles===m?null:m)}>{c.miles(m)}</Chip>)}</Chips>
+            <Chips>{TRAVEL_MILE_CHIPS.map(m=><Chip key={m} on={!data.travelFlexible&&data.travelMiles===m} onClick={()=>{set('travelFlexible',false);set('travelMiles',data.travelMiles===m&&!data.travelFlexible?null:m);}}>{c.miles(m)}</Chip>)}<Chip on={!!data.travelFlexible} onClick={()=>{set('travelFlexible',!data.travelFlexible);set('travelMiles',null);}}>{c.flexible}</Chip></Chips>
             <p style={{...hint,marginTop:9}}>{c.cgPrivacy}</p>
         </> : <>
             <label style={label}>{c.hood}</label>
@@ -94,7 +105,7 @@ export default function OnboardingWizard() {
             <Radio on={data.locationDisplay==='neighborhood'} onClick={()=>set('locationDisplay','neighborhood')} title={c.showHood}/>
             <p style={{...hint,marginTop:9}}>{c.privacyLine}</p>
         </>}
-        {!o.basicsOk&&<p style={{...hint,color:'#9C4A1F',marginTop:12}}>{t.needBasics}</p>}
+        {!o.basicsOk&&data.intent&&<p style={{...hint,color:'#9C4A1F',marginTop:12}}>{!data.firstName.trim()?c.nameError:data.zipCode.length!==5?c.zipError:findingCity?c.findingCity:c.cityError}</p>}
     </>);
 
     const interests=(<>
@@ -102,15 +113,15 @@ export default function OnboardingWizard() {
         <p style={{...hint,marginBottom:12}}>{caregiver?c.offerHint:c.needsHint}</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
             {CARE_DETAILS.map(k=><Card key={k} on={data.careDetails.includes(k)} onClick={()=>set('careDetails',toggle(data.careDetails,k))}
-                title={CARE_CARDS[lang][k][0]} sub={caregiver?CARE_CARDS_CG[lang][k]:CARE_CARDS[lang][k][1]}/>)}
+                icon={k} title={CARE_CARDS[lang][k][0]} sub={caregiver?CARE_CARDS_CG[lang][k]:CARE_CARDS[lang][k][1]}/>)}
         </div>
         {(data.legacyPreserved||[]).length>0&&<div style={{background:'#E4F4EF',borderRadius:16,padding:'10px 12px',marginTop:10}}>
             <Chips>{data.legacyPreserved.map(k=><Chip key={k} on onClick={()=>set('legacyPreserved',data.legacyPreserved.filter(x=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}</Chips>
             <p style={hint}>{c.onFile}</p></div>}
-        <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:18,color:G,margin:'18px 0 2px'}}>{c.explore}</h2>
+        <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:18,color:G,margin:'18px 0 2px'}}>{c.explore} <span style={{fontSize:11,fontFamily:'Inter, sans-serif',color:SEC}}>· {c.optional}</span></h2>
         <p style={{...hint,marginBottom:9}}>{c.exploreHint}</p>
         <div style={{display:'grid',gap:7}}>
-            {EXPLORE_INTERESTS.map(k=><Card key={k} peach on={data.exploreInterests.includes(k)} onClick={()=>set('exploreInterests',toggle(data.exploreInterests,k))}
+            {EXPLORE_INTERESTS.map(k=><Card key={k} peach icon={k} on={data.exploreInterests.includes(k)} onClick={()=>set('exploreInterests',toggle(data.exploreInterests,k))}
                 title={(caregiver?c.exploreCg:c.exploreCards)[k][0]} sub={(caregiver?c.exploreCg:c.exploreCards)[k][1]}/>)}
         </div>
     </>);

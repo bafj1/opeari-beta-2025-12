@@ -8,6 +8,7 @@ import { strings, useLang } from '../lib/i18n';
 import { Helmet } from 'react-helmet-async';
 import SettingsLayout from '../components/Settings/SettingsLayout';
 import ProfilePanel from '../components/Settings/ProfilePanel';
+import PreferencesPanel from '../components/Settings/PreferencesPanel';
 
 import AccountPanel from '../components/Settings/AccountPanel';
 import PastSits from '../components/sits/PastSits';
@@ -285,8 +286,7 @@ export default function Settings() {
         'first_name',
         'last_name',
         'phone',
-        'zip_code',
-        'neighborhood',
+        // zip_code/neighborhood/care_types: PreferencesPanel owns them (2026-12-11)
         'languages', // CHANGED from languages_spoken to matches DB column
         'bio',
         'avatar_url',
@@ -312,7 +312,6 @@ export default function Settings() {
         'available_overnight',
         'transportation_required',
         'children_age_groups', // Added Phase 9
-        'care_types', // Added for persistence
         'children_count',
         'privacy_show_full_name',
         'privacy_show_location',
@@ -613,7 +612,7 @@ export default function Settings() {
 
     switch (tabId) {
       case 'profile':
-        return <ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} />;
+        return <><ProfilePanel formData={formData} setFormData={setFormData} saving={saving} onSave={handleSave} caregiverSaverRef={caregiverSaverRef} /><PreferencesPanel /></>;
       case 'children':
         // Pure caregivers never reach this panel (see
         // hideFamilySections) — a typed ?tab=children URL falls

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
-import { ambiguousLegacy, canonicalServices, detailsFromLegacy, isPhone, isZip, mergeLegacy, normalizePhone } from '../../lib/onboardingModel';
+import { ambiguousLegacy, canonicalServices, detailsFromLegacy, isZip, mergeLegacy } from '../../lib/onboardingModel';
 import { lookupZip } from '../../lib/zipLookup';
+import { phoneDigitsToStore } from '../../lib/waitlistInput';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 
 // Minimal onboarding (2026-12-10 rebuild, Breada-approved).
@@ -116,7 +117,7 @@ export function useOnboarding() {
                     exploreInterests: member?.explore_interests?.length ? member.explore_interests
                         : [...(member?.nanny_share_interest ? ['nanny_share'] : []),
                            ...(canonicalServices(role === 'caregiver' ? prof?.service_interests : (member?.care_types?.length ? member.care_types : wl?.service_interests)).includes('pet_care') ? ['pet_care'] : [])],
-                    travelMiles: prof?.max_travel_miles ?? null,
+                    travelMiles: prof?.max_travel_miles ?? null, travelFlexible: !!prof?.travel_flexible,
                     appearInSearch: !!member?.privacy_appear_in_search,
                     ageGroups: prof?.age_groups || [],
                     yearsExperience: prof?.years_experience ? String(prof.years_experience) : '',
@@ -197,7 +198,7 @@ export function useOnboarding() {
                         : seededServiceType.current && (legacy as string[]).includes(seededServiceType.current) ? seededServiceType.current
                         : legacy[0] || null),
                     preferred_cities: seededCities.current, // legacy Settings data, no longer asked or scored here
-                    max_travel_miles: data.travelMiles, max_travel_unit: 'miles',
+                    max_travel_miles: data.travelFlexible ? null : data.travelMiles, travel_flexible: !!data.travelFlexible, max_travel_unit: 'miles',
                     // Preserve every seeded arrangement (Settings owns
                     // removal); onboarding only adds what its cards state.
                     arrangement_types: [...new Set([...seededArrangements.current, ...arranged])],
@@ -243,7 +244,7 @@ export function useOnboarding() {
                 Object.assign(memberPayload, {
                     first_name: data.firstName.trim(), last_name: data.lastName.trim(),
                     zip_code: data.zipCode.trim(),
-                    phone: isPhone(data.phone) ? normalizePhone(data.phone) : (data.phone || null),
+                    phone: phoneDigitsToStore(data.phone) || null, // shared waitlist helper: 10 digits, +1 stripped, extension kept
                     city: data.city.trim() || null,
                     neighborhood_name: caregiver ? null : (data.neighborhood.trim() || null),
                     location_display: caregiver ? 'city' : data.locationDisplay,

@@ -8,6 +8,7 @@ import ReliabilityStanding from './ReliabilityStanding';
 import { Camera, User, Heart, AlertCircle, HandHeart, Users, CheckCircle2, Loader2, Check } from 'lucide-react';
 // import { Baby } from 'lucide-react'; // Removed unused import
 import SettingsCard from './SettingsCard';
+import { formatUsPhone, phoneDigitsToStore } from '../../lib/waitlistInput';
 // import SettingsToggle from './SettingsToggle'; // Removed unused import
 
 const FAMILY_INTERESTS = [
@@ -97,23 +98,8 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
     const labelClass = "block text-xs font-bold text-opeari-text-secondary uppercase tracking-wide mb-1.5";
 
     // Formatters
-    const formatUSPhone = (raw: string) => {
-        const digits = raw.replace(/\D/g, '').slice(0, 10);
-        if (!digits) return '';
-        const area = digits.slice(0, 3);
-        const prefix = digits.slice(3, 6);
-        const line = digits.slice(6, 10);
+    const formatUSPhone = formatUsPhone; // shared waitlist helper (+1 autofill safe)
 
-        if (digits.length <= 3) return area;
-        if (digits.length <= 6) return `(${area}) ${prefix}`;
-        return `(${area}) ${prefix}-${line}`;
-    };
-
-    const formatZipCode = (raw: string) => {
-        const digits = raw.replace(/\D/g, '');
-        if (digits.length <= 5) return digits;
-        return `${digits.slice(0, 5)}-${digits.slice(5, 9)}`;
-    };
 
     // Options
     const ROLE_OPTIONS = [
@@ -538,39 +524,14 @@ export default function ProfilePanel({ formData, setFormData, saving, onSave, ca
                         autoComplete="tel"
                         value={formatUSPhone(formData.phone || '')}
                         onChange={(e) => {
-                            const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-                            setFormData({ ...formData, phone: digits });
+                            setFormData({ ...formData, phone: phoneDigitsToStore(e.target.value) });
                         }}
                         className={inputClass}
                         placeholder="(555) 123-4567"
                     />
                 </div>
 
-                {/* Row 3: Address */}
-                <div className="col-span-1">
-                    <label className={labelClass}>Zip Code</label>
-                    <input
-                        type="text"
-                        inputMode="numeric"
-                        value={formatZipCode(formData.zip_code || '')}
-                        onChange={(e) => {
-                            const digits = e.target.value.replace(/\D/g, '').slice(0, 9);
-                            setFormData({ ...formData, zip_code: digits });
-                        }}
-                        className={inputClass}
-                        placeholder="e.g. 90210"
-                    />
-                </div>
-                <div className="col-span-1">
-                    <label className={labelClass}>Neighborhood</label>
-                    <input
-                        type="text"
-                        value={formData.neighborhood || ''}
-                        onChange={(e) => setFormData({ ...formData, neighborhood: e.target.value })}
-                        className={inputClass}
-                        placeholder="e.g. Noe Valley"
-                    />
-                </div>
+                {/* Location lives in PreferencesPanel below — one control per field. */}
                 <div className="col-span-1">
                     <label className={labelClass}>Timezone</label>
                     <select

@@ -67,7 +67,7 @@ export default function OnboardingLayout({ children, step, intent, total = 3 }: 
                         Opeari?" at 360/412px (visual audit 2026-11-30).
                         On md+ the card is centered inside page padding,
                         so md:p-12 keeps the original inset. */}
-                    <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-24 pb-8 md:p-10 focus:outline-none" tabIndex={-1}>
+                    <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-20 pb-8 md:p-10 focus:outline-none" tabIndex={-1}>
                         <div className="max-w-[560px] mx-auto">
                             {children}
                         </div>
