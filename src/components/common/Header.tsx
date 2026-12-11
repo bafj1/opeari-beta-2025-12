@@ -173,7 +173,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
 
   return (
     <header className={headerClasses}>
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between relative">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 relative">
         {/* Skip Link */}
         <a
           href="#main-content"
@@ -569,7 +569,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
           ) : null
         ) : (
 
-          <nav className="flex items-center gap-3 sm:gap-6">
+          <nav className="flex flex-wrap items-center justify-end gap-3 sm:gap-6 min-w-0">
             <Link to="/why-opeari" className="hidden md:block text-[#1E6B4E] text-sm font-medium hover:opacity-70 transition-opacity">
               Why Opeari
             </Link>
@@ -581,7 +581,7 @@ export default function Header({ forceGuest = false, onboarding = false }: Heade
             </Link>
             <Link
               to="/waitlist"
-              className="inline-flex items-center justify-center h-9 sm:h-10 px-4 sm:px-5 bg-[#F8C3B3] text-[#1E6B4E] text-xs sm:text-sm font-semibold rounded-full hover:bg-[#f0b5a5] transition-colors"
+              className="inline-flex items-center justify-center min-h-9 sm:min-h-10 px-4 sm:px-5 py-1.5 text-center bg-[#F8C3B3] text-[#1E6B4E] text-xs sm:text-sm font-semibold rounded-full hover:bg-[#f0b5a5] transition-colors"
             >
               Join the waitlist
             </Link>

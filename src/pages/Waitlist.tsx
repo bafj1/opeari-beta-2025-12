@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Helmet } from 'react-helmet-async'
 import { getLangHint, setLangHint } from '../lib/i18n'
+import { formatUsPhone, phoneDigitsToStore, emailSuggestion } from '../lib/waitlistInput'
 
 const heroImg = '/opeari-waitlist.webp'
 
@@ -138,7 +139,15 @@ export default function Waitlist() {
   // path (a)'s payload only; the attribution choice mirrors the
   // referral form's single control and vocabulary.
   const [recommendCaregiver, setRecommendCaregiver] = useState(false)
-  const [newHere, setNewHere] = useState(false)
+  // Pink step, iteration 2 (2026-12-10): three checkboxes, and a
+  // field exists only while its box is ticked. "I'm new here" is
+  // gone — Skip (or ticking nothing) already says that, and it
+  // says it the way Skip always did here: connection_type null,
+  // needs_personal_review false. Nobody is flagged for personal
+  // review for declining an optional step.
+  const [hasVouch, setHasVouch] = useState(false)
+  const [hasCode, setHasCode] = useState(false)
+  const [typoSeenFor, setTypoSeenFor] = useState('')
   const [step, setStep] = useState(1)
   const [caretakerName, setCaretakerName] = useState('')
   const [caretakerEmail, setCaretakerEmail] = useState('')
@@ -159,6 +168,8 @@ export default function Waitlist() {
 
   const errorRef = useRef<HTMLDivElement>(null)
   const stepRef = useRef<HTMLHeadingElement>(null)
+  const formCardRef = useRef<HTMLDivElement>(null)
+  const firstStepRender = useRef(true)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   // 'other' left this list 2026-12-08: its free text is the
@@ -203,7 +214,19 @@ export default function Waitlist() {
   }
 
 
-  useEffect(() => { if (step > 1) stepRef.current?.focus() }, [step])
+  // Next/Back land at the top of the FORM, not the hero above it
+  // (2026-12-10): scroll the card under the fixed header
+  // (scroll-mt on the card), then focus the step heading without
+  // letting focus scroll somewhere else. First render is left
+  // alone so the page opens normally.
+  useEffect(() => {
+    if (firstStepRender.current) { firstStepRender.current = false; return }
+    formCardRef.current?.scrollIntoView({ block: 'start' })
+    stepRef.current?.focus({ preventScroll: true })
+  }, [step])
+  // A code chosen in step 3 (or preset by a resolved link) arrives
+  // in the pink step already ticked, so its field is simply there.
+  useEffect(() => { if (referralSource === 'referral_code') setHasCode(true) }, [referralSource])
   const nextStep = () => {
     let e = ''
     if (step === 1) {
@@ -221,6 +244,15 @@ export default function Waitlist() {
       else if (referralSource === 'other' && !sourceDetail.trim()) e = 'Please tell us how you found us.'
     }
     if (e) { setError(e); return }
+    // Gentle, non-blocking typo check: a likely gmail.co is shown
+    // once, in place, with a one-tap fix. Tapping Next again keeps
+    // exactly what was typed — it may be a real address.
+    if (step === 1 && emailSuggestion(email) && typoSeenFor !== email.trim()) {
+      setTypoSeenFor(email.trim())
+      setTouched(prev => ({ ...prev, email: true }))
+      document.getElementById('email')?.focus()
+      return
+    }
     setError(''); setStep(step + 1)
   }
 
@@ -233,7 +265,7 @@ export default function Waitlist() {
     const cleanLastName = sanitize(lastName)
     const cleanEmail = email.trim().toLowerCase()
     const cleanZip = zipCode.trim()
-    const cleanPhone = phone.replace(/\D/g, '') // Normalize to digits only
+    const cleanPhone = phoneDigitsToStore(phone) // US country code off, nothing truncated
 
     // Validation
     let validationError = ''
@@ -245,8 +277,8 @@ export default function Waitlist() {
     else if (!urgency) validationError = 'Please select your timeline.'
     else if (!userType) validationError = 'Please select what brings you here.'
     else if (!referralSource) validationError = 'Please tell us how you heard about Opeari.'
-    else if (!hasReferralArrival && (showReferralName || referralSource === 'referral_code') && !referralName) {
-      validationError = referralSource === 'referral_code' ? 'Please enter your referral code.' : 'Please tell us who referred you.'
+    else if (!hasReferralArrival && (showReferralName || referralSource === 'referral_code' || (hasCode && !skipReferral)) && !referralName) {
+      validationError = (referralSource === 'referral_code' || hasCode) && !showReferralName ? 'Please enter your referral code — or untick that box.' : 'Please tell us who referred you.'
     }
     else if (referralSource === 'other' && !sourceDetail.trim()) validationError = 'Please tell us how you found us.'
 
@@ -277,7 +309,7 @@ export default function Waitlist() {
         // Mapping 'why_join' column explicitly
         why_join: whyJoin ? sanitize(whyJoin) : null,
         hear_about_us: referralSource,
-        referred_by: familyReferral ? familyReferral.display : resolvedReferrer ? resolvedReferrer.display : (sanitize(referralName) || null),
+        referred_by: familyReferral ? familyReferral.display : resolvedReferrer ? resolvedReferrer.display : ((showReferralName || referralSource === 'referral_code' || (hasCode && !skipReferral)) ? sanitize(referralName) || null : null),
         linkedin_url: linkedin ? sanitize(linkedin) : null,
         instagram_handle: instagram ? sanitize(instagram) : null, // New field
         referral_code: refCode,
@@ -290,16 +322,18 @@ export default function Waitlist() {
         // Fix pass: the travel fields ride it too.
         preferred_language: preferredLanguage,
         hear_about_us_detail: ['facebook', 'other'].includes(referralSource) ? (sanitize(sourceDetail) || null) : null,
-        referrer_family_name: skipReferral ? null : sanitize(referrerFamilyName) || null,
-        referrer_family_email: skipReferral ? null : referrerFamilyEmail.trim().toLowerCase() || null,
+        referrer_family_name: skipReferral || !hasVouch ? null : sanitize(referrerFamilyName) || null,
+        referrer_family_email: skipReferral || !hasVouch ? null : referrerFamilyEmail.trim().toLowerCase() || null,
         // Connection step (2026-12-08): same garnish tier — the
         // row matters, these never block it, and a database
         // without migration 20261208040000 just retries without
-        // them. needs_personal_review is set exactly when the
-        // signup chose "I don't know anyone yet".
-        connection_type: skipReferral ? null : recommendCaregiver ? 'referring_caretaker' : sanitize(referrerFamilyName) ? 'known_by_member' : newHere ? 'no_connection_yet' : null,
-        connection_person_name: skipReferral ? null : sanitize(referrerFamilyName) || null,
-        needs_personal_review: !skipReferral && newHere && !recommendCaregiver && !sanitize(referrerFamilyName),
+        // them.
+        connection_type: skipReferral ? null : recommendCaregiver ? 'referring_caretaker' : hasVouch && sanitize(referrerFamilyName) ? 'known_by_member' : null,
+        connection_person_name: skipReferral || !hasVouch ? null : sanitize(referrerFamilyName) || null,
+        // Iteration 2: the "I'm new here" box that set this is
+        // gone, so the form no longer flags anyone. Skip always
+        // meant null/false here; ticking nothing means the same.
+        needs_personal_review: false,
         other_profile_url: otherProfile ? sanitize(otherProfile) : null,
         travel_interest: travelInterest,
         travel_zip: travelInterest ? travelZip.trim() : null,
@@ -386,7 +420,7 @@ export default function Waitlist() {
       if (!skipReferral && recommendCaregiver) {
         const cleanCaretakerName = sanitize(caretakerName)
         const cleanCaretakerEmail = caretakerEmail.trim().toLowerCase()
-        const cleanCaretakerPhone = caretakerPhone.replace(/\D/g, '')
+        const cleanCaretakerPhone = phoneDigitsToStore(caretakerPhone)
         const caretakerContactOk =
           (cleanCaretakerEmail !== '' && isValidEmail(cleanCaretakerEmail)) ||
           cleanCaretakerPhone.length >= 7
@@ -434,7 +468,7 @@ export default function Waitlist() {
             userType,
             referralSource,
             referralDetail: ['facebook', 'other'].includes(referralSource) ? sanitize(sourceDetail) : '',
-            referralName: familyReferral ? (familyReferral.display ?? '') : resolvedReferrer ? resolvedReferrer.display : sanitize(referralName),
+            referralName: familyReferral ? (familyReferral.display ?? '') : resolvedReferrer ? resolvedReferrer.display : ((showReferralName || referralSource === 'referral_code' || hasCode) ? sanitize(referralName) : ''),
             referralCode: refCode,
             position: realPosition,
             childcareChallenge: whyJoin,
@@ -486,20 +520,8 @@ export default function Waitlist() {
     })
   }
 
-  const shareText = () => {
-    const url = getShareURL()
-    const msg = `Hey! I just joined Opeari — a neighborhood childcare network. Check it out: ${url}`
-    window.open(`sms:?&body=${encodeURIComponent(msg)}`, '_blank')
-  }
-
-  const shareEmail = () => {
-    const url = getShareURL()
-    const subject = 'Join me on Opeari'
-    const body = `Hey!\n\nI signed up for Opeari — a neighborhood childcare network for coordinating care with people we already trust.\n\nCheck it out: ${url}`
-    window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank')
-  }
-
   const shareNative = async () => {
+    if (!navigator.share) { copyLink(); return }
     if (navigator.share) {
       try {
         await navigator.share({
@@ -640,8 +662,21 @@ export default function Waitlist() {
 
 
   // Shared input styles
-  const inputClass = "w-full px-3.5 py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-sm text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
+  const inputClass = "w-full px-3.5 py-2.5 border border-[#546E5C] rounded-[10px] font-[Comfortaa] text-base min-w-0 text-[#1e6b4e] bg-white transition-all focus:outline-none focus:border-[#1e6b4e] focus:ring-4 focus:ring-[#1e6b4e]/10 placeholder:text-[#658585]"
   const labelClass = "block text-[0.7rem] font-bold mb-1.5 text-[#527a6a] uppercase tracking-wide"
+  const es = preferredLanguage === 'es'
+  // One-tap typo fix, offered never imposed (see waitlistInput).
+  const typoHint = (value: string, apply: (v: string) => void) => {
+    const fixed = emailSuggestion(value)
+    if (!fixed) return null
+    return (
+      <p className="mt-1.5 text-[0.8rem] text-[#527a6a] ml-1 leading-tight">
+        {es ? '¿Quisiste decir ' : 'Did you mean '}
+        <button type="button" onClick={() => apply(fixed)} className="font-bold text-[#1e6b4e] underline break-all">{fixed}</button>
+        {es ? '? Toca para corregirlo, o sigue si el tuyo está bien.' : '? Tap to fix it, or carry on if yours is right.'}
+      </p>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-[#fffaf5] font-[Comfortaa] text-[#1e6b4e] flex flex-col">
@@ -676,20 +711,20 @@ export default function Waitlist() {
 
 
       {/* Main Content Area */}
-      <div className="flex-1 w-full max-w-[1200px] mx-auto px-8 py-6 grid grid-cols-[1fr_1.1fr] gap-16 items-start max-md:grid-cols-1 max-md:gap-6 max-md:px-4">
+      <div className="flex-1 w-full max-w-[1200px] mx-auto px-8 py-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-16 items-start max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-5 max-md:px-4 max-md:py-3">
         {/* Hero Column */}
-        <div className="text-center sticky top-[6.5rem] max-md:static">
-          <h1 className="text-[2.5rem] leading-tight mb-4 text-[#1e6b4e] max-md:text-[2rem] font-extrabold">
+        <div className="text-center sticky top-[6.5rem] max-lg:static min-w-0">
+          <h1 className="text-[2.5rem] leading-tight mb-4 text-[#1e6b4e] max-md:text-[1.7rem] max-md:mb-2 font-extrabold">
             Welcome to the neighborhood.
           </h1>
-          <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem]">
+          <p className="text-base leading-relaxed text-[#527a6a] mb-6 max-w-[420px] mx-auto max-md:text-[0.95rem] max-md:mb-2">
             Opeari is invite-only. Join the waitlist below — we review every request personally, and members join through someone who knows them. Have an invite link from a member? It tells us who sent you; every account still opens with our review.
           </p>
-          {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-md:w-[140px] max-md:my-3" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+          {!success && <img src={heroImg} alt="Opeari Village" className="w-[180px] mx-auto mb-4 max-lg:w-[84px] max-lg:my-1" onError={(e) => (e.currentTarget.style.display = 'none')} />}
 
 
           {/* Trust Badges */}
-          <div className="flex flex-wrap justify-center gap-2 gap-x-4 border-t border-[#8BD7C7] pt-4 max-w-[420px] mx-auto">
+          <div className="flex flex-wrap justify-center gap-2 gap-x-4 max-lg:hidden border-t border-[#8BD7C7] pt-4 max-w-[420px] mx-auto">
             {[
               { icon: <polyline points="20 6 9 17 4 12" />, text: 'Childcare coordination, made easy' },
               { icon: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>, text: 'Private, trusted connections' },
@@ -710,7 +745,7 @@ export default function Waitlist() {
         </div>
 
         {/* Form Card */}
-        <div className="bg-white p-6 rounded-3xl shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] max-md:p-5 max-md:rounded-[24px]">
+        <div ref={formCardRef} className="bg-white p-6 rounded-3xl shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] max-md:p-5 max-md:rounded-[24px] min-w-0 scroll-mt-24">
           {error && (
             <div
               ref={errorRef}
@@ -779,7 +814,6 @@ export default function Waitlist() {
                     maxLength={50}
                     autoComplete="given-name"
                     className={inputClass}
-                    autoFocus
                     aria-required="true"
                     onBlur={() => setTouched(prev => ({ ...prev, first: true }))}
                     aria-invalid={!firstName && touched.first ? 'true' : 'false'}
@@ -829,6 +863,7 @@ export default function Waitlist() {
                 {touched.email && email && !isValidEmail(email) && (
                   <p id="email-error" className="mt-1 text-xs text-[#B3261E] ml-1" role="alert">Please enter a valid email address.</p>
                 )}
+                {touched.email && typoHint(email, setEmail)}
               </div>
 
               {/* Phone / ZIP Row */}
@@ -839,16 +874,7 @@ export default function Waitlist() {
                     id="phone"
                     type="tel"
                     value={phone}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, '').slice(0, 10)
-                      let formatted = raw
-                      if (raw.length > 0) {
-                        if (raw.length <= 3) formatted = `(${raw}`
-                        else if (raw.length <= 6) formatted = `(${raw.slice(0, 3)}) ${raw.slice(3)}`
-                        else formatted = `(${raw.slice(0, 3)}) ${raw.slice(3, 6)}-${raw.slice(6)}`
-                      }
-                      setPhone(formatted)
-                    }}
+                    onChange={(e) => setPhone(formatUsPhone(e.target.value))}
                     placeholder="(555) 555-5555"
                     autoComplete="tel"
                     className={inputClass}
@@ -882,7 +908,7 @@ export default function Waitlist() {
               {/* Role Selection */}
               <div className="mb-4">
                 <label id="role-label" className={labelClass}>What brings you here? <span className="text-[#B3261E]" aria-hidden="true">*</span></label>
-                <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-3 mb-4 max-sm:gap-2">
+                <div role="radiogroup" aria-labelledby="role-label" className="grid grid-cols-3 gap-3 mb-4 max-sm:gap-2 [&>*]:min-w-0">
                   {[
                     { value: 'family', label: 'Find Care', sub: 'Need childcare help', selectedClass: 'border-[#1e6b4e] border-2 bg-[#e8f5f0] shadow-[0_2px_8px_rgba(30,107,78,0.15)]', icon: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></> },
                     { value: 'caregiver', label: 'Give Care', sub: 'Looking to provide care', selectedClass: 'border-[#8BD7C7] border-2 bg-[#8BD7C7]/20 shadow-[0_2px_8px_rgba(139,215,199,0.45)]', icon: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /> },
@@ -930,7 +956,7 @@ export default function Waitlist() {
                     { value: 'en', label: 'English' },
                     { value: 'es', label: 'Español' },
                   ].map((option) => (
-                    <label key={option.value} className="cursor-pointer flex-1">
+                    <label key={option.value} className="cursor-pointer flex-1 min-w-0">
                       <input
                         type="radio"
                         name="preferredLanguage"
@@ -1288,11 +1314,13 @@ export default function Waitlist() {
                   <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-1 leading-snug">
                     {preferredLanguage === 'es' ? 'Empecemos a crear tu comunidad.' : "Let's start building your village."}
                   </p>
-                  <p className="text-[0.7rem] text-[#527a6a] mb-3 ml-1 opacity-80 leading-tight">
-                    {preferredLanguage === 'es'
-                      ? 'Las buenas peras conocen a buenas peras. Todo esto es opcional y puedes responder a más de una cosa, o saltártelo por ahora.'
-                      : 'Good pears know good pears. This is all optional, and you can answer more than one — or skip it for now.'}
+                  <p className="text-[0.8rem] text-[#527a6a] mb-3 ml-1 leading-tight">
+                    <strong className="text-[#1e6b4e] font-extrabold">{es ? 'Opeari funciona por recomendaciones.' : 'Opeari is referral-based.'}</strong>{' '}
+                    {es
+                      ? 'Las buenas peras conocen a buenas peras. Marca lo que aplique, o sáltatelo por ahora.'
+                      : 'Good pears know good pears. Tick whatever applies — or skip it for now.'}
                   </p>
+                  {isGiver && <p className="text-[0.8rem] text-[#1e6b4e] mb-3 ml-1 leading-snug">{es ? 'Puedes unirte a la lista de espera hoy. Para que te consideremos para nuestra comunidad fundadora, necesitarás la recomendación de una familia.' : 'You can join the waitlist today. To be considered for our founding community, you will need a referral from a family you have cared for.'}</p>}
                   <div role="group" aria-label={preferredLanguage === 'es' ? 'Empecemos a crear tu comunidad.' : "Let's start building your village."} className="flex flex-col gap-2">
                     {/* Path (a): refer a caretaker */}
                     <div>
@@ -1336,6 +1364,7 @@ export default function Waitlist() {
                                 maxLength={200}
                                 className={inputClass}
                               />
+                              {caretakerEmail.includes('@') && typoHint(caretakerEmail, setCaretakerEmail)}
                             </div>
                             <div>
                               <label htmlFor="caretakerPhone" className={labelClass}>
@@ -1345,16 +1374,7 @@ export default function Waitlist() {
                                 id="caretakerPhone"
                                 type="tel"
                                 value={caretakerPhone}
-                                onChange={(e) => {
-                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 10)
-                                  let formatted = raw
-                                  if (raw.length > 0) {
-                                    if (raw.length <= 3) formatted = `(${raw}`
-                                    else if (raw.length <= 6) formatted = `(${raw.slice(0, 3)}) ${raw.slice(3)}`
-                                    else formatted = `(${raw.slice(0, 3)}) ${raw.slice(3, 6)}-${raw.slice(6)}`
-                                  }
-                                  setCaretakerPhone(formatted)
-                                }}
+                                onChange={(e) => setCaretakerPhone(formatUsPhone(e.target.value))}
                                 placeholder="(555) 555-5555"
                                 className={inputClass}
                               />
@@ -1400,31 +1420,7 @@ export default function Waitlist() {
                           </div>
                         </div>
                       )}
-                    </div>
-
-                    {/* Path (c): I don't know anyone yet */}
-                    <div>
-                      <label className="flex items-start gap-3 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newHere}
-                          onChange={(e) => setNewHere(e.target.checked)}
-                          className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]"
-                          style={{ width: 16, height: 16, flexShrink: 0 }}
-                        />
-                        <span className="text-[0.85rem] font-bold text-[#1e6b4e]">
-                          {preferredLanguage === 'es' ? 'Soy nueva o nuevo aquí y quiero crear mi comunidad' : "I'm new here and looking to build my village"}
-                        </span>
-                      </label>
-                      {newHere && (
-                        <p className="mt-1.5 ml-7 text-[0.7rem] text-[#527a6a] opacity-80 leading-tight animate-in slide-in-from-top-2 duration-200">
-                          {preferredLanguage === 'es'
-                            ? 'No pasa nada: muchas vecinas y vecinos empiezan justo así. Revisamos estas solicitudes personalmente, una por una.'
-                            : "That's all right — plenty of neighbors start exactly here. We review these requests personally, one by one."}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                    </div>                  </div>
                 </div>
               )}
 
@@ -1446,14 +1442,13 @@ export default function Waitlist() {
                   the family microcopy promises only that. Both
                   fields are optional on every path; the email
                   is used for this referral and nothing else. */}
-              {true && (
-                <div className="mb-4 rounded-2xl border border-[#e8a58f] bg-white/70 p-4">
-                  {isGiver && <p className="text-[0.8rem] text-[#1e6b4e] mb-3 leading-snug">{preferredLanguage === 'es' ? 'Puedes unirte a la lista de espera hoy. Para que te consideremos para nuestra comunidad fundadora, necesitarás la recomendación de una familia.' : 'You can join the waitlist today. To be considered for our founding community, you will need a referral from a family you have cared for.'}</p>}
-                  <p className="text-[0.85rem] font-bold text-[#1e6b4e] mb-2 leading-snug">
-                    {preferredLanguage === 'es'
-                      ? '¿Alguien te presentó Opeari o puede recomendarte?'
-                      : 'Did someone introduce you, or can someone vouch for you?'}
-                  </p>
+              <div className="mb-3">
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input type="checkbox" checked={hasVouch} onChange={(e) => setHasVouch(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
+                  <span className="text-[0.85rem] font-bold text-[#1e6b4e]">{es ? 'Alguien me presentó Opeari o puede recomendarme' : 'Someone introduced me, or can vouch for me'}</span>
+                </label>
+              {hasVouch && (
+                <div className="mt-2 ml-7 rounded-2xl border border-[#e8a58f] bg-white/70 p-4">
                   <label htmlFor="referrerFamilyName" className={labelClass}>
                     {isGiver
                       ? (preferredLanguage === 'es' ? 'Una familia que puede recomendarte' : 'A family who can refer you')
@@ -1480,28 +1475,38 @@ export default function Waitlist() {
                       ? (preferredLanguage === 'es' ? 'Correo electrónico de la familia' : "Referring family's email")
                       : (preferredLanguage === 'es' ? 'Correo electrónico de la persona que puede recomendarte' : 'Email of the person who can vouch for you')}
                   />
+                  {referrerFamilyEmail.includes('@') && typoHint(referrerFamilyEmail, setReferrerFamilyEmail)}
                   <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 opacity-80 leading-tight">
                     {isGiver
                       ? (preferredLanguage === 'es'
-                        ? 'Opeari funciona por recomendaciones. Si una familia a la que has cuidado puede dar fe de tu trabajo, le enviaremos un correo breve pidiéndole tu recomendación en tu nombre. Solo le escribiremos sobre esta recomendación. Es opcional: también puedes pedírselo directamente más adelante.'
-                        : "Opeari is referral-based. If a family you've cared for can vouch for you, we'll email them a short referral request on your behalf. We'll only email them about this referral. Optional — you can also ask them yourself later.")
+                        ? 'Si una familia a la que has cuidado puede dar fe de tu trabajo, le enviaremos un correo breve pidiéndole tu recomendación en tu nombre. Solo le escribiremos sobre esta recomendación. Es opcional: también puedes pedírselo directamente más adelante.'
+                        : "If a family you've cared for can vouch for you, we'll email them a short referral request on your behalf. We'll only email them about this referral. Optional — you can also ask them yourself later.")
                       : (preferredLanguage === 'es'
-                        ? 'Opeari funciona por recomendaciones. Si una familia o una persona cuidadora que te conoce puede recomendarte, escribe su nombre aquí: una recomendación cuenta por completo cuando revisamos tu solicitud, y podríamos contactar a esa persona para saber más. Es opcional: también puedes pedírselo directamente más adelante.'
-                        : 'Opeari is referral-based. If a family or a caregiver who knows you can vouch for you, name them here — a referral counts in full when we review your request, and we may reach out to them to hear more. Optional — you can also ask them yourself later.')}
+                        ? 'Si una familia o una persona cuidadora que te conoce puede recomendarte, escribe su nombre aquí: una recomendación cuenta por completo cuando revisamos tu solicitud, y podríamos contactar a esa persona para saber más. Es opcional: también puedes pedírselo directamente más adelante.'
+                        : 'If a family or a caregiver who knows you can vouch for you, name them here — a referral counts in full when we review your request, and we may reach out to them to hear more. Optional — you can also ask them yourself later.')}
                   </p>
                 </div>
               )}
-
-              {/* Referral code: only when step 3 chose it (or a
-                  resolved link preset it). No collapse toggle —
-                  collapsing must never clear the source or detach
-                  a resolved referral. Editing the code itself
-                  away from the link still detaches (Build #6). */}
-              {(referralSource === 'referral_code' && !familyReferral) && (
-                <div className="mb-4">
-                  <label htmlFor="referralName" className={labelClass}>{preferredLanguage === 'es' ? 'Código de recomendación' : 'Referral Code'}</label>
-                  <input id="referralName" type="text" value={referralName} onChange={(e) => { setReferralName(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder="Enter referral code" className={inputClass} />
-                  {!hasReferralArrival && <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 leading-tight">{preferredLanguage === 'es' ? 'Elegiste que tienes un código, así que lo necesitamos aquí. Puedes volver atrás para cambiar tu respuesta.' : 'You said you have a code, so we need it here. You can go back to change that answer.'}</p>}
+              </div>
+              {/* A family-referral token already carries its vouch
+                  server-side, so that arrival gets no code box to
+                  fill in. A code chosen in step 3 (or preset by a
+                  resolved link) stays ticked — going back changes
+                  that answer; editing the code away from a link
+                  still detaches it (Build #6). */}
+              {!familyReferral && (
+                <div className="mb-2">
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked={hasCode} disabled={referralSource === 'referral_code'} onChange={(e) => setHasCode(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#1e6b4e]" style={{ width: 16, height: 16, flexShrink: 0 }} />
+                    <span className="text-[0.85rem] font-bold text-[#1e6b4e]">{es ? 'Tengo un código de recomendación' : 'I have a referral code'}</span>
+                  </label>
+                  {hasCode && (
+                    <div className="mt-2 ml-7">
+                      <label htmlFor="referralName" className={labelClass}>{es ? 'Código de recomendación' : 'Referral Code'}</label>
+                      <input id="referralName" type="text" value={referralName} onChange={(e) => { setReferralName(e.target.value); if (resolvedReferrer && e.target.value !== referredByCode) setResolvedReferrer(null) }} placeholder={es ? 'Tu código' : 'Enter referral code'} className={inputClass} />
+                      {referralSource === 'referral_code' && !hasReferralArrival && <p className="text-[0.7rem] text-[#527a6a] mt-1.5 ml-1 leading-tight">{es ? 'Elegiste que tienes un código, así que lo necesitamos aquí. Puedes volver atrás para cambiar tu respuesta.' : 'You said you have a code, so we need it here. You can go back to change that answer.'}</p>}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1513,7 +1518,7 @@ export default function Waitlist() {
                 <a href="/privacy" className="font-bold text-[#1e6b4e] underline">Privacy Policy</a>.
               </p>
 
-              {!(referralSource === 'referral_code' && !hasReferralArrival) && !recommendCaregiver && !newHere && !referrerFamilyName && !referrerFamilyEmail && (
+              {!recommendCaregiver && !hasVouch && !hasCode && (
                 <button type="button" onClick={() => handleSubmit(true)} disabled={loading} className="w-full py-3.5 mb-3 bg-white border-2 border-[#1e6b4e] text-[#1e6b4e] rounded-full font-bold text-base disabled:opacity-70">
                   {preferredLanguage === 'es' ? 'Saltar por ahora y unirme' : 'Skip for now and join'}
                 </button>
@@ -1590,19 +1595,19 @@ export default function Waitlist() {
                 )}
               </div>
 
-              <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[200px] mb-6 shadow-inner relative z-10">
+              <div className="bg-[#d8f5e5] rounded-2xl py-4 px-8 mx-auto inline-block min-w-[min(200px,100%)] mb-6 shadow-inner relative z-10">
                 <div className="text-[3.5rem] font-bold text-[#1e6b4e] leading-none mb-1">#{queuePosition}</div>
                 <div className="text-[0.9rem] text-[#527a6a] uppercase tracking-widest font-bold">in line</div>
               </div>
 
               <div className="bg-gradient-to-br from-[#f8fdf9] to-white p-6 rounded-2xl text-left border border-[#c8e6d9] shadow-[0_4px_16px_rgba(30,107,78,0.06)] relative z-10">
-                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">Grow the village</h4>
+                <h4 className="text-[#1e6b4e] mb-1.5 font-bold text-lg">{es ? '¿Conoces a alguien a quien también le encantaría Opeari?' : 'Know someone who would also love Opeari?'}</h4>
                 <p className="text-[0.9rem] text-[#527a6a] mb-5">
                   Opeari grows through people who know each other. Share your link — it tells us who sent them, and every member here arrives through someone who knows them.
                 </p>
 
                 {/* Clean Code Display */}
-                <div className="bg-[#fffaf5] border border-[#c8e6d9] rounded-xl p-4 mb-4 flex items-center justify-between gap-4">
+                <div className="bg-[#fffaf5] border border-[#c8e6d9] rounded-xl p-4 mb-4 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="text-[0.7rem] text-[#527a6a] uppercase tracking-wide font-bold mb-1">Your Referral Code</div>
                     <div className="text-2xl font-bold text-[#1e6b4e] tracking-wider font-mono">{generatedReferralCode}</div>
@@ -1615,35 +1620,13 @@ export default function Waitlist() {
                   </button>
                 </div>
 
-                <div className="flex gap-2 mt-3 max-md:flex-col">
-                  {[
-                    { fn: shareText, icon: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2-2h14a2 2 0 0 1 2-2h14a2 2 0 0 1 2-2 z" />, label: 'Text' },
-                    { fn: shareEmail, icon: <><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></>, label: 'Email' },
-                  ].map((btn, i) => (
-                    <button
-                      key={i}
-                      onClick={btn.fn}
-                      className="flex-1 flex items-center justify-center gap-1.5 p-3 border border-[#c8e6d9] rounded-lg bg-white font-semibold text-[0.85rem] text-[#1e6b4e] transition-all hover:border-[#1e6b4e] hover:bg-[#d8f5e5]"
-                    >
-                      <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] stroke-current fill-none stroke-2">
-                        {btn.icon}
-                      </svg>
-                      {btn.label}
-                    </button>
-                  ))}
-                  {typeof navigator !== 'undefined' && 'share' in navigator && (
-                    <button
-                      onClick={shareNative}
-                      className="flex-1 flex items-center justify-center gap-1.5 p-3 border border-[#c8e6d9] rounded-lg bg-white font-semibold text-[0.85rem] text-[#1e6b4e] transition-all hover:border-[#1e6b4e] hover:bg-[#d8f5e5]"
-                    >
-                      <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] stroke-current fill-none stroke-2">
-                        <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                      </svg>
-                      Share
-                    </button>
-                  )}
-                </div>
+                {/* After signup only, and only through the person's
+                    own device: native share sheet, or copy. Opeari
+                    never emails a third party from here. */}
+                <button onClick={shareNative} className="w-full flex items-center justify-center gap-1.5 p-3 mt-3 border border-[#c8e6d9] rounded-lg bg-white font-semibold text-[0.85rem] text-[#1e6b4e] transition-all hover:border-[#1e6b4e] hover:bg-[#d8f5e5]">
+                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] stroke-current fill-none stroke-2" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></svg>
+                  {es ? 'Compartir' : 'Share'}
+                </button>
               </div>
             </div>
           )}
