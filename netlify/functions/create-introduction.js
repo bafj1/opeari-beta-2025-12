@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Create / update an introduction (2026-12-08): the write side
 // of the operator's match console — behind the admin
-// x-admin-secret convention, FAIL-CLOSED like every other
+// role-based admin gate, FAIL-CLOSED like every other
 // operator write. Introductions are created ONLY here (and by
 // the operator personally): members have no insert policy on
 // the introductions table, by design (Matches Layer 1).
@@ -81,7 +82,7 @@ async function checkHardFilters(supabase, caregiverId, familyId) {
 export const handler = async (event) => {
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-admin-secret',
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -93,10 +94,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-11): the caller's Supabase JWT
+    // must belong to a member with members.is_admin = true. A
+    // time-boxed shared-secret path exists only inside
+    // _lib/require-admin.js for the dual-auth window (PR-B removes it).
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     try {
         if (!supabaseUrl || !supabaseServiceKey) {

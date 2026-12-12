@@ -8,6 +8,7 @@ import Footer from './components/common/Footer';
 import MarketingLayout from './layouts/MarketingLayout';
 import AppLayout from './layouts/AppLayout';
 import RequireAuth from './components/auth/RequireAuth';
+import AdminGate from './components/auth/AdminGate';
 import RequireOnboardingComplete from './components/auth/RequireOnboardingComplete';
 import ConsentGate from './components/auth/ConsentGate';
 import DevDebugPanel from './components/dev/DevDebugPanel';
@@ -322,9 +323,13 @@ function App() {
 
               {/* APP ROUTES (Authenticated) */}
               <Route element={<RequireAuth />}>
-                <Route path="/admin-waitlist" element={<AdminWaitlist />} />
-                <Route path="/admin-dashboard" element={<AdminDashboard />} />
-                <Route path="/admin-matches" element={<AdminMatches />} />
+                {/* Role-based admin (2026-12-11): every admin route
+                    inside AdminGate; functions re-verify server-side. */}
+                <Route element={<AdminGate />}>
+                  <Route path="/admin-waitlist" element={<AdminWaitlist />} />
+                  <Route path="/admin-dashboard" element={<AdminDashboard />} />
+                  <Route path="/admin-matches" element={<AdminMatches />} />
+                </Route>
                 <Route element={<AppLayout />}>
 
                   {/* 1. Accessible Restricted Routes */}

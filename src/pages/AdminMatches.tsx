@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { adminAuthHeaders } from '../lib/adminAuth'
 
 const logoImg = '/logo.svg'
 
 // Admin Matches (2026-12-08): the operator's match console —
 // Admin Dashboard v1's working half. Three sections on one
-// page, all fed by get-match-console (secret-gated, service
+// page, all fed by get-match-console (admin role gate, service
 // role) and written through create-introduction:
 //
 //   1. Live counts, straight from the database.
@@ -54,9 +55,7 @@ const AGE_LABELS: Record<string, string> = {
 }
 
 export default function AdminMatches() {
-    const [secret, setSecret] = useState('')
-    const [isAuthenticated, setIsAuthenticated] = useState(false)
-    const [authError, setAuthError] = useState('')
+    const [denied, setDenied] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [counts, setCounts] = useState<Counts | null>(null)
     const [queue, setQueue] = useState<any[]>([])
@@ -69,55 +68,36 @@ export default function AdminMatches() {
     const [whyNote, setWhyNote] = useState('')
     const [actionNote, setActionNote] = useState('')
 
-    const callConsole = useCallback(async (adminSecret: string, qs = '') => {
+    const callConsole = useCallback(async (qs = '') => {
         const response = await fetch(`/.netlify/functions/get-match-console${qs}`, {
-            headers: { 'x-admin-secret': adminSecret },
+            headers: { ...(await adminAuthHeaders()) },
         })
-        if (response.status === 401) {
-            sessionStorage.removeItem('admin_secret')
-            setIsAuthenticated(false)
-            setAuthError('That secret was not accepted.')
-            throw new Error('unauthorized')
-        }
+        if (response.status === 401 || response.status === 403) { setDenied(true); throw new Error('unauthorized') }
         if (!response.ok) throw new Error(`Console request failed (${response.status})`)
         return response.json()
     }, [])
 
-    const loadOverview = useCallback(async (adminSecret: string) => {
+    const loadOverview = useCallback(async () => {
         try {
-            const data = await callConsole(adminSecret)
+            const data = await callConsole()
             setCounts(data.counts)
             setQueue(data.approvalsQueue || [])
             setIntroductions(data.introductions || [])
             setPickers(data.pickers || { caregivers: [], families: [] })
-            setIsAuthenticated(true)
-            setAuthError('')
             setLoadError('')
-            sessionStorage.setItem('admin_secret', adminSecret)
         } catch (err: any) {
             if (err?.message !== 'unauthorized') setLoadError(err?.message || 'Could not load the match console.')
         }
     }, [callConsole])
 
-    useEffect(() => {
-        const storedSecret = sessionStorage.getItem('admin_secret')
-        if (storedSecret) {
-            setSecret(storedSecret)
-            loadOverview(storedSecret)
-        }
-    }, [loadOverview])
-
-    const handleLogin = (e: React.FormEvent) => {
-        e.preventDefault()
-        loadOverview(secret)
-    }
+    useEffect(() => { loadOverview() }, [loadOverview])
 
     const loadCandidates = async () => {
         if (!selectedId) return
         setCandidates(null)
         try {
             const qs = mode === 'byCaregiver' ? `?caregiver_id=${selectedId}` : `?family_id=${selectedId}`
-            const data = await callConsole(secret, qs)
+            const data = await callConsole(qs)
             setCandidates(data.candidates || [])
         } catch (err: any) {
             setLoadError(err?.message || 'Could not load candidates.')
@@ -129,7 +109,7 @@ export default function AdminMatches() {
         try {
             const response = await fetch('/.netlify/functions/create-introduction', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({
                     action: 'create',
                     caregiver_member_id: c.caregiverId,
@@ -143,7 +123,7 @@ export default function AdminMatches() {
                 ? `That pair already has an introduction (${data.introduction.status}).`
                 : `Introduction created: ${c.caregiverName} ↔ ${c.familyName}. It is now in both Matches tabs.`)
             setWhyNote('')
-            loadOverview(secret)
+            loadOverview()
         } catch (err: any) {
             setActionNote(err?.message || 'Could not create the introduction.')
         }
@@ -154,40 +134,31 @@ export default function AdminMatches() {
         try {
             const response = await fetch('/.netlify/functions/create-introduction', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+                headers: { 'Content-Type': 'application/json', ...(await adminAuthHeaders()) },
                 body: JSON.stringify({ action: 'set_status', id, status }),
             })
             const data = await response.json()
             if (!response.ok) throw new Error(data?.error || 'Update failed')
-            loadOverview(secret)
+            loadOverview()
         } catch (err: any) {
             setActionNote(err?.message || 'Could not update the introduction.')
         }
     }
 
-    if (!isAuthenticated) {
+    if (denied) {
         return (
             <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4">
-                <form onSubmit={handleLogin} className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border">
-                    <div className="flex justify-center mb-6">
-                        <img src={logoImg} alt="Opeari" className="h-12" />
-                    </div>
-                    <h2 className="text-2xl font-bold text-opeari-heading mb-6 text-center">Admin Access</h2>
-                    {authError && <div className="bg-red-100 text-red-700 p-3 rounded mb-4 text-sm text-center">{authError}</div>}
-                    <input
-                        type="password"
-                        value={secret}
-                        onChange={(e) => setSecret(e.target.value)}
-                        placeholder="Admin secret"
-                        className="w-full border border-opeari-border rounded-lg px-4 py-3 mb-4 text-sm"
-                    />
-                    <button type="submit" className="w-full px-4 py-3 bg-[#1E6B4E] text-white rounded-lg text-sm font-bold">
-                        Open the match console
-                    </button>
-                </form>
+                <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-opeari-border text-center">
+                    <div className="flex justify-center mb-6"><img src={logoImg} alt="Opeari" className="h-12" /></div>
+                    <h2 className="text-2xl font-bold text-opeari-heading mb-3">Admin Access</h2>
+                    <p className="text-sm text-opeari-text-secondary mb-6">Your session was not accepted for the match console. It may have expired — sign in again with the admin account.</p>
+                    <Link to="/login" className="inline-block px-4 py-3 bg-[#1E6B4E] text-white rounded-lg text-sm font-bold">Sign in again</Link>
+                </div>
             </div>
         )
     }
+
+    if (!counts && !loadError) return <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-4 text-sm font-semibold text-[#1E6B4E]">Loading the match console…</div>
 
     const statCards: { label: string; value: number | undefined }[] = [
         { label: 'Waitlist (all time)', value: counts?.waitlistTotal },

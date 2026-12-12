@@ -16,28 +16,9 @@ This will start the local server (typically at `http://localhost:8888`) and prox
 
 Ensure your `RESEND_API_KEY` is set in your `.env` file or Netlify project settings to enable email sending.
 
-## Admin Security Setup (Required)
+## Admin access (role-based, 2026-12-11)
 
-The `/admin-waitlist` page is protected by a shared secret.
-
-### 1. Production (Netlify)
-
-Go to **Site Settings > Build & Deploy > Environment** and add:
-
-- Key: `NETLIFY_ADMIN_SECRET`
-- Value: (Your chosen secret password)
-
-### 2. Local Development
-
-Add the same variable to your local `.env` file:
-
-```bash
-NETLIFY_ADMIN_SECRET=your_local_secret
-```
-
-### 3. Usage
-
-When you visit `/admin-waitlist`, you will be prompted to "Enter NETLIFY_ADMIN_SECRET". Enter the value you set above.
+Admin pages (`/admin-waitlist`, `/admin-dashboard`, `/admin-matches`) render only for a signed-in member whose `members.is_admin` is true, and every admin function re-verifies that server-side (`netlify/functions/_lib/require-admin.js`). The column is write-guarded in the database; grants are one-row operator steps, never app writes. During the short cutover only, the old shared secret works server-side if both `NETLIFY_ADMIN_SECRET` and a future `NETLIFY_ADMIN_SECRET_DUAL_AUTH_UNTIL` ISO timestamp are set; PR-B removes that path and the env vars. The UI never uses the secret.
 
 ## Local Development – Golden Rules (Vite + Netlify + SPA)
 

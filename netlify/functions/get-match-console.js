@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Match console (2026-12-08): the data behind the operator's
-// Admin Matches page — behind the admin page's x-admin-secret
+// Admin Matches page — behind the admin page's role-based admin gate
 // convention, FAIL-CLOSED like the other operator reads (an
-// unset NETLIFY_ADMIN_SECRET serves nothing).
+// unset admin config serves nothing).
 //
 //   GET (no params)         → overview: live counts, the
 //                             approvals queue (pending waitlist
@@ -82,7 +83,7 @@ const AGE_LABELS = {
 export const handler = async (event) => {
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-admin-secret',
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -94,10 +95,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-11): the caller's Supabase JWT
+    // must belong to a member with members.is_admin = true. A
+    // time-boxed shared-secret path exists only inside
+    // _lib/require-admin.js for the dual-auth window (PR-B removes it).
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     try {
         if (!supabaseUrl || !supabaseServiceKey) {

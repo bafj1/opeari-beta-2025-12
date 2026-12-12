@@ -1,10 +1,11 @@
 
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Reliability build (2026-12-01): Breada's reliability review
-// queue, behind the admin page's existing x-admin-secret convention
+// queue, behind the admin page's existing role-based admin gate
 // (get-waitlist's pattern) — with one deliberate hardening: the
-// check FAILS CLOSED. If NETLIFY_ADMIN_SECRET is unset on the
+// check FAILS CLOSED. If admin config is missing on the
 // server, nothing is served at all (an unset env must never compare
 // equal to a missing header).
 //
@@ -21,7 +22,7 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 export const handler = async (event) => {
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-admin-secret',
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -33,10 +34,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-11): the caller's Supabase JWT
+    // must belong to a member with members.is_admin = true. A
+    // time-boxed shared-secret path exists only inside
+    // _lib/require-admin.js for the dual-auth window (PR-B removes it).
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     try {
         if (!supabaseUrl || !supabaseServiceKey) {
