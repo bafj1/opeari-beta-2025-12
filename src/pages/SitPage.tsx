@@ -1106,7 +1106,14 @@ export default function SitPage() {
         : ((isCaregiver ? sit?.family_display_name : sit?.caregiver_display_name) || 'Former member');
 
     const confirmArrival = async () => {
-        if (!sit || arriving) return;
+        // Round-2 verifier fix: once an end is recorded (e.g. the
+        // family recorded it on a never-arrived booking), arrival
+        // is no longer executable — the button is gated the same
+        // way below, and sits_arrival_guard blocks a stale or
+        // direct write in the database. No upper bound for a
+        // long-past confirmed sit with no recorded end: that is a
+        // product call, queued, not invented here.
+        if (!sit || arriving || sit.care_ended_at) return;
         setArriving(true);
         setActionError(null);
         const now = new Date().toISOString();
@@ -1591,6 +1598,22 @@ export default function SitPage() {
 
     const hasSummary = sit.status === 'completed' || sit.summary_text || sit.meals_text || sit.nap_text || sit.mood;
     const canRunSit = isCaregiver && (sit.status === 'confirmed' || sit.status === 'in_progress');
+    // Dec 10 golden path: care is live only once arrival is
+    // confirmed (arrival opens 10 minutes before the start, and
+    // confirming it is what sets in_progress — the header's End
+    // care anchor already read it that way). A future confirmed
+    // booking therefore offers no Care Update composer, no
+    // play-idea completion and no end-of-care form. Late arrival
+    // still opens everything (the arrival button stays after the
+    // start), and an end the family recorded themselves still
+    // leaves the summary form reachable below.
+    const careStarted = canRunSit && (!!sit.arrived_at || sit.status === 'in_progress');
+    // The Care Updates card itself waits for care to exist: a
+    // confirmed booking with no arrival and no
+    // updates has no feed to show either side. Any updates already
+    // on the row stay readable.
+    const showCareUpdates = sit.status !== 'confirmed' || !!sit.arrived_at
+        || updates.length > 0;
 
     // Wave 2 — who may cancel / note a no-show from this page: the
     // two principals, or a co-parent at 'full' (a booking with no
@@ -2602,7 +2625,7 @@ export default function SitPage() {
                     )}
 
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16, alignItems: 'center' }}>
-                        {isCaregiver && sit.status === 'confirmed' && !sit.arrived_at && (
+                        {isCaregiver && sit.status === 'confirmed' && !sit.arrived_at && !sit.care_ended_at && (
                             arrivalOpen ? (
                                 <button type="button" onClick={confirmArrival} disabled={arriving} style={{ ...pillButton, cursor: arriving ? 'wait' : 'pointer' }}>
                                     {S.confirmArrival}
@@ -3002,6 +3025,7 @@ export default function SitPage() {
                 )}
 
                 {/* ── CARE UPDATES (top — on the day, the feed is the page) ── */}
+                {showCareUpdates && (
                 <section style={cardStyle}>
                     <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 14px' }}>{S.careUpdates}</h2>
                     {/* ── Round 6 (fix 2): the composer LEADS the card now.
@@ -3010,12 +3034,12 @@ export default function SitPage() {
                         more scroll away. Above the feed, the urgent
                         path is one glance away at hour three exactly
                         as at minute one; the feed reads below it. ── */}
-                    {canRunSit && !!sit.care_ended_at && (
+                    {careStarted && !!sit.care_ended_at && (
                         <p style={{ fontSize: 13, color: '#546E5C', fontFamily: 'Inter, sans-serif', lineHeight: 1.6, margin: '2px 0 16px', borderBottom: '1px solid #e8f5f0', paddingBottom: 16 }}>
                             {S.updatesClosedNote}
                         </p>
                     )}
-                    {canRunSit && !sit.care_ended_at && (
+                    {careStarted && !sit.care_ended_at && (
                         <div style={{ marginTop: 2, borderBottom: '1px solid #e8f5f0', paddingBottom: 16, marginBottom: 16 }}>
                             {/* ── Urgent mode (wave 2) ─────────────
                                 One tap arms it: the composer turns to
@@ -3376,6 +3400,7 @@ export default function SitPage() {
                     )}
 
                 </section>
+                )}
 
                 {/* Walkthrough build: the family's brief-confirm
                     stamp, read back to the sitter as one quiet line
@@ -3536,7 +3561,7 @@ export default function SitPage() {
                             chosenIdeas={chosenIdeas}
                             kidBands={kidBands}
                             doneActivityNames={doneActivityNames}
-                            canMarkDone={canRunSit}
+                            canMarkDone={careStarted && !sit.care_ended_at}
                             onMarkDone={idea => postActivityDone(idea.id)}
                             postingIdea={postingIdea}
                         />
@@ -3544,7 +3569,7 @@ export default function SitPage() {
                 )}
 
                 {/* ── END CARE (the summary itself renders under the header — build #42) ── */}
-                {!hasSummary && canRunSit ? (
+                {!hasSummary && canRunSit && (careStarted || !!sit.care_ended_at) ? (
                     <section style={cardStyle} id="end-care">
                         <h2 style={{ fontWeight: 700, fontSize: 16, color: '#1E6B4E', margin: '0 0 12px' }}>{S.endCareTitle}</h2>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'Inter, sans-serif' }}>

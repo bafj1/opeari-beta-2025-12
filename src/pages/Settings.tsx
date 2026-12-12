@@ -387,8 +387,13 @@ export default function Settings() {
             const existing = viewer.caregiverProfile?.certifications?.find((c: any) => c.name === name);
             return existing ? existing : { name, verified: false };
           }),
-          availability_days: formData.cg_availability_days,
-          availability_blocks: formData.cg_availability_blocks,
+          // availability_days/blocks are NOT written here (Dec 10
+          // golden path): no control in this form edits them —
+          // recurring availability lives on members.schedule /
+          // availability_days (SchedulePanel) and the profile copy
+          // is synced from there in the database. Writing the
+          // hydrated values back could stamp a stale copy over a
+          // schedule saved moments earlier.
           transportation: formData.cg_transportation,
           languages: parseLanguages(formData.cg_languages),
           age_groups: formData.cg_age_groups

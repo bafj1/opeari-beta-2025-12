@@ -434,12 +434,12 @@ export default function FamilyDashboard() {
                                         <Link to={`/sits/${sit.id}`} style={HOME_BUTTON_SECONDARY}>
                                             View care details
                                         </Link>
-                                        {sit.scheduled_date && sit.start_time && sit.end_time && (
+                                        {sit.sit_date && sit.start_time && sit.end_time && (
                                             <button
                                                 type="button"
                                                 onClick={() => downloadIcs('opeari-care.ics', buildIcs({
                                                     title: `Childcare — ${sit.children_names || 'care'}`,
-                                                    date: sit.scheduled_date,
+                                                    date: sit.sit_date,
                                                     startTime: sit.start_time,
                                                     endTime: sit.end_time,
                                                 }))}
