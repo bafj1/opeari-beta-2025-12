@@ -127,9 +127,8 @@ export function preferencesPayload(p: CaregiverPreferences): Record<string, any>
     return {
         preferred_cities: p.preferredCities,
         preferred_cities_custom: p.preferredCitiesCustom,
-        max_travel_miles: p.maxTravelMiles,
-        max_travel_unit: p.maxTravelUnit || 'miles',
-        arrangement_types: p.arrangementTypes.filter(v => ARRANGEMENT_VALUES.includes(v)),
+        // max_travel_miles/travel_flexible owned by PreferencesPanel (2026-12-11) — never overwritten here.
+        // arrangement_types owned by PreferencesPanel care chips (2026-12-11) — never overwritten here.
         hourly_rate_2_children: p.hourlyRate2Children,
         hourly_rate_3plus_children: p.hourlyRate3PlusChildren,
         ideal_family: p.idealFamily.trim() || null,

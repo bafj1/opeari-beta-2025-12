@@ -13,7 +13,6 @@ import {
 import { strings, useLang } from '../../lib/i18n';
 import { AGE_GROUPS } from '../../lib/constants/careConstants';
 import {
-    SOUTH_BAY_CITIES, ARRANGEMENT_TYPES, TRAVEL_MILE_CHIPS,
     preferencesFromRow, preferencesPayload, PREFERENCE_COLUMNS,
     type CaregiverPreferences,
 } from '../../lib/caregiverPreferences';
@@ -22,7 +21,6 @@ import {
 // "I also offer" hand-raising, shared with the waitlist form's
 // "What else would you use Opeari for?" — the operator reads both
 // sides of the same gauge. Labels come from the i18n dictionary.
-const serviceInterestValues = ['pet_care', 'birth_doula', 'postpartum_doula', 'night_nurse', 'live_in_nanny'] as const;
 
 const helpWithOptions = [
     'Dishes',
@@ -233,7 +231,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // in the live table, so the range editor could never save).
         const payload: Record<string, any> = {
             user_id: userId,
-            years_experience: yearsExperience ? parseInt(yearsExperience) : null,
+            years_experience: yearsExperience || null, // text column; onboarding ranges ('1-3') must never parseInt-truncate
             certifications,
             hourly_rate: hourlyRate ? parseFloat(hourlyRate) : null,
             rate_basis_children: rateBasis,
@@ -245,7 +243,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // Same garnish treatment for service_interests (2026-12-05):
         // the column rides its own migration, and a profile save
         // must never fail because it has not landed yet.
-        payload.service_interests = serviceInterests;
+        // service_interests owned by PreferencesPanel (2026-12-11)
         // Same again for due_window (2026-12-05): its migration
         // (20261205050000) rides with the profile-offerings build.
         payload.due_window = dueWindow.trim() || null;
@@ -329,14 +327,6 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
             prev.includes(item)
                 ? prev.filter(c => c !== item)
                 : [...prev, item]
-        );
-    };
-
-    const toggleServiceInterest = (value: string) => {
-        setServiceInterests(prev =>
-            prev.includes(value)
-                ? prev.filter(c => c !== value)
-                : [...prev, value]
         );
     };
 
@@ -481,14 +471,6 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         );
     }
 
-    const serviceInterestLabels: Record<string, string> = {
-        pet_care: s.serviceInterests.petCare,
-        birth_doula: s.serviceInterests.birthDoula,
-        postpartum_doula: s.serviceInterests.postpartumDoula,
-        night_nurse: s.serviceInterests.nightNurse,
-        live_in_nanny: s.serviceInterests.liveInNanny,
-    };
-
     const doulaPaperworkLabels: Record<string, string> = {
         provides_receipts: s.doulaPaperwork.providesReceipts,
         hsa_fsa_paperwork: s.doulaPaperwork.hsaFsaPaperwork,
@@ -550,11 +532,13 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     aria-label="Years of childcare experience"
                 >
                     <option value="">Select...</option>
-                    <option value="1">Less than 1 year</option>
-                    <option value="2">1-2 years</option>
-                    <option value="3">3-5 years</option>
-                    <option value="7">5-10 years</option>
-                    <option value="10">10+ years</option>
+                    {/* Same ranges onboarding writes (YEARS_ONB); a legacy value stays visible, never silently rewritten. */}
+                    {yearsExperience && !['0-1','1-3','3-5','5-10','10+'].includes(yearsExperience) && <option value={yearsExperience}>{yearsExperience} (on file)</option>}
+                    <option value="0-1">0–1 years</option>
+                    <option value="1-3">1–3 years</option>
+                    <option value="3-5">3–5 years</option>
+                    <option value="5-10">5–10 years</option>
+                    <option value="10+">10+ years</option>
                 </select>
             </div>
 
@@ -703,37 +687,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                 </div>
             </div>
 
-            {/* I also offer (2026-12-05): hand-raising for services
-                Opeari does not offer yet. Interest only — these
-                chips never render on the public profile, create no
-                offering, and open no booking path. The note says so
-                in as many words. */}
-            <div className="mb-6">
-                <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
-                    {s.serviceInterests.label}
-                </label>
-                <p className="text-xs text-[#546E5C] mb-3">
-                    {s.serviceInterests.note}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                    {serviceInterestValues.map(value => (
-                        <button
-                            key={value}
-                            type="button"
-                            onClick={() => toggleServiceInterest(value)}
-                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${serviceInterests.includes(value)
-                                ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
-                                }`}
-                            aria-pressed={serviceInterests.includes(value)}
-                            aria-label={`${s.serviceInterests.label}: ${serviceInterestLabels[value]}`}
-                        >
-                            {serviceInterestLabels[value]}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
+            {/* Care preferences: PreferencesPanel. */}
             {/* Specialties (2026-12-08): the specific experience
                 she brings, picked from the canonical grouped
                 list (src/lib/specialties.ts) — the groups shown
@@ -1021,22 +975,23 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                             Cities You Cover
                         </label>
                         <p className="text-xs text-[#546E5C] mb-3">
-                            Pick every city you are happy to work in. Families see these on your profile.
+                            Optional, in your own words — areas you are happy to work in. Families see these on your profile; they are profile context only. Your ZIP and travel choice live in Preferences below.
                         </p>
                         <div className="flex flex-wrap gap-2">
-                            {SOUTH_BAY_CITIES.map(city => (
+                            {/* No curated city bubbles (2026-12-11): earlier
+                                picks stay as removable chips, new areas are
+                                free text below. */}
+                            {prefs.preferredCities.map(city => (
                                 <button
                                     key={city}
                                     type="button"
-                                    onClick={() => updatePrefs({ preferredCities: toggleListValue(prefs.preferredCities, city) })}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.preferredCities.includes(city)
-                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
-                                        }`}
-                                    aria-pressed={prefs.preferredCities.includes(city)}
-                                    aria-label={`Cities you cover: ${city}`}
+                                    onClick={() => updatePrefs({ preferredCities: prefs.preferredCities.filter(c => c !== city) })}
+                                    className="px-3 py-1.5 rounded-full text-xs font-medium border bg-[#1e6b4e] text-white border-[#1e6b4e]"
+                                    aria-pressed={true}
+                                    aria-label={`Remove city: ${city}`}
+                                    title="Tap to remove"
                                 >
-                                    {city}
+                                    {city} ×
                                 </button>
                             ))}
                             {prefs.preferredCitiesCustom.map(city => (
@@ -1074,75 +1029,8 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                         </div>
                     </div>
 
-                    {/* How far you'll travel — the hard filter */}
-                    <div className="mb-6">
-                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
-                            How Far You&rsquo;ll Travel
-                        </label>
-                        <p className="text-xs text-[#546E5C] mb-3">
-                            You&rsquo;ll only be introduced to families within this distance of your home ZIP code.
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {TRAVEL_MILE_CHIPS.map(miles => (
-                                <button
-                                    key={miles}
-                                    type="button"
-                                    onClick={() => updatePrefs({ maxTravelMiles: prefs.maxTravelMiles === miles ? null : miles })}
-                                    className={`px-3.5 py-2 rounded-full text-sm font-medium border transition-all ${prefs.maxTravelMiles === miles
-                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/40 hover:border-[#8bd7c7]'
-                                        }`}
-                                    aria-pressed={prefs.maxTravelMiles === miles}
-                                >
-                                    {miles} miles
-                                </button>
-                            ))}
-                            <span className="flex items-center gap-2 ml-1">
-                                <input
-                                    type="number"
-                                    value={prefs.maxTravelMiles != null && !(TRAVEL_MILE_CHIPS as readonly number[]).includes(prefs.maxTravelMiles) ? prefs.maxTravelMiles : ''}
-                                    onChange={(e) => {
-                                        const n = e.target.value === '' ? null : Number(e.target.value);
-                                        updatePrefs({ maxTravelMiles: n != null && !Number.isNaN(n) ? n : null });
-                                    }}
-                                    placeholder="Other"
-                                    min="1"
-                                    max="200"
-                                    className="w-24 px-3 py-2 border border-[#546E5C] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E6B4E] focus:border-transparent text-sm"
-                                    aria-label="A different travel distance, in miles"
-                                />
-                                <span className="text-sm text-[#546E5C]">miles</span>
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* Kinds of care you want */}
-                    <div className="mb-6">
-                        <label className="block text-xs font-bold text-[#1e6b4e] uppercase tracking-wide mb-2">
-                            Kinds of Care You Want
-                        </label>
-                        <p className="text-xs text-[#546E5C] mb-3">
-                            The arrangements you are open to. This helps us send you the right opportunities first.
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                            {ARRANGEMENT_TYPES.map(t => (
-                                <button
-                                    key={t.value}
-                                    type="button"
-                                    onClick={() => updatePrefs({ arrangementTypes: toggleListValue(prefs.arrangementTypes, t.value) })}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${prefs.arrangementTypes.includes(t.value)
-                                        ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]'
-                                        : 'bg-white text-[#546E5C] border-[#8bd7c7]/30 hover:border-[#8bd7c7]'
-                                        }`}
-                                    aria-pressed={prefs.arrangementTypes.includes(t.value)}
-                                    aria-label={`Kinds of care you want: ${t.label}`}
-                                >
-                                    {t.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
+                    {/* Travel: PreferencesPanel. */}
+                    {/* Kinds of care / arrangements: PreferencesPanel owns care chips + arrangement_types (one control per field, 2026-12-11). */}
                     {/* Ages you love — the existing age_groups column
                         and AGE_GROUPS vocabulary, edited here for the
                         first time outside onboarding. */}

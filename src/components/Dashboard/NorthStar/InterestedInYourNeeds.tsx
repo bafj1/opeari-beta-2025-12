@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { describeNeedSchedule, kindLabel, memberLabel, needTitle, rateText } from '../../../lib/sitHelpers';
-import { sendCareRequestForNeed } from '../../../lib/careRequests';
+import { sendCareRequestForNeed, type SafetyBlock } from '../../../lib/careRequests';
+import { SafetySendGate } from '../../care-needs/SafetyMinimumPrompt';
 import { connectedThroughLabel, distanceWords } from '../../../lib/distance';
 
 // Family home: hands raised on MY open needs. An interest used to live
@@ -38,6 +39,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
 }) {
     const [items, setItems] = useState<InterestItem[] | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
+    const [safetyBlock, setSafetyBlock] = useState<SafetyBlock | null>(null);
 
     const load = useCallback(async () => {
         const { data: needs } = await supabase
@@ -113,12 +115,13 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
         try {
             // Rate defaulting lives inside sendCareRequestForNeed now
             // (build #22) — the need is sent as written.
-            const { error } = await sendCareRequestForNeed({
+            const { error, safetyBlock: block } = await sendCareRequestForNeed({
                 familyId: userId,
                 familyName,
                 need: item.need,
                 recipientId: item.caregiverId,
             });
+            setSafetyBlock(block ?? null);
             if (!error) {
                 setItems(prev => (prev || []).filter(i => i.interestId !== item.interestId));
             }
@@ -157,6 +160,7 @@ export default function InterestedInYourNeeds({ userId, familyName }: {
             <p style={{ fontSize: 13, color: '#546E5C', margin: '0 0 14px', fontFamily: 'Inter, sans-serif', lineHeight: 1.5 }}>
                 These people raised a hand for your childcare. Send a request to the one you want — they can accept it right away.
             </p>
+            <SafetySendGate block={safetyBlock} isOwner />
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {items.map((item, i) => (
                     <div

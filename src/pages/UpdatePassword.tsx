@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { resetPasswordWithRecovery } from '../lib/auth/changePassword';
+import { resetPasswordWithRecovery, PASSWORD_SET_SIGN_IN } from '../lib/auth/changePassword';
 import { Helmet } from 'react-helmet-async';
 import LogoLink from '../components/common/LogoLink';
 
@@ -96,7 +96,9 @@ export default function UpdatePassword() {
 
             if (!result.ok) {
                 setError(
-                    result.code === 'too_short'
+                    result.code === 'password_set_sign_in'
+                        ? PASSWORD_SET_SIGN_IN.en
+                        : result.code === 'too_short'
                         ? 'Your new password needs at least 12 characters.'
                         : result.code === 'reused_current' || result.code === 'reused_recent'
                             ? "That is one of your recent passwords — please choose one you haven't used before."

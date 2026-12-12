@@ -1,737 +1,357 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { INITIAL_DATA } from './OnboardingTypes';
-import type { OnboardingData } from './OnboardingTypes';
-import { determineVettingRequirements } from '../../lib/vetting';
+import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
+import { ARRANGEMENT_EXTRAS, arrangementTypesFrom, isPhone, isZip, mergeLegacy, normalizePhone, onboardingCareColumns, onboardingCareSeed, onboardingExploreColumns, onboardingExploreSeed, sanitizeOnboardingDraft } from '../../lib/onboardingModel';
+import { lookupZip } from '../../lib/zipLookup';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
+
+// Minimal onboarding (2026-12-10 rebuild, Breada-approved).
+// Confirm what approval already knows, ask only fields with real
+// readers, "set up later" on every screen. Role comes from the
+// approved member row and is NOT flippable in this wizard (the
+// pre-existing members_update_own RLS and the Settings "I Am A"
+// picker still allow a self-flip outside it — flagged in the PR,
+// not silently locked here, because a trigger would break that
+// Settings surface without a product decision). A failed save marks
+// nothing complete: database writes first, completion stamp last,
+// no failsafe navigation. Consent behavior is untouched (the
+// approval-time stamp is flagged for the legal lane in the PR).
 
 export function useOnboarding() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-
-    // Derive step from URL (Source of Truth) to support Browser Back Button
-    const step = parseInt(searchParams.get('step') || '0');
-
-    const setStep = (newStep: number | ((prev: number) => number)) => {
-        const nextValue = typeof newStep === 'function' ? newStep(step) : newStep;
-        setSearchParams({ step: nextValue.toString() });
-        window.scrollTo(0, 0);
-    };
     const [data, setData] = useState<OnboardingData>(INITIAL_DATA);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [roleUnknown, setRoleUnknown] = useState(false);
+    const [roleBlocked, setRoleBlocked] = useState(false);
+    const userId = useRef<string | null>(null);
+    const seededServiceType = useRef<string | null>(null);
+    const existingSchedule = useRef<any>(null);
+    const profileReadFailed = useRef(false);
+    const dualRole = useRef(false); // see onboardingCareSeed: ambiguous-side data never seeds or is overwritten
+    const careUnknown = useRef(false); // member read failed: stored care/explore unknown, save writes neither
+    const storedCare = useRef<{careTypes: string[]; explore: string[]; nannyShare: boolean}>({careTypes: [], explore: [], nannyShare: false});
+    const loaded = useRef(false);
+    // DB baseline for expecting (verifier 2026-12-11): expecting_updated_at
+    // is stamped only when the answer changed vs the member row or the
+    // member touched the expecting controls this session — an unrelated
+    // Save & exit never makes a stale expecting state look fresh.
+    const seededExpecting = useRef({ expecting: false, timing: '' });
+    const expectingTouched = useRef(false);
 
-    const [passwordConfirm, setPasswordConfirm] = useState('');
-
-    // UI Local state that doesn't need to be in main data object but affects UI
-    // hostingInterest moved to OnboardingData
-    const [showSomethingElseInput, setShowSomethingElseInput] = useState(false);
-    const [userId, setUserId] = useState<string | null>(null);
-    const [hasRestored, setHasRestored] = useState(false);
+    const total = data.intent === 'caregiver' ? 5 : 3;
+    const [done, setDone] = useState<'complete'|'later'|null>(null);
+    const seededCities = useRef<string[]>([]);
+    const seededArrangements = useRef<string[]>([]);
+    const rawStep = parseInt(searchParams.get('step') || '0', 10);
+    const step = Number.isFinite(rawStep) ? Math.min(Math.max(rawStep, 0), total - 1) : 0;
+    const setStep = (n: number) => { setSearchParams({ step: String(Math.min(Math.max(n, 0), total - 1)) }); window.scrollTo(0, 0); };
 
     useEffect(() => {
-        async function loadProfile() {
-            setLoading(true)
+        (async () => {
             try {
-                const { data: { session } } = await supabase.auth.getSession()
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!session) { setLoading(false); return; }
+                const user = session.user; userId.current = user.id;
+                const { data: member, error: memberErr } = await supabase.from('members').select('*').eq('id', user.id).maybeSingle();
+                if (member?.onboarding_complete) { navigate('/village', { replace: true }); return; }
 
-                if (!session) {
-                    setLoading(false)
-                    // Check if URL hash contains an auth error (expired/used magic link)
-                    const hash = window.location.hash
-                    if (hash.includes('error=') || hash.includes('access_denied')) {
-                        console.warn('Onboarding: Auth error detected in URL hash, redirecting to login')
-                        navigate('/login', { replace: true })
-                    }
-                    return
+                // Waitlist seed by the approval link first, email as fallback.
+                let wl: any = null; let wlErr: any = null;
+                if (member?.waitlist_entry_id) {
+                    const r = await supabase.from('waitlist').select('*').eq('id', member.waitlist_entry_id).maybeSingle();
+                    wl = r.data; wlErr = r.error;
+                } else if (user.email) {
+                    const r = await supabase.from('waitlist').select('*').ilike('email', user.email).limit(1);
+                    wl = r.data?.[0] || null; wlErr = r.error;
                 }
+                const role = member?.role === 'caregiver' || member?.role === 'nanny' ? 'caregiver'
+                    : member?.role === 'family' || member?.role === 'parent' || member?.role === 'both' ? 'family'
+                    : wl?.role === 'caregiver' ? 'caregiver' : wl?.role ? 'family' : null;
+                // Role chips ONLY when there is truly no role: reads
+                // succeeded, no member row, no waitlist role. An
+                // approved member row with a missing/unrecognized
+                // role, or a failed read, is never a chance to
+                // self-declare — that goes to support instead.
+                const blocked = !role && (!!memberErr || !!wlErr || !!member);
+                setRoleBlocked(blocked); setRoleUnknown(!role && !blocked);
+                existingSchedule.current = member?.schedule || null;
+                seededExpecting.current = { expecting: !!member?.expecting,
+                    timing: member?.expecting ? (member?.expecting_timing || '') : '' };
 
-                const user = session.user
-                setUserId(user.id)
-
-                // --- PHASE 2: RESTORE LOCAL STORAGE ---
-                const storageKey = `opeari_onboarding_progress_${user.id}`
-                const isInvite = searchParams.get('source') === 'invite' || searchParams.get('invite')
-
-                // If this is an invite flow, we skip restoring old progress to ensure they start fresh
-                // UNLESS they have completed onboarding before (handled by not showing onboarding at all typically, but good to be safe)
-                if (isInvite) {
-                    console.log('Invite flow detected: Skipping local storage restore to force fresh start.')
+                let prof: any = null;
+                if (role === 'caregiver') {
+                    const r = await supabase.from('caregiver_profiles').select('*').eq('user_id', user.id).maybeSingle();
+                    prof = r.data; profileReadFailed.current = !!r.error;
+                    seededServiceType.current = prof?.service_type || null;
                 }
-
+                // A family journey with an existing caregiver profile
+                // is dual too (Settings detects the same); existence
+                // only — the profile itself is never read into, or
+                // written from, the family journey.
+                let hasCgProfile = !!prof;
+                if (role !== 'caregiver') {
+                    const r = await supabase.from('caregiver_profiles').select('user_id').eq('user_id', user.id).maybeSingle();
+                    hasCgProfile = !!r.data;
+                    // Fail closed (verifier 2026-12-11): a failed
+                    // existence read is unknown, not "no profile" —
+                    // onboardingCareSeed treats it as dual, so nothing
+                    // ambiguous seeds and the shared column is safe.
+                    profileReadFailed.current = !!r.error;
+                }
+                // Existing children are prefilled, never re-asked into
+                // a duplicate. A failed read seeds none; the save's
+                // own dedup read then fails loudly instead.
+                let seedKids: OnboardingData['kids'] = [];
+                if (role === 'family') {
+                    const { data: kidRows } = await supabase.from('kids')
+                        .select('id, first_name, name, birth_year, birth_month, birthday')
+                        .eq('user_id', user.id).order('created_at');
+                    seedKids = (kidRows || []).map((k: any) => ({
+                        id: k.id, existing: true,
+                        firstName: k.first_name || k.name || '',
+                        birthYear: k.birth_year ? String(k.birth_year) : (k.birthday ? String(new Date(k.birthday).getFullYear()) : ''),
+                        month: k.birth_month ? String(k.birth_month) : (k.birthday ? String(new Date(k.birthday).getMonth() + 1) : ''),
+                    }));
+                }
+                seededCities.current = prof?.preferred_cities || [];
+                seededArrangements.current = prof?.arrangement_types || [];
+                // Dual-role guard (2026-12-11, onboardingCareSeed):
+                // member 'both' maps to the family journey above, and
+                // no ambiguous-side data (shared detail column,
+                // care_types, waitlist service_interests) seeds it.
+                // Stored details never erase ambiguous legacy for
+                // single-role: careStateFrom unions and preserves.
+                const seedCare = onboardingCareSeed({ role, member, waitlist: wl,
+                    profile: role === 'caregiver' ? prof : (hasCgProfile ? {} : null),
+                    profileReadFailed: profileReadFailed.current, memberReadFailed: !!memberErr });
+                dualRole.current = seedCare.dual; careUnknown.current = seedCare.careUnknown;
+                storedCare.current = { careTypes: member?.care_types || [],
+                    explore: member?.explore_interests || [], nannyShare: !!member?.nanny_share_interest };
+                const seed: OnboardingData = {
+                    ...INITIAL_DATA,
+                    intent: role,
+                    firstName: member?.first_name || wl?.first_name || user.user_metadata?.first_name || '',
+                    lastName: member?.last_name || wl?.last_name || user.user_metadata?.last_name || '',
+                    email: user.email || '',
+                    zipCode: member?.zip_code || wl?.zip_code || '',
+                    phone: member?.phone || wl?.phone || '',
+                    city: member?.city || lookupZip(member?.zip_code || wl?.zip_code)?.city || '',
+                    neighborhood: member?.neighborhood_name || '',
+                    locationDisplay: member?.privacy_show_location === false ? 'hidden' : (member?.location_display === 'neighborhood' && role !== 'caregiver' ? 'neighborhood' : 'city'),
+                    careDetails: seedCare.details,
+                    legacyPreserved: seedCare.preserved,
+                    // Dual seeds no stored explore either (shared
+                    // column, pet included) — see onboardingExploreSeed.
+                    exploreInterests: onboardingExploreSeed({ dual: seedCare.dual, petExplore: seedCare.petExplore, member }),
+                    travelMiles: prof?.max_travel_miles ?? null, travelFlexible: !!prof?.travel_flexible,
+                    appearInSearch: !!member?.privacy_appear_in_search,
+                    ageGroups: prof?.age_groups || [],
+                    yearsExperience: prof?.years_experience ? String(prof.years_experience) : '',
+                    bio: member?.bio || '',
+                    hourlyRate: prof?.hourly_rate != null ? String(prof.hourly_rate) : '',
+                    languages: prof?.languages?.length ? prof.languages : (member?.languages || []),
+                    days: member?.availability_days || [],
+                    blocks: member?.availability_blocks || [],
+                    kids: seedKids, expecting: !!member?.expecting, expectingTiming: member?.expecting_timing || '',
+                };
+                // Refresh restore: the whole draft (arrays and booleans
+                // included — the old restore dropped them), with role
+                // always re-forced from the approved row. Care/explore
+                // picks restore only under a matching _careContext
+                // stamp (sanitizeOnboardingDraft): a pre-flip or
+                // other-journey draft never reintroduces ambiguous
+                // picks, and the DB seed stands instead.
+                let next = seed;
                 try {
-                    const saved = localStorage.getItem(storageKey)
-                    if (saved && !isInvite) {
-                        const parsed = JSON.parse(saved)
-                        // Restore Data (Non-destructive patch)
-                        if (parsed.data) {
-                            setData(prev => {
-                                const next = { ...prev }
-                                let changed = false
-                                Object.keys(parsed.data).forEach(k => {
-                                    const key = k as keyof OnboardingData;
-                                    const val = parsed.data[key];
-                                    // Only apply if stored value is non-empty AND prev is empty
-                                    // Handle strings with trim, others just truthy check
-                                    const isNonEmpty = typeof val === 'string' ? val.trim() : (val !== null && val !== undefined);
-
-                                    if (isNonEmpty && (prev[key] === null || prev[key] === undefined || prev[key] === '')) {
-                                        (next as any)[key] = val; // Direct assignment to preserve type
-                                        changed = true;
-                                    }
-                                })
-                                return changed ? next : prev
-                            })
-                        }
-                        // Restore Step (Update URL)
-                        if (typeof parsed.step === 'number') {
-                            setSearchParams({ step: String(parsed.step) })
-                        }
-                        console.log('Restored progress from local storage')
+                    const saved = localStorage.getItem(`opeari_onboarding_v3_${user.id}`);
+                    if (saved) {
+                        const draft = sanitizeOnboardingDraft(JSON.parse(saved), { dual: seedCare.dual, role,
+                            seed: { careDetails: seed.careDetails, legacyPreserved: seed.legacyPreserved, exploreInterests: seed.exploreInterests } });
+                        next = { ...seed, ...draft, intent: blocked ? null : (role ?? (draft.intent as OnboardingData['intent']) ?? null), email: seed.email } as OnboardingData;
                     }
-                } catch (e) {
-                    console.error('Failed to restore progress', e)
-                    localStorage.removeItem(storageKey)
-                } finally {
-                    setHasRestored(true);
-                }
-
-
-                // --- PHASE 1: PREFILL LOGIC (REVISED) ---
-                // Helper to safely get string
-                const safeStr = (val: any) => val ? String(val).trim() : ''
-
-                // 1. Fetch from 'members'
-                const { data: member } = await supabase
-                    .from('members')
-                    .select('*')
-                    .eq('id', user.id)
-                    .maybeSingle()
-
-                // HOTFIX: Priority Redirect if DB says complete
-                // This breaks the loop if localStorage or Auth Metadata is stale
-                if (member?.onboarding_complete) {
-                    console.log('User is already onboarded (DB Source of Truth). Redirecting to village...');
-                    // Clear legacy storage to prevent loops
-                    const storageKey = `opeari_onboarding_progress_${user.id}`
-                    localStorage.removeItem(storageKey);
-
-                    navigate('/village', { replace: true });
-                    return;
-                }
-
-                // Check what we have from Members + Auth Metadata to decide if Waitlist is needed
-                const hasFirst = !!(member?.first_name || user.user_metadata?.first_name)
-                const hasLast = !!(member?.last_name || user.user_metadata?.last_name)
-                const hasZip = !!member?.zip_code
-                const hasPhone = !!member?.phone
-
-                let waitlistEntry = null
-                let waitlistQueried = false
-
-                // 2. Conditional Waitlist Fetch
-                // Only query if we are missing key fields
-                if ((!hasFirst || !hasLast || !hasZip || !hasPhone) && user.email) {
-                    waitlistQueried = true
-                    const { data: wl } = await supabase
-                        .from('waitlist')
-                        .select('*')
-                        .ilike('email', user.email)
-                        .maybeSingle()
-                    waitlistEntry = wl
-                }
-
-                // Temporary Debug Log
-                console.log(`Prefill: members=[${member ? 'yes' : 'no'}], waitlist=[${waitlistQueried ? 'queried' : 'skipped'}]`)
-
-                // 3. Non-Destructive Merge Strategy
-                // Only update a field if logic provides a value AND current state is empty
-
-                setData(prev => {
-                    const next = { ...prev }
-                    let changed = false
-
-                    const trySet = (key: keyof OnboardingData, val: any) => {
-                        const current = prev[key];
-
-                        // Array Handling
-                        if (Array.isArray(val) && Array.isArray(current)) {
-                            // Only overwrite if current array is empty
-                            if (val.length > 0 && current.length === 0) {
-                                (next as any)[key] = val;
-                                changed = true;
-                            }
-                            return;
-                        }
-
-                        // String/Primitive Handling
-                        const cleanVal = safeStr(val)
-                        // If we have a new value, AND the current state is empty/falsy
-                        if (cleanVal && !current) {
-                            (next as any)[key] = cleanVal
-                            changed = true
-                        }
-                    }
-
-                    // Migration: If we have legacy care_options in member row (stored as text array usually, or we might not have it mapped yet)
-                    // Currently we don't fetch care_options from DB in the select('*') but if we did:
-                    // For now, let's just ensure if we restore from localstorage and it has careOptions but not careNeedOptions, we map it.
-                    // This is handled in the Restore Local Storage block if we did it right, but let's add a safety check here for the 'next' object state.
-
-                    // Actually, let's look at Step 61 in useOnboarding which restores data.
-                    // We might need to patch the restore logic.
-                    // But for now, let's just make sure we default properly.
-
-
-
-                    // Name
-                    trySet('firstName', member?.first_name || waitlistEntry?.first_name || user.user_metadata?.first_name)
-                    trySet('lastName', member?.last_name || waitlistEntry?.last_name || user.user_metadata?.last_name)
-
-                    // Contact
-                    // Email is special: we always trust Auth if missing
-                    if (!prev.email && user.email) {
-                        next.email = user.email
-                        changed = true
-                    }
-                    trySet('zipCode', member?.zip_code || waitlistEntry?.zip_code)
-                    trySet('phone', member?.phone || waitlistEntry?.phone)
-
-                    // Intent Logic
-                    if (!prev.intent) {
-                        let detectedIntent = null
-                        const mRole = member?.role
-                        const wRole = waitlistEntry?.role
-
-                        // Strict Canonical Signals Only
-                        if (mRole === 'family') detectedIntent = 'family'
-                        else if (mRole === 'caregiver') detectedIntent = 'caregiver'
-                        else if (wRole === 'family') detectedIntent = 'family'
-                        else if (wRole === 'caregiver') detectedIntent = 'caregiver'
-
-                        // Legacy support for existing rows (if not yet migrated)
-                        else if (mRole === 'parent') detectedIntent = 'family'
-                        else if (mRole === 'nanny') detectedIntent = 'caregiver'
-
-                        if (detectedIntent) {
-                            next.intent = detectedIntent as any
-                            changed = true
-                        }
-                    }
-
-                    return changed ? next : prev
-                })
-
-            } catch (error) {
-                console.error('Error loading profile:', error)
-            } finally {
-                setLoading(false)
-            }
-        }
-        loadProfile()
-    }, [])
-
-    // --- PHASE 2: PERSISTENCE EFFECT ---
-    useEffect(() => {
-        if (!userId || !hasRestored) return
-
-        const storageKey = `opeari_onboarding_progress_${userId}`
-        const payload = {
-            step,
-            data
-        }
-        localStorage.setItem(storageKey, JSON.stringify(payload))
-    }, [userId, step, data])
+                } catch { /* a bad draft never blocks the seed */ }
+                setData(next);
+                loaded.current = true;
+                // Step bypass stays sane: later screens need the basics.
+                if (step > 0 && !(next.firstName.trim() && isZip(next.zipCode) && next.city?.trim())) setSearchParams({ step: '0' });
+            } finally { setLoading(false); }
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
-        // Safety: If user lands on Step 6 (legacy) or higher, redirect to Step 5 (Account)
-        // so they can click "See My Village" to finish.
-        const intent = data.intent;
-        const isCaregiver = intent === 'caregiver';
-
-        // Invite Override: If this is an invite flow, we ignore legacy step limits or completion
-        const isInvite = searchParams.get('source') === 'invite' || searchParams.get('invite');
-        if (isInvite) return;
-
-        // STEP GUARD: Prevent skipping to Step 5 (Account) if Step 0 or 1 is not valid/complete
-        // This stops users from hitting /onboarding?step=5 directly
-        if (step >= 5) {
-            // Check essential requirements
-            // Basic Requirement: Intent + First Name + Zip
-            const hasBasicInfo = !!(data.intent && data.firstName && data.zipCode);
-
-            if (!hasBasicInfo) {
-                console.warn('Step Guard: Attempted to access Step 5 without basics. Redirecting to Step 0.');
-                setStep(0);
-                return;
-            }
+        if (loaded.current && userId.current) {
+            try { localStorage.setItem(`opeari_onboarding_v3_${userId.current}`, JSON.stringify({ ...data, _careContext: { dual: dualRole.current, intent: data.intent } })); } catch { /* private mode */ }
         }
-
-        if (step > 5 && !isCaregiver) {
-            setStep(5);
-        }
-    }, [step, data.intent, searchParams, data.firstName, data.zipCode]);
-
-
+    }, [data]);
 
     const updateData = (field: keyof OnboardingData, value: any) => {
-        setData(prev => ({ ...prev, [field]: value }));
+        if (field === 'expecting' || field === 'expectingTiming') expectingTouched.current = true;
+        setData(prev => (field === 'intent' && !roleUnknown ? prev : { ...prev, [field]: value }));
     };
 
-    const nextStep = () => {
-        setStep(prev => prev + 1);
-    };
+    // Blank city can never finish; a typed phone must be the same
+    // 10-digit US mobile the safety gate accepts (a partial,
+    // extension or non-US number blocks Continue and is never
+    // written over a good seeded one — set-up-later with invalid
+    // basics writes no profile basics at all); "city and
+    // neighborhood" needs an actual neighborhood.
+    const basicsOk = !!(data.intent && data.firstName.trim() && isZip(data.zipCode) && data.city.trim()
+        && (!data.phone.trim() || isPhone(data.phone))
+        && (data.locationDisplay !== 'neighborhood' || data.neighborhood.trim()));
 
-    const prevStep = () => {
-        setStep(prev => prev - 1);
-    };
-
-    const [saveError, setSaveError] = useState<string | null>(null);
-
-    const handleFinish = async () => {
-        setLoading(true);
-        setSaveError(null);
-        console.log('=== ONBOARDING SAVE START ===');
-
-        // Failsafe: navigate to village after 12 seconds no matter what
-        const failsafeNav = setTimeout(() => {
-            console.warn('handleFinish: Failsafe navigation after 12s');
-            setLoading(false);
-            navigate('/village', { replace: true });
-        }, 12000);
-
+    async function persist(mode: 'complete' | 'later') {
+        if (saving || !data.intent || roleBlocked) return;
+        // A hand-edited ?step= (or basics invalidated after load)
+        // can never finish with invalid basics.
+        if (mode === 'complete' && !basicsOk) { setStep(0); return; }
+        setSaving(true); setSaveError(null);
         try {
-            // 1. Determine Canonical Intent
-            const rawIntent = data.intent;
-            // Already normalized by type, but ensuring we just use it directly
-            const canonicalIntent = rawIntent;
-
-            if (!canonicalIntent || (canonicalIntent !== 'caregiver' && canonicalIntent !== 'family')) {
-                console.error('CRITICAL: Unknown intent during save:', rawIntent);
-                setSaveError('Invalid account type selected. Please refresh and try again.');
-                setLoading(false);
-                return;
-            }
-
-            // CRITICAL: Ensure Member Row Exists & Validate Session
-            const { data: { user: authUser } } = await supabase.auth.getUser();
-
-            if (!authUser || !authUser.email) {
-                console.error('CRITICAL: No authenticated user or EMAIL found during save.');
-                setSaveError('Your session appears invalid. Please try refreshing or logging in again.');
-                setLoading(false);
-                return;
-            }
-
-            // double check guarantees
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user?.email) throw new Error('no session');
             await ensureMemberRow();
+            const caregiver = data.intent === 'caregiver';
+            if (roleUnknown) {
+                // The approval gate may have just created the row
+                // WITH a role; a chip picked before that never
+                // overwrites it.
+                const { data: row, error: rowErr } = await supabase.from('members')
+                    .select('role').eq('id', user.id).maybeSingle();
+                if (rowErr) throw rowErr;
+                const rowRole = row?.role === 'caregiver' || row?.role === 'nanny' ? 'caregiver'
+                    : row?.role ? 'family' : null;
+                if (rowRole && rowRole !== data.intent) throw new Error('role already set');
+            }
 
-            if (authUser) {
-                // Batch 4 (UX-02): metadata only — onboarding never
-                // sets a password. It used to staple data.password
-                // onto this updateUser (8-char minimum, no breach
-                // check, no history), bypassing the one
-                // change-password door and duplicating the set the
-                // forced-change gate already required at sign-in.
-                // The password is set at the gate and in Settings,
-                // both through the door; there is no third path.
-                const updates: any = {
-                    data: {
-                        intent: canonicalIntent, // Standardized key
-                        first_name: data.firstName || '',
-                        last_name: data.lastName || '',
-                        onboarding_complete: true
+            if (caregiver && profileReadFailed.current && mode === 'complete') throw new Error('profile read');
+            if (caregiver && !profileReadFailed.current) {
+                const rate = parseInt(String(data.hourlyRate).replace(/[^0-9]/g, ''), 10);
+                // No silent loss, no guessing: details + any ambiguous
+                // legacy the member kept. Unambiguous seeded values were
+                // prefilled as cards, so deselecting a card really drops it.
+                const legacy = mergeLegacy(data.careDetails, data.legacyPreserved || []);
+                const { error } = await supabase.from('caregiver_profiles').upsert({
+                    user_id: user.id,
+                    service_interests: legacy,
+                    // Stale service_type dies: kept only if still stated
+                    // (pet_care only while pet interest is checked — the
+                    // concierge supply signal), else the first stated
+                    // service, else null.
+                    service_type: (seededServiceType.current === 'pet_care' && data.exploreInterests.includes('pet_care') ? 'pet_care'
+                        : seededServiceType.current && (legacy as string[]).includes(seededServiceType.current) ? seededServiceType.current
+                        : legacy[0] || null),
+                    preferred_cities: seededCities.current, // legacy Settings data, no longer asked or scored here
+                    max_travel_miles: data.travelFlexible ? null : data.travelMiles, travel_flexible: !!data.travelFlexible, max_travel_unit: 'miles',
+                    // One control per field: the care cards own the
+                    // arrangement details (deselecting really drops);
+                    // long-term/flexible extras ride along untouched
+                    // here and are editable in Preferences.
+                    arrangement_types: arrangementTypesFrom(data.careDetails,
+                        seededArrangements.current.filter(x => (ARRANGEMENT_EXTRAS as readonly string[]).includes(x))),
+                    age_groups: data.ageGroups,
+                    years_experience: data.yearsExperience || null,
+                    hourly_rate: Number.isFinite(rate) && rate > 0 ? rate : null,
+                    languages: data.languages,
+                    zip_code: isZip(data.zipCode) ? data.zipCode : null,
+                }, { onConflict: 'user_id' });
+                if (error) throw error;
+            } else if (!caregiver) {
+                const named = data.kids.filter(k => k.firstName.trim() && !k.existing);
+                for (const k of data.kids.filter(x => x.existing && x.firstName.trim())) {
+                    const { data: rows, error } = await supabase.from('kids').update({
+                        first_name: k.firstName.trim(), // name untouched: it may carry a last name this screen never asked for
+                        birth_year: k.birthYear ? parseInt(k.birthYear, 10) : null,
+                        birth_month: k.month ? parseInt(k.month, 10) : null,
+                    }).eq('id', k.id).eq('user_id', user.id).select('id');
+                    if (error || !rows?.length) throw error || new Error('kid row');
+                }
+                if (named.length) {
+                    const { data: existing, error: readErr } = await supabase.from('kids')
+                        .select('first_name, birth_year').eq('user_id', user.id);
+                    if (readErr) throw readErr;
+                    const seen = new Set((existing || []).map(k => `${(k.first_name || '').trim().toLowerCase()}|${k.birth_year ?? ''}`));
+                    const rows = named.map(k => ({
+                        user_id: user.id, first_name: k.firstName.trim(), name: k.firstName.trim(),
+                        birth_year: k.birthYear ? parseInt(k.birthYear, 10) : null,
+                        birth_month: k.month ? parseInt(k.month, 10) : null,
+                    })).filter(r => !seen.has(`${r.first_name.toLowerCase()}|${r.birth_year ?? ''}`));
+                    if (rows.length) {
+                        const { error } = await supabase.from('kids').insert(rows);
+                        if (error) throw error;
                     }
-                };
-
-                const { error: updateError } = await supabase.auth.updateUser(updates);
-
-                if (updateError) {
-                    console.error('Failed to update user metadata:', updateError);
-                    setSaveError(updateError.message);
-                    setLoading(false);
-                    return;
-                } else {
-                    console.log('User metadata updated successfully');
                 }
             }
 
-            if (!authUser) {
-                console.error('NO AUTH USER FOUND');
-                throw new Error('No user session found');
+            const stamp = new Date().toISOString();
+            const memberPayload: Record<string, any> = mode === 'complete'
+                ? { onboarding_complete: true, onboarding_skipped_at: null }
+                : { onboarding_skipped_at: stamp };
+            if (basicsOk || mode === 'complete') {
+                Object.assign(memberPayload, {
+                    first_name: data.firstName.trim(), last_name: data.lastName.trim(),
+                    zip_code: data.zipCode.trim(),
+                    phone: data.phone.trim() ? normalizePhone(data.phone) : null, // validated 10 digits, same helper as safety
+                    city: data.city.trim() || null,
+                    neighborhood_name: caregiver ? null : (data.neighborhood.trim() || null),
+                    location_display: !caregiver && data.locationDisplay === 'neighborhood' ? 'neighborhood' : 'city',
+                    privacy_show_location: data.locationDisplay !== 'hidden',
+                    // Existing readers show members.neighborhood, so it
+                    // carries ONLY the chosen display label.
+                    neighborhood: caregiver ? (data.city.trim() || null)
+                        : (data.locationDisplay === 'neighborhood' && data.neighborhood.trim()
+                            ? (data.city.trim() ? `${data.neighborhood.trim()}, ${data.city.trim()}` : data.neighborhood.trim())
+                            : (data.city.trim() || null)),
+                    ...onboardingCareColumns({ dual: dualRole.current, caregiver, details: data.careDetails, preserved: data.legacyPreserved || [],
+                        storedCareTypes: storedCare.current.careTypes, careUnknown: careUnknown.current }),
+                    ...onboardingExploreColumns({ dual: dualRole.current, explore: data.exploreInterests,
+                        storedExplore: storedCare.current.explore, storedNannyShare: storedCare.current.nannyShare, careUnknown: careUnknown.current }),
+                    ...(caregiver
+                        ? { bio: data.bio.trim() || null, languages: data.languages,
+                            availability_days: data.days, availability_blocks: data.blocks,
+                            schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
+                        : { // care_types rides in onboardingCareColumns above
+                            // Same columns/editor as Settings KidsPanel; console reads them.
+                            // Omitted entirely when unchanged and untouched, so the
+                            // stored stamp (and its 12-month staleness flag) survives.
+                            ...(expectingTouched.current
+                                || !!data.expecting !== seededExpecting.current.expecting
+                                || (data.expecting ? (data.expectingTiming || '') : '') !== seededExpecting.current.timing
+                                ? { expecting: !!data.expecting,
+                                    expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
+                                    expecting_updated_at: stamp }
+                                : {}) }),
+                });
             }
+            // Role is approval's; written only when no approved row named one.
+            if (roleUnknown) memberPayload.role = data.intent;
+            const { data: memberRows, error: memberError } = await supabase.from('members')
+                .update(memberPayload).eq('id', user.id).select('id');
+            // A 0-row update is a failed save, not a completion.
+            if (memberError || !memberRows?.length) throw memberError || new Error('member row');
 
-            // 3. Save Logic (Wrapped in Timeout)
-            const savePromise = async () => {
-                // ... (Original logic for Family/Caregiver save moved here) ...
-                // 2. Branch Logic based on Canonical Intent
-
-                // --- CAREGIVER SAVE LOGIC ---
-                if (canonicalIntent === 'caregiver') {
-                    console.log('Starting Caregiver Save Sequence...');
-
-                    // A. Upsert Base Member Profile (Shared Data) - ensures row exists
-                    const memberUpdatePayload = {
-                        first_name: data.firstName,
-                        last_name: data.lastName,
-                        // Email REQUIRED for Not-Null Constraint
-                        email: authUser.email,
-                        phone: data.phone,
-                        zip_code: data.zipCode,
-                        neighborhood: data.neighborhood,
-                        bio: data.bio, // Shared bio
-                        role: 'caregiver',
-                        onboarding_complete: true,
-                    };
-
-                    const { error: memberError } = await supabase
-                        .from('members')
-                        .upsert({ id: authUser.id, ...memberUpdatePayload }, { onConflict: 'id' });
-
-                    if (memberError) {
-                        // Treat 409/duplicate as success (concurrent ensureMemberRow call)
-                        if (memberError.code === '23505' || memberError.message?.includes('duplicate')) {
-                            console.log('handleFinish: Member row conflict, treating as success');
-                        } else {
-                            console.error('Error upserting member base data:', memberError);
-                            throw memberError;
-                        }
-                    }
-
-                    // Map Logistics to Transportation "Own Car" if applicable
-                    let transportation = 'none';
-                    if (data.logistics?.includes('own_car')) transportation = 'own_car';
-                    else if (data.logistics?.includes('driver_license')) transportation = 'own_car';
-
-                    // B. Upsert Caregiver Profile (Professional Data)
-                    // Strict adherence to data_contract.md - only profile fields
-                    const caregiverPayload = {
-                        user_id: authUser.id,
-
-                        // Professional Details
-                        role_type: data.caregiverRole,
-                        secondary_roles: data.secondaryRoles || [],
-                        years_experience: data.yearsExperience,
-                        hourly_rate: data.hourlyRate ? parseInt(data.hourlyRate.replace(/[^0-9]/g, ''), 10) : null,
-                        logistics: data.logistics || [],
-
-                        // JSONB Structures
-                        certifications: data.certifications?.map(c => ({ name: c, verified: false })) || [],
-
-                        // Availability answers (golden-path rehearsal,
-                        // 2026-12-09): the wizard's Availability step
-                        // collects availabilityType + scheduleNotes and
-                        // this save used to drop both — and stamped
-                        // availability_days/blocks to [] on top, so a
-                        // caregiver who later set real days in Settings
-                        // and re-ran onboarding would lose them. The
-                        // answers now persist to caregiver_profiles, the
-                        // store the matching fit check reads first
-                        // (Opportunities + the previews RPC). Days and
-                        // blocks are NOT written here at all: the
-                        // wizard collects none, and omitting them lets
-                        // the upsert keep whatever Settings saved.
-                        availability_type: data.availabilityType || null,
-                        schedule_notes: data.scheduleNotes || null,
-
-                        // Existing Fields from V4/Settings
-                        age_groups: data.ageGroups || [],
-                        languages: [],
-
-                        // Derived/Mapped Fields
-                        transportation: transportation,
-
-                        // Status Flags - REMOVED
-                    };
-
-                    console.log('Upserting Caregiver Profile:', caregiverPayload);
-
-                    const { error: cgError } = await supabase
-                        .from('caregiver_profiles')
-                        .upsert(caregiverPayload, { onConflict: 'user_id' })
-                        .select();
-
-                    if (cgError) {
-                        console.error('Error upserting caregiver profile:', cgError);
-                        throw cgError;
-                    }
-                } else {
-                    // --- FAMILY SAVE LOGIC ---
-                    // Calculate Vetting Requirements
-                    determineVettingRequirements(data, data.hostingInterest);
-
-                    // Helpers for derived fields
-                    const deriveAgeGroups = (kids: any[]) => {
-                        const groups: string[] = [];
-                        kids.forEach(k => {
-                            // CHANGED: Use birthYear to calculate age
-                            if (!k.birthYear) return;
-                            const currentYear = new Date().getFullYear();
-                            const age = currentYear - parseInt(k.birthYear);
-                            if (isNaN(age)) return; // Skip if invalid
-
-                            if (age <= 1) groups.push('infant');
-                            else if (age <= 3) groups.push('toddler');
-                            else if (age <= 5) groups.push('preschool');
-                            else if (age <= 12) groups.push('school_age');
-                            else groups.push('teen');
-                        });
-                        return [...new Set(groups)]; // Unique
-                    };
-
-                    const deriveAvailability = (schedule: Record<string, string[]>) => {
-                        const days = new Set<string>();
-                        const blocks = new Set<string>();
-
-                        Object.entries(schedule).forEach(([day, times]) => {
-                            if (times && times.length > 0) {
-                                days.add(day);
-                                times.forEach(t => blocks.add(t)); // Assuming schedule uses same block keys: morning, afternoon, etc.
-                            }
-                        });
-
-                        return {
-                            days: Array.from(days),
-                            blocks: Array.from(blocks)
-                        };
-                    };
-
-                    const { days, blocks } = deriveAvailability(data.schedule);
-
-                    const userPayload = {
-                        // Shared Identity
-                        first_name: data.firstName,
-                        last_name: data.lastName || '',
-                        // Email REQUIRED for Not-Null Constraint
-                        email: authUser.email,
-                        zip_code: data.zipCode,
-                        neighborhood: data.neighborhood,
-
-                        role: 'family',
-                        onboarding_complete: true,
-
-                        // New Intel-Lite Fields
-                        hosting_interest: (data.careOfferOptions || []).includes('host-share'), // Derived Single Source of Truth
-
-                        // Persist Split Arrays
-                        care_need_options: data.careNeedOptions || [],
-                        care_offer_options: data.careOfferOptions || [],
-                        care_specific_needs: data.careSpecificNeeds || null,
-
-                        target_budget: null, // Legacy field (optional to keep or remove, setting null to safe)
-                        target_budget_range: data.targetBudget || null, // New Stable Field
-
-                        current_care_setup: data.currentCareSetup || null,
-
-                        // Mapped Arrays
-                        children_age_groups: deriveAgeGroups(data.kids),
-                        availability_days: days,
-                        availability_blocks: blocks,
-
-                        schedule: {
-                            flexible: data.scheduleFlexible,
-                            grid: data.schedule
-                        },
-
-                        // Derived Bio
-                        // Generating bio from new strict fields
-                        bio: data.bio || `Looking for: ${(data.careNeedOptions || []).join(', ')}`,
-                        languages: [], // Default
-                    };
-
-                    const { error } = await supabase
-                        .from('members')
-                        .upsert({ id: authUser.id, ...userPayload }, { onConflict: 'id' });
-
-                    if (error) {
-                        // Treat 409/duplicate as success (concurrent ensureMemberRow call)
-                        if (error.code === '23505' || error.message?.includes('duplicate')) {
-                            console.log('handleFinish: Family member row conflict, treating as success');
-                        } else {
-                            throw error;
-                        }
-                    }
-
-                    // Expecting (2026-12-05 spec, Part 1): FamilyStep
-                    // already collects "We're expecting" + timing and
-                    // promises future matching on them — persist the
-                    // answers in this same completion flow instead of
-                    // discarding them (members.expecting columns,
-                    // migration 20261205080000). Best-effort garnish,
-                    // the walkthrough skip-record pattern: a failed
-                    // expecting write logs and never blocks the
-                    // family's onboarding — the member row above is
-                    // already saved. The family can view, correct, or
-                    // remove this anytime in Settings → Children.
-                    try {
-                        const { error: expectingError } = await supabase
-                            .from('members')
-                            .update({
-                                expecting: !!data.expecting,
-                                expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
-                                expecting_updated_at: new Date().toISOString(),
-                            })
-                            .eq('id', authUser.id);
-                        if (expectingError) {
-                            console.error('Expecting write failed (non-blocking):', expectingError);
-                        }
-                    } catch (expectingErr) {
-                        console.error('Expecting write failed (non-blocking):', expectingErr);
-                    }
-
-                    // Children (golden-path rehearsal, 2026-12-09):
-                    // the wizard's Family step collects each child
-                    // (first name, birth year) and this save used to
-                    // keep only the derived age-group labels on the
-                    // member row — the child herself never became a
-                    // kids row, so she existed nowhere a list, a care
-                    // need, or the walkthrough could see. Persist one
-                    // kids row per named child, in the shape the
-                    // Settings KidsPanel writes. Same garnish posture
-                    // as the expecting write above: a failed insert
-                    // logs and never blocks onboarding — the member
-                    // row is already saved, and the child can be
-                    // added in Settings. Re-runs are guarded by a
-                    // read of the existing rows (same first name +
-                    // birth year is the same child).
-                    try {
-                        const namedKids = (data.kids || []).filter(k => k.firstName && k.firstName.trim());
-                        if (namedKids.length > 0) {
-                            const { data: existingKids } = await supabase
-                                .from('kids')
-                                .select('first_name, birth_year')
-                                .eq('user_id', authUser.id);
-                            const seen = new Set(
-                                (existingKids || []).map(k => `${(k.first_name || '').trim().toLowerCase()}|${k.birth_year ?? ''}`)
-                            );
-                            const rows = namedKids
-                                .map(k => {
-                                    const firstName = k.firstName.trim();
-                                    const birthYear = k.birthYear ? parseInt(k.birthYear, 10) : null;
-                                    const birthMonth = k.month ? parseInt(k.month, 10) : null;
-                                    return {
-                                        user_id: authUser.id,
-                                        first_name: firstName,
-                                        name: firstName,
-                                        birth_year: Number.isNaN(birthYear as number) ? null : birthYear,
-                                        birth_month: Number.isNaN(birthMonth as number) ? null : birthMonth,
-                                        key: `${firstName.toLowerCase()}|${birthYear ?? ''}`,
-                                    };
-                                })
-                                .filter(r => !seen.has(r.key))
-                                .map(({ key: _key, ...row }) => row);
-                            if (rows.length > 0) {
-                                const { error: kidsError } = await supabase.from('kids').insert(rows);
-                                if (kidsError) {
-                                    console.error('Wizard kids write failed (non-blocking):', kidsError);
-                                }
-                            }
-                        }
-                    } catch (kidsErr) {
-                        console.error('Wizard kids write failed (non-blocking):', kidsErr);
-                    }
-                }
-            };
-
-            // TIMEOUT WRAPPER
-            const TIMEOUT_MS = 15000; // 15s hard timeout
-            await Promise.race([
-                savePromise(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('Request timed out. Please try again.')), TIMEOUT_MS))
-            ]);
-
-            console.log('=== ONBOARDING SAVE SUCCESS ===');
-            clearTimeout(failsafeNav);
-            // Clear LocalStorage on success
-            if (authUser) {
-                localStorage.removeItem(`opeari_onboarding_progress_${authUser.id}`)
-            }
-
-            // Navigate to Success Page (Village Reveal)
-            navigate('/village');
-        } catch (err: any) {
-            clearTimeout(failsafeNav);
-            console.error('=== ONBOARDING SAVE FAILED ===', err);
-            // If it's a Supabase error it might have details
-            if (err.message) console.error('Error Message:', err.message);
-            if (err.details) console.error('Error Details:', err.details);
-            if (err.hint) console.error('Error Hint:', err.hint);
-
-            setSaveError(err.message || 'Failed to save.');
-            // Auth metadata already has onboarding_complete=true, so navigate anyway
-            console.log('Save had errors but auth metadata is set — navigating to /village');
-            setTimeout(() => {
-                navigate('/village', { replace: true });
-            }, 2000); // Brief delay to show error, then redirect
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const isStepValid = () => {
-        // Shared Step 0
-        if (step === 0) return !!data.intent;
-
-        // Normalize for validation check
-        const intent = data.intent;
-        const isCaregiver = intent === 'caregiver';
-
-        // Caregiver Flow
-        if (isCaregiver) {
-            switch (step) {
-                case 1: return !!(data.firstName && data.lastName && data.phone && data.phone.replace(/\D/g, '').length === 10 && data.zipCode?.length === 5); // About
-                case 2: return !!(data.caregiverRole && data.yearsExperience && data.ageGroups?.length && data.bio); // Experience
-                case 3: return !!data.availabilityType; // Availability
-                case 4: return true; // Verification (Informational)
-                case 5: return true; // Account — informational since UX-02 (no password is set here)
-                default: return true;
-            }
-        }
-
-        // Family Flow (Existing)
-        switch (step) {
-            case 1: return !!(data.firstName?.trim() && data.zipCode?.trim() && data.zipCode.length === 5);
-            // Updated validation: MUST have at least 1 need OR "something else" with text
-            // Offers alone are not enough to proceed as a Family
-            case 2: {
-                const hasNeeds = data.careNeedOptions && data.careNeedOptions.length > 0;
-                const isSomethingElse = hasNeeds && data.careNeedOptions.includes('something-else');
-
-                // If "something else" is selected, require valid text
-                if (isSomethingElse) {
-                    return !!(data.careSpecificNeeds && data.careSpecificNeeds.trim().length > 0);
-                }
-
-                // Otherwise just need at least one option
-                return hasNeeds;
-            }
-            case 3: return true;
-            case 4: return true;
-            case 5: return true;
-            default: return true;
-        }
-    };
+            const { error: metaError } = await supabase.auth.updateUser({ data: mode === 'complete'
+                ? { intent: data.intent, onboarding_complete: true, onboarding_skipped_at: null }
+                : { intent: data.intent, onboarding_skipped_at: stamp } });
+            if (metaError && mode === 'later') throw metaError;
+            // Set-up-later KEEPS the on-device draft (invalid basics
+            // included) so the home resume card returns to real work;
+            // only completion clears it.
+            if (mode === 'complete') { try { localStorage.removeItem(`opeari_onboarding_v3_${user.id}`); } catch { /* ignore */ } }
+            setDone(mode); // finish / saved-for-later screen, then the member chooses
+        } catch (err) {
+            console.error('Onboarding save failed:', err);
+            setSaveError('failed');
+        } finally { setSaving(false); }
+    }
 
     return {
-        step,
-        data,
-        loading,
-
-        passwordConfirm,
-        // Removed local hostingInterest state return, now in data
-        showSomethingElseInput,
-        setStep,
-        setData,
-        setPasswordConfirm,
-        // Removed setHostingInterest return
-        setShowSomethingElseInput,
-        updateData,
-        nextStep,
-        prevStep,
-        handleFinish,
-        navigate,
-        isStepValid,
-        saveError
+        step, total, data, loading, saving, saveError, roleUnknown, roleBlocked, basicsOk, done,
+        updateData, setStep,
+        nextStep: () => setStep(step + 1), prevStep: () => setStep(step - 1),
+        handleFinish: () => persist('complete'), handleLater: () => persist('later'),
     };
 }
-

@@ -63,7 +63,7 @@ export default function Login() {
       const intent = metadata.intent
       // Normalize onboarding_complete (handle boolean or string "true")
       const rawOnboarding = metadata.onboarding_complete
-      const onboardingComplete = rawOnboarding === true || rawOnboarding === 'true'
+      const onboardingComplete = rawOnboarding === true || rawOnboarding === 'true' || !!metadata.onboarding_skipped_at
 
       console.log('Login Redirect Logic:', {
         rawIntent: intent,
@@ -253,7 +253,10 @@ export default function Login() {
           </Link>
         </nav>
 
-        <div className="w-full max-w-md p-6 lg:p-12 mt-16 lg:mt-0">
+        {/* lg:max-w-lg: the desktop lg:p-12 left a 286px card interior,
+            so "Remember me" and "Forgot your password?" touched
+            (2.7px apart, Dec 11). Wider only where there is room. */}
+        <div className="w-full max-w-md lg:max-w-lg p-6 lg:p-12 mt-16 lg:mt-0">
           <div className="bg-white rounded-[24px] shadow-[0_10px_32px_rgba(30,107,78,0.14)] border border-[#8BD7C7] p-8">
             {/* Language toggle (Build #9) */}
             <div className="flex justify-end gap-2 mb-4" role="group" aria-label="Language / Idioma">
@@ -329,9 +332,12 @@ export default function Login() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-sm">
+              {/* Wrap as whole controls, never mid-phrase: at phone width
+                  the two cannot share a line, so the forgot link drops
+                  below instead of both breaking in half with no gap. */}
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
                 {/* Custom Checkbox */}
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                <label className="flex items-center gap-3 cursor-pointer select-none shrink-0 mb-0">
                   <div className="relative">
                     <input
                       type="checkbox"
@@ -355,7 +361,7 @@ export default function Login() {
                       )}
                     </div>
                   </div>
-                  <span className="text-sm text-[#2F3E34]">{S.rememberMe}</span>
+                  <span className="text-sm text-[#2F3E34] whitespace-nowrap">{S.rememberMe}</span>
                 </label>
 
                 <button
@@ -365,7 +371,7 @@ export default function Login() {
                     if (!resetEmail && email) setResetEmail(email)
                   }}
                   aria-expanded={resetOpen}
-                  className="text-[#1E6B4E] font-medium hover:underline"
+                  className="text-[#1E6B4E] font-medium hover:underline whitespace-nowrap shrink-0"
                 >
                   {S.forgot}
                 </button>

@@ -595,8 +595,8 @@ export default function Profile() {
                           }}>
                             {getRoleLabel(p.role)}
                           </span>
-                          {p.privacy_show_location && (p.neighborhood || p.zip_code) && (
-                            <span style={{ color: '#546E5C', fontSize: '14px' }}>{p.neighborhood || p.zip_code}</span>
+                          {p.privacy_show_location && p.neighborhood && (
+                            <span style={{ color: '#546E5C', fontSize: '14px' }}>{p.neighborhood}</span>
                           )}
                           <span style={{ color: '#D1D5DB' }}>·</span>
                           <span style={{ color: '#9CA3AF', fontSize: '13px' }}>

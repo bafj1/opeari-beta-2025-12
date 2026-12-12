@@ -54,6 +54,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
     const [startTime, setStartTime] = useState('09:00');
     const [endTime, setEndTime] = useState('17:00');
     const [flexible, setFlexible] = useState(false);
+    const [blocks, setBlocks] = useState<string[]>([]); // members.availability_blocks — onboarding's blocks, owned/clearable here
 
     // Auto-save Status
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -92,11 +93,12 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
             try {
                 const { data, error } = await supabase
                     .from('members')
-                    .select('availability_days, schedule, schedule_flexible')
+                    .select('availability_days, availability_blocks, schedule, schedule_flexible')
                     .eq('id', viewer?.user?.id)
                     .single();
 
                 if (error) throw error;
+                setBlocks(Array.isArray(data.availability_blocks) ? data.availability_blocks : []);
 
                 // Load from schedule JSONB if available, fall back to availability_days
                 // Schedule JSONB structure: { days, start_time, end_time, flexible }
@@ -124,7 +126,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
 
     // Debounced Autosave
     const debouncedSave = useCallback(
-        debounce(async (days: string[], start: string, end: string, flex: boolean) => {
+        debounce(async (days: string[], start: string, end: string, flex: boolean, blks: string[] = []) => {
             if (!viewer?.user?.id) return;
             setSaveStatus('saving');
             try {
@@ -132,6 +134,7 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                     .from('members')
                     .update({
                         availability_days: days,
+                        availability_blocks: blks,
                         schedule: {
                             days,
                             start_time: start,
@@ -154,12 +157,13 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
     );
 
     // Handlers
-    const handleUpdate = (days: string[], start: string, end: string, flex: boolean) => {
+    const handleUpdate = (days: string[], start: string, end: string, flex: boolean, blks: string[] = blocks) => {
         setSelectedDays(days);
         setStartTime(start);
         setEndTime(end);
         setFlexible(flex);
-        debouncedSave(days, start, end, flex);
+        setBlocks(blks);
+        debouncedSave(days, start, end, flex, blks);
     };
 
     const toggleDay = (day: string) => {
@@ -308,6 +312,17 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                                 )}
                             </div>
                         )}
+
+                        <div className="mt-4 pt-4 border-t border-[#8bd7c7]/10">
+                            <label className="block text-xs font-semibold text-[#1e6b4e] mb-2">Times of day</label>
+                            <div className="flex gap-2 flex-wrap">
+                                {[['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['overnight','Overnight']].map(([v,l]) => (
+                                    <button key={v} type="button" aria-pressed={blocks.includes(v)}
+                                        onClick={() => handleUpdate(selectedDays, startTime, endTime, flexible, blocks.includes(v) ? blocks.filter(b => b !== v) : [...blocks, v])}
+                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${blocks.includes(v) ? 'bg-[#1e6b4e] text-white border-[#1e6b4e]' : 'border-[#8bd7c7]/30 text-[#546E5C]'}`}>{l}</button>
+                                ))}
+                            </div>
+                        </div>
 
                         {/* Flexible toggle */}
                         <div className="mt-4 pt-4 border-t border-[#8bd7c7]/10 flex items-center justify-between">

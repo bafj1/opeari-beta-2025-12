@@ -18,8 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 // Ranking is the concierge logic in code, and it is transparent
 // on purpose: HARD filters first (the caregiver's own travel
 // range from the preference intake; the ages she serves vs the
-// family's children), then a score from distance, preferred
-// cities, arrangement fit, and availability overlap. Every
+// family's children), then a score from distance and and availability overlap. Every
 // candidate carries its reasons in words — the operator makes
 // the introduction; the ranking only advises.
 //
@@ -40,9 +39,17 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = process.env.SUPABASE_URL
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-function ageGroupOf(birthday) {
-    if (!birthday) return null
-    const years = (Date.now() - new Date(birthday).getTime()) / (365.25 * 24 * 3600 * 1000)
+function ageGroupOf(kid) {
+    // The wizard, the safety prompt and KidsPanel write
+    // birth_year/month; only legacy rows carry a full birthday.
+    // Reading birthday alone meant the age hard filter never fired
+    // for those children (verifier round 2). Month precision is
+    // plenty for an age GROUP; no day is invented beyond the 1st.
+    const born = kid.birthday
+        ? new Date(kid.birthday)
+        : kid.birth_year ? new Date(kid.birth_year, (kid.birth_month || 1) - 1, 1) : null
+    if (!born || Number.isNaN(born.getTime())) return null
+    const years = (Date.now() - born.getTime()) / (365.25 * 24 * 3600 * 1000)
     if (years < 1) return 'infant'
     if (years < 3) return 'toddler'
     if (years < 5) return 'preschool'
@@ -50,6 +57,23 @@ function ageGroupOf(birthday) {
     return 'teen'
 }
 
+// Dec-5 taxonomy (src/lib/serviceKinds.ts) and the onboarding
+// neighborhood map (src/lib/onboardingModel.ts), mirrored here
+// because Netlify functions do not import the TS client. Keep the
+// three in step. Service overlap is a console REASON only — no new
+// score weight or hard filter was invented for it (2026-12-10).
+const SERVICE_KINDS = ['babysitting', 'nanny', 'live_in_nanny', 'birth_doula', 'postpartum_doula', 'night_nurse', 'pet_care']
+const SERVICE_LABELS = {
+    babysitting: 'Babysitting', nanny: 'Nanny', live_in_nanny: 'Live-in nanny',
+    birth_doula: 'Birth doula', postpartum_doula: 'Postpartum doula',
+    night_nurse: 'Overnight newborn care', pet_care: 'Pet care',
+}
+const canonicalServices = (v) => SERVICE_KINDS.filter(k => (Array.isArray(v) ? v : []).includes(k))
+// Location (2026-12-11): ZIP distance + caregiver max_travel_miles
+// only. Neighborhood free text and legacy preferred cities are
+// display/operator context, never scored. Detail/explore reasons:
+const DETAIL_LABELS = { occasional_babysitting:'Occasional babysitting', backup_childcare:'Backup childcare', part_time_nanny:'Part-time nanny', full_time_nanny:'Full-time nanny', live_in_nanny:'Live-in nanny', birth_doula:'Birth doula', postpartum_doula:'Postpartum doula', overnight_newborn:'Overnight newborn care' }
+const EXPLORE_LABELS = { nanny_share:'nanny share', travel_vacation:'travel/vacation care', pet_care:'pet care' }
 const AGE_LABELS = {
     infant: 'Infant (0-1yr)', toddler: 'Toddler (1-3yr)', preschool: 'Preschool (3-5yr)',
     school_age: 'School Age (5-12yr)', teen: 'Teen (13+)',
@@ -87,19 +111,19 @@ export const handler = async (event) => {
         // ── Shared loads (fail-soft where a table is garnish) ──
         const { data: members, error: membersErr } = await supabase
             .from('members')
-            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, is_test')
+            .select('id, first_name, last_name, email, role, roles, zip_code, neighborhood, availability_days, availability_blocks, expecting, expecting_timing, expecting_updated_at, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
         if (membersErr) throw membersErr
         const memberById = new Map((members || []).map(m => [m.id, m]))
 
-        const { data: profiles } = await supabase
+        const { data: profiles, error: profilesErr } = await supabase
             .from('caregiver_profiles')
-            .select('user_id, zip_code, age_groups, arrangement_types, preferred_cities, preferred_cities_custom, max_travel_miles, status')
+            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, travel_flexible, status, languages, hourly_rate, years_experience')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
 
-        const { data: kids } = await supabase.from('kids').select('user_id, birthday')
+        const { data: kids } = await supabase.from('kids').select('user_id, birthday, birth_year, birth_month')
         const kidGroupsByFamily = new Map()
         for (const k of kids || []) {
-            const g = ageGroupOf(k.birthday)
+            const g = ageGroupOf(k)
             if (!g) continue
             if (!kidGroupsByFamily.has(k.user_id)) kidGroupsByFamily.set(k.user_id, new Set())
             kidGroupsByFamily.get(k.user_id).add(g)
@@ -177,33 +201,62 @@ export const handler = async (event) => {
                 ? `${miles.toFixed(1)} miles (precise locations on file)`
                 : `${miles.toFixed(1)} miles (ZIP centroids)`)
 
-            const famZip = (family?.zip_code || '').trim().slice(0, 5)
-            const famCity = null // city names ride the client ZIP db; ZIP match is the server signal
-            void famCity
-            const preferred = [...(prof.preferred_cities || []), ...(prof.preferred_cities_custom || [])]
-            if (preferred.length > 0 && family?.neighborhood && preferred.includes(family.neighborhood)) {
-                score += 15
-                reasons.push(`In the caregiver's preferred cities (${family.neighborhood})`)
+            // Dec-5 taxonomy, both sides canonical: family
+            // members.care_types (older slugs in that column are
+            // dropped here, not guessed at) vs caregiver
+            // service_interests + service_type. Reason only — the
+            // operator weighs it; no score, no hard filter.
+            const cgServices = canonicalServices([...(prof.service_interests || []), prof.service_type].filter(Boolean))
+            const famServices = canonicalServices(family?.care_types)
+            if (cgServices.length > 0 && famServices.length > 0) {
+                const shared = famServices.filter(k => cgServices.includes(k))
+                reasons.push(shared.length > 0
+                    ? `Care types overlap: ${shared.map(k => SERVICE_LABELS[k]).join(', ')}`
+                    : `No care-type overlap stated (caregiver: ${cgServices.map(k => SERVICE_LABELS[k]).join(', ')} · family: ${famServices.map(k => SERVICE_LABELS[k]).join(', ')})`)
             }
-            void famZip
-
             const cgArrangements = prof.arrangement_types || []
-            const famCareTypes = family?.care_types || []
-            if (cgArrangements.length > 0 && famCareTypes.length > 0) {
-                // The two vocabularies differ (arrangement types vs
-                // care types); any stated overlap of intent is a
-                // soft positive, never a hard gate.
-                reasons.push(`Caregiver offers: ${cgArrangements.join(', ')} · Family has asked for: ${famCareTypes.join(', ')}`)
+            if (cgArrangements.length > 0) {
+                reasons.push(`Caregiver arrangement types: ${cgArrangements.join(', ')}`)
             }
 
-            const cgDays = new Set((caregiver?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))
-            const famDays = new Set((family?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))
-            const sharedDays = [...cgDays].filter(d => famDays.has(d))
-            if (sharedDays.length > 0) {
-                score += sharedDays.length * 5
-                reasons.push(`Availability overlaps on ${sharedDays.length} day${sharedDays.length === 1 ? '' : 's'}`)
+            // Family availability_days is stale legacy (availability is a
+            // caregiver concept; family timing lives on care needs, which
+            // are not in this console yet) — never scored (2026-12-11 audit).
+            const cgDays = [...new Set((caregiver?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))]
+            const cgBlocks = caregiver?.availability_blocks || []
+            reasons.push(cgDays.length || cgBlocks.length
+                ? `Caregiver usually available: ${[cgDays.join(', '), cgBlocks.join(', ')].filter(Boolean).join(' · ')} (family care need not in console yet — not scored)`
+                : 'Caregiver usual availability not stated (family care need not in console yet)')
+            if (family?.expecting) {
+                const stale = family.expecting_updated_at && (Date.now() - new Date(family.expecting_updated_at).getTime() > 365*24*60*60*1000)
+                reasons.push(`Family expecting${family.expecting_timing ? `: ${family.expecting_timing}` : ''}${stale ? ' (over 12 months old — confirm)' : ''}`)
             }
+            if ((prof.languages || []).length) reasons.push(`Caregiver languages: ${prof.languages.join(', ')}`)
+            if (prof.years_experience) reasons.push(`Caregiver years of experience: ${prof.years_experience}`)
+            reasons.push(prof.hourly_rate ? `Caregiver rate in mind: $${prof.hourly_rate}/hr (expectation only)` : 'Caregiver rate not stated')
 
+            // Dual-role guard: the shared detail column is only read
+            // for a single-role member (pure family without a caregiver
+            // profile / pure caregiver); never as both sides at once.
+            // Sides are the role column UNION the roles array, and a
+            // failed profiles read suppresses the shared column
+            // entirely (unknown is not "no profile"). No waitlist is
+            // loaded here, so a waitlist-'both' member whose member
+            // row is single-role with no profile can still be read as
+            // that side — named residual, operator reason only.
+            const sidesOf = (m) => { const r = new Set([...(Array.isArray(m?.roles) ? m.roles : []), ...(m?.role ? [m.role] : [])])
+                return { fam: r.has('family') || r.has('parent') || r.has('both'), cg: r.has('caregiver') || r.has('nanny') || r.has('both') } }
+            const fS = sidesOf(family), cS = sidesOf(caregiver)
+            const famDetail = (!profilesErr && fS.fam && !fS.cg && !profileByUser.has(family?.id)) ? family?.onboarding_care_interests || [] : []
+            const cgDetail = (!profilesErr && cS.cg && !cS.fam) ? caregiver?.onboarding_care_interests || [] : []
+            if (famDetail.length && cgDetail.length) { const sh = famDetail.filter(k=>cgDetail.includes(k))
+                reasons.push(sh.length ? `Care detail overlap: ${sh.map(k=>DETAIL_LABELS[k]||k).join(', ')}` : 'No care-detail overlap stated') }
+            for (const [who,m] of [['Family',family],['Caregiver',caregiver]]) {
+                const ex = m?.explore_interests || []
+                if (ex.length) reasons.push(`${who} onboarding interest (no match created; pet care is concierge-reviewed only): ${ex.map(k=>EXPLORE_LABELS[k]||k).join(', ')}`) }
+            if (prof.travel_flexible) reasons.push('Caregiver travel: flexible / no preference')
+            else if (prof.max_travel_miles == null) reasons.push('Caregiver travel distance not set (unknown, not unlimited — not hard-filtered)')
+            else if (miles === null) reasons.push('Distance unknown — travel range could not be checked, not hard-filtered')
             return {
                 caregiverId, familyId,
                 caregiverName: displayName(caregiver),

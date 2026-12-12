@@ -1,13 +1,16 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { STEPS } from './OnboardingTypes';
+import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 
 interface OnboardingLayoutProps {
     children: ReactNode;
     step: number;
+    total?: number;
     intent?: 'family' | 'caregiver' | null;
 }
 
-export default function OnboardingLayout({ children, step, intent }: OnboardingLayoutProps) {
+export default function OnboardingLayout({ children, step, intent, total = 3 }: OnboardingLayoutProps) {
     const currentStepConfig = STEPS.find(s => s.id === step) || STEPS[0];
     const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -30,15 +33,14 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
         });
     }, [step]);
 
-    // Determine text based on intent
-    const displayText = (intent === 'caregiver' && (currentStepConfig as any).textCaregiver)
-        ? (currentStepConfig as any).textCaregiver
-        : currentStepConfig.text;
+    void intent; void total;
+    const lang = onboardingLang(useLang());
+    const displayText = lang === 'es' ? currentStepConfig.textEs : currentStepConfig.text;
 
     return (
         <div className="min-h-screen bg-opeari-bg flex items-center justify-center p-0 md:p-6" style={{ fontFamily: "'Comfortaa', sans-serif" }}>
 
-            <div className="w-full max-w-6xl md:h-[min(800px,90vh)] bg-white md:rounded-3xl md:border md:border-[#8BD7C7] md:shadow-[0_25px_50px_-12px_rgba(30,107,78,0.25)] overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-0">
+            <div className="w-full max-w-6xl md:h-[min(800px,90vh)] bg-[#FFFAF5] md:rounded-3xl md:border md:border-[#8BD7C7] md:shadow-[0_25px_50px_-12px_rgba(30,107,78,0.25)] overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-0">
 
                 {/* LEFT PANEL */}
                 <div className="hidden md:flex md:w-[40%] bg-opeari-bg flex-col items-center justify-center p-8 text-center relative transition-all duration-500 border-none">
@@ -57,15 +59,8 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
                 </div>
 
                 {/* RIGHT PANEL */}
-                <div className="w-full md:w-[60%] flex flex-col h-full bg-white relative">
-                    {/* Progress Bar */}
-                    <div className="h-1 w-full">
-                        <div
-                            className="h-full bg-opeari-green transition-all duration-500"
-                            style={{ width: `${(step / 6) * 100}%` }}
-                        />
-                    </div>
-
+                <div className="w-full md:w-[60%] flex flex-col h-full bg-[#FFFAF5] relative">
+                    {/* Segmented progress lives in the wizard (approved mocks). */}
                     {/* Mobile top padding clears the fixed, transparent
                         onboarding header (wordmark + Sign out, ~76px).
                         pt-8 let the step heading slide underneath it —
@@ -73,15 +68,8 @@ export default function OnboardingLayout({ children, step, intent }: OnboardingL
                         Opeari?" at 360/412px (visual audit 2026-11-30).
                         On md+ the card is centered inside page padding,
                         so md:p-12 keeps the original inset. */}
-                    <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 pt-24 md:p-12 focus:outline-none" tabIndex={-1}>
-                        <div className="max-w-xl mx-auto space-y-8 min-h-[50vh]">
-                            {/* Mobile Step 1 Illustration - Only show on relevant steps if needed, or keeping generic for now */}
-                            {step === 1 && (
-                                <div className="md:hidden flex justify-center mb-4">
-                                    <img src="/opeari-welcome-green.webp" alt="Welcome" className="w-32 h-32 object-contain" />
-                                </div>
-                            )}
-
+                    <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-20 pb-8 md:p-10 focus:outline-none" tabIndex={-1}>
+                        <div className="max-w-[560px] mx-auto">
                             {children}
                         </div>
                     </div>

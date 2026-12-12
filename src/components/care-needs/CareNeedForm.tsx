@@ -14,6 +14,10 @@ import { memberLabel } from '../../lib/sitHelpers';
 import { isChildcareServiceType } from '../../lib/serviceKinds';
 import { fetchHouseholdCoMemberIds } from '../../lib/household';
 import ThirdAdultPrompt from './ThirdAdultPrompt';
+import SafetyMinimumPrompt from './SafetyMinimumPrompt';
+import { ONB } from '../../lib/onboardingModel';
+import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -48,6 +52,10 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // the request was shared with opens this form (their access level
     // allows editing the details), the share controls stay hidden.
     const [isOwner, setIsOwner] = useState(true);
+    const [safetyOk, setSafetyOk] = useState(false);
+    const [kidsLoadFailed, setKidsLoadFailed] = useState(false);
+    const [kidsReloads, setKidsReloads] = useState(0);
+    const t = ONB[onboardingLang(useLang())]; // #148 safety strings only; rest of form unchanged
 
     useEffect(() => {
         let cancelled = false;
@@ -70,6 +78,11 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                     .eq('status', 'accepted'),
             ]);
             if (cancelled) return;
+            // A failed kids read is not "no children" (verifier round
+            // 2): without this the editor had no child picker and no
+            // way forward but a reload. Childcare stays blocked with
+            // a retry; concierge kinds name no child.
+            setKidsLoadFailed(!!kidsRes.error);
             const kidRows: EditorKid[] = ((kidsRes.data as Record<string, unknown>[]) || []).map((k) => {
                 const name = String(k.first_name || k.name || 'Child');
                 const birthday = (k.birthday as string) || null;
@@ -124,7 +137,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
             }
         })();
         return () => { cancelled = true; };
-    }, [careNeed]);
+    }, [careNeed, kidsReloads]);
 
     const handleSave = async () => {
         if (!draft) return;
@@ -149,7 +162,22 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     // pet-care need names no child, and a postpartum need is about
     // the parent — the children question doesn't render for them.
     const conciergeDraft = draft ? !isChildcareServiceType(draft.serviceKind) : false;
-    const complete = draft ? draftIsComplete(draft) && (kids.length === 0 || draft.selectedKids.length > 0 || conciergeDraft) : false;
+    // Safety minimum (2026-12-10, verifier fix): the kind picker is
+    // live in edit too, so a concierge need converted to childcare —
+    // or any childcare edit whose basics are missing — must pass the
+    // same inline minimum as create, or the edit is a bypass. The
+    // prompt completes the OWNER's record, so it is owner-only; a
+    // shared (non-owner) editor cannot fix that record under RLS, so
+    // they may edit a need that was already childcare but cannot
+    // convert a concierge need into one.
+    const wasChildcare = !careNeed || isChildcareServiceType(careNeed.service_type);
+    const nonOwnerConversion = !!draft && !isOwner && !!careNeed && !wasChildcare && !conciergeDraft;
+    const complete = draft ? draftIsComplete(draft) && (
+        conciergeDraft ? true
+        : kidsLoadFailed ? false
+        : isOwner ? (safetyOk && draft.selectedKids.length > 0)
+        : wasChildcare && (kids.length === 0 || draft.selectedKids.length > 0)
+    ) : false;
     const storedMode = (careNeed?.duration_type || 'one-time').toLowerCase();
     const allowRange = storedMode === 'temporary' || storedMode === 'short-term';
 
@@ -209,10 +237,30 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
                             prompt rides the care-details flow too —
                             the owner's record is the one it completes,
                             so it shows for the owner only. */}
+                        {/* Profile-wide, not selected-only: a need
+                                stores a children display line, not child
+                                ids, so the existing-need send check can
+                                only judge the whole profile. Asking the
+                                same set here keeps a saved need sendable. */}
+                        {isOwner && !conciergeDraft && (
+                            <SafetyMinimumPrompt selectedKidIds={[]} onReady={setSafetyOk}
+                                onKidAdded={(k) => { setKids(prev => [...prev, k]); setDraft(d => d ? { ...d, selectedKids: [...d.selectedKids, k.id] } : d); }} />
+                        )}
                         {isOwner && (
                             <div style={{ marginTop: 16 }}>
                                 <ThirdAdultPrompt />
                             </div>
+                        )}
+                        {kidsLoadFailed && !conciergeDraft && (
+                            <div style={{ marginTop: 14 }}>
+                                <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: 0, lineHeight: 1.5 }}>{t.safetyKidsLoadFailed}</p>
+                                <button type="button" onClick={() => setKidsReloads(n => n + 1)} style={{ marginTop: 10, padding: '10px 20px', borderRadius: 999, border: 'none', background: '#1E6B4E', color: '#FFFAF5', fontFamily: 'Comfortaa, sans-serif', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t.retry}</button>
+                            </div>
+                        )}
+                        {nonOwnerConversion && (
+                            <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0', lineHeight: 1.5 }}>
+                                Only the family who created this can change it into a childcare need, because the safety basics live on their profile.
+                            </p>
                         )}
                         {error && (
                             <p role="alert" style={{ color: '#9C4A1F', fontSize: 14, margin: '14px 0 0' }}>{error}</p>

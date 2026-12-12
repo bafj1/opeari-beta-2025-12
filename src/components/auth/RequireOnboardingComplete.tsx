@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { supabase } from '../../lib/supabase';
 import { useViewer } from '../../hooks/useViewer';
 import { useAuth } from '../../context/AuthContext';
 import Loading from '../common/Loading';
@@ -7,7 +9,25 @@ export default function RequireOnboardingComplete() {
     const { viewer, loading, error, refresh } = useViewer();
     const { signOut } = useAuth();
 
-    if (loading) {
+    // Complete OR explicitly skipped (2026-12-10): "set up later"
+    // stamps members.onboarding_skipped_at — a separate stamp, so
+    // discovery/matching filters on onboarding_complete stay honest
+    // and bare profiles never become matchable by skipping. The DB
+    // stamp is checked with a guarded query (not MEMBER_SELECT) so
+    // an un-migrated database cannot break the viewer.
+    const meta = viewer?.user?.user_metadata || {};
+    const isComplete = meta.onboarding_complete === true || meta.onboarding_complete === 'true'
+        || viewer?.member?.onboarding_complete === true;
+    const [skipped, setSkipped] = useState<boolean | null>(meta.onboarding_skipped_at ? true : null);
+    useEffect(() => {
+        if (isComplete || skipped !== null || !viewer?.user?.id) return;
+        let cancelled = false;
+        supabase.from('members').select('onboarding_skipped_at').eq('id', viewer.user.id).maybeSingle()
+            .then(({ data, error }) => { if (!cancelled) setSkipped(!error && !!(data as any)?.onboarding_skipped_at); });
+        return () => { cancelled = true; };
+    }, [isComplete, skipped, viewer?.user?.id]);
+
+    if (loading || (viewer && !isComplete && skipped === null)) {
         return <Loading />;
     }
 
@@ -38,11 +58,8 @@ export default function RequireOnboardingComplete() {
         );
     }
 
-    // Check Auth Metadata first (Source of Truth from useOnboarding), then Member table fallback
-    const raw = viewer.user?.user_metadata?.onboarding_complete ?? viewer.member?.onboarding_complete;
-    const isComplete = raw === true || raw === 'true';
 
-    if (!isComplete) {
+    if (!isComplete && !skipped) {
         return <Navigate to="/onboarding?step=0" replace />;
     }
 

@@ -9,8 +9,14 @@ import { supabase } from '../supabase'
 // corpus, last-5 reuse, current-password proof). This helper only
 // carries the request and finishes the session housekeeping:
 //
-// This device's session is never touched: a password change does
-// not invalidate it, so the member simply continues. The account's
+// CORRECTION (2026-12-10, Breada found it on her phone): the change
+// runs through the Admin API, which has no session context and
+// deletes ALL sessions, including this device's — the next getUser()
+// then signed the member out. So after the function succeeds this
+// helper silently signs back in with the new password already in
+// memory. If that fails, the distinct 'password_set_sign_in' code
+// tells the member the truth: the password IS set, sign in with it.
+// The account's
 // OTHER sessions are ended by the function itself, server-side,
 // with this session's token — deliberately NOT via this client's
 // signOut({ scope: 'others' }) or a setSession adoption: both
@@ -28,6 +34,7 @@ export type ChangePasswordFailure =
     | 'reused_recent'
     | 'breached'
     | 'wrong_current'
+    | 'password_set_sign_in'
     | 'generic'
 
 export type ChangePasswordResult =
@@ -41,6 +48,17 @@ const KNOWN_CODES: ChangePasswordFailure[] = [
     'breached',
     'wrong_current',
 ]
+
+export const PASSWORD_SET_SIGN_IN = {
+    en: 'Your password is set. Please sign in with your new password.',
+    es: 'Tu contraseña está lista. Entra con tu nueva contraseña.',
+} as const;
+
+async function staySignedIn(email: string | undefined, newPassword: string): Promise<ChangePasswordResult> {
+    if (!email) return { ok: false, code: 'password_set_sign_in' }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password: newPassword })
+    return !error && data.session ? { ok: true } : { ok: false, code: 'password_set_sign_in' }
+}
 
 export async function changePassword(
     currentPassword: string,
@@ -65,10 +83,7 @@ export async function changePassword(
             return { ok: false, code }
         }
 
-        // Nothing to do locally: the function has changed the
-        // password and ended the account's other sessions; this
-        // device's session continues untouched.
-        return { ok: true }
+        return staySignedIn(session.user?.email, newPassword)
     } catch (err) {
         console.error('changePassword failed:', err)
         return { ok: false, code: 'generic' }
@@ -81,8 +96,7 @@ export async function changePassword(
 // there is no current password to send — the recovery session is
 // the identity proof, and the function enforces the same rules
 // (12+ characters, breach corpus, last-5 reuse) in recovery mode.
-// Session housekeeping is identical: the function ends the
-// account's other sessions server-side and this session continues.
+// Session housekeeping is identical: silent re-sign-in (above).
 export async function resetPasswordWithRecovery(
     newPassword: string,
 ): Promise<ChangePasswordResult> {
@@ -105,7 +119,7 @@ export async function resetPasswordWithRecovery(
             return { ok: false, code }
         }
 
-        return { ok: true }
+        return staySignedIn(session.user?.email, newPassword)
     } catch (err) {
         console.error('resetPasswordWithRecovery failed:', err)
         return { ok: false, code: 'generic' }

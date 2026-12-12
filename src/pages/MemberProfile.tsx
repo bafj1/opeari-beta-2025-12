@@ -10,7 +10,8 @@ import { logAlphaEvent } from '../lib/analytics'
 import { createNotification } from '../lib/notifications'
 import { availabilityDaysOf, availabilityDetailOf, careTypeLabel, careTypePhrase, childrenDisplay, describeNeedSchedule, rateBasisSuffix } from '../lib/sitHelpers'
 import { documentedCertificationLabels, certificationProofWording } from '../lib/certifications'
-import { sendCareRequestForNeed } from '../lib/careRequests'
+import { sendCareRequestForNeed, type SafetyBlock } from '../lib/careRequests'
+import { SafetySendGate } from '../components/care-needs/SafetyMinimumPrompt'
 import { isChildcareServiceType } from '../lib/serviceKinds'
 import { specialtyDisplayLabel } from '../lib/specialties'
 import PhotoLightbox from '../components/common/PhotoLightbox'
@@ -304,6 +305,7 @@ export default function MemberProfile() {
   const [showNeedPicker, setShowNeedPicker] = useState(false)
   const [confirmNeedId, setConfirmNeedId] = useState<string | null>(null)
   const [sendingNeedId, setSendingNeedId] = useState<string | null>(null)
+  const [safetyBlock, setSafetyBlock] = useState<SafetyBlock | null>(null)
 
   // Shared care history between the viewer and this member (build
   // #22). These hooks MUST live up here with the others: build #23
@@ -466,12 +468,14 @@ export default function MemberProfile() {
     if (!user || !member || sendingNeedId) return
     setSendingNeedId(need.id)
     try {
-      const { error } = await sendCareRequestForNeed({
+      const { error, safetyBlock: block } = await sendCareRequestForNeed({
         familyId: user.id,
         familyName: { first_name: viewer?.member?.first_name, last_name: viewer?.member?.last_name },
         need,
         recipientId: member.id,
       })
+      setSafetyBlock(block ?? null)
+      if (block) return
       if (!error) {
         setSentNeedIds(prev => new Set(prev).add(need.id))
         setConfirmNeedId(null)
@@ -2025,6 +2029,7 @@ export default function MemberProfile() {
                       )}
                     </>
                   )}
+                  <SafetySendGate block={safetyBlock} isOwner />
                 </div>
               )}
 
