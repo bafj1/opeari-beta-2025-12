@@ -9,7 +9,7 @@ import { useLang } from '../../lib/i18n';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
 import {
     AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, isPhone, SERVICE_LABELS,
-    LANGUAGES_ONB, ONB, ONB2, YEARS_ONB,
+    EXPECTING_TIMING, EXPECTING_TIMING_ES, LANGUAGES_ONB, ONB, ONB2, YEARS_ONB,
 } from '../../lib/onboardingModel';
 
 // Approved-mock onboarding (Breada, 2026-12-11): warm shell, hero
@@ -55,6 +55,9 @@ export default function OnboardingWizard() {
     const o=useOnboarding(); const {data,updateData:set,step,total}=o;
     const lang=useLang(); const t=ONB[lang]; const c=ONB2[lang];
     const caregiver=data.intent==='caregiver'; const last=step===total-1;
+    // Routing only, in-session: never stored as search status (2026-12-11 audit).
+    const [routeFind,setRouteFind]=useState(false); const [routeBring,setRouteBring]=useState(false);
+    const bringOnly=routeBring&&!routeFind;
     const [findingCity,setFindingCity]=useState(false); const zipSeq=useRef(0);
     const lookupCity=(z:string)=>{ const seq=++zipSeq.current; if(z.length!==5){setFindingCity(false);return;}
         setFindingCity(true); cityForZip(z).then(city=>{ if(zipSeq.current!==seq) return; setFindingCity(false); if(city) set('city',city); }); };
@@ -114,6 +117,12 @@ export default function OnboardingWizard() {
 
     const interests=(<>
         <Title>{caregiver?c.offerTitle:c.needsTitle}</Title>
+        {!caregiver&&<><label style={label}>{c.routeQ}</label>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7,marginBottom:12}}>
+            <Card on={routeFind} onClick={()=>setRouteFind(!routeFind)} title={c.routeFind} sub={c.routeFindSub}/>
+            <Card on={routeBring} onClick={()=>setRouteBring(!routeBring)} title={c.routeBring} sub={c.routeBringSub}/>
+        </div></>}
+        {bringOnly&&!caregiver ? <div style={{background:'#E4F4EF',borderRadius:18,padding:'12px 14px'}}><p style={{...hint,margin:0,color:INK}}>{c.routeBringNote}</p></div> : <>
         <p style={{...hint,marginBottom:12}}>{caregiver?c.offerHint:c.needsHint}</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
             {CARE_DETAILS.map(k=><Card key={k} on={data.careDetails.includes(k)} onClick={()=>set('careDetails',toggle(data.careDetails,k))}
@@ -122,12 +131,12 @@ export default function OnboardingWizard() {
         {(data.legacyPreserved||[]).length>0&&<div style={{background:'#E4F4EF',borderRadius:16,padding:'10px 12px',marginTop:10}}>
             <Chips>{data.legacyPreserved.map(k=><Chip key={k} on onClick={()=>set('legacyPreserved',data.legacyPreserved.filter(x=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}</Chips>
             <p style={hint}>{c.onFile}</p></div>}
-        <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:18,color:G,margin:'18px 0 2px'}}>{c.explore} <span style={{fontSize:11,fontFamily:'Inter, sans-serif',color:SEC}}>· {c.optional}</span></h2>
+        <h2 style={{fontFamily:'Comfortaa, sans-serif',fontSize:18,color:G,margin:'18px 0 2px'}}>{c.explore}</h2>
         <p style={{...hint,marginBottom:9}}>{c.exploreHint}</p>
         <div style={{display:'grid',gap:7}}>
             {EXPLORE_INTERESTS.map(k=><Card key={k} peach icon={k} on={data.exploreInterests.includes(k)} onClick={()=>set('exploreInterests',toggle(data.exploreInterests,k))}
                 title={(caregiver?c.exploreCg:c.exploreCards)[k][0]} sub={(caregiver?c.exploreCg:c.exploreCards)[k][1]}/>)}
-        </div>
+        </div></>}
     </>);
 
     const kids=(<>
@@ -148,6 +157,11 @@ export default function OnboardingWizard() {
         </div>))}
         <button type="button" onClick={()=>set('kids',[...data.kids,{id:crypto.randomUUID(),firstName:'',birthYear:'',month:''}])}
             style={{width:'100%',minHeight:48,borderRadius:16,border:`1.5px dashed ${BD}`,background:'#fff',color:G,fontFamily:'Inter, sans-serif',fontWeight:700,cursor:'pointer'}}>+ {t.addChild}</button>
+        <div style={{marginTop:14}}><Chips><Chip on={data.expecting} onClick={()=>set('expecting',!data.expecting)}>{c.expecting}</Chip></Chips>
+        {data.expecting&&<><label style={label}>{c.expectingWhen}</label>
+            <select style={input} value={data.expectingTiming} onChange={e=>set('expectingTiming',e.target.value)}>
+                <option value="">{c.expectingNone}</option>
+                {EXPECTING_TIMING.map(v=><option key={v} value={v}>{lang==='es'?EXPECTING_TIMING_ES[v]:v}</option>)}</select></>}</div>
         <div style={{background:'#E4F4EF',borderRadius:18,padding:'12px 14px',marginTop:14}}><p style={{...hint,margin:0,color:INK}}>{c.kidsSafety}</p></div>
     </>);
 
@@ -162,6 +176,7 @@ export default function OnboardingWizard() {
         <p style={hint}>{t.bioHint}</p>
         <label style={label}>{t.rate}</label>
         <input style={input} value={data.hourlyRate} inputMode="numeric" placeholder="$" onChange={e=>set('hourlyRate',e.target.value.replace(/[^0-9]/g,''))}/>
+        <p style={hint}>{c.rateHint}</p>
         <label style={label}>{t.languages}</label>
         <Chips>{LANGUAGES_ONB.map(l=><Chip key={l} on={data.languages.includes(l)} onClick={()=>set('languages',toggle(data.languages,l))}>{l}</Chip>)}</Chips>
     </>);
@@ -191,7 +206,15 @@ export default function OnboardingWizard() {
 
     if (o.done) {
         const later=o.done==='later';
-        const steps=caregiver?c.nextStepsCg:c.nextStepsFamily;
+        const steps=caregiver?c.nextStepsCg:(routeBring?[...c.nextStepsFamily].sort((a,b)=>(b[2]==='/refer-a-caretaker'?1:0)-(a[2]==='/refer-a-caretaker'?1:0)):c.nextStepsFamily);
+        // Honest summary: only facts just saved, edited in the real editors.
+        const saved=[data.city.trim(),
+            ...data.careDetails.map(k=>CARE_CARDS[lang][k as keyof typeof CARE_CARDS.en]?.[0]).filter(Boolean),
+            ...data.exploreInterests.map(k=>(caregiver?c.exploreCg:c.exploreCards)[k]?.[0]).filter(Boolean),
+            ...(caregiver?[data.days.length?data.days.map(d=>t.dayLabels[d as keyof typeof t.dayLabels]||d).join(', '):'',
+                data.blocks.map(b=>t.blockLabels[b as keyof typeof t.blockLabels]||b).join(', '),
+                data.hourlyRate?`$${data.hourlyRate}/hr`:'', data.appearInSearch?c.discoveryOn:c.discoveryOff]
+              :[data.expecting?c.expecting:''])].filter(Boolean);
         return <OnboardingLayout step={total-1} total={total} intent={data.intent}>
             <div style={{textAlign:'center'}}>
                 <div style={{borderRadius:30,background:'linear-gradient(140deg,#DDF1EA,#F9E3D2 135%)',padding:'8px 0 0',overflow:'hidden'}}>
@@ -202,6 +225,10 @@ export default function OnboardingWizard() {
                     : (later?c.laterTitle:c.finishTitle)}</h1>
                 <p style={{...hint,fontSize:13.5}}>{data.city.trim() ? (lang==='es'?`Tu comunidad empieza en ${data.city.trim()}. `:`Your village starts in ${data.city.trim()}. `) : ''}{later?`${o.basicsOk?c.savedProfile:c.draftDevice} ${c.laterSub}`:c.finishSub}</p>
             </div>
+            {!later&&saved.length>0&&<div style={{background:'#fff',border:'1.5px solid #CFE6DC',borderRadius:18,padding:'12px 14px',marginTop:16}}>
+                <b style={{fontFamily:'Inter, sans-serif',color:'#17573F',fontSize:14}}>{c.savedTitle}</b>
+                <p style={hint}>{saved.join(' · ')}</p>
+                <Link to="/settings" style={{fontFamily:'Inter, sans-serif',fontSize:13,fontWeight:700,color:G}}>{c.editSettings}</Link></div>}
             {!later&&<div style={{display:'grid',gap:8,marginTop:16}}>{steps.map(([h,s,href])=>(
                 <Link key={h} to={href} style={{display:'block',background:'#fff',border:'1.5px solid #CFE6DC',borderRadius:18,padding:'12px 14px',textDecoration:'none'}}>
                     <b style={{fontFamily:'Inter, sans-serif',color:'#17573F',fontSize:14}}>{h}</b>

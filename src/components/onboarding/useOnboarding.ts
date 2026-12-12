@@ -126,7 +126,7 @@ export function useOnboarding() {
                     languages: prof?.languages?.length ? prof.languages : (member?.languages || []),
                     days: member?.availability_days || [],
                     blocks: member?.availability_blocks || [],
-                    kids: seedKids,
+                    kids: seedKids, expecting: !!member?.expecting, expectingTiming: member?.expecting_timing || '',
                 };
                 // Refresh restore: the whole draft (arrays and booleans
                 // included — the old restore dropped them), with role
@@ -272,7 +272,10 @@ export function useOnboarding() {
                         ? { bio: data.bio.trim() || null, languages: data.languages,
                             availability_days: data.days, availability_blocks: data.blocks,
                             schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
-                        : { care_types: mergeLegacy(data.careDetails, data.legacyPreserved || []) }),
+                        : { care_types: mergeLegacy(data.careDetails, data.legacyPreserved || []),
+                            // Same columns/editor as Settings KidsPanel; console reads them.
+                            expecting: !!data.expecting, expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
+                            expecting_updated_at: stamp }),
                 });
             }
             // Role is approval's; written only when no approved row named one.

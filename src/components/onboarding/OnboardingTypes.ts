@@ -8,7 +8,7 @@ export interface OnboardingData {
     careDetails: string[]; exploreInterests: string[];
     /** Ambiguous legacy (nanny/babysitting) kept visible + removable. */
     legacyPreserved: string[];
-    kids: Child[];
+    kids: Child[]; expecting: boolean; expectingTiming: string;
     travelMiles: number | null; travelFlexible: boolean; appearInSearch: boolean;
     ageGroups: string[]; yearsExperience: string;
     bio: string; hourlyRate: string; languages: string[];
@@ -19,12 +19,12 @@ export const INITIAL_DATA: OnboardingData = {
     phone: '', city: '', neighborhood: '', locationDisplay: 'city',
     careDetails: [], exploreInterests: [], legacyPreserved: [], kids: [], travelMiles: null, travelFlexible: false,
     appearInSearch: false, ageGroups: [], yearsExperience: '', bio: '',
-    hourlyRate: '', languages: [], days: [], blocks: [],
+    hourlyRate: '', languages: [], days: [], blocks: [], expecting: false, expectingTiming: '',
 };
 export const STEPS = [
     { id: 0, img: '/opeari-welcome-green.webp', text: "You're in.", textEs: 'Ya estás dentro.' },
     { id: 1, img: '/opeari-explore.webp', text: 'Only what helps us match you well.', textEs: 'Solo lo que ayuda a encontrar una buena coincidencia.' },
     { id: 2, img: '/opeari-happy.webp', text: 'You can set any of this up later.', textEs: 'Puedes configurar cualquiera de estas cosas después.' },
     { id: 3, img: '/opeari-connect.webp', text: 'Real days help real families find you.', textEs: 'Los días reales ayudan a que familias reales te encuentren.' },
-    { id: 4, img: '/opeari-proud.webp', text: 'You choose who sees you.', textEs: 'Tú eliges quién te ve.' },
+    { id: 4, img: '/opeari-proud.webp', text: 'Discovery is your choice.', textEs: 'Tú eliges quién te ve.' },
 ];

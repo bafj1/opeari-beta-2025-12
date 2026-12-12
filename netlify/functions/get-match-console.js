@@ -111,13 +111,13 @@ export const handler = async (event) => {
         // ── Shared loads (fail-soft where a table is garnish) ──
         const { data: members, error: membersErr } = await supabase
             .from('members')
-            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
+            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, availability_blocks, expecting, expecting_timing, expecting_updated_at, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
         if (membersErr) throw membersErr
         const memberById = new Map((members || []).map(m => [m.id, m]))
 
         const { data: profiles } = await supabase
             .from('caregiver_profiles')
-            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, travel_flexible, status')
+            .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, travel_flexible, status, languages, hourly_rate, years_experience')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
 
         const { data: kids } = await supabase.from('kids').select('user_id, birthday, birth_year, birth_month')
@@ -219,13 +219,21 @@ export const handler = async (event) => {
                 reasons.push(`Caregiver arrangement types: ${cgArrangements.join(', ')}`)
             }
 
-            const cgDays = new Set((caregiver?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))
-            const famDays = new Set((family?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))
-            const sharedDays = [...cgDays].filter(d => famDays.has(d))
-            if (sharedDays.length > 0) {
-                score += sharedDays.length * 5
-                reasons.push(`Availability overlaps on ${sharedDays.length} day${sharedDays.length === 1 ? '' : 's'}`)
+            // Family availability_days is stale legacy (availability is a
+            // caregiver concept; family timing lives on care needs, which
+            // are not in this console yet) — never scored (2026-12-11 audit).
+            const cgDays = [...new Set((caregiver?.availability_days || []).map(d => String(d).toLowerCase().slice(0, 3)))]
+            const cgBlocks = caregiver?.availability_blocks || []
+            reasons.push(cgDays.length || cgBlocks.length
+                ? `Caregiver usually available: ${[cgDays.join(', '), cgBlocks.join(', ')].filter(Boolean).join(' · ')} (family care need not in console yet — not scored)`
+                : 'Caregiver usual availability not stated (family care need not in console yet)')
+            if (family?.expecting) {
+                const stale = family.expecting_updated_at && (Date.now() - new Date(family.expecting_updated_at).getTime() > 365*24*60*60*1000)
+                reasons.push(`Family expecting${family.expecting_timing ? `: ${family.expecting_timing}` : ''}${stale ? ' (over 12 months old — confirm)' : ''}`)
             }
+            if ((prof.languages || []).length) reasons.push(`Caregiver languages: ${prof.languages.join(', ')}`)
+            if (prof.years_experience) reasons.push(`Caregiver years of experience: ${prof.years_experience}`)
+            reasons.push(prof.hourly_rate ? `Caregiver rate in mind: $${prof.hourly_rate}/hr (expectation only)` : 'Caregiver rate not stated')
 
             const famDetail = family?.onboarding_care_interests || [], cgDetail = caregiver?.onboarding_care_interests || []
             if (famDetail.length && cgDetail.length) { const sh = famDetail.filter(k=>cgDetail.includes(k))

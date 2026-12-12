@@ -231,7 +231,7 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
         // in the live table, so the range editor could never save).
         const payload: Record<string, any> = {
             user_id: userId,
-            years_experience: yearsExperience ? parseInt(yearsExperience) : null,
+            years_experience: yearsExperience || null, // text column; onboarding ranges ('1-3') must never parseInt-truncate
             certifications,
             hourly_rate: hourlyRate ? parseFloat(hourlyRate) : null,
             rate_basis_children: rateBasis,
@@ -532,11 +532,13 @@ export default function CaregiverProfileSection({ saverRef }: CaregiverProfileSe
                     aria-label="Years of childcare experience"
                 >
                     <option value="">Select...</option>
-                    <option value="1">Less than 1 year</option>
-                    <option value="2">1-2 years</option>
-                    <option value="3">3-5 years</option>
-                    <option value="7">5-10 years</option>
-                    <option value="10">10+ years</option>
+                    {/* Same ranges onboarding writes (YEARS_ONB); a legacy value stays visible, never silently rewritten. */}
+                    {yearsExperience && !['0-1','1-3','3-5','5-10','10+'].includes(yearsExperience) && <option value={yearsExperience}>{yearsExperience} (on file)</option>}
+                    <option value="0-1">0–1 years</option>
+                    <option value="1-3">1–3 years</option>
+                    <option value="3-5">3–5 years</option>
+                    <option value="5-10">5–10 years</option>
+                    <option value="10+">10+ years</option>
                 </select>
             </div>
 
