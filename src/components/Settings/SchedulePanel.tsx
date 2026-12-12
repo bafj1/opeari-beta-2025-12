@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import SettingsCard from './SettingsCard';
+import TempAvailabilityPanel from './TempAvailabilityPanel';
 import { careTypeLabel, describeNeedSchedule, durationBadgeLabel } from '../../lib/sitHelpers';
 import { useViewer } from '../../hooks/useViewer';
 import { TimePicker } from '../common/TimePicker';
@@ -354,6 +355,11 @@ export default function SchedulePanel({ formData, setFormData, saving, onSave }:
                     </div>
                 )}
             </div>
+
+            {/* === TEMPORARY CHANGES (caregivers only, 2026-12-11) === */}
+            {(viewer?.member?.role === 'caregiver' || viewer?.member?.role === 'both') && viewer?.user?.id && (
+                <TempAvailabilityPanel memberId={viewer.user.id} />
+            )}
 
             {/* === ACTIVE CARE NEEDS SUMMARY === */}
             <div className="bg-white rounded-2xl p-5 border border-[#8bd7c7]/10 shadow-sm">
