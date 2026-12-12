@@ -2,8 +2,14 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from '../components/common/Header';
 import Footer from '../components/common/Footer';
+import BetaFeedback from '../components/beta/BetaFeedback';
+import type { ConsentGateStatus } from '../components/auth/ConsentGate';
 
-export default function AppLayout() {
+export default function AppLayout({
+    consentStatus,
+}: {
+    consentStatus: ConsentGateStatus;
+}) {
     const location = useLocation();
 
     useEffect(() => {
@@ -25,6 +31,19 @@ export default function AppLayout() {
                 <Outlet />
             </main>
             <Footer />
+            {/* Bottom clearance for the fixed Feedback pill
+                (2026-12-10): the last of the footer can always
+                scroll clear of it, home indicator included. */}
+            <div
+                aria-hidden="true"
+                style={{ height: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+            />
+            {/* The beta agreement and Feedback button. Consent is
+                handed down from App so this waits for the
+                ConsentGate; eligibility beyond that (member row,
+                onboarding, gates, agreement) is the component's
+                own check. */}
+            <BetaFeedback consentStatus={consentStatus} />
         </div>
     );
 }

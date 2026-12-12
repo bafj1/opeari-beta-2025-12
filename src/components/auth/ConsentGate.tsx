@@ -38,9 +38,21 @@ import { useModalShell } from '../../hooks/useModalShell';
 // row predates consent stamping, so no acceptance of the current
 // versions is on record.
 
-type GateState = 'checking' | 'current' | 'stale';
+export type ConsentGateStatus = 'checking' | 'current' | 'stale';
 
-export default function ConsentGate() {
+type GateState = ConsentGateStatus;
+
+export default function ConsentGate({
+    onStatusChange,
+}: {
+    // Beta feedback (2026-12-10): App lifts this status so the beta
+    // agreement can wait its turn — it renders only once this gate
+    // reports current, never stacked under or over this gate,
+    // and never on a guess while the check is still running.
+    // (Reports, not proves: below, a read error or no member row
+    // deliberately fails open to 'current'.)
+    onStatusChange?: (status: ConsentGateStatus) => void;
+} = {}) {
     const { user, signOut } = useAuth();
     const { pathname } = useLocation();
     const navigate = useNavigate();
@@ -62,10 +74,18 @@ export default function ConsentGate() {
     useModalShell(gateRef, { active: gateVisible, initialFocus: 'container' });
 
     useEffect(() => {
+        onStatusChange?.(state);
+    }, [state, onStatusChange]);
+
+    useEffect(() => {
         if (!user) {
             setState('current');
             return;
         }
+        // A new member's check starts from 'checking', never from
+        // whatever the previous session left behind — anything
+        // waiting on consent must wait for this member's own answer.
+        setState('checking');
         let cancelled = false;
         (async () => {
             try {

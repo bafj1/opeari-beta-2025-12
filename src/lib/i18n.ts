@@ -1041,6 +1041,55 @@ const EN = {
         successTitle: "You're on the list!",
         successBody: "Thanks — we're invite-only right now, and we review every request personally. If there's a fit nearby, we'll reach out with next steps.",
     },
+    // Beta agreement + feedback (2026-12-10): the one-time beta
+    // welcome a member accepts before normal use, the Feedback
+    // button that rides along inside the app, and the same form in
+    // Settings. The agreement title, body lines, the accept
+    // button, and the closing are Breada's exact copy (revised by
+    // her 2026-12-10, before this shipped or anyone accepted it) —
+    // do not paraphrase them, and a wording change there means a
+    // new agreement version (src/lib/betaFeedback.ts). Company
+    // voice, no emojis.
+    betaFeedback: {
+        agreementTitle: 'You’re one of our first pears.',
+        agreementBody1: 'Welcome to Opeari! You’re part of our founding community, and we’re so glad you’re here.',
+        agreementBody2: 'We’re still ripening. As an early member, you may come across a few things that need polishing. That’s where you come in.',
+        agreementBody3: 'Something not quite right? An idea that would make Opeari better? Use the feedback button anytime. Every note is read by a real person.',
+        agreementAccept: 'I understand. Let’s get started.',
+        agreementClosing: 'Thanks for being part of our growing village.',
+        agreementSaving: 'Saving…',
+        agreementError: 'We could not save your answer. Please try again.',
+        signOut: 'Sign out',
+        help: 'Questions? Email us at',
+        pill: 'Feedback',
+        modalTitle: 'Share feedback',
+        modalIntro: 'A glitch, an idea, or something that felt off — tell us. Every note is read by a real person.',
+        close: 'Close',
+        categoryLabel: 'What kind of note is this?',
+        categoryBug: 'Bug',
+        categoryIdea: 'Idea',
+        categorySomethingFeltOff: 'Something felt off',
+        categoryThanks: 'Just saying thanks',
+        messageLabel: 'Your note',
+        messagePlaceholder: 'What happened, or what would help?',
+        messageHint: 'We include which page of Opeari you are on so we can find the wobble — nothing from the page itself.',
+        send: 'Send feedback',
+        sending: 'Sending…',
+        emptyError: 'Please write a little something first.',
+        tooLongError: 'That note is over 4,000 characters. Please shorten it a touch — nothing has been cut for you.',
+        rateLimitedError: 'You have sent quite a few notes in a short time, so this one has to wait a bit. Your note is still here — please try again in a little while.',
+        invalidError: 'That note could not be accepted as written. Please check it and try again — your text is still here.',
+        memberRequiredError: 'We could not confirm your account for this note. Your note is still here; if this keeps happening, email us at support@opeari.com.',
+        genericError: 'That could not be sent. Your note is still here — please try again, or email us at support@opeari.com.',
+        successTitle: 'We have it.',
+        successBody: 'Thank you. Every note is read by a real person, and yours helps Opeari grow.',
+        sendAnother: 'Send another note',
+        done: 'Done',
+        urgentLine: 'Feedback is not for emergencies. If someone is in immediate danger, call 911 first.',
+        settingsTitle: 'Share feedback',
+        settingsBody: "We're building Opeari with our community, and every note is read by a real person. A glitch, an idea, or something that felt off — tell us here.",
+        supportFallback: 'Prefer email? Write to us at',
+    },
 };
 
 const ES: typeof EN = {
@@ -1852,6 +1901,54 @@ const ES: typeof EN = {
         errorText: 'Algo salió mal. Inténtalo de nuevo.',
         successTitle: '¡Ya estás en la lista!',
         successBody: 'Gracias. Por ahora el acceso es solo por invitación y revisamos cada solicitud personalmente. Si hay una buena opción cerca de ti, te contactaremos con los próximos pasos.',
+    },
+    // Beta agreement + feedback (2026-12-10): see the EN note
+    // above. FLAG — consent-adjacent copy: the Spanish here was
+    // written in-house on 2026-12-10 and is PENDING NATIVE-SPEAKER
+    // REVIEW. The agreement lines (what a member accepts before
+    // normal use) and the 911 urgentLine must go through that
+    // review before Spanish-first members are asked to rely on
+    // them; the everyday form strings ride the same batch. Neutral
+    // Latin American Spanish, tú form, gender-neutral.
+    betaFeedback: {
+        agreementTitle: 'Estás entre nuestras primeras peras.',
+        agreementBody1: '¡Te damos la bienvenida a Opeari! Eres parte de nuestra comunidad fundadora y nos alegra mucho que estés aquí.',
+        agreementBody2: 'Todavía estamos madurando. Como miembro de la primera etapa, puede que encuentres algunas cosas que necesitan un poco más de trabajo. Ahí es donde entras tú.',
+        agreementBody3: '¿Algo no está del todo bien? ¿Tienes una idea que haría mejor a Opeari? Usa el botón de comentarios cuando quieras. Una persona de verdad lee cada nota.',
+        agreementAccept: 'Entiendo. Empecemos.',
+        agreementClosing: 'Gracias por ser parte de nuestro pueblo en crecimiento.',
+        agreementSaving: 'Guardando…',
+        agreementError: 'No pudimos guardar tu respuesta. Inténtalo de nuevo.',
+        signOut: 'Cerrar sesión',
+        help: '¿Preguntas? Escríbenos a',
+        pill: 'Comentarios',
+        modalTitle: 'Comparte tus comentarios',
+        modalIntro: 'Un error, una idea o algo que se sintió raro: cuéntanos. Una persona de verdad lee cada nota.',
+        close: 'Cerrar',
+        categoryLabel: '¿Qué tipo de nota es?',
+        categoryBug: 'Error',
+        categoryIdea: 'Idea',
+        categorySomethingFeltOff: 'Algo se sintió raro',
+        categoryThanks: 'Solo quiero dar las gracias',
+        messageLabel: 'Tu nota',
+        messagePlaceholder: '¿Qué pasó, o qué ayudaría?',
+        messageHint: 'Incluimos en qué página de Opeari estás para poder encontrar el problema, sin nada del contenido de la página.',
+        send: 'Enviar comentarios',
+        sending: 'Enviando…',
+        emptyError: 'Escribe algo primero, por favor.',
+        tooLongError: 'Esa nota supera los 4000 caracteres. Acórtala un poco: no cortamos nada por ti.',
+        rateLimitedError: 'Enviaste varias notas en poco tiempo, así que esta tiene que esperar un poco. Tu nota sigue aquí: inténtalo de nuevo en un rato.',
+        invalidError: 'Esa nota no se pudo aceptar tal como está escrita. Revísala e inténtalo de nuevo: tu texto sigue aquí.',
+        memberRequiredError: 'No pudimos confirmar tu cuenta para esta nota. Tu nota sigue aquí; si esto sigue pasando, escríbenos a support@opeari.com.',
+        genericError: 'No se pudo enviar. Tu nota sigue aquí: inténtalo de nuevo o escríbenos a support@opeari.com.',
+        successTitle: 'Ya la tenemos.',
+        successBody: 'Gracias. Una persona de verdad lee cada nota, y la tuya ayuda a que Opeari crezca.',
+        sendAnother: 'Enviar otra nota',
+        done: 'Cerrar',
+        urgentLine: 'Los comentarios no son para emergencias. Si alguien está en peligro inmediato, llama primero al 911.',
+        settingsTitle: 'Comparte tus comentarios',
+        settingsBody: 'Estamos creando Opeari con nuestra comunidad, y una persona de verdad lee cada nota. Un error, una idea o algo que se sintió raro: cuéntanos aquí.',
+        supportFallback: '¿Prefieres el correo electrónico? Escríbenos a',
     },
 };
 
