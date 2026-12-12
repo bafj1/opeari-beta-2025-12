@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { STEPS } from './OnboardingTypes';
 import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 
 interface OnboardingLayoutProps {
     children: ReactNode;
@@ -33,7 +34,7 @@ export default function OnboardingLayout({ children, step, intent, total = 3 }: 
     }, [step]);
 
     void intent; void total;
-    const lang = useLang();
+    const lang = onboardingLang(useLang());
     const displayText = lang === 'es' ? currentStepConfig.textEs : currentStepConfig.text;
 
     return (

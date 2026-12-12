@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useLang } from '../lib/i18n'
+import { onboardingLang } from '../lib/onboardingEsGate'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import OpeariLoader from '../components/ui/OpeariLoader'
@@ -16,7 +17,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [role, setRole] = useState<'family' | 'caregiver' | 'parent' | null>(null)
   const [resumeOnboarding, setResumeOnboarding] = useState(false)
-  const lang = useLang()
+  const resumeLang = onboardingLang(useLang()) // #148 resume card ONLY: pre-#148 Dashboard had no lang at all (child dashboards call useLang themselves), so no existing Spanish can regress here
   // Set-up-later resume (2026-12-11): skipped but not complete gets
   // a real way back from home; the draft itself lives on-device.
   useEffect(() => {
@@ -29,8 +30,8 @@ export default function Dashboard() {
   const resumeBanner = resumeOnboarding ? (
     <div style={{ maxWidth: 960, margin: '16px auto 0', padding: '0 20px' }}>
       <Link to="/onboarding?step=0" style={{ display: 'block', background: '#FDEEE8', border: '1.5px solid #F8C3B3', borderRadius: 18, padding: '12px 16px', textDecoration: 'none', fontFamily: 'Inter, sans-serif' }}>
-        <b style={{ color: '#17573F', fontSize: 14 }}>{lang === 'es' ? 'Termina de configurar tu perfil' : 'Finish setting up your profile'}</b>
-        <span style={{ display: 'block', color: '#546E5C', fontSize: 12.5, marginTop: 2 }}>{lang === 'es' ? 'Retoma donde lo dejaste en este dispositivo.' : 'Pick up where you left off on this device.'}</span>
+        <b style={{ color: '#17573F', fontSize: 14 }}>{resumeLang === 'es' ? 'Termina de configurar tu perfil' : 'Finish setting up your profile'}</b>
+        <span style={{ display: 'block', color: '#546E5C', fontSize: 12.5, marginTop: 2 }}>{resumeLang === 'es' ? 'Retoma donde lo dejaste en este dispositivo.' : 'Pick up where you left off on this device.'}</span>
       </Link>
     </div>
   ) : null

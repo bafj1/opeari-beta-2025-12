@@ -3,6 +3,7 @@ import { User, Lock, Download, Trash2, LogOut, Mail, Phone, CheckCircle, Loader2
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { changePassword, PASSWORD_SET_SIGN_IN } from '../../lib/auth/changePassword';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import SettingsCard from './SettingsCard';
 import { setLangHint, strings, useLang } from '../../lib/i18n';
 import type { Lang } from '../../lib/sitHelpers';
@@ -141,7 +142,7 @@ export default function AccountPanel({
         setPasswordSaving(false);
         if (!result.ok) {
             setPasswordError(
-                result.code === 'password_set_sign_in' ? PASSWORD_SET_SIGN_IN[lang]
+                result.code === 'password_set_sign_in' ? PASSWORD_SET_SIGN_IN[onboardingLang(lang)]
                     : result.code === 'wrong_current' ? P.errWrongCurrent
                     : result.code === 'reused_current' || result.code === 'reused_recent' ? P.errReused
                     : result.code === 'breached' ? P.errBreached

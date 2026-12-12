@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { useOnboarding } from './useOnboarding';
 import OnboardingLayout from './OnboardingLayout';
 import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
 import {
     AGE_GROUPS_ONB, BLOCKS, CARE_CARDS, CARE_CARDS_CG, CARE_DETAILS, DAYS, EXPLORE_INTERESTS, isPhone, SERVICE_LABELS,
@@ -53,7 +54,7 @@ function Radio({on,onClick,title,sub}:{on:boolean;onClick:()=>void;title:string;
 
 export default function OnboardingWizard() {
     const o=useOnboarding(); const {data,updateData:set,step,total}=o;
-    const lang=useLang(); const t=ONB[lang]; const c=ONB2[lang];
+    const lang=onboardingLang(useLang()); const t=ONB[lang]; const c=ONB2[lang];
     const caregiver=data.intent==='caregiver'; const last=step===total-1;
     // Routing only, in-session: never stored as search status (2026-12-11 audit).
     const [routeFind,setRouteFind]=useState(false); const [routeBring,setRouteBring]=useState(false);

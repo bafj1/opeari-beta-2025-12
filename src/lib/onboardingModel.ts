@@ -92,6 +92,145 @@ export function careStateFrom(stored: unknown, legacy: unknown, extraDetails: st
     const explained = legacyFromDetails(details);
     return { details, preserved: ambiguousLegacy(legacy).filter(k => !explained.includes(k)) };
 }
+/** Sides from the role column UNION the roles array (both are in
+ *  the wild and can disagree — Settings has judged by the union
+ *  since 2026-12-02; verifier 2026-12-11: the dual guards must
+ *  too). 'both' in either is both sides. */
+export function memberSides(member?: { role?: string | null; roles?: string[] | null } | null):
+        { family: boolean; caregiver: boolean } {
+    const r = new Set<string>([...(Array.isArray(member?.roles) ? member.roles : []),
+        ...(member?.role ? [member.role] : [])]);
+    return { family: r.has('family') || r.has('parent') || r.has('both'),
+             caregiver: r.has('caregiver') || r.has('nanny') || r.has('both') };
+}
+/** Dual-role guard (2026-12-11, verifier holes closed). A member
+ *  is dual when the member role/roles union has both sides, the
+ *  waitlist role is 'both', or a family journey finds an existing
+ *  caregiver profile. Member 'both' maps to the family journey in
+ *  useOnboarding (there is no role-split journey yet), and that
+ *  journey must never be seeded from data whose side is ambiguous:
+ *  the shared onboarding_care_interests column, members.care_types
+ *  (which a past both-sides save may have unioned), or waitlist
+ *  service_interests (caregiver hand-raises) — including the
+ *  pet-care Explore hint those fed. A caregiver journey may still
+ *  seed from the caregiver profile itself (service_interests /
+ *  arrangement_types are side-specific), but never from the shared
+ *  column. Single-role seeding is the pre-guard behavior.
+ *  FAIL CLOSED: a failed caregiver-profile existence read on a
+ *  non-caregiver journey is dual (unknown is not "no profile" —
+ *  seeding/overwriting on that guess was the verifier hole), and
+ *  a failed member read is dual + careUnknown (the stored members
+ *  care/explore values are unknown, so no save may write them). */
+export function onboardingCareSeed(args: {
+        role: 'family' | 'caregiver' | null;
+        member?: { role?: string | null; roles?: string[] | null; onboarding_care_interests?: unknown; care_types?: string[] | null } | null;
+        waitlist?: { role?: string | null; service_interests?: string[] | null } | null;
+        profile?: { service_interests?: string[] | null; service_type?: string | null; arrangement_types?: string[] | null } | null;
+        profileReadFailed?: boolean; memberReadFailed?: boolean;
+    }): { dual: boolean; careUnknown: boolean; details: CareDetail[]; preserved: ServiceKind[]; petExplore: boolean } {
+    const { role, member, waitlist: wl, profile: prof } = args;
+    const sides = memberSides(member);
+    const careUnknown = !!args.memberReadFailed;
+    const dual = careUnknown || (sides.family && sides.caregiver) || wl?.role === 'both'
+        || (role !== 'caregiver' && (!!prof || !!args.profileReadFailed));
+    if (dual && role !== 'caregiver') return { dual, careUnknown, details: [], preserved: [], petExplore: false };
+    const legacy = role === 'caregiver'
+        ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
+        : (member?.care_types?.length ? member.care_types : wl?.service_interests);
+    const care = careStateFrom(dual ? [] : member?.onboarding_care_interests, legacy,
+        role === 'caregiver' ? prof?.arrangement_types || [] : []);
+    const petSource = role === 'caregiver' ? prof?.service_interests
+        : (member?.care_types?.length ? member.care_types : wl?.service_interests);
+    return { dual, careUnknown, ...care, petExplore: canonicalServices(petSource).includes('pet_care') };
+}
+const unionStrings = (stored: unknown, added: string[]): string[] =>
+    [...new Set([...(Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : []), ...added])];
+/** The members care columns an onboarding save may write. Dual
+ *  never writes the shared detail column (its side is ambiguous,
+ *  and a blank family journey must not erase stored data). A dual
+ *  family pick is NON-DESTRUCTIVE (verifier 2026-12-11): the
+ *  journey seeded blank, so the member never saw the stored
+ *  care_types and one pick must not replace them — explicit picks
+ *  UNION onto the stored values verbatim (older slugs included);
+ *  removing a stored type is not possible here, by design, until
+ *  a role-split editor shows both sides. A dual caregiver journey
+ *  writes its caregiver profile elsewhere and no members care
+ *  column here. careUnknown (member read failed) writes nothing.
+ *  Single-role is unchanged (seeded visible, deselect drops). */
+export function onboardingCareColumns(args: { dual: boolean; caregiver: boolean;
+        details: string[]; preserved: string[]; storedCareTypes?: string[] | null;
+        careUnknown?: boolean }): Record<string, unknown> {
+    const { dual, caregiver, details, preserved } = args;
+    if (args.careUnknown) return {};
+    if (!dual) return { onboarding_care_interests: details,
+        ...(caregiver ? {} : { care_types: mergeLegacy(details, preserved) }) };
+    if (caregiver || (!details.length && !preserved.length)) return {};
+    return { care_types: unionStrings(args.storedCareTypes, mergeLegacy(details, preserved)) };
+}
+/** Explore interests, same shape (verifier 2026-12-11): stored
+ *  explore_interests is one shared, side-ambiguous column (pet
+ *  care included), so a dual journey seeds none of it and a blank
+ *  dual save omits the columns instead of erasing them; explicit
+ *  dual picks union onto the stored values (the legacy
+ *  nanny_share_interest flag counts as stored). Settings stays the
+ *  explicit editor where a dual member sees and can remove them.
+ *  Single-role seed/save are unchanged. */
+export function onboardingExploreSeed(args: { dual: boolean; petExplore: boolean;
+        member?: { explore_interests?: string[] | null; nanny_share_interest?: boolean | null } | null }): string[] {
+    if (args.dual) return [];
+    const m = args.member;
+    return m?.explore_interests?.length ? m.explore_interests
+        : [...(m?.nanny_share_interest ? ['nanny_share'] : []), ...(args.petExplore ? ['pet_care'] : [])];
+}
+export function onboardingExploreColumns(args: { dual: boolean; explore: string[];
+        storedExplore?: string[] | null; storedNannyShare?: boolean | null;
+        careUnknown?: boolean }): Record<string, unknown> {
+    if (args.careUnknown || (args.dual && !args.explore.length)) return {};
+    const explore = args.dual
+        ? unionStrings([...(args.storedExplore || []), ...(args.storedNannyShare ? ['nanny_share'] : [])], args.explore)
+        : args.explore;
+    return { explore_interests: explore, nanny_share_interest: explore.includes('nanny_share') };
+}
+/** On-device draft guard (verifier 2026-12-11). The draft restores
+ *  whole, so without this a draft written before a flip to 'both'
+ *  (or under the other journey, or with no stamp at all) would
+ *  reintroduce ambiguous care/explore picks as if picked this
+ *  session. Every draft this code writes carries _careContext
+ *  {dual, intent}; careDetails/legacyPreserved/exploreInterests
+ *  restore ONLY when that stamp matches the current dual state
+ *  and journey, otherwise the DB seed stands (other draft fields
+ *  — names, city, kids — still restore; intent is re-forced by
+ *  the caller, and the other side's fields are never written by
+ *  this journey's save). Restored picks are filtered to the known
+ *  taxonomy. The v3 draft is #148-new, so no shipped draft loses
+ *  picks to the missing stamp. */
+export function sanitizeOnboardingDraft(draft: unknown, ctx: {
+        dual: boolean; role: 'family' | 'caregiver' | null;
+        seed: { careDetails: string[]; legacyPreserved: string[]; exploreInterests: string[] };
+    }): Record<string, unknown> {
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return {};
+    const d = { ...(draft as Record<string, unknown>) };
+    const stamp = d._careContext as { dual?: unknown; intent?: unknown } | undefined;
+    delete d._careContext;
+    const intent = ctx.role ?? (typeof d.intent === 'string' ? d.intent : null);
+    const trusted = !!stamp && stamp.dual === ctx.dual && stamp.intent === intent;
+    if (!trusted) return { ...d, ...ctx.seed };
+    const pick = (v: unknown, known: readonly string[]) =>
+        Array.isArray(v) ? known.filter(k => v.includes(k)) : [];
+    return { ...d, careDetails: pick(d.careDetails, CARE_DETAILS),
+        legacyPreserved: pick(d.legacyPreserved, ['nanny', 'babysitting']),
+        exploreInterests: pick(d.exploreInterests, EXPLORE_INTERESTS) };
+}
+/** Settings Preferences caregiver-profile write mode. A both-sides
+ *  save may update an EXISTING profile's zip/travel, but must never
+ *  create a caregiver profile for a dual member who has none
+ *  (verifier 2026-12-11). Single-role caregiver keeps the upsert. */
+export function preferencesCgWrite(args: { cg: boolean; fam: boolean; hasProfile: boolean }):
+        'none' | 'update' | 'upsert' {
+    if (!args.cg) return 'none';
+    if (args.cg && args.fam) return args.hasProfile ? 'update' : 'none';
+    return 'upsert';
+}
 /** Arrangement values the care cards own, and the two that are not
  *  care cards (kept editable beside them in Preferences). Readers
  *  of caregiver_profiles.arrangement_types are unchanged: every
@@ -291,7 +430,7 @@ export const ONB2 = {
   roleWrong:'Something wrong? Email support@opeari.com.',
   villageQ:"Where's your village?", villageSub:'Let\'s start close to home. Your location helps us understand where you\'d like to find care.',
   cgWhere:'Where would you like to provide care?', cgWhereSub:'Tell us where you\'re based and how far you\'d be happy to travel.',
-  city:'City', cityHint:'We fill this in from your ZIP — just fix it if it\'s not quite right.',
+  city:'City', cityHint:'We fill this in for ZIPs we know — otherwise type your city, and fix it if it\'s not quite right.', dualCareNote:'You have both a family and a caregiver side, so care preferences are set with us directly for now — email support@opeari.com and we will update them. Nothing here overwrites either side.',
   hood:'Neighborhood (optional)', hoodHint:'Add your neighborhood if you\'d like to share a little more about where you\'re based.',
   showCity:'Show my city only', showHood:'Show my city and neighborhood',
   privacyLine:'You choose what home location shows on your profile. Your ZIP is used for distance, not shown on your profile; arrival details are only for a confirmed care session.',
@@ -337,7 +476,7 @@ export const ONB2 = {
   roleWrong:'¿Algo está mal? Escribe a support@opeari.com.',
   villageQ:'¿Dónde está tu comunidad?', villageSub:'Empecemos cerca de casa. Tu ubicación nos ayuda a entender dónde te gustaría encontrar cuidado.',
   cgWhere:'¿Dónde te gustaría ofrecer cuidado?', cgWhereSub:'Dinos dónde estás y hasta dónde te gustaría viajar.',
-  city:'Ciudad', cityHint:'Lo completamos desde tu código postal; corrígelo si no está bien.',
+  city:'Ciudad', cityHint:'Lo completamos para los códigos postales que conocemos; si no, escribe tu ciudad y corrígela si no está bien.', dualCareNote:'Tienes un lado de familia y uno de cuidado, así que por ahora las preferencias de cuidado se ajustan directamente con nosotros: escribe a support@opeari.com y las actualizamos. Nada aquí sobrescribe ninguno de los dos lados.',
   hood:'Vecindario (opcional)', hoodHint:'Agrega tu vecindario si quieres compartir un poco más sobre dónde estás.',
   showCity:'Mostrar solo mi ciudad', showHood:'Mostrar mi ciudad y vecindario',
   privacyLine:'Tú eliges qué ubicación de casa se muestra en tu perfil. Tu código postal se usa para la distancia y no se muestra en tu perfil; los detalles de llegada son solo para una sesión de cuidado confirmada.',

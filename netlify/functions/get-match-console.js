@@ -111,11 +111,11 @@ export const handler = async (event) => {
         // ── Shared loads (fail-soft where a table is garnish) ──
         const { data: members, error: membersErr } = await supabase
             .from('members')
-            .select('id, first_name, last_name, email, role, zip_code, neighborhood, availability_days, availability_blocks, expecting, expecting_timing, expecting_updated_at, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
+            .select('id, first_name, last_name, email, role, roles, zip_code, neighborhood, availability_days, availability_blocks, expecting, expecting_timing, expecting_updated_at, care_types, nanny_share_interest, onboarding_care_interests, explore_interests, city, is_test')
         if (membersErr) throw membersErr
         const memberById = new Map((members || []).map(m => [m.id, m]))
 
-        const { data: profiles } = await supabase
+        const { data: profiles, error: profilesErr } = await supabase
             .from('caregiver_profiles')
             .select('user_id, zip_code, age_groups, arrangement_types, service_interests, service_type, preferred_cities, preferred_cities_custom, max_travel_miles, travel_flexible, status, languages, hourly_rate, years_experience')
         const profileByUser = new Map((profiles || []).map(p => [p.user_id, p]))
@@ -235,7 +235,20 @@ export const handler = async (event) => {
             if (prof.years_experience) reasons.push(`Caregiver years of experience: ${prof.years_experience}`)
             reasons.push(prof.hourly_rate ? `Caregiver rate in mind: $${prof.hourly_rate}/hr (expectation only)` : 'Caregiver rate not stated')
 
-            const famDetail = family?.onboarding_care_interests || [], cgDetail = caregiver?.onboarding_care_interests || []
+            // Dual-role guard: the shared detail column is only read
+            // for a single-role member (pure family without a caregiver
+            // profile / pure caregiver); never as both sides at once.
+            // Sides are the role column UNION the roles array, and a
+            // failed profiles read suppresses the shared column
+            // entirely (unknown is not "no profile"). No waitlist is
+            // loaded here, so a waitlist-'both' member whose member
+            // row is single-role with no profile can still be read as
+            // that side — named residual, operator reason only.
+            const sidesOf = (m) => { const r = new Set([...(Array.isArray(m?.roles) ? m.roles : []), ...(m?.role ? [m.role] : [])])
+                return { fam: r.has('family') || r.has('parent') || r.has('both'), cg: r.has('caregiver') || r.has('nanny') || r.has('both') } }
+            const fS = sidesOf(family), cS = sidesOf(caregiver)
+            const famDetail = (!profilesErr && fS.fam && !fS.cg && !profileByUser.has(family?.id)) ? family?.onboarding_care_interests || [] : []
+            const cgDetail = (!profilesErr && cS.cg && !cS.fam) ? caregiver?.onboarding_care_interests || [] : []
             if (famDetail.length && cgDetail.length) { const sh = famDetail.filter(k=>cgDetail.includes(k))
                 reasons.push(sh.length ? `Care detail overlap: ${sh.map(k=>DETAIL_LABELS[k]||k).join(', ')}` : 'No care-detail overlap stated') }
             for (const [who,m] of [['Family',family],['Caregiver',caregiver]]) {

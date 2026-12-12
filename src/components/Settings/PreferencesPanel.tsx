@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import { TRAVEL_MILE_CHIPS } from '../../lib/caregiverPreferences';
 import { cityForZip } from '../../lib/zipCity';
 import { ARRANGEMENT_EXTRAS, arrangementTypesFrom, CARE_CARDS, CARE_DETAILS, careStateFrom,
-    EXPLORE_INTERESTS, mergeLegacy, ONB, ONB2, SERVICE_LABELS } from '../../lib/onboardingModel';
+    EXPLORE_INTERESTS, memberSides, mergeLegacy, ONB, ONB2, preferencesCgWrite, SERVICE_LABELS } from '../../lib/onboardingModel';
 
 // The ONE Settings editor for onboarding answers (2026-12-11): care
 // preferences, Help shape what's next, location/display, caregiver
@@ -27,17 +28,22 @@ const toggle=(l:string[],v:string)=>l.includes(v)?l.filter(x=>x!==v):[...l,v];
 function Chip({on,onClick,children}:{on:boolean;onClick:()=>void;children:ReactNode}){
  return <button type="button" aria-pressed={on} onClick={onClick} style={{minHeight:44,padding:'8px 14px',borderRadius:999,cursor:'pointer',border:`1.5px solid ${on?G:BD}`,background:on?G:'#fff',color:on?'#FFFAF5':INK,fontFamily:'Inter, sans-serif',fontWeight:600,fontSize:13.5}}>{on?'✓ ':''}{children}</button>;}
 export default function PreferencesPanel(){
- const lang=useLang(); const t=ONB[lang]; const c=ONB2[lang];
+ const lang=onboardingLang(useLang()); const t=ONB[lang]; const c=ONB2[lang]; // whole panel is #148-new
  const [s,setS]=useState<any>(null); const [msg,setMsg]=useState(''); const [finding,setFinding]=useState(false); const seq=useRef(0);
  useEffect(()=>{(async()=>{
   const {data:{user}}=await supabase.auth.getUser(); if(!user) return;
-  const {data:m}=await supabase.from('members').select('*').eq('id',user.id).maybeSingle(); if(!m) return;
-  const {data:p}=await supabase.from('caregiver_profiles').select('*').eq('user_id',user.id).maybeSingle();
-  const cg=m.role==='caregiver'||m.role==='nanny'||m.role==='both'||!!p;
-  const fam=m.role==='family'||m.role==='parent'||m.role==='both'||!cg;
+  const {data:m,error:mErr}=await supabase.from('members').select('*').eq('id',user.id).maybeSingle(); if(!m||mErr) return;
+  const {data:p,error:pErr}=await supabase.from('caregiver_profiles').select('*').eq('user_id',user.id).maybeSingle();
+  // Fail closed (verifier 2026-12-11): a failed profile read is
+  // unknown, not "no profile" — no editor at all beats a guessed
+  // single-role save overwriting dual care columns.
+  if(pErr) return;
+  const sides=memberSides(m); // role column UNION roles array
+  const cg=sides.caregiver||!!p;
+  const fam=sides.family||!cg;
   const legacy=[...(fam?m.care_types||[]:[]),...(cg?[...(p?.service_interests||[]),p?.service_type].filter(Boolean):[])];
   const care=careStateFrom(m.onboarding_care_interests,legacy,cg?p?.arrangement_types||[]:[]);
-  setS({id:user.id,cg,fam,zip:m.zip_code||'',city:m.city||'',hood:m.neighborhood_name||'',
+  setS({id:user.id,cg,fam,hasProfile:!!p,zip:m.zip_code||'',city:m.city||'',hood:m.neighborhood_name||'',
    display:m.privacy_show_location===false?'hidden':(fam&&m.location_display==='neighborhood'?'neighborhood':'city'),
    details:care.details,preserved:care.preserved,
    extras:(p?.arrangement_types||[]).filter((x:string)=>(ARRANGEMENT_EXTRAS as readonly string[]).includes(x)),
@@ -55,20 +61,30 @@ export default function PreferencesPanel(){
   if(s.display==='neighborhood'&&!s.hood.trim()){setMsg(c.hoodError);return;}
   try{
    const legacy=mergeLegacy(s.details,s.preserved);
-   if(s.cg){
-    const {error}=await supabase.from('caregiver_profiles').upsert({user_id:s.id,zip_code:s.zip,
-     service_interests:legacy,arrangement_types:arrangementTypesFrom(s.details,s.extras),
-     service_type:(s.serviceType==='pet_care'&&s.explore.includes('pet_care')?'pet_care':s.serviceType&&(legacy as string[]).includes(s.serviceType)?s.serviceType:legacy[0]||null),
-     max_travel_miles:s.flexible?null:s.miles,travel_flexible:!!s.flexible,max_travel_unit:'miles'},{onConflict:'user_id'});
+   // Dual-role guard: one shared detail column cannot say needing
+   // vs giving, so a both-sides save touches location/travel/explore
+   // only and leaves every care column exactly as stored.
+   const dual=s.cg&&s.fam;
+   // Dual never CREATES a caregiver profile (verifier 2026-12-11):
+   // an existing one gets zip/travel by update, none gets no write.
+   const cgWrite=preferencesCgWrite({cg:s.cg,fam:s.fam,hasProfile:!!s.hasProfile});
+   if(cgWrite!=='none'){
+    const cgPayload={zip_code:s.zip,
+     ...(dual?{}:{service_interests:legacy,arrangement_types:arrangementTypesFrom(s.details,s.extras),
+     service_type:(s.serviceType==='pet_care'&&s.explore.includes('pet_care')?'pet_care':s.serviceType&&(legacy as string[]).includes(s.serviceType)?s.serviceType:legacy[0]||null)}),
+     max_travel_miles:s.flexible?null:s.miles,travel_flexible:!!s.flexible,max_travel_unit:'miles'};
+    const {error}=cgWrite==='update'
+     ? await supabase.from('caregiver_profiles').update(cgPayload).eq('user_id',s.id)
+     : await supabase.from('caregiver_profiles').upsert({user_id:s.id,...cgPayload},{onConflict:'user_id'});
     if(error) throw error; }
    const {data:rows,error}=await supabase.from('members').update({zip_code:s.zip,city:s.city.trim(),
     neighborhood_name:s.fam?(s.hood.trim()||null):null,
     location_display:s.display==='neighborhood'?'neighborhood':'city',
     privacy_show_location:s.display!=='hidden',
     neighborhood:s.display==='neighborhood'&&s.hood.trim()?`${s.hood.trim()}, ${s.city.trim()}`:s.city.trim(),
-    onboarding_care_interests:s.details,explore_interests:s.explore,
+    ...(dual?{}:{onboarding_care_interests:s.details}),explore_interests:s.explore,
     nanny_share_interest:s.explore.includes('nanny_share'),
-    ...(s.fam?{care_types:legacy}:{})}).eq('id',s.id).select('id');
+    ...(s.fam&&!dual?{care_types:legacy}:{})}).eq('id',s.id).select('id');
    if(error||!rows?.length) throw error||new Error('row');
    setMsg(lang==='es'?'Guardado.':'Saved.');
   }catch{ setMsg(t.saveFailed); } };
@@ -87,12 +103,12 @@ export default function PreferencesPanel(){
   {s.cg&&<><label style={label}>{c.travel}</label><p style={{...hint,marginBottom:8}}>{c.travelHint}</p>
    <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{TRAVEL_MILE_CHIPS.map(m=><Chip key={m} on={!s.flexible&&s.miles===m} onClick={()=>setS({...s,flexible:false,miles:s.miles===m&&!s.flexible?null:m})}>{c.miles(m)}</Chip>)}
    <Chip on={!!s.flexible} onClick={()=>setS({...s,flexible:!s.flexible,miles:null})}>{c.flexible}</Chip></div></>}
-  <H>{s.cg&&!s.fam?c.offerTitle:c.needsTitle}</H><p style={{...hint,marginBottom:9}}>{s.cg&&!s.fam?c.offerHint:c.needsHint}</p>
+  {s.cg&&s.fam?<><H>{c.needsTitle}</H><p style={hint}>{c.dualCareNote}</p></>:<><H>{s.cg?c.offerTitle:c.needsTitle}</H><p style={{...hint,marginBottom:9}}>{s.cg?c.offerHint:c.needsHint}</p>
   <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{CARE_DETAILS.map(k=><Chip key={k} on={s.details.includes(k)} onClick={()=>set('details',toggle(s.details,k))}>{CARE_CARDS[lang][k][0]}</Chip>)}
    {s.preserved.map((k:string)=><Chip key={k} on onClick={()=>set('preserved',s.preserved.filter((x:string)=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}</div>
   {s.preserved.length>0&&<p style={hint}>{c.onFile}</p>}
   {s.cg&&<><label style={label}>{c.alsoOpen}</label>
-   <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{ARRANGEMENT_EXTRAS.map(k=><Chip key={k} on={s.extras.includes(k)} onClick={()=>set('extras',toggle(s.extras,k))}>{c.arrangementExtras[k]}</Chip>)}</div></>}
+   <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{ARRANGEMENT_EXTRAS.map(k=><Chip key={k} on={s.extras.includes(k)} onClick={()=>set('extras',toggle(s.extras,k))}>{c.arrangementExtras[k]}</Chip>)}</div></>}</>}
   <H>{c.explore}</H><p style={{...hint,marginBottom:9}}>{c.exploreHint}</p>
   <div style={{display:'flex',flexWrap:'wrap',gap:7}}>{EXPLORE_INTERESTS.map(k=><Chip key={k} on={s.explore.includes(k)} onClick={()=>set('explore',toggle(s.explore,k))}>{(s.cg&&!s.fam?c.exploreCg:c.exploreCards)[k][0]}</Chip>)}</div>
   {msg&&<p role="status" style={{...hint,marginTop:12}}>{msg}</p>}

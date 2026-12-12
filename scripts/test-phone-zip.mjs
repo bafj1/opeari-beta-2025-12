@@ -18,10 +18,12 @@ c=careStateFrom(['part_time_nanny'],['nanny']); eq(c.preserved,[])
 c=careStateFrom([],[],['full_time_nanny','long_term']); eq(c.details,['full_time_nanny'])
 eq(arrangementTypesFrom(['full_time_nanny','birth_doula'],['long_term']),['full_time_nanny','long_term'])
 eq(arrangementTypesFrom([],['flexible','bogus']),['flexible'])
-// ZIP city: local first, complete only, negative not cached, timeout path.
+// ZIP city: local table ONLY (2026-12-11 guard — the Nominatim
+// fallback is removed, so an unknown ZIP is null/manual entry and
+// no network call is ever made). Fetch is trapped to prove it.
 const { cityForZip } = await import('../src/lib/zipCity.ts')
+let calls=0; globalThis.fetch=async()=>{calls++; throw new Error('network forbidden')}
 eq(await cityForZip('90266'),'Manhattan Beach'); eq(await cityForZip('9026'),null)
-let calls=0; globalThis.fetch=async()=>{calls++; return calls===1?{ok:false}:{ok:true,json:async()=>[{address:{city:'Hoboken'}}]}}
-eq(await cityForZip('07030'),null); eq(await cityForZip('07030'),'Hoboken'); eq(calls,2) // failure retried
-eq(await cityForZip('07030'),'Hoboken'); eq(calls,2) // success cached
+eq(await cityForZip('07030'),null); eq(await cityForZip('99999'),null); eq(await cityForZip(''),null)
+eq(calls,0)
 console.log(`phone/care/zip ${n}/${n}`)

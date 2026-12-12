@@ -19,6 +19,7 @@ import { sendCareRequestForNeed } from '../lib/careRequests';
 import { ageInMonths } from '../lib/playIdeas';
 import { strings, useLang } from '../lib/i18n';
 import { ONB } from '../lib/onboardingModel';
+import { onboardingLang } from '../lib/onboardingEsGate';
 import { isChildcareServiceType } from '../lib/serviceKinds';
 import { HOME_PAGE_BACKGROUND } from '../components/Dashboard/homeChrome';
 import ThirdAdultPrompt from '../components/care-needs/ThirdAdultPrompt';
@@ -114,7 +115,7 @@ const PlanSit: React.FC = () => {
     const [safetyOk, setSafetyOk] = useState(false);
     const [kidsLoadFailed, setKidsLoadFailed] = useState(false);
     const [kidsReloads, setKidsReloads] = useState(0);
-    const safetyT = ONB[lang];
+    const safetyT = ONB[onboardingLang(lang)]; // #148 safety strings gated; existing PlanSit Spanish keeps lang
 
     useEffect(() => {
         if (!user?.id) return;

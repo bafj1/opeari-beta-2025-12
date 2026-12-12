@@ -17,6 +17,7 @@ import { ageLabelFromKid, leavingHouseLabel, napLabel, weightLabel } from '../..
 import type { Lang } from '../../lib/sitHelpers';
 import { strings } from '../../lib/i18n';
 import { ALLERGY_UNANSWERED, allergyState } from '../../lib/onboardingModel';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import type { AgeBand, PlayActivity } from '../../lib/playIdeas';
 
 /** One structured allergy entry (kids.allergy_details, migration
@@ -149,7 +150,7 @@ export function kidDetailRows(kid: CareKid, lang: Lang = 'en'): { label: string;
     if (allergies.length > 0 || kid.allergy_notes) {
         rows.push({ label: S.allergies, value: [allergies.map(a => allergenLabel(a, lang)).join(', '), kid.allergy_notes].filter(Boolean).join(' — ') });
     } else {
-        rows.push({ label: S.allergies, value: allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[lang] });
+        rows.push({ label: S.allergies, value: allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[onboardingLang(lang)] });
     }
     // Structured lines ride directly under the allergy row: the
     // label and severity translate; the safe/avoid words are the
@@ -252,7 +253,7 @@ export function SafetyStrip({ kids, lang = 'en' }: { kids: CareKid[]; lang?: Lan
                                         padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif',
                                     }}
                                 >
-                                    {allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[lang]}
+                                    {allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[onboardingLang(lang)]}
                                 </span>
                             )}
                         </div>
@@ -439,7 +440,7 @@ export function KidCareCard({ kid, index = 0, defaultOpen = false, lang = 'en' }
                             </span>
                         ) : (
                             <span style={{ background: allergyState(kid) === 'none_known' ? '#E9F6F0' : '#FFF3E4', color: allergyState(kid) === 'none_known' ? '#1E6B4E' : '#8A5A1D', fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 50, fontFamily: 'Comfortaa, sans-serif' }}>
-                                {allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[lang]}
+                                {allergyState(kid) === 'none_known' ? S.noKnownAllergies : ALLERGY_UNANSWERED[onboardingLang(lang)]}
                             </span>
                         )}
                         {nap && (

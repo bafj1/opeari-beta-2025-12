@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import {
     ONB, allergyState, isPhone, kidHasAge, kidHasName, normalizePhone, safetyGaps, safetyReady,
     type SafetyKid,
@@ -44,7 +45,7 @@ export default function SafetyMinimumPrompt({ selectedKidIds, onReady, onKidAdde
     onReady: (ready: boolean) => void;
     onKidAdded?: (kid: AddedKid) => void;
 }) {
-    const lang = useLang();
+    const lang = onboardingLang(useLang());
     const t = ONB[lang];
     const [kids, setKids] = useState<SafetyKid[] | null>(null);
     const [phone, setPhone] = useState('');
@@ -281,7 +282,7 @@ export function SafetySendGate({ block, isOwner }: {
     block: 'missing' | 'unavailable' | null;
     isOwner: boolean;
 }) {
-    const lang = useLang();
+    const lang = onboardingLang(useLang());
     const t = ONB[lang];
     const [ready, setReady] = useState(false);
     if (!block) return null;

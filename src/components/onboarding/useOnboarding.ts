@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { INITIAL_DATA, type OnboardingData } from './OnboardingTypes';
-import { ARRANGEMENT_EXTRAS, arrangementTypesFrom, canonicalServices, careStateFrom, isPhone, isZip, mergeLegacy, normalizePhone } from '../../lib/onboardingModel';
+import { ARRANGEMENT_EXTRAS, arrangementTypesFrom, isPhone, isZip, mergeLegacy, normalizePhone, onboardingCareColumns, onboardingCareSeed, onboardingExploreColumns, onboardingExploreSeed, sanitizeOnboardingDraft } from '../../lib/onboardingModel';
 import { lookupZip } from '../../lib/zipLookup';
 import { ensureMemberRow } from '../../lib/auth/ensureMemberRow';
 
@@ -31,6 +31,9 @@ export function useOnboarding() {
     const seededServiceType = useRef<string | null>(null);
     const existingSchedule = useRef<any>(null);
     const profileReadFailed = useRef(false);
+    const dualRole = useRef(false); // see onboardingCareSeed: ambiguous-side data never seeds or is overwritten
+    const careUnknown = useRef(false); // member read failed: stored care/explore unknown, save writes neither
+    const storedCare = useRef<{careTypes: string[]; explore: string[]; nannyShare: boolean}>({careTypes: [], explore: [], nannyShare: false});
     const loaded = useRef(false);
     // DB baseline for expecting (verifier 2026-12-11): expecting_updated_at
     // is stamped only when the answer changed vs the member row or the
@@ -85,6 +88,20 @@ export function useOnboarding() {
                     prof = r.data; profileReadFailed.current = !!r.error;
                     seededServiceType.current = prof?.service_type || null;
                 }
+                // A family journey with an existing caregiver profile
+                // is dual too (Settings detects the same); existence
+                // only — the profile itself is never read into, or
+                // written from, the family journey.
+                let hasCgProfile = !!prof;
+                if (role !== 'caregiver') {
+                    const r = await supabase.from('caregiver_profiles').select('user_id').eq('user_id', user.id).maybeSingle();
+                    hasCgProfile = !!r.data;
+                    // Fail closed (verifier 2026-12-11): a failed
+                    // existence read is unknown, not "no profile" —
+                    // onboardingCareSeed treats it as dual, so nothing
+                    // ambiguous seeds and the shared column is safe.
+                    profileReadFailed.current = !!r.error;
+                }
                 // Existing children are prefilled, never re-asked into
                 // a duplicate. A failed read seeds none; the save's
                 // own dedup read then fails loudly instead.
@@ -102,13 +119,18 @@ export function useOnboarding() {
                 }
                 seededCities.current = prof?.preferred_cities || [];
                 seededArrangements.current = prof?.arrangement_types || [];
-                const seedLegacy = role === 'caregiver'
-                    ? [...(prof?.service_interests || []), prof?.service_type].filter(Boolean)
-                    : (member?.care_types?.length ? member.care_types : wl?.service_interests);
-                // Stored details never erase ambiguous legacy (verifier
-                // 2026-12-11): careStateFrom unions and preserves.
-                const seedCare = careStateFrom(member?.onboarding_care_interests, seedLegacy,
-                    role === 'caregiver' ? prof?.arrangement_types || [] : []);
+                // Dual-role guard (2026-12-11, onboardingCareSeed):
+                // member 'both' maps to the family journey above, and
+                // no ambiguous-side data (shared detail column,
+                // care_types, waitlist service_interests) seeds it.
+                // Stored details never erase ambiguous legacy for
+                // single-role: careStateFrom unions and preserves.
+                const seedCare = onboardingCareSeed({ role, member, waitlist: wl,
+                    profile: role === 'caregiver' ? prof : (hasCgProfile ? {} : null),
+                    profileReadFailed: profileReadFailed.current, memberReadFailed: !!memberErr });
+                dualRole.current = seedCare.dual; careUnknown.current = seedCare.careUnknown;
+                storedCare.current = { careTypes: member?.care_types || [],
+                    explore: member?.explore_interests || [], nannyShare: !!member?.nanny_share_interest };
                 const seed: OnboardingData = {
                     ...INITIAL_DATA,
                     intent: role,
@@ -122,9 +144,9 @@ export function useOnboarding() {
                     locationDisplay: member?.privacy_show_location === false ? 'hidden' : (member?.location_display === 'neighborhood' && role !== 'caregiver' ? 'neighborhood' : 'city'),
                     careDetails: seedCare.details,
                     legacyPreserved: seedCare.preserved,
-                    exploreInterests: member?.explore_interests?.length ? member.explore_interests
-                        : [...(member?.nanny_share_interest ? ['nanny_share'] : []),
-                           ...(canonicalServices(role === 'caregiver' ? prof?.service_interests : (member?.care_types?.length ? member.care_types : wl?.service_interests)).includes('pet_care') ? ['pet_care'] : [])],
+                    // Dual seeds no stored explore either (shared
+                    // column, pet included) — see onboardingExploreSeed.
+                    exploreInterests: onboardingExploreSeed({ dual: seedCare.dual, petExplore: seedCare.petExplore, member }),
                     travelMiles: prof?.max_travel_miles ?? null, travelFlexible: !!prof?.travel_flexible,
                     appearInSearch: !!member?.privacy_appear_in_search,
                     ageGroups: prof?.age_groups || [],
@@ -138,11 +160,19 @@ export function useOnboarding() {
                 };
                 // Refresh restore: the whole draft (arrays and booleans
                 // included — the old restore dropped them), with role
-                // always re-forced from the approved row.
+                // always re-forced from the approved row. Care/explore
+                // picks restore only under a matching _careContext
+                // stamp (sanitizeOnboardingDraft): a pre-flip or
+                // other-journey draft never reintroduces ambiguous
+                // picks, and the DB seed stands instead.
                 let next = seed;
                 try {
                     const saved = localStorage.getItem(`opeari_onboarding_v3_${user.id}`);
-                    if (saved) next = { ...seed, ...JSON.parse(saved), intent: blocked ? null : (role ?? JSON.parse(saved).intent ?? null), email: seed.email };
+                    if (saved) {
+                        const draft = sanitizeOnboardingDraft(JSON.parse(saved), { dual: seedCare.dual, role,
+                            seed: { careDetails: seed.careDetails, legacyPreserved: seed.legacyPreserved, exploreInterests: seed.exploreInterests } });
+                        next = { ...seed, ...draft, intent: blocked ? null : (role ?? (draft.intent as OnboardingData['intent']) ?? null), email: seed.email } as OnboardingData;
+                    }
                 } catch { /* a bad draft never blocks the seed */ }
                 setData(next);
                 loaded.current = true;
@@ -155,7 +185,7 @@ export function useOnboarding() {
 
     useEffect(() => {
         if (loaded.current && userId.current) {
-            try { localStorage.setItem(`opeari_onboarding_v3_${userId.current}`, JSON.stringify(data)); } catch { /* private mode */ }
+            try { localStorage.setItem(`opeari_onboarding_v3_${userId.current}`, JSON.stringify({ ...data, _careContext: { dual: dualRole.current, intent: data.intent } })); } catch { /* private mode */ }
         }
     }, [data]);
 
@@ -275,14 +305,15 @@ export function useOnboarding() {
                         : (data.locationDisplay === 'neighborhood' && data.neighborhood.trim()
                             ? (data.city.trim() ? `${data.neighborhood.trim()}, ${data.city.trim()}` : data.neighborhood.trim())
                             : (data.city.trim() || null)),
-                    onboarding_care_interests: data.careDetails,
-                    explore_interests: data.exploreInterests,
-                    nanny_share_interest: data.exploreInterests.includes('nanny_share'),
+                    ...onboardingCareColumns({ dual: dualRole.current, caregiver, details: data.careDetails, preserved: data.legacyPreserved || [],
+                        storedCareTypes: storedCare.current.careTypes, careUnknown: careUnknown.current }),
+                    ...onboardingExploreColumns({ dual: dualRole.current, explore: data.exploreInterests,
+                        storedExplore: storedCare.current.explore, storedNannyShare: storedCare.current.nannyShare, careUnknown: careUnknown.current }),
                     ...(caregiver
                         ? { bio: data.bio.trim() || null, languages: data.languages,
                             availability_days: data.days, availability_blocks: data.blocks,
                             schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
-                        : { care_types: mergeLegacy(data.careDetails, data.legacyPreserved || []),
+                        : { // care_types rides in onboardingCareColumns above
                             // Same columns/editor as Settings KidsPanel; console reads them.
                             // Omitted entirely when unchanged and untouched, so the
                             // stored stamp (and its 12-month staleness flag) survives.

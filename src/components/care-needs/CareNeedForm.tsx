@@ -17,6 +17,7 @@ import ThirdAdultPrompt from './ThirdAdultPrompt';
 import SafetyMinimumPrompt from './SafetyMinimumPrompt';
 import { ONB } from '../../lib/onboardingModel';
 import { useLang } from '../../lib/i18n';
+import { onboardingLang } from '../../lib/onboardingEsGate';
 import { ageInMonths } from '../../lib/playIdeas';
 import type { CareNeed } from '../../types/careNeed';
 
@@ -54,7 +55,7 @@ export function CareNeedForm({ careNeed, onSave, onClose }: CareNeedFormProps) {
     const [safetyOk, setSafetyOk] = useState(false);
     const [kidsLoadFailed, setKidsLoadFailed] = useState(false);
     const [kidsReloads, setKidsReloads] = useState(0);
-    const t = ONB[useLang()];
+    const t = ONB[onboardingLang(useLang())]; // #148 safety strings only; rest of form unchanged
 
     useEffect(() => {
         let cancelled = false;
