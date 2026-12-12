@@ -122,7 +122,15 @@ export default function OnboardingWizard() {
             <Card on={routeFind} onClick={()=>setRouteFind(!routeFind)} title={c.routeFind} sub={c.routeFindSub}/>
             <Card on={routeBring} onClick={()=>setRouteBring(!routeBring)} title={c.routeBring} sub={c.routeBringSub}/>
         </div></>}
-        {bringOnly&&!caregiver ? <div style={{background:'#E4F4EF',borderRadius:18,padding:'12px 14px'}}><p style={{...hint,margin:0,color:INK}}>{c.routeBringNote}</p></div> : <>
+        {bringOnly&&!caregiver ? <div style={{background:'#E4F4EF',borderRadius:18,padding:'12px 14px'}}><p style={{...hint,margin:0,color:INK}}>{c.routeBringNote}</p>
+            {(data.careDetails.length>0||data.exploreInterests.length>0||(data.legacyPreserved||[]).length>0)&&<div style={{marginTop:10}}>
+                <p style={{...hint,margin:'0 0 8px'}}>{c.bringOnFile}</p>
+                <Chips>
+                    {data.careDetails.map(k=><Chip key={k} on onClick={()=>set('careDetails',data.careDetails.filter(x=>x!==k))}>{CARE_CARDS[lang][k as keyof typeof CARE_CARDS.en]?.[0]||k} ×</Chip>)}
+                    {data.exploreInterests.map(k=><Chip key={k} on onClick={()=>set('exploreInterests',data.exploreInterests.filter(x=>x!==k))}>{c.exploreCards[k]?.[0]||k} ×</Chip>)}
+                    {(data.legacyPreserved||[]).map(k=><Chip key={k} on onClick={()=>set('legacyPreserved',data.legacyPreserved.filter(x=>x!==k))}>{SERVICE_LABELS[lang][k as keyof typeof SERVICE_LABELS.en]||k} ×</Chip>)}
+                </Chips></div>}
+            </div> : <>
         <p style={{...hint,marginBottom:12}}>{caregiver?c.offerHint:c.needsHint}</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
             {CARE_DETAILS.map(k=><Card key={k} on={data.careDetails.includes(k)} onClick={()=>set('careDetails',toggle(data.careDetails,k))}
@@ -208,12 +216,13 @@ export default function OnboardingWizard() {
         const later=o.done==='later';
         const steps=caregiver?c.nextStepsCg:(routeBring?[...c.nextStepsFamily].sort((a,b)=>(b[2]==='/refer-a-caretaker'?1:0)-(a[2]==='/refer-a-caretaker'?1:0)):c.nextStepsFamily);
         // Honest summary: only facts just saved, edited in the real editors.
+        const savedRate=parseInt(String(data.hourlyRate).replace(/[^0-9]/g,''),10); // same parse as the save: 0/blank saved as null, never "$0/hr"
         const saved=[data.city.trim(),
             ...data.careDetails.map(k=>CARE_CARDS[lang][k as keyof typeof CARE_CARDS.en]?.[0]).filter(Boolean),
             ...data.exploreInterests.map(k=>(caregiver?c.exploreCg:c.exploreCards)[k]?.[0]).filter(Boolean),
             ...(caregiver?[data.days.length?data.days.map(d=>t.dayLabels[d as keyof typeof t.dayLabels]||d).join(', '):'',
                 data.blocks.map(b=>t.blockLabels[b as keyof typeof t.blockLabels]||b).join(', '),
-                data.hourlyRate?`$${data.hourlyRate}/hr`:'', data.appearInSearch?c.discoveryOn:c.discoveryOff]
+                Number.isFinite(savedRate)&&savedRate>0?`$${savedRate}/hr`:'', data.appearInSearch?c.discoveryOn:c.discoveryOff]
               :[data.expecting?c.expecting:''])].filter(Boolean);
         return <OnboardingLayout step={total-1} total={total} intent={data.intent}>
             <div style={{textAlign:'center'}}>

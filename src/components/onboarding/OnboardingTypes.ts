@@ -26,5 +26,5 @@ export const STEPS = [
     { id: 1, img: '/opeari-explore.webp', text: 'Only what helps us match you well.', textEs: 'Solo lo que ayuda a encontrar una buena coincidencia.' },
     { id: 2, img: '/opeari-happy.webp', text: 'You can set any of this up later.', textEs: 'Puedes configurar cualquiera de estas cosas después.' },
     { id: 3, img: '/opeari-connect.webp', text: 'Real days help real families find you.', textEs: 'Los días reales ayudan a que familias reales te encuentren.' },
-    { id: 4, img: '/opeari-proud.webp', text: 'Discovery is your choice.', textEs: 'Tú eliges quién te ve.' },
+    { id: 4, img: '/opeari-proud.webp', text: 'Discovery is your choice.', textEs: 'Aparecer en búsquedas es tu elección.' },
 ];

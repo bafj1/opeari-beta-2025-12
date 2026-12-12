@@ -32,6 +32,12 @@ export function useOnboarding() {
     const existingSchedule = useRef<any>(null);
     const profileReadFailed = useRef(false);
     const loaded = useRef(false);
+    // DB baseline for expecting (verifier 2026-12-11): expecting_updated_at
+    // is stamped only when the answer changed vs the member row or the
+    // member touched the expecting controls this session — an unrelated
+    // Save & exit never makes a stale expecting state look fresh.
+    const seededExpecting = useRef({ expecting: false, timing: '' });
+    const expectingTouched = useRef(false);
 
     const total = data.intent === 'caregiver' ? 5 : 3;
     const [done, setDone] = useState<'complete'|'later'|null>(null);
@@ -70,6 +76,8 @@ export function useOnboarding() {
                 const blocked = !role && (!!memberErr || !!wlErr || !!member);
                 setRoleBlocked(blocked); setRoleUnknown(!role && !blocked);
                 existingSchedule.current = member?.schedule || null;
+                seededExpecting.current = { expecting: !!member?.expecting,
+                    timing: member?.expecting ? (member?.expecting_timing || '') : '' };
 
                 let prof: any = null;
                 if (role === 'caregiver') {
@@ -151,8 +159,10 @@ export function useOnboarding() {
         }
     }, [data]);
 
-    const updateData = (field: keyof OnboardingData, value: any) =>
+    const updateData = (field: keyof OnboardingData, value: any) => {
+        if (field === 'expecting' || field === 'expectingTiming') expectingTouched.current = true;
         setData(prev => (field === 'intent' && !roleUnknown ? prev : { ...prev, [field]: value }));
+    };
 
     // Blank city can never finish; a typed phone must be the same
     // 10-digit US mobile the safety gate accepts (a partial,
@@ -274,8 +284,15 @@ export function useOnboarding() {
                             schedule: { ...(existingSchedule.current && typeof existingSchedule.current === 'object' ? existingSchedule.current : {}), days: data.days, flexible: false }, schedule_flexible: false, privacy_appear_in_search: data.appearInSearch }
                         : { care_types: mergeLegacy(data.careDetails, data.legacyPreserved || []),
                             // Same columns/editor as Settings KidsPanel; console reads them.
-                            expecting: !!data.expecting, expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
-                            expecting_updated_at: stamp }),
+                            // Omitted entirely when unchanged and untouched, so the
+                            // stored stamp (and its 12-month staleness flag) survives.
+                            ...(expectingTouched.current
+                                || !!data.expecting !== seededExpecting.current.expecting
+                                || (data.expecting ? (data.expectingTiming || '') : '') !== seededExpecting.current.timing
+                                ? { expecting: !!data.expecting,
+                                    expecting_timing: data.expecting ? (data.expectingTiming || null) : null,
+                                    expecting_updated_at: stamp }
+                                : {}) }),
                 });
             }
             // Role is approval's; written only when no approved row named one.

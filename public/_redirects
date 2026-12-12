@@ -13,6 +13,12 @@
 # og-image function because the repo pipeline is text-only.
 /og-summary.png /.netlify/functions/og-image 200
 
+# --- Approval email mascot (2026-12-10) ---
+# Breada's original waving pear as email-safe GIF/PNG, served by a
+# function for the same text-only pipeline reason as /og-summary.png.
+/email/opeari-waving.gif /.netlify/functions/email-mascot?format=gif 200
+/email/opeari-waving.png /.netlify/functions/email-mascot?format=png 200
+
 # --- Shared summary link previews (build #43) ---
 # The function returns the app shell with per-summary Open Graph
 # tags injected, so a pasted share link unfurls as that summary —
