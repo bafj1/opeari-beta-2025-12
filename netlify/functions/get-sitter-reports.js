@@ -1,10 +1,11 @@
 
 import { createClient } from '@supabase/supabase-js'
+import { requireAdmin } from './_lib/require-admin.js'
 
 // Round 6 (2026-12-02): Breada's sitter-report queue — the private
 // notes sitters send Opeari about a family or a session (fix 4).
-// Behind the admin page's x-admin-secret convention, FAIL-CLOSED
-// exactly like get-reliability: an unset NETLIFY_ADMIN_SECRET
+// Behind the admin page's role-based admin gate, FAIL-CLOSED
+// exactly like get-reliability: missing admin config
 // serves nothing at all.
 //
 // The sitter_reports table has RLS on and no app-role access —
@@ -31,7 +32,7 @@ const REASON_LABELS = {
 export const handler = async (event) => {
     const headers = {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-admin-secret',
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Content-Type': 'application/json'
     }
@@ -43,10 +44,12 @@ export const handler = async (event) => {
         return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) }
     }
 
-    const secret = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret']
-    if (!process.env.NETLIFY_ADMIN_SECRET || secret !== process.env.NETLIFY_ADMIN_SECRET) {
-        return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
-    }
+    // Role-based admin gate (2026-12-11): the caller's Supabase JWT
+    // must belong to a member with members.is_admin = true. A
+    // time-boxed shared-secret path exists only inside
+    // _lib/require-admin.js for the dual-auth window (PR-B removes it).
+    const gate = await requireAdmin(event, headers)
+    if (!gate.ok) return gate.response
 
     try {
         if (!supabaseUrl || !supabaseServiceKey) {

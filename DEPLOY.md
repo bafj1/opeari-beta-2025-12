@@ -10,7 +10,7 @@ When deploying to Netlify, go to **Site Settings > Build & Deploy > Environment*
 | `SUPABASE_ANON_KEY` | Public API Key | Supabase Settings > API |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Secret** Admin Key (for Functions) | Supabase Settings > API |
 | `RESEND_API_KEY` | Email Service API Key | Resend Dashboard |
-| `NETLIFY_ADMIN_SECRET` | Password for `/admin-waitlist` | You pick this password! |
+| `NETLIFY_ADMIN_SECRET` + `NETLIFY_ADMIN_SECRET_DUAL_AUTH_UNTIL` | Transitional dual-auth only (24-48h cutover, then PR-B removes) | Existing secret; expiry set at deploy |
 
 ## Build Settings
 
@@ -28,5 +28,5 @@ After deployment:
     - Confirm you get a success message.
     - Confirm you receive an email.
 2. Visit `https://your-site.app/admin-waitlist`.
-    - Enter your `NETLIFY_ADMIN_SECRET`.
+    - Sign in with the admin member account (`members.is_admin = true`).
     - Confirm you see the new user.
